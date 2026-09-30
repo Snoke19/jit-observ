@@ -1,0 +1,15 @@
+package com.observe.model;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class ThreadEntry {
+    public String threadId;
+    public String threadName;
+    public int compilationCount;
+    public int largestNativeSize;
+    public int largestBytecodeSize;
+    public long earliestQueuedTime;
+    public long latestNMethodEmittedTime;
+    public final List<String> compileIds = new ArrayList<>();
+}
