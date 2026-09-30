@@ -4,22 +4,48 @@
 
 ```bash
 mvn -q package
-java -cp "target/classes;lib/jitwatch-ui-1.7.0-shaded-win-x64.jar" com.observe.Main --log hotspot.log
+mvn -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt
+java -cp "target/classes:$(cat target/cp.txt)" com.observe.Main --log hotspot.log
 ```
 
-The `lib/` jar is a local binary dependency and is deliberately **not** declared in
-`pom.xml`. Add it yourself, or use the commands below.
+The classpath is not just the JITWatch jar: the CLI is picocli, and diagnostics go
+through slf4j to logback. `dependency:build-classpath` writes the `:`-separated (Linux)
+or `;`-separated (Windows) list that `java -cp` expects, so the classpath cannot drift
+out of step with the pom.
+
+`lib/jitwatch-ui-1.7.0-shaded-win-x64.jar` is a local binary dependency, declared
+with `system` scope. `system` scope is deprecated, but it is the only way to point at
+a plain file in the repository. To avoid the warning, install the jar into your local
+repository once and swap in a normal dependency:
+
+```bash
+mvn install:install-file \
+    -Dfile=lib/jitwatch-ui-1.7.0-shaded-win-x64.jar \
+    -DgroupId=com.chrisnewland -DartifactId=jitwatch -Dversion=1.7.0 -Dpackaging=jar
+```
+
+The upstream project also publishes `com.chrisnewland:jitwatch:1.7` to Maven Central,
+but that artifact is not shaded: it pulls in `jitwatch-core` and JavaFX separately and
+resolves `hsdis` for your platform rather than bundling the Windows build in this jar.
 
 ## Without Maven
 
-Any Java 11+ compiler works. The classpath is just the JITWatch jar:
+You would have to supply picocli, slf4j and logback yourself, and Lombok is not
+optional either - it is an annotation processor, so `javac` needs it on the processor
+path. Maven is the supported route; treat this only as a debugging aid:
 
 ```bash
-javac -cp lib/jitwatch-ui-1.7.0-shaded-win-x64.jar -d target/classes src/main/java/com/observe/*.java
-
-java -cp "target/classes:lib/jitwatch-ui-1.7.0-shaded-win-x64.jar" \
-     com.observe.Main --log hotspot.log
+javac -cp "<picocli>:<slf4j>:<logback>:lib/jitwatch-ui-1.7.0-shaded-win-x64.jar" \
+       -processorpath lombok.jar \
+       -d target/classes $(find src/main/java/com/observe -name "*.java")
 ```
+
+## Diagnostics
+
+`src/main/resources/logback.xml` sends log output to stderr, undecorated, so stdout
+carries the report and nothing else. Without it, logback's default would write
+timestamped, levelled lines to stdout and interleave them with the report. To discard
+them: `java -cp ... com.observe.Main 2>/dev/null`.
 
 ## Put the application classes on the classpath
 
@@ -28,7 +54,7 @@ this, application classes are missing from the model and the member list looks
 incomplete. Section 1.3 of the report prints the classpath JITWatch actually sees.
 
 ```bash
-java -cp "target/classes:your-app.jar:lib/jitwatch-ui-1.7.0-shaded-win-x64.jar" \
+java -cp "target/classes:your-app.jar:$(cat target/cp.txt)" \
      com.observe.Main --log hotspot.log --filter com.yourpackage
 ```
 
