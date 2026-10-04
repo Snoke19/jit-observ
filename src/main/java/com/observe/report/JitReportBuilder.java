@@ -12,10 +12,12 @@ import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.chrisnewland.jitwatch.util.DisassemblyUtil;
 import com.chrisnewland.jitwatch.util.ParseUtil;
 import com.observe.model.*;
+import com.observe.model.Record;
 import com.observe.model.asm.AssemblyBlockInfo;
 import com.observe.model.asm.AssemblyInfo;
 import com.observe.model.asm.AssemblyInstructionInfo;
 import com.observe.model.tags.*;
+import lombok.Getter;
 
 import java.lang.reflect.Modifier;
 import java.util.*;
@@ -23,21 +25,7 @@ import java.util.*;
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 import static com.observe.util.Attrs.*;
 
-// java.lang.Record (Java 14+) matches the simple name `Record` too; this
-// single-type import makes the model type win at every use site.
-
-/**
- * Extracts <b>all</b> of the information JITWatch obtained while parsing.
- *
- * <p>The strategy is "lose nothing":
- * <ol>
- *   <li>a {@link RawTag} is built from the raw {@code <task>} tree - literally all of the XML;</li>
- *   <li>the same tree is then walked and every known tag is turned into a typed record;</li>
- *   <li>every typed record keeps a full copy of the source attributes in {@code attrs},
- *       so even attributes we do not model explicitly are preserved;</li>
- *   <li>when an id cannot be resolved, the raw id is shown rather than nothing at all.</li>
- * </ol>
- */
+@Getter
 public class JitReportBuilder {
 
     private final IReadOnlyJITDataModel model;
@@ -83,10 +71,6 @@ public class JitReportBuilder {
     public JitReportBuilder(ILogParser parser) {
         this.parser = parser;
         this.model = parser.getModel();
-    }
-
-    public IReadOnlyJITDataModel getModel() {
-        return model;
     }
 
     // ==================================================================
@@ -291,8 +275,7 @@ public class JitReportBuilder {
             if (member != null) {
                 entry.member = member.getFullyQualifiedMemberName();
             }
-            Integer c = info.eventHistogram.get(entry.type);
-            info.eventHistogram.put(entry.type, c == null ? 1 : c + 1);
+            info.eventHistogram.compute(entry.type, (k, c) -> c == null ? 1 : c + 1);
             info.events.add(entry);
         }
     }
@@ -920,11 +903,8 @@ public class JitReportBuilder {
     }
 
     private void runOfficialVisitors(Compilation c) {
-        ICompilationVisitable noop = new ICompilationVisitable() {
-            @Override
-            public void visitTag(Tag tag, IParseDictionary iParseDictionary) throws LogParseException {
-                // intentionally empty: we do not want to count the same tags twice
-            }
+        ICompilationVisitable noop = (tag, iParseDictionary) -> {
+            // intentionally empty: we do not want to count the same tags twice
         };
         try {
             CompilationUtil.visitParseTagsOfCompilation(c, noop);
@@ -948,8 +928,7 @@ public class JitReportBuilder {
         for (Tag child : children) {
             String name = child.getName();
             Map<String, String> attrs = child.getAttributes();
-            Integer c = tagCensus.get(name);
-            tagCensus.put(name, c == null ? 1 : c + 1);
+            tagCensus.compute(name, (k, c) -> c == null ? 1 : c + 1);
 
             switch (name) {
                 case TAG_BC: {
@@ -1553,13 +1532,11 @@ public class JitReportBuilder {
         sb.append(name == null ? "?" : name).append('(');
         if (dict != null) {
             List<?> args = ParseUtil.getMethodTagArguments(tag, dict);
-            if (args != null) {
-                for (int i = 0; i < args.size(); i++) {
-                    if (i > 0) {
-                        sb.append(' ');
-                    }
-                    sb.append(args.get(i));
+            for (int i = 0; i < args.size(); i++) {
+                if (i > 0) {
+                    sb.append(' ');
                 }
+                sb.append(args.get(i));
             }
         }
         sb.append(')');
@@ -1647,20 +1624,6 @@ public class JitReportBuilder {
                 target.put(e.getKey(), e.getValue());
             }
         }
-    }
-
-    /**
-     * Tag statistics: how many were encountered while walking {@code <task>}.
-     */
-    public Map<String, Integer> getTagCensus() {
-        return tagCensus;
-    }
-
-    /**
-     * Tag names seen during the walk that have no typed record yet.
-     */
-    public Set<String> getUnknownTags() {
-        return unknownTags;
     }
 
     public static boolean isModelled(String tagName) {

@@ -2,6 +2,7 @@ package com.observe.report;
 
 import com.observe.command.Options;
 import com.observe.model.*;
+import com.observe.model.Record;
 import com.observe.model.asm.AssemblyBlockInfo;
 import com.observe.model.asm.AssemblyInfo;
 import com.observe.model.asm.AssemblyInstructionInfo;
@@ -43,16 +44,12 @@ public class JitReportPrinter {
     //  Plumbing
     // ==================================================================
 
-    private static final String HEAVY = repeat('=', 96);
-    private static final String LINE = repeat('-', 96);
-    private static final String THIN = repeat('-', 96);
+    private static final String HEAVY = repeat('=');
+    private static final String LINE = repeat('-');
+    private static final String THIN = repeat('-');
 
-    private static String repeat(char c, int n) {
-        StringBuilder sb = new StringBuilder(n);
-        for (int i = 0; i < n; i++) {
-            sb.append(c);
-        }
-        return sb.toString();
+    private static String repeat(char c) {
+        return String.valueOf(c).repeat(Math.max(0, 96));
     }
 
     private void header(String title) {
@@ -80,8 +77,8 @@ public class JitReportPrinter {
         out.print(indent + String.format("%-24s %s", key, v(value)));
     }
 
-    private void list(String indent, String key, int size) {
-        out.print(indent + String.format("%-24s %d", key, size));
+    private void list(String indent, int size) {
+        out.print(indent + String.format("%-24s %d", "total events", size));
     }
 
     // ==================================================================
@@ -188,13 +185,13 @@ public class JitReportPrinter {
                 + " (full tree with --raw)");
             if (options.showRaw) {
                 for (RawTag child : info.rootTag.children) {
-                    printRawTag(child, "        ", options.rawDepth, true);
+                    printRawTag(child, "        ", options.rawDepth);
                 }
             }
         }
 
         section("2.4 Code cache events");
-        list("    ", "total events", info.codeCacheEventCount);
+        list("    ", info.codeCacheEventCount);
         int shown = 0;
         for (CodeCacheEntry e : info.codeCacheEvents) {
             if (shown++ >= 50) {
@@ -209,7 +206,7 @@ public class JitReportPrinter {
 
     public void printEvents(ModelInfo info) {
         header("3. EVENT TIMELINE (model.getEventListCopy())");
-        list("  ", "total events", info.eventCount);
+        list("  ", info.eventCount);
         out.print("  histogram:");
         for (Map.Entry<String, Integer> e : info.eventHistogram.entrySet()) {
             out.print(String.format("    %-16s %d", e.getKey(), e.getValue()));
@@ -246,7 +243,7 @@ public class JitReportPrinter {
             kv("  ", "largest bytecode", t.largestBytecodeSize);
             kv("  ", "earliest queued", t.earliestQueuedTime + " ms");
             kv("  ", "latest emitted", t.latestNMethodEmittedTime + " ms");
-            out.print("    compile ids      " + join(t.compileIds, 40));
+            out.print("    compile ids      " + join(t.compileIds));
         }
     }
 
@@ -296,7 +293,7 @@ public class JitReportPrinter {
         out.print("  " + THIN);
         for (MethodProfile m : methods) {
             out.print(String.format("  %-58s %5d %5d %5d %5d %8.2f %7d %7d %7d",
-                trim(m.shortName, 58), m.totalCompilations, m.c1Count, m.c2Count,
+                trim(m.shortName), m.totalCompilations, m.c1Count, m.c2Count,
                 m.failedCount, m.totalCompileTimeMs, m.inliningDecisions.size(),
                 m.virtualCallSites.size(), m.deoptimizations.size()));
         }
@@ -312,39 +309,39 @@ public class JitReportPrinter {
             shown++;
             out.print("");
             out.print(LINE);
-            printMethod(m, "  ");
+            printMethod(m);
         }
     }
 
-    private void printMethod(MethodProfile p, String ind) {
-        out.print(ind + "METHOD " + p.fullyQualifiedName);
-        kv(ind, "class", s(p.metaClassName));
-        kv(ind, "package", s(p.packageName));
-        kv(ind, "modifiers", s(p.modifierString) + " (0x" + Integer.toHexString(p.modifier) + ")");
-        kv(ind, "return type", s(p.returnTypeName));
-        kv(ind, "parameters", p.paramTypeNames.length == 0
+    private void printMethod(MethodProfile p) {
+        out.print("  " + "METHOD " + p.fullyQualifiedName);
+        kv("  ", "class", s(p.metaClassName));
+        kv("  ", "package", s(p.packageName));
+        kv("  ", "modifiers", s(p.modifierString) + " (0x" + Integer.toHexString(p.modifier) + ")");
+        kv("  ", "return type", s(p.returnTypeName));
+        kv("  ", "parameters", p.paramTypeNames.length == 0
             ? "()" : "(" + String.join(", ", p.paramTypeNames) + ")");
-        kv(ind, "constructor", p.isConstructor);
-        kv(ind, "compiled", p.isCompiled);
-        kv(ind, "source sig regex", s(p.sourceMethodSignatureRegEx));
+        kv("  ", "constructor", p.isConstructor);
+        kv("  ", "compiled", p.isCompiled);
+        kv("  ", "source sig regex", s(p.sourceMethodSignatureRegEx));
 
-        kv(ind, "compilations", p.totalCompilations + "  (C1=" + p.c1Count
+        kv("  ", "compilations", p.totalCompilations + "  (C1=" + p.c1Count
             + " C2=" + p.c2Count + " C2N=" + p.c2nCount + " osr=" + p.osrCount
             + " failed=" + p.failedCount + ")");
-        kv(ind, "compile time", String.format("total=%.2f ms  max=%.2f ms  first=%d ms  last=%d ms",
+        kv("  ", "compile time", String.format("total=%.2f ms  max=%.2f ms  first=%d ms  last=%d ms",
             p.totalCompileTimeMs, p.maxCompileTimeMs,
             p.getFirstCompileStamp(), p.getLastCompileStamp()));
 
         if (!p.queuedAttributes.isEmpty()) {
-            kv(ind, "task_queued attrs", "");
-            printAttrs(p.queuedAttributes, ind + "    ");
+            kv("  ", "task_queued attrs", "");
+            printAttrs(p.queuedAttributes, "  " + "    ");
         }
         if (!p.compiledAttributes.isEmpty()) {
-            kv(ind, "nmethod attrs", "");
-            printAttrs(p.compiledAttributes, ind + "    ");
+            kv("  ", "nmethod attrs", "");
+            printAttrs(p.compiledAttributes, "  " + "    ");
         }
 
-        kv(ind, "totals", String.format(
+        kv("  ", "totals", String.format(
             "calls=%d virtualCalls=%d inline=%d branches=%d "
                 + "runtimeTraps=%d compileTimeTraps=%d deps=%d castUp=%d "
                 + "elimAlloc=%d elimLock=%d intrinsics=%d jvms=%d lateInline=%d "
@@ -361,148 +358,148 @@ public class JitReportPrinter {
             p.deoptimizedEvents.size(), p.bytecodeOps.size(), p.dictionaryEntries.size()));
 
         if (options.showBytecode) {
-            kv(ind, "bytecode", p.bytecodeAvailable
+            kv("  ", "bytecode", p.bytecodeAvailable
                 ? (p.bytecode.size() + " instructions"
                 + (options.showRaw ? "" : "  (use --raw for the listing)"))
                 : ("unavailable" + (p.bytecodeError != null ? " (" + p.bytecodeError + ")" : "")));
             if (options.showRaw && p.bytecodeAvailable) {
                 for (BytecodeInfo bc : p.bytecode) {
                     out.print(String.format("%s    %4d  %-14s %s %s",
-                        ind, bc.offset, v(bc.mnemonic),
-                        join(bc.parameters, 40), v(bc.comment)));
+                        "  ", bc.offset, v(bc.mnemonic),
+                        join(bc.parameters), v(bc.comment)));
                 }
             }
         }
 
         for (CompilationInfo c : p.compilations) {
-            out.print(ind + "  " + THIN);
-            printCompilation(c, ind + "  ");
+            out.print("  " + "  " + THIN);
+            printCompilation(c);
         }
 
         // Runtime deoptimizations happen outside any one compilation, so they are
         // reported at method level rather than nested under a compilation.
-        printRecords(ind, "runtime deoptimizations", p.deoptimizations);
+        printRecords("  ", "runtime deoptimizations", p.deoptimizations);
     }
 
-    private void printCompilation(CompilationInfo c, String ind) {
-        out.print(ind + "COMPILATION " + v(c.signature));
-        kv(ind, "compile id", c.compileId);
-        kv(ind, "compiler", s(c.compiler) + "   level=" + c.level
+    private void printCompilation(CompilationInfo c) {
+        out.print("    " + "COMPILATION " + v(c.signature));
+        kv("    ", "compile id", c.compileId);
+        kv("    ", "compiler", s(c.compiler) + "   level=" + c.level
             + (c.compileKind != null ? "   kind=" + c.compileKind : ""));
-        kv(ind, "osr", c.osr + (c.osrBci >= 0 ? "  osr_bci=" + c.osrBci : ""));
-        kv(ind, "c2n", c.c2n);
-        kv(ind, "success", c.success + (c.failureReason != null ? "  reason=" + c.failureReason : ""));
-        kv(ind, "index", c.index);
-        kv(ind, "thread", s(c.compilerThreadName) + "  (os id=" + v(c.compilerThreadId) + ")");
-        kv(ind, "stamps", String.format("queued=%d start=%d emitted=%d duration=%d ms",
+        kv("    ", "osr", c.osr + (c.osrBci >= 0 ? "  osr_bci=" + c.osrBci : ""));
+        kv("    ", "c2n", c.c2n);
+        kv("    ", "success", c.success + (c.failureReason != null ? "  reason=" + c.failureReason : ""));
+        kv("    ", "index", c.index);
+        kv("    ", "thread", s(c.compilerThreadName) + "  (os id=" + v(c.compilerThreadId) + ")");
+        kv("    ", "stamps", String.format("queued=%d start=%d emitted=%d duration=%d ms",
             c.stampQueued, c.stampCompilationStart, c.stampNMethodEmitted, c.durationMs));
-        kv(ind, "sizes", "bytecode=" + c.bytecodeSize + "  nmethod=" + c.nmethodSize
+        kv("    ", "sizes", "bytecode=" + c.bytecodeSize + "  nmethod=" + c.nmethodSize
             + "  inlined_bytes=" + c.inlinedBytes);
-        kv(ind, "entry address", s(c.entryAddress));
-        kv(ind, "native address", s(c.nativeAddress));
-        kv(ind, "invocation", "count=" + c.count + "  iicount=" + c.iicount
+        kv("    ", "entry address", s(c.entryAddress));
+        kv("    ", "native address", s(c.nativeAddress));
+        kv("    ", "invocation", "count=" + c.count + "  iicount=" + c.iicount
             + "  backedge=" + c.backedgeCount + "  hot=" + c.hotCount
             + (c.comment != null ? "  comment=" + c.comment : ""));
-        kv(ind, "assembly", c.assembly == null
+        kv("    ", "assembly", c.assembly == null
             ? "-" : (c.assemblyArchitecture + ", " + c.assemblyBlocks + " blocks"));
-        kv(ind, "raw <task>", c.rawTask == null
+        kv("    ", "raw <task>", c.rawTask == null
             ? "-" : (c.rawTaskSize + " tags"));
 
         if (!c.taskAttributes.isEmpty()) {
-            kv(ind, "task attrs", "");
-            printAttrs(c.taskAttributes, ind + "    ");
+            kv("    ", "task attrs", "");
+            printAttrs(c.taskAttributes, "    " + "    ");
         }
         if (!c.nmethodAttributes.isEmpty()) {
-            kv(ind, "nmethod attrs", "");
-            printAttrs(c.nmethodAttributes, ind + "    ");
+            kv("    ", "nmethod attrs", "");
+            printAttrs(c.nmethodAttributes, "    " + "    ");
         }
         if (!c.taskDoneAttributes.isEmpty()) {
-            kv(ind, "task_done attrs", "");
-            printAttrs(c.taskDoneAttributes, ind + "    ");
+            kv("    ", "task_done attrs", "");
+            printAttrs(c.taskDoneAttributes, "    " + "    ");
         }
         if (c.verbose != null) {
-            kv(ind, "toStringVerbose", c.verbose);
+            kv("    ", "toStringVerbose", c.verbose);
         }
 
         if (!c.parseTrees.isEmpty()) {
-            kv(ind, "parse trees", c.parseTrees.size());
+            kv("    ", "parse trees", c.parseTrees.size());
             for (ParseInfo pi : c.parseTrees) {
-                out.print(ind + "    " + (pi.root ? "[root] " : "[inline] ")
+                out.print("    " + "    " + (pi.root ? "[root] " : "[inline] ")
                     + v(pi.methodSignature) + "  uses=" + pi.uses + " stamp=" + pi.stamp
                     + (pi.result != null ? " result=" + pi.result : "")
                     + (pi.buildIR != null ? " buildIR=" + pi.buildIR : ""));
             }
         }
         if (!c.compileThreads.isEmpty()) {
-            kv(ind, "start_compile_thread", "");
+            kv("    ", "start_compile_thread", "");
             for (StartCompileThreadInfo t : c.compileThreads) {
-                out.print(ind + "    " + t);
+                out.print("    " + "    " + t);
             }
         }
 
-        printRecords(ind, "calls", c.calls);
-        printRecords(ind, "inline", c.inlines);
-        printRecords(ind, "virtual calls", c.virtualCalls);
-        printRecords(ind, "direct/virtual call markers", c.directCalls);
-        printRecords(ind, "predicted calls", c.predictedCalls);
-        printRecords(ind, "intrinsics", c.intrinsics);
-        printRecords(ind, "branches", c.branches);
-        printRecords(ind, "traps", c.traps);
-        printRecords(ind, "dependencies", c.dependencies);
-        printRecords(ind, "cast_up", c.castUps);
-        printRecords(ind, "eliminate_allocation", c.eliminateAllocations);
-        printRecords(ind, "eliminate_lock", c.eliminateLocks);
-        printRecords(ind, "hot_throw", c.hotThrows);
-        printRecords(ind, "assert_null", c.assertNulls);
-        printRecords(ind, "inline_level_discount", c.inlineLevelDiscounts);
-        printRecords(ind, "observe", c.observes);
-        printRecords(ind, "jvms", c.jvmStarts);
-        printRecords(ind, "late_inline", c.lateInlines);
-        printRecords(ind, "failure", c.failures);
-        printRecords(ind, "make_not_entrant", c.makeNotEntrants);
-        printRecords(ind, "deoptimized", c.deoptimizedEvents);
-        printRecords(ind, "regalloc", c.regallocs);
-        printRecords(ind, "phases", c.phases);
-        printRecords(ind, "code_cache snapshots", c.codeCacheSnapshots);
-        printRecords(ind, "bytecode ops", c.bytecodeOps);
-        printRecords(ind, "dictionary", c.dictionaryEntries);
-        printRecords(ind, "parse_done", c.parseDone);
-        printRecords(ind, "task_done", c.taskDone);
+        printRecords("    ", "calls", c.calls);
+        printRecords("    ", "inline", c.inlines);
+        printRecords("    ", "virtual calls", c.virtualCalls);
+        printRecords("    ", "direct/virtual call markers", c.directCalls);
+        printRecords("    ", "predicted calls", c.predictedCalls);
+        printRecords("    ", "intrinsics", c.intrinsics);
+        printRecords("    ", "branches", c.branches);
+        printRecords("    ", "traps", c.traps);
+        printRecords("    ", "dependencies", c.dependencies);
+        printRecords("    ", "cast_up", c.castUps);
+        printRecords("    ", "eliminate_allocation", c.eliminateAllocations);
+        printRecords("    ", "eliminate_lock", c.eliminateLocks);
+        printRecords("    ", "hot_throw", c.hotThrows);
+        printRecords("    ", "assert_null", c.assertNulls);
+        printRecords("    ", "inline_level_discount", c.inlineLevelDiscounts);
+        printRecords("    ", "observe", c.observes);
+        printRecords("    ", "jvms", c.jvmStarts);
+        printRecords("    ", "late_inline", c.lateInlines);
+        printRecords("    ", "failure", c.failures);
+        printRecords("    ", "make_not_entrant", c.makeNotEntrants);
+        printRecords("    ", "deoptimized", c.deoptimizedEvents);
+        printRecords("    ", "regalloc", c.regallocs);
+        printRecords("    ", "phases", c.phases);
+        printRecords("    ", "code_cache snapshots", c.codeCacheSnapshots);
+        printRecords("    ", "bytecode ops", c.bytecodeOps);
+        printRecords("    ", "dictionary", c.dictionaryEntries);
+        printRecords("    ", "parse_done", c.parseDone);
+        printRecords("    ", "task_done", c.taskDone);
 
         if (options.showRaw) {
             for (JVMStartInfo j : c.jvmStarts) {
                 if (j.nestedTask != null) {
-                    out.print(ind + "    nested <task> from <jvms>:");
-                    printRawTag(j.nestedTask, ind + "      ", options.rawDepth, true);
+                    out.print("    " + "    nested <task> from <jvms>:");
+                    printRawTag(j.nestedTask, "    " + "      ", options.rawDepth);
                 }
             }
             for (LateInlineInfo li : c.lateInlines) {
                 if (li.nestedTask != null) {
-                    out.print(ind + "    nested <task> from <late_inline>:");
-                    printRawTag(li.nestedTask, ind + "      ", options.rawDepth, true);
+                    out.print("    " + "    nested <task> from <late_inline>:");
+                    printRawTag(li.nestedTask, "    " + "      ", options.rawDepth);
                 }
             }
         }
 
         if (options.showRaw && c.rawTask != null) {
-            out.print(ind + "  RAW <task> tree:");
-            printRawTag(c.rawTask, ind + "    ", options.rawDepth, true);
+            out.print("    " + "  RAW <task> tree:");
+            printRawTag(c.rawTask, "    " + "    ", options.rawDepth);
         }
 
         if (options.showAssembly) {
-            out.print(ind + "  ASSEMBLY:");
+            out.print("    " + "  ASSEMBLY:");
             if (c.assembly == null) {
-                out.print(ind + "    -");
+                out.print("    " + "    -");
             } else {
                 AssemblyInfo a = snapshot(c);
-                kv(ind + "    ", "architecture", a.architecture);
-                kv(ind + "    ", "signature", s(a.signature));
-                kv(ind + "    ", "header", s(a.header));
-                kv(ind + "    ", "entry/native", v(a.entryAddress) + " / " + v(a.nativeAddress));
+                kv("    " + "    ", "architecture", a.architecture);
+                kv("    " + "    ", "signature", s(a.signature));
+                kv("    " + "    ", "header", s(a.header));
+                kv("    " + "    ", "entry/native", v(a.entryAddress) + " / " + v(a.nativeAddress));
                 for (AssemblyBlockInfo block : a.blocks) {
-                    out.print(ind + "    --- " + v(block.title) + " ---");
+                    out.print("    " + "    --- " + v(block.title) + " ---");
                     for (AssemblyInstructionInfo ins : block.instructions) {
-                        out.print(ind + "      " + ins.raw);
+                        out.print("    " + "      " + ins.raw);
                     }
                 }
             }
@@ -584,18 +581,13 @@ public class JitReportPrinter {
     //  Utilities
     // ==================================================================
 
-    private void printRawTag(RawTag t, String indent, int maxDepth, boolean enabled) {
-        if (!enabled) {
-            return;
-        }
+    private void printRawTag(RawTag t, String indent, int maxDepth) {
         printRawTag(t, indent, maxDepth, 0);
     }
 
     private void printRawTag(RawTag t, String indent, int maxDepth, int depth) {
         StringBuilder sb = new StringBuilder(indent);
-        for (int i = 0; i < depth; i++) {
-            sb.append("  ");
-        }
+        sb.append("  ".repeat(Math.max(0, depth)));
         sb.append('<').append(t.name);
         for (Map.Entry<String, String> e : t.attributes.entrySet()) {
             sb.append(' ').append(e.getKey()).append("='").append(e.getValue()).append('\'');
@@ -607,13 +599,10 @@ public class JitReportPrinter {
         out.print(sb.toString());
         if (depth >= maxDepth) {
             if (!t.children.isEmpty()) {
-                StringBuilder hidden = new StringBuilder(indent);
-                for (int i = 0; i <= depth; i++) {
-                    hidden.append("  ");
-                }
-                hidden.append("... ").append(t.children.size())
-                    .append(" child tags hidden (raise --raw-depth N)");
-                out.print(hidden.toString());
+                String hidden = indent + "  ".repeat(Math.max(0, depth + 1)) +
+                    "... " + t.children.size() +
+                    " child tags hidden (raise --raw-depth N)";
+                out.print(hidden);
             }
             return;
         }
@@ -630,19 +619,19 @@ public class JitReportPrinter {
         return n;
     }
 
-    private static String trim(String s, int max) {
+    private static String trim(String s) {
         if (s == null) return "-";
-        return s.length() <= max ? s : s.substring(0, max - 3) + "...";
+        return s.length() <= 58 ? s : s.substring(0, 58 - 3) + "...";
     }
 
-    private static String join(List<String> list, int max) {
+    private static String join(List<String> list) {
         if (list == null || list.isEmpty()) return "-";
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < list.size(); i++) {
             if (i > 0) sb.append(", ");
             sb.append(list.get(i));
-            if (sb.length() > max) {
-                return sb.substring(0, max - 3) + "...";
+            if (sb.length() > 40) {
+                return sb.substring(0, 40 - 3) + "...";
             }
         }
         return sb.toString();

@@ -28,5 +28,14 @@ public class Options {
     public boolean showBytecode = true;
     public boolean showSplitLog = true;
 
-    public LogFormat format;
+    /**
+     * Which log dialect to parse.
+     *
+     * <p>Defaults to HOTSPOT. It used to default to null, which meant every Options
+     * built by hand rather than by picocli - {@code new Options()} in ApiServer, say -
+     * reached {@link com.observe.parser.ParserFactory#create} with a null format and
+     * threw IllegalArgumentException on the first upload. picocli supplies its own
+     * default from the annotation, so this only ever matters to non-CLI callers.
+     */
+    public LogFormat format = LogFormat.HOTSPOT;
 }

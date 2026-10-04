@@ -118,6 +118,81 @@ java -cp "$CP" com.observe.Main
 java -cp "$CP" com.observe.Main --filter com.observe --raw --limit 0
 ```
 
+## HTTP API
+
+A second entry point, `com.observe.server.ApiServer`, serves the same project over
+HTTP. The CLI is untouched: this is a second entry point, not a replacement.
+
+```bash
+mvn -q package
+mvn -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt
+
+java -cp "target/classes:$(cat target/cp.txt)" com.observe.server.ApiServer [port]
+```
+
+The port defaults to `8080` and can be given as the first argument. The server binds
+`0.0.0.0`, so it is reachable from outside its own container.
+
+### Sessions
+
+| Method   | Path                             | Answer                                         |
+|----------|----------------------------------|------------------------------------------------|
+| `GET`    | `/api/health`                    | `200` readiness, session count, queue depth    |
+| `POST`   | `/api/sessions`                  | `201` already loaded, `202` queued, `503` busy |
+| `GET`    | `/api/sessions`                  | `200` summaries, newest first                  |
+| `GET`    | `/api/sessions/{id}`             | `200` state, plus the report once DONE         |
+| `DELETE` | `/api/sessions/{id}`             | `204`, and the session's files are deleted     |
+| `GET`    | `/api/sessions/{id}/attachments` | `200` attachment metadata                      |
+| `POST`   | `/api/sessions/{id}/attachments` | `201` updated summary                          |
+
+```bash
+# upload a log, then poll until it is DONE
+curl -sF log=@hotspot.log localhost:8080/api/sessions
+curl -s localhost:8080/api/sessions/s-hotspot-log-3f2a1b9c
+```
+
+**Uploads do not wait for the parse.** A log takes seconds to parse and close to a
+gigabyte of heap to do it, so a request that blocked on it would eventually be cut off
+by whatever proxy sits in front, and the client would see a failure for work that was
+still running. `POST` stores the file, hands the parse to a worker, and returns `202`
+with an id. The session then moves through:
+
+```
+PENDING -> RUNNING -> DONE
+                     -> FAILED
+```
+
+`GET /api/sessions/{id}` reports the state; the report keys only appear once the
+session is `DONE`. `?summary=1` returns the small object instead of the full report.
+
+**Ids are derived from the file's contents** - `s-hotspot-log-3f2a1b9c`, where the
+suffix is a SHA-256 prefix. Re-uploading the same bytes produces the same id, so a retry
+cannot create a second session, and the server answers `200` with the existing session
+rather than parsing the same log again. Slugifying the file name alone was not enough:
+`hotspot_second.log` and `hotspot-second.log` both reduce to `s-hotspot-second-log`,
+and because the store replaces on id, a collision silently destroyed the earlier
+session rather than failing.
+
+### Limits
+
+Parsing is bounded, because memory is the constraint and not CPU - a pool sized to the
+machine would be a pool of gigabytes.
+
+| Setting           | Value  | Why                                                 |
+|-------------------|--------|-----------------------------------------------------|
+| Concurrent parses | 1      | each one wants roughly a gigabyte of heap           |
+| Queued uploads    | 16     | past this, `POST` answers `503` instead of queueing |
+| Retained sessions | 32     | oldest completed one is evicted, files and all      |
+| Max request body  | 256 MB | a log bigger than this should be read from disk     |
+
+Sessions are held in memory and in a temp directory. A restart loses them, so a client
+holding an id across a restart gets `404`.
+
+Javalin is pinned to **6.7.0**, the last release that runs on Java 11 - 7.x requires
+Java 17. Javalin 7 also moved route registration into the config block, so upgrading
+means rewriting the route setup. It embeds Jetty 11, so there is no separate container
+to install.
+
 ## Structure
 
 | Path                              | Role                                                               |
@@ -131,6 +206,16 @@ java -cp "$CP" com.observe.Main --filter com.observe --raw --limit 0
 | `report/ReportRunner.java`        | sequences extraction and printing, owns the final summary          |
 | `report/JitReportBuilder.java`    | extracts the data out of `JITDataModel`                            |
 | `report/JitReportPrinter.java`    | formatting                                                         |
+| `server/ApiServer.java`           | HTTP entry point (Javalin): wiring, limits, lifecycle              |
+| `server/SessionRoutes.java`       | the session endpoints; every handler stays thin                    |
+| `server/dto/SessionSummary.java`  | small view of a session, for listings and polling                  |
+| `session/Session.java`            | one log and its result; immutable, with a lifecycle state          |
+| `session/SessionIds.java`         | content-addressed ids, so a re-upload is the same session          |
+| `session/SessionStore.java`       | bounded, thread-safe registry of sessions                          |
+| `session/SessionFactory.java`     | parses a log into a DONE session                                   |
+| `session/ParseExecutor.java`      | runs parses off the request thread, with a hard ceiling            |
+| `session/Workspace.java`          | uploaded files on disk, one directory per session                  |
+| `session/SessionJson.java`        | flat JSON projection of a finished session                         |
 | `model/`                          | report model (lossless): class tree, methods, compilations         |
 | `model/tags/`                     | one typed record per HotSpot log tag, all extending `model.Record` |
 | `model/asm/`                      | structured snapshot of JITWatch disassembly                        |
