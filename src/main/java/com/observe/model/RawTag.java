@@ -1,5 +1,8 @@
 package com.observe.model;
 
+import java.io.Serial;
+import java.io.Serializable;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,7 +11,9 @@ import java.util.Map;
 /**
  * Snapshot of one XML tag from a {@code <task>} tree. Nothing is discarded.
  */
-public class RawTag {
+public class RawTag implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
     public final String name;
     public final Map<String, String> attributes = new LinkedHashMap<>();
     public String text;

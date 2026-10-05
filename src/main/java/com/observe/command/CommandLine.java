@@ -5,7 +5,9 @@ import com.observe.parser.LogFormat;
 import com.observe.parser.ParseCollector;
 import com.observe.parser.ParserFactory;
 import com.observe.report.JitReportBuilder;
+import com.observe.report.JitReportPrinter;
 import com.observe.report.ReportRunner;
+import com.observe.report.ReportRunnerFactory;
 import lombok.extern.slf4j.Slf4j;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
@@ -149,8 +151,8 @@ public final class CommandLine implements Callable<Integer> {
             return EXIT_FAILED;
         }
 
-        ReportRunner runner = new ReportRunner(new JitReportBuilder(parser), logFile, options, collected);
-        runner.print();
+        ReportRunner runner = new ReportRunnerFactory(new JitReportBuilder(parser), logFile, options, collected).build();
+        runner.print(new JitReportPrinter(new JitReportPrinter.Out(), options));
 
         return EXIT_OK;
     }

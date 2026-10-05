@@ -2,7 +2,13 @@ package com.observe.command;
 
 import com.observe.parser.LogFormat;
 
-public class Options {
+import java.io.Serial;
+import java.io.Serializable;
+
+public class Options implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     public String filter;
 

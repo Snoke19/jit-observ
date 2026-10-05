@@ -1,6 +1,11 @@
 package com.observe.model;
 
-public class CodeCacheEntry {
+import java.io.Serial;
+import java.io.Serializable;
+
+public class CodeCacheEntry implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
     public String type;
     public long stamp;
     public long nativeCodeSize;

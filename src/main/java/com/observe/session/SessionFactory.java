@@ -8,6 +8,7 @@ import com.observe.parser.ParseCollector;
 import com.observe.parser.ParserFactory;
 import com.observe.report.JitReportBuilder;
 import com.observe.report.ReportRunner;
+import com.observe.report.ReportRunnerFactory;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,7 +48,7 @@ public final class SessionFactory {
             throw new SessionParseException("Failed to parse " + logFile, e);
         }
 
-        ReportRunner report = new ReportRunner(new JitReportBuilder(parser), logFile.toFile(), effective, collected);
+        ReportRunner report = new ReportRunnerFactory(new JitReportBuilder(parser), logFile.toFile(), effective, collected).build();
 
         ParserInfo info = report.getParserInfo();
         String warning = computeWarning(info);

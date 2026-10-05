@@ -1,9 +1,14 @@
 package com.observe.model;
 
+import java.io.Serial;
+import java.io.Serializable;
+
 import java.util.ArrayList;
 import java.util.List;
 
-public class PackageNode {
+public class PackageNode implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
     public String name;
     /**
      * Fully qualified name of the enclosing package, or null for a root package.

@@ -1,5 +1,8 @@
 package com.observe.model.asm;
 
+import java.io.Serial;
+import java.io.Serializable;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -8,7 +11,10 @@ import java.util.List;
  * {@code AssemblyInstruction.toString()}, so nothing is lost even if an
  * accessor is missing in a future JITWatch.
  */
-public class AssemblyInstructionInfo {
+public class AssemblyInstructionInfo implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
     /**
      * Address as a hex string, or null when unknown.
      */

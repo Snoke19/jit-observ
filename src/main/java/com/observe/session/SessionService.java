@@ -68,9 +68,6 @@ public class SessionService {
         if (session == null) {
             return new UploadResult.SessionMissing(sessionId);
         }
-        if (session.getState() != Session.State.PENDING) {
-            return new UploadResult.NotPending(session.getState());
-        }
 
         // jitwatch parser needs a File, so stage the upload in a system temp
         // file, parse it, and drop the temp file in `finally`.

@@ -1,9 +1,14 @@
 package com.observe.model;
 
+import java.io.Serial;
+import java.io.Serializable;
+
 import java.util.ArrayList;
 import java.util.List;
 
-public class ClassNode {
+public class ClassNode implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
     public String name;
     public String fullyQualifiedName;
     public boolean isInterface;

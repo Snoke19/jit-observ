@@ -2,11 +2,16 @@ package com.observe.model.tags;
 
 import com.observe.model.Record;
 
+import java.io.Serial;
+import java.io.Serializable;
+
 /**
  * A C2 loop optimization decision: one {@code <loop_tree>} (outer) or
  * {@code <loop>} (inner) tag. Raw attributes stay in the inherited {@code attrs}.
  */
-public class LoopInfo extends Record {
+public class LoopInfo extends Record implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
     /**
      * {@code idx} attribute of the loop, or -1 when absent.
      */

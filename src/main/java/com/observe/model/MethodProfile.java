@@ -3,12 +3,16 @@ package com.observe.model;
 import com.observe.model.asm.AssemblyInfo;
 import com.observe.model.tags.*;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public class MethodProfile {
+public class MethodProfile implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     // --- identity ---
     public String fullyQualifiedName;

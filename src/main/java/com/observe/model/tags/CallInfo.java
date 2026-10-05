@@ -2,9 +2,14 @@ package com.observe.model.tags;
 
 import com.observe.model.Record;
 
+import java.io.Serial;
+import java.io.Serializable;
+
 import static com.observe.util.Attrs.shortName;
 
-public class CallInfo extends Record {
+public class CallInfo extends Record implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
     public String caller;
     public String callee;
     public String methodId;

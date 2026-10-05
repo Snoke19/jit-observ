@@ -2,7 +2,12 @@ package com.observe.model.tags;
 
 import com.observe.model.Record;
 
-public class CodeCacheInfo extends Record {
+import java.io.Serial;
+import java.io.Serializable;
+
+public class CodeCacheInfo extends Record implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
     public long totalBlobs = -1;
     public long nmethods = -1;
     public long adapters = -1;

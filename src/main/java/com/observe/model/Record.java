@@ -1,12 +1,17 @@
 package com.observe.model;
 
+import java.io.Serial;
+import java.io.Serializable;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
  * Common base for all typed records: raw attributes plus bookkeeping fields.
  */
-public abstract class Record {
+public abstract class Record implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
     public String compileId;
     public int depth;
     /**

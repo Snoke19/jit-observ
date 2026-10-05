@@ -1,5 +1,7 @@
 package com.observe;
 
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.observe.controller.ApiErrors;
 import com.observe.controller.SessionController;
 import com.observe.controller.WorkspaceController;
@@ -14,6 +16,7 @@ import com.observe.workspace.WorkspaceService;
 import com.observe.workspace.WorkspaceStore;
 import io.javalin.Javalin;
 import io.javalin.config.SizeUnit;
+import io.javalin.json.JavalinJackson;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.bridge.SLF4JBridgeHandler;
 
@@ -65,6 +68,12 @@ public final class ApiServer {
         WorkspaceController workspaceController = new WorkspaceController(workspaceService);
 
         this.app = Javalin.create(config -> {
+            config.jsonMapper(new JavalinJackson(
+                new com.fasterxml.jackson.databind.ObjectMapper()
+                    .registerModule(new JavaTimeModule())
+                    .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS),
+                false
+            ));
             config.http.maxRequestSize = MAX_REQUEST_BYTES;
             config.jetty.multipartConfig.cacheDirectory(System.getProperty("java.io.tmpdir"));
             config.jetty.multipartConfig.maxFileSize(100, SizeUnit.MB);

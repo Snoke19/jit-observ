@@ -3,12 +3,16 @@ package com.observe.model;
 import com.chrisnewland.jitwatch.model.assembly.AssemblyMethod;
 import com.observe.model.tags.*;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public class CompilationInfo {
+public class CompilationInfo implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     // --- identity / status ---
     public String compileId;
@@ -91,7 +95,10 @@ public class CompilationInfo {
     public final List<TaskDoneInfo> taskDone = new ArrayList<>();
 
     // --- raw data ---
-    public AssemblyMethod assembly;
+    // Third-party JITWatch type, not Serializable. Its content is already
+    // snapshotted into the assembly* fields above and MethodProfile.assemblies,
+    // so it is excluded from persistence.
+    public transient AssemblyMethod assembly;
     public RawTag rawTask;
     public int rawTaskSize;
     public String assemblyArchitecture;

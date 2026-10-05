@@ -77,7 +77,7 @@ public final class SessionController {
             return;
         }
 
-        ctx.json(session);
+        ctx.json(session.get());
     }
 
     private void deleteById(Context ctx) {

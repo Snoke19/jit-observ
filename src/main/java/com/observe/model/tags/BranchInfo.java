@@ -2,7 +2,14 @@ package com.observe.model.tags;
 
 import com.observe.model.Record;
 
-public class BranchInfo extends Record {
+import java.io.Serial;
+import java.io.Serializable;
+
+public class BranchInfo extends Record implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
     public int targetBci = -1;
     public long taken;
     public long notTaken;

@@ -2,10 +2,15 @@ package com.observe.model.tags;
 
 import com.observe.model.Record;
 
+import java.io.Serial;
+import java.io.Serializable;
+
 /**
  * Compilation summary: {@code <task_done success='..' nmsize='..' count='..' stamp='..'/>}.
  */
-public class TaskDoneInfo extends Record {
+public class TaskDoneInfo extends Record implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
     public Boolean success;
     public int nmsize;
     public long count;
