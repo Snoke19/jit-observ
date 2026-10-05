@@ -1,113 +1,94 @@
 package com.observe.server;
 
-import com.observe.command.Options;
-import com.observe.workspace.Workspace;
-import com.observe.workspace.session.ParseExecutor;
-import com.observe.workspace.session.SessionStore;
+import com.observe.persistence.sqlite.SqliteDataSource;
+import com.observe.persistence.sqlite.SqliteSchema;
+import com.observe.persistence.sqlite.statement.JdbcTemplate;
+import com.observe.session.JavaSerializationReportSerializer;
+import com.observe.session.SessionRepository;
+import com.observe.session.SessionService;
+import com.observe.workspace.WorkspaceRepository;
+import com.observe.workspace.WorkspaceStore;
 import io.javalin.Javalin;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.javalin.config.SizeUnit;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
 
+@Slf4j
 public final class ApiServer {
 
-    private static final Logger log = LoggerFactory.getLogger(ApiServer.class);
-
-    static final int DEFAULT_PORT = 8080;
+    private static final int DEFAULT_PORT = 8080;
 
     /**
      * All interfaces, so the server is reachable from outside its own container.
      */
-    static final String HOST = "0.0.0.0";
+    private static final String HOST = "0.0.0.0";
 
     /**
-     * Ceiling on one request body.
-     *
-     * <p>This is deliberately a ceiling on a single upload, not a licence to accept
-     * one. Every byte accepted here is read from the network and written to disk before
-     * anything validates it, and the parse that follows wants around a gigabyte of heap
-     * for a log of this size, so an unbounded or very large limit turns a public
-     * endpoint into an out-of-memory button. Logs from a busy JVM do get large, hence
-     * 256 MB rather than something small - but a log bigger than this belongs on disk
-     * somewhere the server reads it from, not in an HTTP body.
+     * Maximum size of a single HTTP request.
      */
-    static final long MAX_REQUEST_BYTES = 256L * 1024 * 1024;
-
-    /**
-     * Parses allowed to run at once. Each one wants a gigabyte, so this stays small.
-     */
-    static final int PARSE_THREADS = 1;
-
-    /**
-     * Uploads that may wait for a parse thread before new ones are shed.
-     */
-    static final int PARSE_QUEUE = 16;
-
-    /**
-     * Sessions retained. The store evicts the oldest completed one past this.
-     */
-    static final int SESSION_CAPACITY = 32;
+    private static final long MAX_REQUEST_BYTES = 256L * 1024 * 1024;
 
     private final Javalin app;
-    private final ParseExecutor executor;
 
-    public ApiServer(Workspace workspace) {
-        this(workspace, new Options());
-    }
+    public ApiServer() throws SQLException, IOException {
 
-    public ApiServer(Workspace workspace, Options options) {
-        SessionStore store = new SessionStore(SESSION_CAPACITY, evicted -> {
-            try {
-                workspace.deleteSession(evicted.getId());
-            } catch (RuntimeException e) {
-                log.warn("Could not delete workspace files for {}", evicted.getId(), e);
-            }
-        });
-        this.executor = new ParseExecutor(store, options, PARSE_THREADS, PARSE_QUEUE);
+        SqliteDataSource dataSource = new SqliteDataSource(Path.of("data", "jit-observ.db"));
+        dataSource.initialize();
+        try (Connection connection = dataSource.openConnection()) {
+            SqliteSchema.initialize(connection);
+        }
+
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        SessionRepository sessionRepository = new SessionRepository(jdbc);
+        WorkspaceRepository workspaceRepository = new WorkspaceRepository(jdbc, sessionRepository);
+
+        SessionService sessionService = new SessionService(
+            WorkspaceStore.atPath(Path.of("data", "workspaces")),
+            sessionRepository,
+            workspaceRepository,
+            new JavaSerializationReportSerializer()
+        );
+
+        SessionController sessionController = new SessionController(sessionService);
 
         this.app = Javalin.create(config -> {
             config.http.maxRequestSize = MAX_REQUEST_BYTES;
+            config.jetty.multipartConfig.cacheDirectory(System.getProperty("java.io.tmpdir"));
+            config.jetty.multipartConfig.maxFileSize(100, SizeUnit.MB);
+            config.jetty.multipartConfig.maxInMemoryFileSize(10, SizeUnit.MB);
+            config.jetty.multipartConfig.maxTotalRequestSize(100, SizeUnit.MB);
 
-            new SessionRoutes(store, workspace, executor).register(config.routes);
+            sessionController.register(config.routes);
         });
     }
 
     public void start(int port) {
         app.start(HOST, port);
-        log.info("JIT Observatory API listening on http://{}:{}", HOST, port);
-        log.info("Parses: {} concurrent, {} queued, {} sessions retained", PARSE_THREADS, PARSE_QUEUE, SESSION_CAPACITY);
+        log.info("JIT Observatory API listening on http://localhost:{} (bound to {})", port, HOST);
     }
 
     public void stop() {
         app.stop();
-        executor.shutdown();
     }
 
-    public static void main(String[] args) throws IOException {
-        int port = port(args);
-
-        Workspace workspace = Workspace.initTempFolder();
-        ApiServer server = new ApiServer(workspace);
+    public static void main(String[] args) throws SQLException, IOException {
+        int port = resolvePort(args);
+        ApiServer server = new ApiServer();
         server.start(port);
-
-        log.info("Workspace: {}", workspace.root());
 
         Runtime.getRuntime().addShutdownHook(new Thread(server::stop, "api-shutdown"));
     }
 
-    /**
-     * Port from the first argument, or the default. Anything invalid is a usage error.
-     */
-    private static int port(String[] args) {
-        if (args.length == 0) {
-            return DEFAULT_PORT;
-        }
+    private static int resolvePort(String[] args) {
+        if (args.length == 0) return DEFAULT_PORT;
+
         try {
             int port = Integer.parseInt(args[0]);
-            if (port < 1 || port > 65535) {
-                throw new NumberFormatException(args[0]);
-            }
+            if (port < 1 || port > 65535) throw new NumberFormatException(args[0]);
             return port;
         } catch (NumberFormatException e) {
             log.error("Not a valid port: {}", args[0]);

@@ -1,6 +1,8 @@
 package com.observe.server.dto;
 
-import com.observe.workspace.session.Session;
+import com.observe.report.ReportRunner;
+import com.observe.session.Session;
+import com.observe.session.SessionReport;
 
 public final class SessionSummary {
 
@@ -25,9 +27,10 @@ public final class SessionSummary {
         this.warning = session.getWarning();
         this.error = session.getError();
 
-        if (session.isDone() && session.getReport() != null) {
-            this.methodCount = session.getReport().getMethods().size();
-            this.compiledMethodCount = (int) session.getReport().getMethods().stream().filter(m -> m.isCompiled).count();
+        ReportRunner report = session instanceof SessionReport sessionReport ? sessionReport.getReport() : null;
+        if (session.isDone() && report != null) {
+            this.methodCount = report.getMethods().size();
+            this.compiledMethodCount = (int) report.getMethods().stream().filter(m -> m.isCompiled).count();
         } else {
             this.methodCount = 0;
             this.compiledMethodCount = 0;

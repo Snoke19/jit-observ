@@ -185,43 +185,62 @@ machine would be a pool of gigabytes.
 | Retained sessions | 32     | oldest completed one is evicted, files and all      |
 | Max request body  | 256 MB | a log bigger than this should be read from disk     |
 
-Sessions are held in memory and in a temp directory. A restart loses them, so a client
-holding an id across a restart gets `404`.
+Session metadata and completed reports survive restarts. SQLite stores session state
+and a relative `reports/<id>.bin` path; the versioned, compressed report snapshot lives
+in the filesystem (never as a SQLite BLOB). Sessions that were `PENDING` or `RUNNING`
+when the process stopped are restored as `FAILED`, while completed reports are loaded
+back into `Session.report`. Missing, corrupt, temporary, and orphan report files are
+reconciled at startup.
 
-Javalin is pinned to **6.7.0**, the last release that runs on Java 11 - 7.x requires
-Java 17. Javalin 7 also moved route registration into the config block, so upgrading
-means rewriting the route setup. It embeds Jetty 11, so there is no separate container
+The default storage layout is `data/jit-observ.db` and `data/reports/`. Both paths can
+be overridden with JVM system properties:
+
+```bash
+java -Djit-observ.storage.database=/path/to/jit-observ.db \
+     -Djit-observ.storage.reports=/path/to/reports \
+     -cp "target/classes:$(cat target/cp.txt)" com.observe.server.ApiServer
+```
+
+Javalin is pinned to **7.2.3** and runs on Java 17. Route registration lives inside
+the Javalin configuration block; Jetty is embedded, so there is no separate container
 to install.
 
 ## Structure
 
-| Path                              | Role                                                               |
-|-----------------------------------|--------------------------------------------------------------------|
-| `Main.java`                       | 12-line launcher: hands `args` to picocli and exits                |
-| `command/CommandLine.java`        | the `@Command` declaration - options, help, exit codes             |
-| `command/Options.java`            | the parsed settings, passed down to the printer                    |
-| `parser/ParserFactory.java`       | maps a `LogFormat` to a JITWatch `ILogParser`                      |
-| `parser/ParseCollector.java`      | JITWatch parsing callbacks (log messages, parse errors)            |
-| `parser/LogFormat.java`           | the supported log formats                                          |
-| `report/ReportRunner.java`        | sequences extraction and printing, owns the final summary          |
-| `report/JitReportBuilder.java`    | extracts the data out of `JITDataModel`                            |
-| `report/JitReportPrinter.java`    | formatting                                                         |
-| `server/ApiServer.java`           | HTTP entry point (Javalin): wiring, limits, lifecycle              |
-| `server/SessionRoutes.java`       | the session endpoints; every handler stays thin                    |
-| `server/dto/SessionSummary.java`  | small view of a session, for listings and polling                  |
-| `session/Session.java`            | one log and its result; immutable, with a lifecycle state          |
-| `session/SessionIds.java`         | content-addressed ids, so a re-upload is the same session          |
-| `session/SessionStore.java`       | bounded, thread-safe registry of sessions                          |
-| `session/SessionFactory.java`     | parses a log into a DONE session                                   |
-| `session/ParseExecutor.java`      | runs parses off the request thread, with a hard ceiling            |
-| `session/Workspace.java`          | uploaded files on disk, one directory per session                  |
-| `session/SessionJson.java`        | flat JSON projection of a finished session                         |
-| `model/`                          | report model (lossless): class tree, methods, compilations         |
-| `model/tags/`                     | one typed record per HotSpot log tag, all extending `model.Record` |
-| `model/asm/`                      | structured snapshot of JITWatch disassembly                        |
-| `util/Attrs.java`                 | forgiving readers for the attribute maps on each record            |
-| `src/main/resources/logback.xml`  | keeps diagnostics on stderr and undecorated                        |
-| `src/main/java/com/observe/test/` | small driver used to produce a log                                 |
+| Path                                         | Role                                                               |
+|----------------------------------------------|--------------------------------------------------------------------|
+| `Main.java`                                  | 12-line launcher: hands `args` to picocli and exits                |
+| `command/CommandLine.java`                   | the `@Command` declaration - options, help, exit codes             |
+| `command/Options.java`                       | the parsed settings, passed down to the printer                    |
+| `parser/ParserFactory.java`                  | maps a `LogFormat` to a JITWatch `ILogParser`                      |
+| `parser/ParseCollector.java`                 | JITWatch parsing callbacks (log messages, parse errors)            |
+| `parser/LogFormat.java`                      | the supported log formats                                          |
+| `report/ReportRunner.java`                   | sequences extraction and printing, owns the final summary          |
+| `report/JitReportBuilder.java`               | extracts the data out of `JITDataModel`                            |
+| `report/JitReportPrinter.java`               | formatting                                                         |
+| `server/ApiServer.java`                      | HTTP entry point (Javalin): wiring, limits, lifecycle              |
+| `server/SessionRoutes.java`                  | HTTP endpoints; hands lifecycle work to `SessionService`           |
+| `server/dto/SessionSummary.java`             | small view of a session, for listings and polling                  |
+| `server/dto/SessionDetails.java`             | full response, including the persisted report data                 |
+| `workspaceStale/session/Session.java`        | one log and its result; immutable, with a lifecycle state          |
+| `workspaceStale/session/SessionIds.java`     | content-addressed ids, so a re-upload is the same session          |
+| `workspaceStale/session/SessionStore.java`   | bounded, thread-safe runtime registry of sessions                  |
+| `workspaceStale/session/SessionService.java` | session lifecycle and persistence coordination                     |
+| `workspaceStale/session/SessionFactory.java` | parses a log into a DONE session                                   |
+| `workspaceStale/session/ParseExecutor.java`  | bounded parsing off the HTTP request thread                        |
+| `workspaceStale/Workspace.java`              | uploaded files on disk, one directory per session                  |
+| `persistence/SessionPersistence.java`        | coordinates SQLite metadata and report-file recovery               |
+| `persistence/TransactionManager.java`        | owns SQLite commit/rollback boundaries                             |
+| `persistence/session/SessionRepository.java` | prepared-statement metadata access                                 |
+| `persistence/report/ReportStorage.java`      | atomic filesystem report storage                                   |
+| `persistence/report/ReportBinaryCodec.java`  | versioned ReportRunner snapshot codec                              |
+| `persistence/sqlite/SqliteDataSource.java`   | unpooled SQLite connections and schema initialization              |
+| `model/`                                     | report model (lossless): class tree, methods, compilations         |
+| `model/tags/`                                | one typed record per HotSpot log tag, all extending `model.Record` |
+| `model/asm/`                                 | structured snapshot of JITWatch disassembly                        |
+| `util/Attrs.java`                            | forgiving readers for the attribute maps on each record            |
+| `src/main/resources/logback.xml`             | keeps diagnostics on stderr and undecorated                        |
+| `src/main/java/com/observe/test/`            | small driver used to produce a log                                 |
 
 The package split keeps the three concerns apart: `command` turns `String[]` into
 `Options`, `parser` owns everything to do with JITWatch handing us the log, and

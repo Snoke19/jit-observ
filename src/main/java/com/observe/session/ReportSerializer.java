@@ -1,0 +1,14 @@
+package com.observe.session;
+
+import com.observe.report.ReportRunner;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+public interface ReportSerializer {
+
+    void write(ReportRunner report, OutputStream out) throws IOException;
+
+    ReportRunner read(InputStream in) throws IOException;
+}

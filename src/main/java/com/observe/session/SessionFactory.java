@@ -1,4 +1,4 @@
-package com.observe.workspace.session;
+package com.observe.session;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.command.Options;
@@ -11,19 +11,18 @@ import com.observe.report.ReportRunner;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 
 public final class SessionFactory {
 
     private SessionFactory() {
-        // static factory
     }
 
-    public static Session parse(String id, String name, Path logFile)
-        throws SessionParseException {
+    public static SessionReport parse(String id, String name, Path logFile) throws SessionParseException {
         return parse(id, name, logFile, new Options());
     }
 
-    public static Session parse(String id, String name, Path logFile, Options options) throws SessionParseException {
+    public static SessionReport parse(String id, String name, Path logFile, Options options) throws SessionParseException {
         if (id == null || id.isBlank()) {
             throw new SessionParseException("session id is null or blank");
         }
@@ -54,7 +53,15 @@ public final class SessionFactory {
         String warning = computeWarning(info);
         Session.Status status = info.hasParseError ? Session.Status.ERROR : (warning == null ? Session.Status.OK : Session.Status.WARN);
 
-        return Session.done(id, name, logFile, report, status, warning);
+        return SessionReport.builder()
+            .id(id)
+            .name(name)
+            .loadedAt(Instant.now())
+            .state(Session.State.DONE)
+            .status(status)
+            .warning(warning)
+            .report(report)
+            .build();
     }
 
     private static String computeWarning(ParserInfo info) {
