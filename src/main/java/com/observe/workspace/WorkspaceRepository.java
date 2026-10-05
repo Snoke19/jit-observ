@@ -130,16 +130,11 @@ public final class WorkspaceRepository {
     }
 
     public List<Workspace> findAll() {
-        log.debug("Finding all workspaces");
-
-        List<Workspace> workspaces = jdbcTemplate.query(
+        return jdbcTemplate.query(
             GET_ALL,
             ps -> {
             },
             this::mapAllWorkspaces).orElse(List.of());
-
-        log.debug("Loaded {} workspace(s)", workspaces.size());
-        return workspaces;
     }
 
     private Workspace mapWorkspace(ResultSet rs) throws SQLException {

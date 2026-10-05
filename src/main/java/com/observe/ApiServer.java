@@ -15,6 +15,7 @@ import com.observe.workspace.WorkspaceStore;
 import io.javalin.Javalin;
 import io.javalin.config.SizeUnit;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.bridge.SLF4JBridgeHandler;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -53,7 +54,7 @@ public final class ApiServer {
         WorkspaceStore workspaceStore = WorkspaceStore.atPath(Path.of("data", "workspaces"));
 
         SessionService sessionService = new SessionService(
-                workspaceStore,
+            workspaceStore,
             sessionRepository,
             workspaceRepository,
             new JavaSerializationReportSerializer()
@@ -86,6 +87,9 @@ public final class ApiServer {
     }
 
     public static void main(String[] args) throws SQLException, IOException {
+        SLF4JBridgeHandler.removeHandlersForRootLogger();
+        SLF4JBridgeHandler.install();
+
         int port = resolvePort(args);
         ApiServer server = new ApiServer();
         server.start(port);

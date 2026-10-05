@@ -22,62 +22,36 @@ public final class SqliteDataSource {
         this.databasePath = Objects.requireNonNull(databasePath, "databasePath")
             .toAbsolutePath()
             .normalize();
-
         this.jdbcUrl = "jdbc:sqlite:" + this.databasePath;
-
-        log.debug("Created SQLite data source: databasePath={}, jdbcUrl={}", this.databasePath, this.jdbcUrl);
     }
 
     public void initialize() throws SQLException {
-        log.debug("Initializing SQLite data source...");
-        log.debug("Database path: {}", databasePath);
-        log.debug("Database exists before initialization: {}", Files.exists(databasePath));
-
+        log.info("SQLite DataSource — initializing: path={}", databasePath);
         try {
             Path parent = databasePath.getParent();
-
             if (parent != null) {
-                log.debug("Ensuring database directory exists: {}", parent);
                 Files.createDirectories(parent);
             }
-
-            log.debug("SQLite data source initialized: databasePath={}, exists={}", databasePath, Files.exists(databasePath));
+            log.info("SQLite DataSource — ready: path={}, exists={}",
+                databasePath, Files.exists(databasePath));
         } catch (Exception e) {
-
-            log.error("Failed to initialize SQLite data source: databasePath={}", databasePath, e);
+            log.error("SQLite DataSource — initialization failed: path={}", databasePath, e);
             throw new SQLException("Unable to create SQLite database directory: " + databasePath, e);
         }
     }
 
     public Connection openConnection() throws SQLException {
-        log.debug("Opening SQLite connection: jdbcUrl={}, databasePath={}", jdbcUrl, databasePath);
-
         long startNanos = System.nanoTime();
         Connection connection = DriverManager.getConnection(jdbcUrl);
-        long elapsedMicros = (System.nanoTime() - startNanos) / 1_000;
-
-        log.debug("SQLite connection opened: connection={}, elapsed={} μs, autoCommit={}, readOnly={}, closed={}",
-            connection, elapsedMicros, connection.getAutoCommit(), connection.isReadOnly(), connection.isClosed()
-        );
-
         try {
             configureConnection(connection);
-
-            log.debug("SQLite connection configured successfully: connection={}, catalog={}, schema={}",
-                connection, connection.getCatalog(), connection.getSchema()
-            );
-
+            log.debug("SQLite connection acquired in {} μs", (System.nanoTime() - startNanos) / 1_000);
             return connection;
         } catch (SQLException e) {
-            log.error("Failed to configure SQLite connection: connection={}, databasePath={}", connection, databasePath, e);
-
+            log.error("SQLite connection configuration failed", e);
             try {
-                log.debug("Closing SQLite connection after configuration failure: connection={}", connection);
                 connection.close();
-                log.debug("SQLite connection closed after configuration failure: connection={}", connection);
             } catch (SQLException closeError) {
-
-                log.error("Failed to close SQLite connection after configuration failure: connection={}", connection, closeError);
                 e.addSuppressed(closeError);
             }
             throw e;
@@ -85,23 +59,13 @@ public final class SqliteDataSource {
     }
 
     private static void configureConnection(Connection connection) throws SQLException {
-        log.debug("Configuring SQLite connection: connection={}", connection);
-
         try (Statement statement = connection.createStatement()) {
-
-            log.debug("Applying PRAGMA foreign_keys = ON");
             statement.execute("PRAGMA foreign_keys = ON");
-
-            log.debug("Applying PRAGMA busy_timeout = {}", BUSY_TIMEOUT_MILLIS);
             statement.execute("PRAGMA busy_timeout = " + BUSY_TIMEOUT_MILLIS);
-
-            log.debug("Applying PRAGMA journal_mode = WAL");
             statement.execute("PRAGMA journal_mode = WAL");
-
-            log.debug("Applying PRAGMA synchronous = NORMAL");
             statement.execute("PRAGMA synchronous = NORMAL");
         }
-
-        log.debug("SQLite connection configuration completed: connection={}", connection);
+        log.trace("PRAGMAs applied: foreign_keys=ON, busy_timeout={}ms, journal_mode=WAL, synchronous=NORMAL",
+            BUSY_TIMEOUT_MILLIS);
     }
 }

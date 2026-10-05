@@ -1,6 +1,7 @@
 package com.observe.persistence.sqlite.statement;
 
 import com.observe.persistence.sqlite.SqliteDataSource;
+import lombok.extern.slf4j.Slf4j;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+@Slf4j
 public final class JdbcTemplate {
 
     private final SqliteDataSource dataSource;
@@ -44,11 +46,15 @@ public final class JdbcTemplate {
     }
 
     public int update(Connection connection, String sql, StatementBinder binder) {
+        log.debug("Executing SQL update [{}]", inline(sql));
+        //noinspection SqlSourceToSinkFlow
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             binder.bind(ps);
-            return ps.executeUpdate();
+            int affected = ps.executeUpdate();
+            log.debug("SQL update affected {} row(s)", affected);
+            return affected;
         } catch (SQLException e) {
-            throw new RepositoryException("Update failed: " + sql, e);
+            throw new RepositoryException("Update failed: " + inline(sql), e);
         }
     }
 
@@ -63,13 +69,22 @@ public final class JdbcTemplate {
     }
 
     public <T> T query(Connection connection, String sql, StatementBinder binder, ResultSetExtractor<T> extractor) {
+        log.debug("Executing SQL query [{}]", inline(sql));
+
+        //noinspection SqlSourceToSinkFlow
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             binder.bind(ps);
             try (ResultSet rs = ps.executeQuery()) {
-                return extractor.extract(rs);
+                T result = extractor.extract(rs);
+                log.debug("SQL query returned [{}]", result == null ? "empty" : "result present");
+                return result;
             }
         } catch (SQLException e) {
-            throw new RepositoryException("Query failed: " + sql, e);
+            throw new RepositoryException("Query failed: " + inline(sql), e);
         }
+    }
+
+    private static String inline(String sql) {
+        return sql.replaceAll("\\s+", " ").strip();
     }
 }

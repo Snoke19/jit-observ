@@ -26,6 +26,7 @@
 
         <lombok.version>1.18.48</lombok.version>
 
+        <jul-to-slf4j.version>2.0.20</jul-to-slf4j.version>
         <slf4j-api.version>2.0.20</slf4j-api.version>
         <logback-classic.version>1.6.4</logback-classic.version>
         <liquibase.version>5.0.4</liquibase.version>
@@ -87,6 +88,12 @@
             <scope>provided</scope>
         </dependency>
 
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>jul-to-slf4j</artifactId>
+            <version>${jul-to-slf4j.version}</version>
+            <scope>compile</scope>
+        </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>

@@ -1,10 +1,12 @@
 package com.observe.workspace;
 
+import com.observe.controller.dto.WorkspaceDto;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Slf4j
 public class WorkspaceService {
@@ -22,8 +24,16 @@ public class WorkspaceService {
         return workspaceRepository.save(name, description);
     }
 
-    public List<Workspace> findAll() {
-        return workspaceRepository.findAll();
+    public List<WorkspaceDto> findAll() {
+        return workspaceRepository.findAll().stream()
+            .map(data -> WorkspaceDto.builder()
+                .id(data.getId())
+                .name(data.getName())
+                .description(data.getDescription())
+                .createdAt(data.getCreatedAt())
+                .sessionsCount(data.getSessions().size())
+                .build())
+            .collect(Collectors.toList());
     }
 
     public Optional<Workspace> findById(String id) {

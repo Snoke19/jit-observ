@@ -1,5 +1,6 @@
 package com.observe.controller;
 
+import com.observe.controller.dto.WorkspaceDto;
 import com.observe.controller.dto.WorkspaceRequest;
 import com.observe.workspace.Workspace;
 import com.observe.workspace.WorkspaceService;
@@ -60,7 +61,7 @@ public final class WorkspaceController {
     }
 
     private void getAll(Context ctx) {
-        List<Workspace> workspace = workspaceService.findAll();
+        List<WorkspaceDto> workspace = workspaceService.findAll();
 
         ctx.json(workspace);
     }

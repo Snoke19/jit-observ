@@ -41,7 +41,7 @@ public final class TransactionManager {
         try {
             originalAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
-            log.debug("Transaction started (autoCommit restored to {} on exit)", originalAutoCommit);
+            log.trace("Transaction started (autoCommit restored to {} on exit)", originalAutoCommit);
         } catch (SQLException e) {
             throw new RepositoryException("Failed to configure transaction", e);
         }
@@ -49,7 +49,7 @@ public final class TransactionManager {
         try {
             T result = callback.execute(connection);
             connection.commit();
-            log.debug("Transaction committed");
+            log.trace("Transaction committed");
             return result;
         } catch (Throwable failure) {
             log.debug("Transaction failed, rolling back: {}", failure.toString());
@@ -63,9 +63,10 @@ public final class TransactionManager {
     private static void rollback(Connection connection, Throwable failure) {
         try {
             connection.rollback();
-            log.debug("Rollback succeeded");
+            log.trace("Rollback succeeded");
         } catch (Throwable rollbackError) {
-            log.error("Rollback failed; original failure will be rethrown with this suppressed", rollbackError);
+            log.error("Rollback failed; original failure will be rethrown with this suppressed",
+                rollbackError);
             failure.addSuppressed(rollbackError);
         }
     }
@@ -74,7 +75,8 @@ public final class TransactionManager {
         try {
             connection.setAutoCommit(originalAutoCommit);
         } catch (SQLException e) {
-            log.warn("Failed to restore autoCommit={} before closing; harmless for non-pooled connections, but a leak risk with connection pooling",
+            log.warn("Failed to restore autoCommit={} before closing; "
+                    + "harmless for non-pooled connections, but a leak risk with connection pooling",
                 originalAutoCommit, e);
         }
     }

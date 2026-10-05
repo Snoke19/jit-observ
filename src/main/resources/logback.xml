@@ -3,20 +3,16 @@
 <configuration>
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <target>System.out</target>
-        <withJansi>true</withJansi>
         <encoder>
-            <pattern>
-                %d{yyyy-MM-dd HH:mm:ss.SSS} %highlight(%-5level) [%thread] %cyan(%logger{40}) - %msg%n
-            </pattern>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %highlight(%-5level) [%thread] %cyan(%logger{40}) - %msg%n</pattern>
         </encoder>
     </appender>
 
-    <!-- Application -->
     <logger name="com.observe" level="DEBUG"/>
 
-    <!-- Frameworks -->
     <logger name="io.javalin" level="INFO"/>
     <logger name="org.eclipse.jetty" level="INFO"/>
+    <logger name="liquibase" level="INFO"/>
 
     <root level="INFO">
         <appender-ref ref="CONSOLE"/>
