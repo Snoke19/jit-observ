@@ -1,12 +1,15 @@
-package com.observe.server;
+package com.observe;
 
+import com.observe.controller.SessionController;
+import com.observe.controller.WorkspaceController;
+import com.observe.persistence.sqlite.LiquibaseMigrator;
 import com.observe.persistence.sqlite.SqliteDataSource;
-import com.observe.persistence.sqlite.SqliteSchema;
 import com.observe.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.session.JavaSerializationReportSerializer;
 import com.observe.session.SessionRepository;
 import com.observe.session.SessionService;
 import com.observe.workspace.WorkspaceRepository;
+import com.observe.workspace.WorkspaceService;
 import com.observe.workspace.WorkspaceStore;
 import io.javalin.Javalin;
 import io.javalin.config.SizeUnit;
@@ -39,21 +42,25 @@ public final class ApiServer {
         SqliteDataSource dataSource = new SqliteDataSource(Path.of("data", "jit-observ.db"));
         dataSource.initialize();
         try (Connection connection = dataSource.openConnection()) {
-            SqliteSchema.initialize(connection);
+            LiquibaseMigrator.migrate(connection);
         }
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         SessionRepository sessionRepository = new SessionRepository(jdbc);
         WorkspaceRepository workspaceRepository = new WorkspaceRepository(jdbc, sessionRepository);
 
+        WorkspaceStore workspaceStore = WorkspaceStore.atPath(Path.of("data", "workspaces"));
+
         SessionService sessionService = new SessionService(
-            WorkspaceStore.atPath(Path.of("data", "workspaces")),
+                workspaceStore,
             sessionRepository,
             workspaceRepository,
             new JavaSerializationReportSerializer()
         );
 
+        WorkspaceService workspaceService = new WorkspaceService(workspaceRepository, workspaceStore);
         SessionController sessionController = new SessionController(sessionService);
+        WorkspaceController workspaceController = new WorkspaceController(workspaceService);
 
         this.app = Javalin.create(config -> {
             config.http.maxRequestSize = MAX_REQUEST_BYTES;
@@ -63,6 +70,7 @@ public final class ApiServer {
             config.jetty.multipartConfig.maxTotalRequestSize(100, SizeUnit.MB);
 
             sessionController.register(config.routes);
+            workspaceController.register(config.routes);
         });
     }
 

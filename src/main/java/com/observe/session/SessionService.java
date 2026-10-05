@@ -1,6 +1,6 @@
 package com.observe.session;
 
-import com.observe.server.dto.SessionSummary;
+import com.observe.controller.dto.SessionSummary;
 import com.observe.workspace.FileSlot;
 import com.observe.workspace.WorkspaceRepository;
 import com.observe.workspace.WorkspaceStore;
@@ -32,6 +32,11 @@ public class SessionService {
         this.sessionRepository = Objects.requireNonNull(sessionRepository, "sessionRepository");
         this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
         this.reportSerializer = Objects.requireNonNull(reportSerializer, "reportSerializer");
+    }
+
+    public Optional<Session> create(String workspaceId) {
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        return workspaceRepository.createSession(workspaceId);
     }
 
     public Optional<Session> findById(String id) {

@@ -1,28 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-    Diagnostics go to stderr, undecorated.
 
-    Logback's built-in default would write to System.out with a timestamp,
-    thread, level and logger name in front of every line. That is wrong for
-    this tool twice over: the report IS stdout, and a log line spliced into
-    the middle of it corrupts the output for anything parsing it.
-
-    Keep the message plain and the stream separate. Raise the level to DEBUG
-    for a verbose run:
-
-        java -Dlogback.configurationFile=logback-debug.xml ...
--->
 <configuration>
-
-    <appender name="STDERR" class="ch.qos.logback.core.ConsoleAppender">
-        <target>System.err</target>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <target>System.out</target>
+        <withJansi>true</withJansi>
         <encoder>
-            <pattern>%msg%n</pattern>
+            <pattern>
+                %d{yyyy-MM-dd HH:mm:ss.SSS} %highlight(%-5level) [%thread] %cyan(%logger{40}) - %msg%n
+            </pattern>
         </encoder>
     </appender>
 
-    <root level="INFO">
-        <appender-ref ref="STDERR"/>
-    </root>
+    <!-- Application -->
+    <logger name="com.observe" level="DEBUG"/>
 
+    <!-- Frameworks -->
+    <logger name="io.javalin" level="INFO"/>
+    <logger name="org.eclipse.jetty" level="INFO"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
 </configuration>

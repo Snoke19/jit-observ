@@ -120,14 +120,14 @@ java -cp "$CP" com.observe.Main --filter com.observe --raw --limit 0
 
 ## HTTP API
 
-A second entry point, `com.observe.server.ApiServer`, serves the same project over
+A second entry point, `com.observe.ApiServer`, serves the same project over
 HTTP. The CLI is untouched: this is a second entry point, not a replacement.
 
 ```bash
 mvn -q package
 mvn -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt
 
-java -cp "target/classes:$(cat target/cp.txt)" com.observe.server.ApiServer [port]
+java -cp "target/classes:$(cat target/cp.txt)" com.observe.ApiServer [port]
 ```
 
 The port defaults to `8080` and can be given as the first argument. The server binds
@@ -198,7 +198,7 @@ be overridden with JVM system properties:
 ```bash
 java -Djit-observ.storage.database=/path/to/jit-observ.db \
      -Djit-observ.storage.reports=/path/to/reports \
-     -cp "target/classes:$(cat target/cp.txt)" com.observe.server.ApiServer
+     -cp "target/classes:$(cat target/cp.txt)" com.observe.ApiServer
 ```
 
 Javalin is pinned to **7.2.3** and runs on Java 17. Route registration lives inside

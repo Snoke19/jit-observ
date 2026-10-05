@@ -1,9 +1,10 @@
 package com.observe.workspace;
 
-public final class WorkspaceSQL {
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
-    private WorkspaceSQL() {
-    }
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class WorkspaceSQL {
 
     public static final String GET_BY_ID = """
         SELECT
@@ -26,5 +27,28 @@ public final class WorkspaceSQL {
             created_at
         )
         VALUES (?, ?, ?, ?)
+        """;
+
+    public static final String UPDATE = """
+        UPDATE workspaces
+        SET name = ?, description = ?
+        WHERE id = ?
+        """;
+
+    public static final String DELETE_BY_ID = """
+        DELETE FROM workspaces
+        WHERE id = ?
+        """;
+
+    public static final String GET_ALL = """
+        SELECT
+            w.id,
+            w.name,
+            w.description,
+            w.created_at,
+            s.id AS session_id
+        FROM workspaces w
+        LEFT JOIN sessions s ON s.workspace_id = w.id
+        ORDER BY w.created_at, w.id, s.created_at DESC
         """;
 }

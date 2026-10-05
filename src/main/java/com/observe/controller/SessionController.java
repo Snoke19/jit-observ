@@ -1,6 +1,6 @@
-package com.observe.server;
+package com.observe.controller;
 
-import com.observe.server.dto.SessionSummary;
+import com.observe.controller.dto.SessionSummary;
 import com.observe.session.Session;
 import com.observe.session.SessionService;
 import com.observe.session.UploadResult;
@@ -24,10 +24,22 @@ public final class SessionController {
     }
 
     public void register(RoutesConfig routes) {
-        routes.post("/api/sessions", this::upload);
-        routes.get("/api/sessions/{id}", this::getById);
-        routes.get("/api/sessions", this::getAll);
-        routes.delete("/api/sessions/{id}", this::deleteById);
+        routes.post("/api/workspaces/{workspaceId}/sessions", this::create);
+        routes.post("/api/workspaces/{workspaceId}/sessions/{sessionId}/upload", this::upload);
+        routes.get("/api/workspaces/{workspaceId}/sessions", this::getAll);
+        routes.get("/api/workspaces/{workspaceId}/sessions/{id}", this::getById);
+        routes.delete("/api/workspaces/{workspaceId}/sessions/{id}", this::deleteById);
+    }
+
+    private void create(Context ctx) {
+        Optional<Session> session = sessionService.create(ctx.pathParam("workspaceId"));
+
+        if (session.isEmpty()) {
+            ctx.status(404).json(error("No such workspace"));
+            return;
+        }
+
+        ctx.status(201).json(session.get());
     }
 
     private void upload(Context ctx) {

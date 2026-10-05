@@ -41,7 +41,7 @@ public final class TransactionManager {
         try {
             originalAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
-            log.trace("Transaction started (autoCommit restored to {} on exit)", originalAutoCommit);
+            log.debug("Transaction started (autoCommit restored to {} on exit)", originalAutoCommit);
         } catch (SQLException e) {
             throw new RepositoryException("Failed to configure transaction", e);
         }
@@ -49,7 +49,7 @@ public final class TransactionManager {
         try {
             T result = callback.execute(connection);
             connection.commit();
-            log.trace("Transaction committed");
+            log.debug("Transaction committed");
             return result;
         } catch (Throwable failure) {
             log.debug("Transaction failed, rolling back: {}", failure.toString());
@@ -63,7 +63,7 @@ public final class TransactionManager {
     private static void rollback(Connection connection, Throwable failure) {
         try {
             connection.rollback();
-            log.trace("Rollback succeeded");
+            log.debug("Rollback succeeded");
         } catch (Throwable rollbackError) {
             log.error("Rollback failed; original failure will be rethrown with this suppressed", rollbackError);
             failure.addSuppressed(rollbackError);

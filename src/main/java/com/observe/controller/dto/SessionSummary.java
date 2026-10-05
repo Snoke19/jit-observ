@@ -1,4 +1,4 @@
-package com.observe.server.dto;
+package com.observe.controller.dto;
 
 import com.observe.report.ReportRunner;
 import com.observe.session.Session;

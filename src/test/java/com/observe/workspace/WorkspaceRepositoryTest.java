@@ -1,7 +1,7 @@
 package com.observe.workspace;
 
+import com.observe.persistence.sqlite.LiquibaseMigrator;
 import com.observe.persistence.sqlite.SqliteDataSource;
-import com.observe.persistence.sqlite.SqliteSchema;
 import com.observe.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.session.Session;
 import com.observe.session.SessionRepository;
@@ -34,7 +34,7 @@ class WorkspaceRepositoryTest {
         SqliteDataSource dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
 
         try (Connection connection = dataSource.openConnection()) {
-            SqliteSchema.initialize(connection);
+            LiquibaseMigrator.migrate(connection);
         }
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);

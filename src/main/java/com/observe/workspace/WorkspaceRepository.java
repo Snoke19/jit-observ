@@ -13,8 +13,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.*;
 
-import static com.observe.workspace.WorkspaceSQL.GET_BY_ID;
-import static com.observe.workspace.WorkspaceSQL.SAVE;
+import static com.observe.workspace.WorkspaceSQL.*;
 
 @Slf4j
 public final class WorkspaceRepository {
@@ -50,6 +49,13 @@ public final class WorkspaceRepository {
     }
 
     public Optional<Workspace> addSession(String workspaceId) {
+        if (createSession(workspaceId).isEmpty()) {
+            return Optional.empty();
+        }
+        return findById(workspaceId);
+    }
+
+    public Optional<Session> createSession(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
 
         Session pending = Session.builder()
@@ -71,7 +77,40 @@ public final class WorkspaceRepository {
             return Optional.empty();
         }
 
-        return findById(workspaceId);
+        return Optional.of(pending);
+    }
+
+    public Optional<Workspace> update(String id, String name, String description) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(name, "name");
+
+        int affected = jdbcTemplate.update(UPDATE, ps -> {
+            ps.setString(1, name);
+            ps.setString(2, description);
+            ps.setString(3, id);
+        });
+
+        if (affected == 0) {
+            log.debug("Workspace not found for update: id={}", id);
+            return Optional.empty();
+        }
+
+        log.debug("Workspace updated: id={}", id);
+        return findById(id);
+    }
+
+    public boolean delete(String id) {
+        Objects.requireNonNull(id, "id");
+
+        int affected = jdbcTemplate.update(DELETE_BY_ID, ps -> ps.setString(1, id));
+
+        if (affected == 0) {
+            log.debug("Workspace not found for delete: id={}", id);
+            return false;
+        }
+
+        log.debug("Workspace deleted: id={}", id);
+        return true;
     }
 
     public Optional<Workspace> findById(String id) {
@@ -88,6 +127,19 @@ public final class WorkspaceRepository {
             () -> log.debug("Workspace not found: id={}", id)
         );
         return result;
+    }
+
+    public List<Workspace> findAll() {
+        log.debug("Finding all workspaces");
+
+        List<Workspace> workspaces = jdbcTemplate.query(
+            GET_ALL,
+            ps -> {
+            },
+            this::mapAllWorkspaces).orElse(List.of());
+
+        log.debug("Loaded {} workspace(s)", workspaces.size());
+        return workspaces;
     }
 
     private Workspace mapWorkspace(ResultSet rs) throws SQLException {
@@ -107,6 +159,60 @@ public final class WorkspaceRepository {
         } while (rs.next());
 
         return new Workspace(id, name, description, createdAt, List.copyOf(sessions));
+    }
+
+    private List<Workspace> mapAllWorkspaces(ResultSet rs) throws SQLException {
+        List<Workspace> workspaces = new ArrayList<>();
+
+        UUID currentId = null;
+        String currentName = null;
+        String currentDescription = null;
+        Instant currentCreatedAt = null;
+        List<Workspace.SessionInfo> currentSessions = new ArrayList<>();
+
+        while (rs.next()) {
+            UUID id = UUID.fromString(rs.getString("id"));
+
+            if (!id.equals(currentId)) {
+                if (currentId != null) {
+                    workspaces.add(
+                        Workspace.builder()
+                            .id(currentId)
+                            .name(currentName)
+                            .description(currentDescription)
+                            .createdAt(currentCreatedAt)
+                            .sessions(List.copyOf(currentSessions))
+                            .build()
+                    );
+                }
+
+                currentId = id;
+                currentName = rs.getString("name");
+                currentDescription = rs.getString("description");
+                currentCreatedAt = Instant.parse(rs.getString("created_at"));
+                currentSessions = new ArrayList<>();
+            }
+
+            String sessionId = rs.getString("session_id");
+
+            if (sessionId != null) {
+                currentSessions.add(new Workspace.SessionInfo(UUID.fromString(sessionId)));
+            }
+        }
+
+        if (currentId != null) {
+            workspaces.add(
+                Workspace.builder()
+                    .id(currentId)
+                    .name(currentName)
+                    .description(currentDescription)
+                    .createdAt(currentCreatedAt)
+                    .sessions(List.copyOf(currentSessions))
+                    .build()
+            );
+        }
+
+        return workspaces;
     }
 
     private static boolean isForeignKeyViolation(Throwable t) {

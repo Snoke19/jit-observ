@@ -18,7 +18,8 @@
         <picocli.version>4.7.7</picocli.version>
 
         <javalin.version>7.2.3</javalin.version>
-        <jackson-databind.version>3.2.3</jackson-databind.version>
+        <jackson-databind.version>2.22.3</jackson-databind.version>
+        <jackson-datatype-jsr310.version>2.22.3</jackson-datatype-jsr310.version>
 
         <jupiter.version>5.10.2</jupiter.version>
         <assertj.version>3.27.7</assertj.version>
@@ -27,9 +28,15 @@
 
         <slf4j-api.version>2.0.20</slf4j-api.version>
         <logback-classic.version>1.6.4</logback-classic.version>
+        <liquibase.version>5.0.4</liquibase.version>
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>org.liquibase</groupId>
+            <artifactId>liquibase-core</artifactId>
+            <version>${liquibase.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.xerial</groupId>
             <artifactId>sqlite-jdbc</artifactId>
@@ -48,11 +55,18 @@
             <version>${javalin.version}</version>
         </dependency>
         <dependency>
-            <groupId>tools.jackson.core</groupId>
+            <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
             <version>${jackson-databind.version}</version>
             <scope>compile</scope>
         </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+            <version>${jackson-datatype-jsr310.version}</version>
+            <scope>compile</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
