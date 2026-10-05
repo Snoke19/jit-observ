@@ -1,5 +1,6 @@
 package com.observe;
 
+import com.observe.controller.ApiErrors;
 import com.observe.controller.SessionController;
 import com.observe.controller.WorkspaceController;
 import com.observe.persistence.sqlite.LiquibaseMigrator;
@@ -71,6 +72,7 @@ public final class ApiServer {
 
             sessionController.register(config.routes);
             workspaceController.register(config.routes);
+            ApiErrors.register(config.routes);
         });
     }
 
