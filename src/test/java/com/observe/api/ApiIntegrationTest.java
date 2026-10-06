@@ -1,0 +1,343 @@
+package com.observe.api;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observe.ApiServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DisplayName("HTTP API integration")
+class ApiIntegrationTest {
+
+    private static final String MINIMAL_LOG = """
+        <?xml version='1.0' encoding='UTF-8'?>
+        <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+        <vm_version>
+        <name>OpenJDK 64-Bit Server VM</name>
+        </vm_version>
+        </hotspot_log>
+        """;
+
+    private static ApiServer server;
+    private static HttpClient http;
+    private static ObjectMapper json;
+    private static String base;
+    private static Path storeRoot;
+
+    @TempDir
+    static Path tempDir;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        storeRoot = tempDir.resolve("workspaces");
+        server = new ApiServer(tempDir.resolve("test.db"), storeRoot);
+        server.start(0);
+        base = "http://localhost:" + server.port() + "/api";
+        http = HttpClient.newHttpClient();
+        json = new ObjectMapper();
+    }
+
+    @AfterAll
+    static void stopServer() {
+        if (server != null) {
+            server.stop();
+        }
+    }
+
+    private static HttpResponse<String> get(String path) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + path)).GET().build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<String> delete(String path) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + path)).DELETE().build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<String> postEmpty(String path) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + path))
+            .POST(HttpRequest.BodyPublishers.noBody())
+            .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<String> putJson(String path) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + path))
+            .header("Content-Type", "application/json")
+            .PUT(HttpRequest.BodyPublishers.ofString("{\"name\": \"renamed\"}"))
+            .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<String> postJson(String body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/workspaces"))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<String> postMultipart(String path, String filename, byte[] content)
+        throws Exception {
+        String boundary = "jit-observ-test-boundary";
+        List<byte[]> parts = new ArrayList<>();
+        String head = "--" + boundary + "\r\n"
+            + "Content-Disposition: form-data; name=\"" + "log" + "\"; filename=\"" + filename + "\"\r\n"
+            + "Content-Type: application/octet-stream\r\n\r\n";
+        parts.add(head.getBytes(StandardCharsets.UTF_8));
+        parts.add(content);
+        parts.add(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        int total = parts.stream().mapToInt(part -> part.length).sum();
+        byte[] body = new byte[total];
+        int offset = 0;
+        for (byte[] part : parts) {
+            System.arraycopy(part, 0, body, offset, part.length);
+            offset += part.length;
+        }
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + path))
+            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+            .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+            .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static JsonNode jsonBody(HttpResponse<String> response) throws Exception {
+        return json.readTree(response.body());
+    }
+
+    private static void assertError(HttpResponse<String> response, int status, String code) throws Exception {
+        assertThat(response.statusCode()).isEqualTo(status);
+        JsonNode body = jsonBody(response);
+        assertThat(body.get("code").asText()).isEqualTo(code);
+        assertThat(body.get("message").asText()).isNotBlank();
+        assertThat(body.size()).isEqualTo(2);
+    }
+
+    private static String createWorkspace(String name) throws Exception {
+        HttpResponse<String> response = postJson(
+            "{\"name\": \"" + name + "\", \"description\": \"integration\"}");
+        assertThat(response.statusCode()).isEqualTo(201);
+        return jsonBody(response).get("id").asText();
+    }
+
+    private static String createSession(String workspaceId) throws Exception {
+        HttpResponse<String> response = postEmpty("/workspaces/" + workspaceId + "/sessions");
+        assertThat(response.statusCode()).isEqualTo(201);
+        return jsonBody(response).get("id").asText();
+    }
+
+    private static void uploadLog(String workspaceId, String sessionId, byte[] log, String filename)
+        throws Exception {
+        HttpResponse<String> response =
+            postMultipart("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/upload",
+                filename, log);
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode body = jsonBody(response);
+        assertThat(body.get("state").asText()).isEqualTo("DONE");
+        assertThat(body.get("done").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("health probe reports UP with component states")
+    void test_health() throws Exception {
+        HttpResponse<String> response = get("/health");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode body = jsonBody(response);
+        assertThat(body.get("status").asText()).isEqualTo("UP");
+        assertThat(body.get("database").asText()).isEqualTo("UP");
+        assertThat(body.get("storage").asText()).isEqualTo("UP");
+        assertThat(body.size()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("workspace CRUD over HTTP")
+    void test_workspace_crud() throws Exception {
+        String id = createWorkspace("crud-ws-" + UUID.randomUUID());
+
+        HttpResponse<String> got = get("/workspaces/" + id);
+        assertThat(got.statusCode()).isEqualTo(200);
+        assertThat(jsonBody(got).get("name").asText()).startsWith("crud-ws-");
+
+        HttpResponse<String> listed = get("/workspaces");
+        assertThat(listed.statusCode()).isEqualTo(200);
+        assertThat(jsonBody(listed).isArray()).isTrue();
+
+        HttpResponse<String> put = putJson("/workspaces/" + id);
+        assertThat(put.statusCode()).isEqualTo(200);
+        assertThat(jsonBody(put).get("name").asText()).isEqualTo("renamed");
+
+        HttpResponse<String> deleted = delete("/workspaces/" + id);
+        assertThat(deleted.statusCode()).isEqualTo(204);
+
+        assertError(get("/workspaces/" + id), 404, "WORKSPACE_NOT_FOUND");
+    }
+
+    @Test
+    @DisplayName("workspace validation failures carry INVALID_REQUEST")
+    void test_workspace_validation() throws Exception {
+        assertError(postJson("{\"name\": \"   \"}"), 400, "INVALID_REQUEST");
+        assertError(postJson("{\"name\": \"" + "n".repeat(129) + "\"}"), 400,
+            "INVALID_REQUEST");
+        assertError(postJson(
+            "{\"name\": \"ok\", \"description\": \"" + "d".repeat(1025) + "\"}"), 400, "INVALID_REQUEST");
+    }
+
+    @Test
+    @DisplayName("malformed JSON carries INVALID_REQUEST")
+    void test_malformed_json() throws Exception {
+        assertError(postJson("{not json"), 400, "INVALID_REQUEST");
+    }
+
+    @Test
+    @DisplayName("session lifecycle over HTTP")
+    void test_session_lifecycle() throws Exception {
+        String workspaceId = createWorkspace("lifecycle-" + UUID.randomUUID());
+        String sessionId = createSession(workspaceId);
+
+        HttpResponse<String> listed = get("/workspaces/" + workspaceId + "/sessions");
+        assertThat(listed.statusCode()).isEqualTo(200);
+        assertThat(jsonBody(listed).size()).isEqualTo(1);
+
+        HttpResponse<String> got = get("/workspaces/" + workspaceId + "/sessions/" + sessionId);
+        assertThat(got.statusCode()).isEqualTo(200);
+        JsonNode session = jsonBody(got);
+        assertThat(session.get("state").asText()).isEqualTo("PENDING");
+        assertThat(session.get("workspaceId").asText()).isEqualTo(workspaceId);
+        assertThat(session.get("done").asBoolean()).isFalse();
+
+        HttpResponse<String> deleted = delete("/workspaces/" + workspaceId + "/sessions/" + sessionId);
+        assertThat(deleted.statusCode()).isEqualTo(204);
+
+        assertError(get("/workspaces/" + workspaceId + "/sessions/" + sessionId), 404, "SESSION_NOT_FOUND");
+    }
+
+    @Test
+    @DisplayName("cross-workspace session access returns 404")
+    void test_wrong_workspace_returns_404() throws Exception {
+        String workspaceA = createWorkspace("ws-a-" + UUID.randomUUID());
+        String workspaceB = createWorkspace("ws-b-" + UUID.randomUUID());
+        String sessionId = createSession(workspaceA);
+
+        assertError(get("/workspaces/" + workspaceB + "/sessions/" + sessionId), 404, "SESSION_NOT_FOUND");
+        assertError(delete("/workspaces/" + workspaceB + "/sessions/" + sessionId), 404,
+            "SESSION_NOT_FOUND");
+        assertError(get("/workspaces/" + workspaceB + "/sessions/" + sessionId + "/parser-info"), 404,
+            "SESSION_NOT_FOUND");
+
+        HttpResponse<String> crossUpload = postMultipart(
+            "/workspaces/" + workspaceB + "/sessions/" + sessionId + "/upload",
+            "x.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8));
+        assertThat(crossUpload.statusCode()).isEqualTo(404);
+        assertThat(jsonBody(crossUpload).get("code").asText()).isEqualTo("SESSION_NOT_FOUND");
+
+        HttpResponse<String> own = get("/workspaces/" + workspaceA + "/sessions/" + sessionId);
+        assertThat(own.statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("successful log upload returns the finished session")
+    void test_successful_upload() throws Exception {
+        String workspaceId = createWorkspace("upload-" + UUID.randomUUID());
+        String sessionId = createSession(workspaceId);
+
+        HttpResponse<String> response = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/upload",
+            "hotspot.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode body = jsonBody(response);
+        assertThat(body.get("state").asText()).isEqualTo("DONE");
+        assertThat(body.get("done").asBoolean()).isTrue();
+        assertThat(body.get("name").asText()).isEqualTo("hotspot.log");
+        assertThat(body.get("reportSize").asLong()).isPositive();
+        assertThat(body.has("reportPath")).isFalse();
+
+        assertThat(Files.exists(storeRoot.resolve(sessionId).resolve("report.pb"))).isTrue();
+
+        HttpResponse<String> info = get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info");
+        assertThat(info.statusCode()).isEqualTo(200);
+        JsonNode parser = jsonBody(info);
+        assertThat(parser.get("logFile").asText()).isEqualTo("hotspot.log");
+        assertThat(parser.get("logFile").asText()).doesNotContain("\\").doesNotContain("/");
+        assertThat(parser.get("jdkMajorVersion").asInt()).isZero();
+        assertThat(parser.get("headerLines").asInt()).isPositive();
+        assertThat(parser.get("header").isArray()).isTrue();
+        assertThat(parser.size()).isEqualTo(20);
+    }
+
+    @Test
+    @DisplayName("missing log part returns 400")
+    void test_missing_log_part() throws Exception {
+        String workspaceId = createWorkspace("nopart-" + UUID.randomUUID());
+        String sessionId = createSession(workspaceId);
+
+        HttpResponse<String> response = postEmpty(
+            "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/upload");
+
+        assertError(response, 400, "INVALID_REQUEST");
+    }
+
+    @Test
+    @DisplayName("re-upload to a DONE session returns 409 with a stable code")
+    void test_upload_to_done_session_returns_409() throws Exception {
+        String workspaceId = createWorkspace("done-" + UUID.randomUUID());
+        String sessionId = createSession(workspaceId);
+        uploadLog(workspaceId, sessionId, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "a.log");
+
+        HttpResponse<String> retry = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/upload",
+            "b.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8));
+
+        assertError(retry, 409, "SESSION_NOT_PENDING");
+    }
+
+    @Test
+    @DisplayName("session deletion removes persisted files")
+    void test_session_deletion_removes_files() throws Exception {
+        String workspaceId = createWorkspace("delfiles-" + UUID.randomUUID());
+        String sessionId = createSession(workspaceId);
+        uploadLog(workspaceId, sessionId, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "a.log");
+        assertThat(Files.exists(storeRoot.resolve(sessionId).resolve("report.pb"))).isTrue();
+
+        assertThat(delete("/workspaces/" + workspaceId + "/sessions/" + sessionId).statusCode())
+            .isEqualTo(204);
+
+        assertThat(Files.exists(storeRoot.resolve(sessionId))).isFalse();
+        assertError(get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info"), 404,
+            "SESSION_NOT_FOUND");
+    }
+
+    @Test
+    @DisplayName("workspace deletion removes persisted session files")
+    void test_workspace_deletion_removes_files() throws Exception {
+        String workspaceId = createWorkspace("wsdel-" + UUID.randomUUID());
+        String otherId = createWorkspace("wsdel-other-" + UUID.randomUUID());
+        String sessionId = createSession(workspaceId);
+        String otherSession = createSession(otherId);
+        uploadLog(workspaceId, sessionId, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "a.log");
+        uploadLog(otherId, otherSession, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "b.log");
+
+        assertThat(delete("/workspaces/" + workspaceId).statusCode()).isEqualTo(204);
+
+        assertThat(Files.exists(storeRoot.resolve(sessionId))).isFalse();
+        assertThat(Files.exists(storeRoot.resolve(otherSession).resolve("report.pb"))).isTrue();
+        assertThat(get("/workspaces/" + otherId + "/sessions/" + otherSession).statusCode()).isEqualTo(200);
+    }
+}

@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package jitobserv.report.v1;
+
+option java_package = "com.observe.analysis.report.proto";
+option java_outer_classname = "ReportProto";
+option java_multiple_files = false;
+
+// Persistent storage schema for JIT Observatory reports.
+//
+// COMPATIBILITY CONTRACT (P0.20): every report file on user disks is written
+// in this schema, so field numbers are frozen at release. Rules:
+//   - never renumber or reuse a field number;
+//   - when removing a field, keep its number in a `reserved` range;
+//   - only add new fields with fresh numbers (see the free ranges below);
+//   - ReportProtoContractTest pins every number and reserved range, so a
+//     violation fails the build instead of corrupting user data.
+// This file is the storage contract: field numbers are stable and must
+// never be reused. Use `reserved` when removing fields.
+message Report {
+  // Field 1: the full report payload (currently ParserInfo-based).
+  ParserInfo parser_info = 1;
+
+  reserved 2 to 9;
+
+  // Field 10: explicit format version (P0.21). Writers always stamp the
+  // current version; readers accept 0 (pre-version files, same schema) and 1
+  // and reject anything newer with an error. Bump when a breaking storage
+  // change lands, and extend the reserved ranges if a field is removed.
+  int32 format_version = 10;
+}
+
+// Mirrors com.observe.analysis.model.ParserInfo.
+// New optional report sections (jit stats, events, threads, histograms)
+// must be added as new fields here, never by renumbering.
+message ParserInfo {
+  string log_file = 1;
+  string vm_command = 2;
+  repeated string located_classes = 3;
+  repeated string model_parse_errors = 4;
+  bool has_parse_error = 5;
+  bool hidden_class_warning_needed = 6;
+  // Optional strings use proto3 optional for nullability.
+  optional string hidden_class_warning = 7;
+  bool assembly_available = 8;
+  optional string disassembler_filename = 9;
+  optional string disassembler_library_path = 10;
+  repeated string class_locations = 11;
+  repeated string parse_errors = 12;
+  repeated string log_messages = 13;
+  int32 header_lines = 14;
+  int32 class_loader_lines = 15;
+  int32 compilation_lines = 16;
+  int32 assembly_lines = 17;
+  repeated HeaderLine header = 18;
+  int32 jdk_major_version = 19;
+  int64 base_timestamp = 20;
+
+  reserved 21 to 29;
+}
+
+message HeaderLine {
+  int64 number = 1;
+  string line = 2;
+
+  reserved 3 to 9;
+}

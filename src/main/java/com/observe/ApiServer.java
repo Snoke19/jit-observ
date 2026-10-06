@@ -2,14 +2,18 @@ package com.observe;
 
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.observe.session.JavaSerializationReportSerializer;
 import com.observe.session.SessionController;
 import com.observe.session.SessionRepository;
 import com.observe.session.SessionService;
+import com.observe.session.StartupReconciliation;
+import com.observe.session.serialization.ProtobufReportSerializer;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.shared.web.ApiErrors;
+import com.observe.shared.web.RequestCorrelation;
+import com.observe.system.HealthController;
+import com.observe.system.HealthService;
 import com.observe.workspace.WorkspaceController;
 import com.observe.workspace.WorkspaceRepository;
 import com.observe.workspace.WorkspaceService;
@@ -21,6 +25,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.slf4j.bridge.SLF4JBridgeHandler;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -31,9 +37,10 @@ public final class ApiServer {
     private static final int DEFAULT_PORT = 8080;
 
     /**
-     * All interfaces, so the server is reachable from outside its own container.
+     * Loopback only: a local developer tool must not listen on all interfaces
+     * unless the operator explicitly asks for it (see {@code host} argument).
      */
-    private static final String HOST = "0.0.0.0";
+    private static final String DEFAULT_HOST = "127.0.0.1";
 
     /**
      * Maximum size of a single HTTP request.
@@ -43,8 +50,12 @@ public final class ApiServer {
     private final Javalin app;
 
     public ApiServer() throws SQLException, IOException {
+        this(Path.of("data", "jit-observ.db"), Path.of("data", "workspaces"));
+    }
 
-        SqliteDataSource dataSource = new SqliteDataSource(Path.of("data", "jit-observ.db"));
+    public ApiServer(Path databasePath, Path storeRoot) throws SQLException, IOException {
+
+        SqliteDataSource dataSource = new SqliteDataSource(databasePath);
         dataSource.initialize();
         try (Connection connection = dataSource.openConnection()) {
             LiquibaseMigrator.migrate(connection);
@@ -54,18 +65,28 @@ public final class ApiServer {
         SessionRepository sessionRepository = new SessionRepository(jdbc);
         WorkspaceRepository workspaceRepository = new WorkspaceRepository(jdbc, sessionRepository);
 
-        WorkspaceStore workspaceStore = WorkspaceStore.atPath(Path.of("data", "workspaces"));
+        WorkspaceStore workspaceStore = WorkspaceStore.atPath(storeRoot);
+
+        ProtobufReportSerializer reportSerializer = new ProtobufReportSerializer();
 
         SessionService sessionService = new SessionService(
             workspaceStore,
             sessionRepository,
             workspaceRepository,
-            new JavaSerializationReportSerializer()
+            reportSerializer
         );
 
         WorkspaceService workspaceService = new WorkspaceService(workspaceRepository, workspaceStore);
+
+        try {
+            new StartupReconciliation(sessionRepository, workspaceStore, reportSerializer).run();
+        } catch (RuntimeException e) {
+            log.error("Startup reconciliation failed; server continues with unreconciled state", e);
+        }
         SessionController sessionController = new SessionController(sessionService);
         WorkspaceController workspaceController = new WorkspaceController(workspaceService);
+        HealthController healthController =
+            new HealthController(new HealthService(jdbc, workspaceStore));
 
         this.app = Javalin.create(config -> {
             config.jsonMapper(new JavalinJackson(
@@ -82,13 +103,23 @@ public final class ApiServer {
 
             sessionController.register(config.routes);
             workspaceController.register(config.routes);
+            healthController.register(config.routes);
+            RequestCorrelation.register(config.routes);
             ApiErrors.register(config.routes);
         });
     }
 
     public void start(int port) {
-        app.start(HOST, port);
-        log.info("JIT Observatory API listening on http://localhost:{} (bound to {})", port, HOST);
+        start(DEFAULT_HOST, port);
+    }
+
+    public void start(String host, int port) {
+        app.start(host, port);
+        log.info("JIT Observatory API listening on http://{}:{} (bound to {})", host, port, host);
+    }
+
+    public int port() {
+        return app.port();
     }
 
     public void stop() {
@@ -100,8 +131,9 @@ public final class ApiServer {
         SLF4JBridgeHandler.install();
 
         int port = resolvePort(args);
+        String host = resolveHost(args);
         ApiServer server = new ApiServer();
-        server.start(port);
+        server.start(host, port);
 
         Runtime.getRuntime().addShutdownHook(new Thread(server::stop, "api-shutdown"));
     }
@@ -118,5 +150,19 @@ public final class ApiServer {
             System.exit(2);
             return DEFAULT_PORT;
         }
+    }
+
+    private static String resolveHost(String[] args) {
+        if (args.length < 2 || args[1] == null || args[1].isBlank()) return DEFAULT_HOST;
+
+        String host = args[1].trim();
+        try {
+            InetAddress address = InetAddress.getByName(host);
+            log.debug("Binding host resolved to {}", address.getHostAddress());
+        } catch (UnknownHostException e) {
+            log.error("Not a valid host: {}", args[1]);
+            System.exit(2);
+        }
+        return host;
     }
 }

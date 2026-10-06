@@ -1,170 +1,359 @@
-# Audit: was everything JITWatch parsed actually shown in `Main`?
+# JITWatch Coverage
 
-Date: 2026-09-29 - Library: `jitwatch-ui-1.7.0-shaded-win-x64.jar` - Log: `hotspot.log` (20784 lines, HotSpot
-`-XX:+LogCompilation`)
+**JIT Observatory version:** 0.0.1-alpha  
+**JITWatch:** 1.7.0  
+**Current scope:** parser metadata and report persistence
 
-## Short answer
+This document describes what JIT Observatory currently consumes from JITWatch, what is persisted in the current report,
+and what is intentionally still outside the report model.
 
-**No.** The previous `Main` + `JitReportBuilder` covered roughly **6 of ~40 tag types**
-and **none of the model- or parser-level data**. Worse, two of those six were broken
-outright - see "Bugs" below.
+It replaces the previous audit that described the removed Main CLI and a lossless tag-by-tag report. The current
+application no longer exposes that CLI and does not currently persist every JITWatch model object.
 
----
+## 1. Current integration
 
-## 1. Critical bugs (data was silently dropped)
+JIT Observatory uses the JITWatch parser/model to process HotSpot:
 
-| # | What                                                                                                                                                                                                                  | Consequence                                                                                                                                                                                                                                 |
-|---|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| 1 | `JitReportBuilder.collectParseInformation()` registered an `ICompilationVisitable` whose `visitTag()` body was **empty**. `walkParseTree()` was **dead code** - nothing ever called it.                               | `Inlining decisions:` and `Virtual call sites:` always printed `0`. That is 478 `inline_fail` + 476 `inline_success` + 962 `call` tags that simply vanished.                                                                                |
-| 2 | `parseInt()` used `Integer.parseInt`. HotSpot log attributes are decimal: `stamp='0.072'`, `cnt='18772.000000'`, `prob='0.987908'`.                                                                                   | Every non-integral attribute became `0`.                                                                                                                                                                                                    |
-| 3 | For `inline_success` / `inline_fail` the code read `methodId` from the preceding `TAG_CALL`/`TAG_METHOD`, but **never read the `method` attribute of the inline tags themselves** - and the log does not contain one. | Even with the walk enabled, the callee would have been "the last method seen", i.e. wrong.                                                                                                                                                  |
-| 4 | `Compilation.getQueuedAttributes()` / `getCompiledAttributes()` were never read.                                                                                                                                      | Loss of `bytes`, `count`, `iicount`, `backedge_count`, `hot_count`, `osr_bci`, `compile_kind`, `nmsize`, `entry`, `address`, `relocation_offset`, `insts_offset`, `scopes_data_offset`, `metadata_offset`, `nul_chk_table_offset` and more. |
-| 5 | `IJITListener.handleLogEntry()/handleErrorEntry()/handleReadStart()/handleReadComplete()` were empty.                                                                                                                 | Loss of the parser's own messages (`Header lines : N`, `Assembly lines : N`, warnings).                                                                                                                                                     |
-| 6 | `CompilationInfo.assembly` was populated but **never printed**.                                                                                                                                                       | Loss of the entire disassembly (`AssemblyMethod` -> blocks -> instructions with safepoints, annotations, `{optimized virtual_call}`).                                                                                                       |
+~~~text
+java -XX:+LogCompilation ...
+~~~
 
----
+The current upload flow is:
 
-## 2. Tag types that were not handled at all
+~~~text
+HotSpot LogCompilation file
+          |
+          v
+      JITWatch 1.7.0
+          |
+          v
+      ILogParser
+          |
+          +---- parser metadata
+          +---- read-only JIT data model
+          +---- SplitLog
+          +---- parsed classpath
+          |
+          v
+    JitReportBuilder
+          |
+          v
+       ParserInfo
+          |
+          v
+      ReportRunner
+          |
+          v
+       Protobuf
+~~~
 
-JITWatch understands these tag types (`JITWatchConstants`), but the old code had no
-record for any of them:
+The application uses JITWatch as the parsing/model layer. It does not currently expose the complete JITWatch model
+through the REST API.
 
-| Tag                                | What it carries                                                                                |
-|------------------------------------|------------------------------------------------------------------------------------------------|
-| `bc`                               | bytecode index and opcode (the anchor for all bci context)                                     |
-| `call` (non-virtual)               | monomorphic calls, counters, `prof_factor`                                                     |
-| `direct_call`, `virtual_call`      | C1 call-kind markers                                                                           |
-| `predicted_call`                   | profile-predicted classes for resolved virtual calls                                           |
-| `intrinsic`                        | intrinsics (`_hashCode`, `_minD`, ...) plus `nodes`                                            |
-| `branch`                           | branch profiles: `taken` / `not_taken` / `cnt` / `prob`                                        |
-| `dependency`                       | compilation dependencies (`unique_concrete_method`, ...)                                       |
-| `cast_up`                          | array / type narrowing                                                                         |
-| `eliminate_allocation`             | removed allocations (`scalar_replaced`, `scalar_replaced_with_array`, `eliminated_allocation`) |
-| `eliminate_lock`                   | eliminated synchronization                                                                     |
-| `assert_null`                      | inserted null checks                                                                           |
-| `hot_throw`                        | hot throws (deopt instead of inlining)                                                         |
-| `inline_level_discount`            | inline level discounts                                                                         |
-| `observe`                          | optimizer observations (`has_exception_handlers`)                                              |
-| `jvms`                             | nested JVM starts (lambda / MethodHandle), including their own `<task>`                        |
-| `late_inline`                      | late inlining plus a nested `<task>`                                                           |
-| `type` / `klass` / `method`        | the parse dictionary - without it no `id` can be resolved                                      |
-| `regalloc`                         | register allocation attempts                                                                   |
-| `code_cache`                       | code cache snapshots taken during compilation                                                  |
-| `start_compile_thread`             | compiler thread startup                                                                        |
-| `phase` / `phase_done`             | legacy C1 phases                                                                               |
-| `make_not_entrant` / `deoptimized` | runtime events outside `<parse>`                                                               |
-| `failure` (as its own type)        | compilation failure reasons                                                                    |
-| `comment`                          | optimizer comments                                                                             |
+## 2. Data currently extracted from JITWatch
 
----
+The current JitReportBuilder populates ParserInfo.
 
-## 3. Data that did not exist in the report model at all
+### Parser-level information
 
-**Parser level (`ILogParser`)**
+| JITWatch source                           | Current use                                     |
+|-------------------------------------------|-------------------------------------------------|
+| ILogParser.getVMCommand()                 | Persisted as vmCommand                          |
+| ILogParser.hasParseError()                | Persisted as hasParseError                      |
+| ILogParser.isHiddenClassWarningNeeded()   | Persisted as hiddenClassWarningNeeded           |
+| ILogParser.getHiddenClassWarningMessage() | Persisted when available                        |
+| ILogParser.getParsedClasspath()           | Class locations are persisted                   |
+| ILogParser.getSplitLog()                  | Split-log counts and header lines are persisted |
+| ILogParseErrorListener output             | Persisted as parseErrors                        |
+| JITWatch log-listener messages            | Persisted as logMessages                        |
 
-- `getSplitLog()` -> `headerLines`, `classLoaderLines`, `compilationLines`, `assemblyLines`
-- `getParsedClasspath().getClassLocations()` -> where bytecode will be loaded from
-- `getVMCommand()`, `hasParseError()`, `isHiddenClassWarningNeeded()` / `getHiddenClassWarningMessage()`
-- `ILogParseErrorListener` callbacks and `IJITListener` messages
+Optional JITWatch APIs are guarded so that a missing optional method or native disassembler capability does not prevent
+the report from being created.
 
-**Model level (`JITDataModel`)**
+### JIT data model
 
-- `getJITStats()` - every counter: classes, methods, constructors, C1/C2/C2N, OSR,
-  modifiers (public/private/static/final/...), `getTotalCompileTime()`, `getNativeBytes()`
-- `getEventListCopy()` - the JIT event timeline (QUEUE / NMETHOD_C1 / C2 / C2N / TASK)
-- `getCodeCacheEvents()` - COMPILATION / SWEEPER / CACHE_FULL with size and address
-- `getCompilerThreads()` - threads, their compilations, largest nmethod/bytecode, timestamps
-- `getEndOfLogTag()` - the `<hotspot_log>` root: `vm_version`, `vm_arguments`, `tty`, `command`
-- `getBaseTimestamp()`, `getJDKMajorVersion()`
+| JITWatch source                            | Current use                                               |
+|--------------------------------------------|-----------------------------------------------------------|
+| IReadOnlyJITDataModel.getJDKMajorVersion() | Persisted as jdkMajorVersion                              |
+| IReadOnlyJITDataModel.getBaseTimestamp()   | Persisted as baseTimestamp                                |
+| PackageManager root package tree           | Fully-qualified located classes are collected recursively |
 
-**Package / class level**
+Located classes are sorted before being persisted.
 
-- `MetaPackage.hasCompiledClasses()`, the child package tree
-- `MetaClass`: `isInterface()`, `isMissingDef()`, `hasCompiledMethods()`, `getTreePath()`
+### Split-log information
 
-**Member level**
+When available, the current report records:
 
-- modifiers, return type, parameter types, `isConstructor()`
-- `getInstructions()` - the bytecode
-- `getSourceMethodSignatureRegEx()`
-- `getQueuedAttributes()` / `getCompiledAttributes()`
+- header line count;
+- class-loader line count;
+- compilation line count;
+- assembly line count;
+- numbered header lines.
 
-**Compilation level**
+If classpath information was not populated by JITWatch, the builder also attempts to extract java.class.path= from the
+HotSpot header as a fallback.
 
-- `getIndex()`, `getSignature()`, `toStringVerbose()`
-- `isC2N()`, `getOSRBCI()`, `getNativeAddress()`, `getEntryAddress()`
-- the three timestamps separately: `getStampTaskQueued()`, `getStampTaskCompilationStart()`, `getStampNMethodEmitted()`
-- `getCompilerThread()`
-- the entire disassembly
+## 3. Disassembler / hsdis information
 
----
+The report records whether machine-code disassembly is available in the environment used to process the log.
 
-## 4. What was done about it
+Current fields:
 
-### Structure
+- assemblyAvailable;
+- disassemblerFilename;
+- disassemblerLibraryPath.
 
-```
-src/main/java/com/observe/
-  Main.java             CLI, parsing, report order
-  JitReportBuilder.java extracts the data out of the JITWatch model
-  JitReport.java        report model (lossless)
-  JitReportPrinter.java formatting
-```
+The availability check uses JITWatch's DisassemblyUtil and contains a Windows-safe fallback for locating the
+disassembler binary.
 
-### The "lose nothing" strategy
+This is environment information, not a persisted copy of the actual machine-code disassembly.
 
-1. **RawTag** - a snapshot of the entire `<task>` XML tree (tag, all attributes, text,
-   children). This guarantees that even a tag we did not anticipate is visible via `--raw`.
-2. **Typed records** - every known tag becomes a record that **keeps a full copy of the
-   source attributes** in `Record.attrs`.
-3. **Fall back to the raw id** - when an `id` cannot be resolved, the raw id is shown
-   instead of nothing.
-4. **Section 7, "Tag coverage"** - a list of every tag type encountered while walking,
-   flagged `yes` / `raw-only`. That list is the actual "did anything get lost" metric.
+## 4. Current persisted report
 
-### Key detail of the tree walk
+The current report model is:
 
-In a HotSpot log, `inline_success` / `inline_fail` carry **no** `method` attribute. The
-callee is taken from the **most recent `<call method='..'>`** in document order, and the
-bci from the most recent `<bc bci='..'>`. A nested `<parse>` opens a new scope (the
-callee of that level is the method being parsed), so the walk state is carried through
-the recursion rather than re-derived.
+~~~text
+ReportRunner
+└── ParserInfo
+~~~
 
-### Report sections
+The Protobuf schema is:
 
-| Section | Contents                                                                  |
-|---------|---------------------------------------------------------------------------|
-| 1       | Log, parse errors, parser messages, `SplitLog`, classpath, hsdis          |
-| 2       | VM, `JITStats`, `<hotspot_log>` root tag, code cache events               |
-| 3       | JIT event timeline (histogram + full list with `--events`)                |
-| 4       | Compiler threads                                                          |
-| 5       | Package and class tree                                                    |
-| 6       | **Members**: summary table plus a detailed breakdown of every compilation |
-| 7       | Tag coverage                                                              |
+~~~text
+src/main/proto/report.proto
+~~~
 
-### CLI
+Current persisted fields include:
 
-```
-java -cp "target/classes;lib/jitwatch-ui-1.7.0-shaded-win-x64.jar" com.observe.Main [options] [file]
+### Log identity
 
---log <file>       log file (defaults to hotspot.log)
---filter <package> keep only members of this package
---limit N          members to expand in detail (0 = all, default 50)
---event-limit N    JIT events to print under --events (0 = all, default 200)
---events           full list of JIT events
---raw              full <task> XML trees, raw record attributes, bytecode
---raw-depth N      limit how deep --raw expands
---assembly         disassembled machine code
---no-bytecode      do not print bytecode
---no-splitlog      do not print the header lines
-```
+- logFile
+- vmCommand
 
-### Verification
+### JVM / timing
 
-The code could not be compiled in the development sandbox (no JDK available, and Maven
-Central / Adoptium / Docker Hub are unreachable), so every JITWatch method call used in
-the new code was checked against the real signatures extracted from the library's
-`.class` files, and every `TAG_*` / `ATTR_*` constant was checked against the
-`JITWatchConstants` constant pool and against the real `hotspot.log`.
+- jdkMajorVersion
+- baseTimestamp
 
-Result: 35 tag types handled; every tag type present in `hotspot.log` has a typed record (100% coverage).
+### Classes / classpath
+
+- locatedClasses
+- classLocations
+
+### Parse diagnostics
+
+- hasParseError
+- parseErrors
+- logMessages
+- modelParseErrors
+
+### Hidden-class / disassembler information
+
+- hiddenClassWarningNeeded
+- hiddenClassWarning
+- assemblyAvailable
+- disassemblerFilename
+- disassemblerLibraryPath
+
+### Split-log information
+
+- headerLines
+- classLoaderLines
+- compilationLines
+- assemblyLines
+- header
+
+The top-level Protobuf report also contains format_version = 1.
+
+The report serializer performs a complete domain ↔ Protobuf mapping for these current fields.
+
+## 5. What is NOT currently exposed
+
+JITWatch parses substantially more information than the current JIT Observatory report contains.
+
+The following areas are not currently persisted as report sections.
+
+### JIT statistics
+
+Not currently exposed:
+
+- aggregate JIT statistics;
+- compilation counts by compiler;
+- C1/C2/C2N counts;
+- OSR statistics;
+- total compile time;
+- native byte statistics;
+- modifier statistics.
+
+### JIT event timeline
+
+Not currently exposed:
+
+- queue events;
+- C1 compilation events;
+- C2 compilation events;
+- C2N events;
+- task events;
+- event timestamps as a report timeline.
+
+### Compiler threads
+
+Not currently exposed:
+
+- compiler thread information;
+- per-thread compilation statistics;
+- largest nmethod / bytecode information;
+- compiler-thread timing.
+
+### Code cache
+
+Not currently exposed:
+
+- code-cache events;
+- compilation/sweeper/cache-full events;
+- code-cache addresses and sizes.
+
+### Compilation details
+
+Not currently exposed:
+
+- individual Compilation objects;
+- queued/compiled attributes;
+- compilation kind;
+- OSR BCI;
+- compiler thread;
+- native/entry addresses;
+- compilation timestamps;
+- bytecode and compilation metadata.
+
+### Parse-tree / optimization details
+
+Not currently exposed:
+
+- individual HotSpot XML tag records;
+- parse, bc, call, inline_success, inline_fail, etc. as typed report records;
+- inlining decisions;
+- branch profiles;
+- intrinsics;
+- dependencies;
+- allocation elimination;
+- lock elimination;
+- optimizer observations;
+- late inlining;
+- nested JVM scopes;
+- register-allocation information;
+- optimization comments.
+
+### Assembly
+
+The current report records whether assembly is available, but does not persist the complete JITWatch disassembly model.
+
+The following are therefore not currently part of the report:
+
+- decoded assembly instructions;
+- basic blocks;
+- safepoints;
+- assembly annotations;
+- optimized virtual-call annotations.
+
+## 6. Current coverage boundary
+
+The current implementation should be understood as:
+
+~~~text
+                    JITWatch 1.7.0
+                          |
+          +---------------+----------------+
+          |                                |
+          v                                v
+   Parser / model metadata          detailed JIT model
+          |                                |
+          v                                X
+     ParserInfo                     not yet persisted
+          |
+          v
+      Protobuf
+          |
+          v
+      REST API
+~~~
+
+Therefore:
+
+> **JIT Observatory currently has metadata-level JITWatch coverage, not full JITWatch model coverage.**
+
+This is intentional for the current 0.0.1-alpha milestone.
+
+## 7. Why the current scope is intentional
+
+The project is currently establishing the persistence and API foundation before adding richer JIT analysis.
+
+The current sequence is:
+
+1. reliably parse HotSpot logs with JITWatch;
+2. capture parser/environment metadata;
+3. persist the report in a versioned Protobuf format;
+4. expose stable REST endpoints;
+5. build the frontend against that API;
+6. add richer JIT-specific report sections.
+
+This avoids prematurely freezing a large Protobuf schema before the exact frontend/report requirements are understood.
+
+## 8. Planned JITWatch coverage
+
+The next report sections can be added incrementally.
+
+Likely future areas:
+
+~~~text
+ParserInfo
+JITStats
+CompilationSummary
+CompilationDetails
+JITEventTimeline
+CompilerThreads
+CodeCache
+Inlining
+Bytecode
+Assembly
+TagCoverage
+~~~
+
+These should be added as new Protobuf fields. Existing field numbers must never be reused or renumbered.
+
+The current report.proto deliberately reserves future field ranges for this evolution.
+
+## 9. JITWatch version constraint
+
+The current project uses:
+
+~~~text
+com.chrisnewland:jitwatch:1.7.0
+~~~
+
+with the local artifact:
+
+~~~text
+lib/jitwatch-ui-1.7.0-shaded-win-x64.jar
+~~~
+
+The dependency is currently a Maven system-scope dependency and is Windows-specific.
+
+Consequently, this document describes the behavior of the current JITWatch 1.7.0 integration, not a generic
+compatibility promise for arbitrary JITWatch releases.
+
+## 10. Verification principle
+
+When extending JITWatch coverage, each new report section should have:
+
+1. a clearly identified JITWatch source;
+2. a domain representation;
+3. an explicit Protobuf representation;
+4. a domain ↔ Protobuf round-trip test;
+5. API DTO/API-contract changes where the information becomes externally visible.
+
+The goal is not to claim "100% JITWatch coverage" prematurely.
+
+The meaningful metric is:
+
+> **Which JITWatch data is intentionally represented by the current JIT Observatory report contract?**

@@ -1,7 +1,7 @@
 package com.observe.workspace;
 
-import com.observe.session.Session;
 import com.observe.session.SessionRepository;
+import com.observe.session.model.Session;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.statement.RepositoryException;
 import lombok.extern.slf4j.Slf4j;

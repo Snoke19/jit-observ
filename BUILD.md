@@ -8,6 +8,33 @@ mvn -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt
 java -cp "target/classes:$(cat target/cp.txt)" com.observe.Main --log hotspot.log
 ```
 
+## Docker
+
+```bash
+docker build -t jit-observ .
+docker run -d -p 8080:8080 -v jit-observ-data:/app/data jit-observ
+```
+
+The image runs the full `mvn verify` suite while building, then serves the API
+on port 8080 with data persisted in the `jit-observ-data` volume. Smoke-test
+an image by booting it and probing `/api/workspaces`:
+
+```bash
+docker run -d --rm --name jit-observ-test -p 8080:8080 jit-observ
+curl -fsS http://localhost:8080/api/workspaces
+docker rm -f jit-observ-test
+```
+
+## Releasing
+
+Pick the version, make sure `pom.xml` and `openapi.yaml` carry it, tag, and
+push:
+
+```bash
+git tag 0.0.2-alpha
+git push origin 0.0.2-alpha
+```
+
 The classpath is not just the JITWatch jar: the CLI is picocli, and diagnostics go
 through slf4j to logback. `dependency:build-classpath` writes the `:`-separated (Linux)
 or `;`-separated (Windows) list that `java -cp` expects, so the classpath cannot drift

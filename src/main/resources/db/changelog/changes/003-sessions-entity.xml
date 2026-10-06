@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <changeSet id="003a-sessions-entity-add-columns" author="jit-observ">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*)
+                                         FROM pragma_table_info('sessions')
+                                         WHERE name = 'name'</sqlCheck>
+        </preConditions>
+        <comment>Align sessions table exactly with Session model: id, name, state, status, created_at, completed_at,
+            loaded_at, report_path, report_size, workspace_id
+        </comment>
+
+        <!-- Raw SQL: structured addColumn triggers a table copy on SQLite
+             which fails on FK tables. -->
+        <sql>ALTER TABLE sessions
+            ADD COLUMN name TEXT</sql>
+    </changeSet>
+
+    <changeSet id="003b-sessions-entity-loaded-at" author="jit-observ">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*)
+                                         FROM pragma_table_info('sessions')
+                                         WHERE name = 'loaded_at'</sqlCheck>
+        </preConditions>
+        <sql>ALTER TABLE sessions
+            ADD COLUMN loaded_at TEXT</sql>
+        <sql>UPDATE sessions
+             SET loaded_at = created_at
+             WHERE loaded_at IS NULL</sql>
+    </changeSet>
+
+    <changeSet id="003d-sessions-entity-indexes" author="jit-observ">
+        <sql>CREATE INDEX IF NOT EXISTS idx_sessions_workspace_id ON sessions (workspace_id)</sql>
+        <sql>CREATE INDEX IF NOT EXISTS idx_sessions_created_at ON sessions (created_at)</sql>
+        <sql>CREATE INDEX IF NOT EXISTS idx_sessions_state ON sessions (state)</sql>
+    </changeSet>
+
+    <changeSet id="003c-sessions-entity-drop-legacy" author="jit-observ">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="1">SELECT COUNT(*)
+                                         FROM pragma_table_info('sessions')
+                                         WHERE name = 'persistence_state'</sqlCheck>
+        </preConditions>
+        <sql>ALTER TABLE sessions DROP COLUMN persistence_state</sql>
+    </changeSet>
+</databaseChangeLog>
