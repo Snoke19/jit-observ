@@ -11,6 +11,8 @@ import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.shared.web.ApiErrors;
+import com.observe.system.HealthController;
+import com.observe.system.HealthService;
 import com.observe.workspace.WorkspaceController;
 import com.observe.workspace.WorkspaceRepository;
 import com.observe.workspace.WorkspaceService;
@@ -82,6 +84,8 @@ public final class ApiServer {
         }
         SessionController sessionController = new SessionController(sessionService);
         WorkspaceController workspaceController = new WorkspaceController(workspaceService);
+        HealthController healthController =
+            new HealthController(new HealthService(jdbc, workspaceStore));
 
         this.app = Javalin.create(config -> {
             config.jsonMapper(new JavalinJackson(
@@ -98,6 +102,7 @@ public final class ApiServer {
 
             sessionController.register(config.routes);
             workspaceController.register(config.routes);
+            healthController.register(config.routes);
             ApiErrors.register(config.routes);
         });
     }

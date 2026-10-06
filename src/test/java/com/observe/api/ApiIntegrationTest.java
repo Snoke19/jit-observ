@@ -154,6 +154,19 @@ class ApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("health probe reports UP with component states")
+    void test_health() throws Exception {
+        HttpResponse<String> response = get("/health");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode body = jsonBody(response);
+        assertThat(body.get("status").asText()).isEqualTo("UP");
+        assertThat(body.get("database").asText()).isEqualTo("UP");
+        assertThat(body.get("storage").asText()).isEqualTo("UP");
+        assertThat(body.size()).isEqualTo(3);
+    }
+
+    @Test
     @DisplayName("workspace CRUD over HTTP")
     void test_workspace_crud() throws Exception {
         String id = createWorkspace("crud-ws-" + UUID.randomUUID());

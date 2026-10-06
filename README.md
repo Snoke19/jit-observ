@@ -154,6 +154,7 @@ a session id accessed through another workspace's URL answers `404`.
 | `DELETE` | `/api/workspaces/{workspaceId}/sessions/{id}`               | `204`, and the session's files are deleted                                                               |
 | `POST`   | `/api/workspaces/{workspaceId}/sessions/{sessionId}/upload` | `200` finished session; `400` missing `log` part; `404`; `409` unless PENDING/FAILED; `422` parse failed |
 | `GET`    | `/api/workspaces/{workspaceId}/sessions/{id}/parser-info`   | `200` report; `404` no session/report; `422` unreadable report                                           |
+| `GET`    | `/api/health`                                               | `200` `{status, database, storage}` UP; `503` when degraded                                              |
 
 ```bash
 # create a session, upload a log, read back the finished session and its report

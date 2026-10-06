@@ -24,6 +24,7 @@ servers:
 tags:
   - name: Workspaces
   - name: Sessions
+  - name: System
 paths:
   /api/workspaces:
     get:
@@ -356,6 +357,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/health:
+    get:
+      tags: [ System ]
+      summary: Health and readiness probe
+      description: >
+        200 with status UP when the database answers and the store root is
+        usable; 503 with status DOWN otherwise. The server only starts
+        listening after migrations and startup reconciliation, so UP also
+        means ready to serve traffic.
+      responses:
+        '200':
+          description: Healthy and ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              examples:
+                basic:
+                  value: { status: UP, database: UP, storage: UP }
+        '503':
+          description: Degraded (database or storage unreachable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              examples:
+                degraded:
+                  value: { status: DOWN, database: UP, storage: DOWN }
 components:
   parameters:
     WorkspaceId:
@@ -608,6 +637,23 @@ components:
       properties:
         code: { $ref: '#/components/schemas/ErrorCode' }
         message: { type: string }
+    Health:
+      type: object
+      description: "Mirrors HealthResponse (com.observe.system). Status UP also means ready: the server only listens after migrations and startup reconciliation."
+      required: [ status, database, storage ]
+      properties:
+        status:
+          type: string
+          enum: [ UP, DOWN ]
+          description: Overall health; DOWN yields HTTP 503.
+        database:
+          type: string
+          enum: [ UP, DOWN ]
+          description: Whether the SQLite metadata store answers.
+        storage:
+          type: string
+          enum: [ UP, DOWN ]
+          description: Whether the report filesystem root is usable.
     ErrorCode:
       type: string
       description: Frozen machine-readable error classification.
