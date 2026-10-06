@@ -58,7 +58,7 @@ Producing a log:
 java -XX:+UnlockDiagnosticVMOptions -XX:+LogCompilation \
      -XX:+PrintCompilation -XX:+PrintInlining \
      -XX:LogFile=hotspot.log -cp "target/classes:$(cat target/cp.txt)" \
-     com.observe.test.Test
+     com.observe.demo.Test
 ```
 
 ### Options

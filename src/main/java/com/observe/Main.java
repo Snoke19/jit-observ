@@ -1,6 +1,6 @@
 package com.observe;
 
-import com.observe.command.CommandLine;
+import com.observe.app.cli.CommandLine;
 
 public class Main {
 

@@ -1,10 +1,10 @@
 package com.observe.workspace;
 
-import com.observe.persistence.sqlite.LiquibaseMigrator;
-import com.observe.persistence.sqlite.SqliteDataSource;
-import com.observe.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.session.Session;
 import com.observe.session.SessionRepository;
+import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
+import com.observe.shared.persistence.sqlite.SqliteDataSource;
+import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

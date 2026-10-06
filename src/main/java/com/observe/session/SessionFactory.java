@@ -1,14 +1,14 @@
 package com.observe.session;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.command.Options;
-import com.observe.model.ParserInfo;
-import com.observe.parser.LogFormat;
-import com.observe.parser.ParseCollector;
-import com.observe.parser.ParserFactory;
-import com.observe.report.JitReportBuilder;
-import com.observe.report.ReportRunner;
-import com.observe.report.ReportRunnerFactory;
+import com.observe.analysis.model.ParserInfo;
+import com.observe.analysis.parser.LogFormat;
+import com.observe.analysis.parser.ParseCollector;
+import com.observe.analysis.parser.ParserFactory;
+import com.observe.analysis.report.JitReportBuilder;
+import com.observe.analysis.report.ReportRunner;
+import com.observe.analysis.report.ReportRunnerFactory;
+import com.observe.app.cli.Options;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -1,6 +1,6 @@
 package com.observe.session;
 
-import com.observe.persistence.sqlite.statement.JdbcTemplate;
+import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import lombok.extern.slf4j.Slf4j;
 
 import java.sql.ResultSet;

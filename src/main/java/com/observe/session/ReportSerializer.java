@@ -1,6 +1,6 @@
 package com.observe.session;
 
-import com.observe.report.ReportRunner;
+import com.observe.analysis.report.ReportRunner;
 
 import java.io.IOException;
 import java.io.InputStream;

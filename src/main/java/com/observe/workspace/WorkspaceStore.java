@@ -1,6 +1,6 @@
 package com.observe.workspace;
 
-import com.observe.report.ReportRunner;
+import com.observe.analysis.report.ReportRunner;
 import com.observe.session.ReportSerializer;
 import lombok.extern.slf4j.Slf4j;
 

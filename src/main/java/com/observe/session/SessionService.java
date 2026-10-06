@@ -1,6 +1,5 @@
 package com.observe.session;
 
-import com.observe.controller.dto.SessionSummary;
 import com.observe.workspace.FileSlot;
 import com.observe.workspace.WorkspaceRepository;
 import com.observe.workspace.WorkspaceStore;

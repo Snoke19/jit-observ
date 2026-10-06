@@ -1,6 +1,5 @@
 package com.observe.workspace;
 
-import com.observe.controller.dto.WorkspaceDto;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;

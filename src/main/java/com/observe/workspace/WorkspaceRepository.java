@@ -1,9 +1,9 @@
 package com.observe.workspace;
 
-import com.observe.persistence.sqlite.statement.JdbcTemplate;
-import com.observe.persistence.sqlite.statement.RepositoryException;
 import com.observe.session.Session;
 import com.observe.session.SessionRepository;
+import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
+import com.observe.shared.persistence.sqlite.statement.RepositoryException;
 import lombok.extern.slf4j.Slf4j;
 import org.sqlite.SQLiteErrorCode;
 import org.sqlite.SQLiteException;

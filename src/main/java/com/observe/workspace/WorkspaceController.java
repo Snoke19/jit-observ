@@ -1,0 +1,111 @@
+package com.observe.workspace;
+
+import io.javalin.config.RoutesConfig;
+import io.javalin.http.Context;
+import lombok.extern.slf4j.Slf4j;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@Slf4j
+public final class WorkspaceController {
+
+    private final WorkspaceService workspaceService;
+
+    public WorkspaceController(WorkspaceService workspaceService) {
+        this.workspaceService = workspaceService;
+    }
+
+    public void register(RoutesConfig routes) {
+        routes.post("/api/workspaces", this::create);
+        routes.get("/api/workspaces", this::getAll);
+        routes.get("/api/workspaces/{id}", this::getById);
+        routes.put("/api/workspaces/{id}", this::update);
+        routes.delete("/api/workspaces/{id}", this::deleteById);
+    }
+
+    private void create(Context ctx) {
+        WorkspaceRequest body = readBody(ctx);
+        if (body == null) {
+            return;
+        }
+        if (body.name() == null || body.name().isBlank()) {
+            ctx.status(400).json(error("Workspace 'name' is required"));
+            return;
+        }
+
+        Optional<Workspace> created = workspaceService.create(body.name(), body.description());
+        if (created.isEmpty()) {
+            ctx.status(500).json(error("Failed to create workspace"));
+            return;
+        }
+
+        ctx.status(201).json(created.get());
+    }
+
+    private void getById(Context ctx) {
+        Optional<Workspace> workspace = workspaceService.findById(ctx.pathParam("id"));
+
+        if (workspace.isEmpty()) {
+            ctx.status(404).json(error("No such workspace"));
+            return;
+        }
+
+        ctx.json(workspace.get());
+    }
+
+    private void getAll(Context ctx) {
+        List<WorkspaceDto> workspace = workspaceService.findAll();
+
+        ctx.json(workspace);
+    }
+
+    private void update(Context ctx) {
+        WorkspaceRequest body = readBody(ctx);
+        if (body == null) {
+            return;
+        }
+        if (body.name() == null || body.name().isBlank()) {
+            ctx.status(400).json(error("Workspace 'name' is required"));
+            return;
+        }
+
+        Optional<Workspace> updated = workspaceService.update(ctx.pathParam("id"), body.name(), body.description());
+
+        if (updated.isEmpty()) {
+            ctx.status(404).json(error("No such workspace"));
+            return;
+        }
+
+        ctx.json(updated.get());
+    }
+
+    private void deleteById(Context ctx) {
+        boolean removed = workspaceService.deleteById(ctx.pathParam("id"));
+
+        if (!removed) {
+            ctx.status(404).json(error("No such workspace"));
+            return;
+        }
+
+        ctx.status(204);
+    }
+
+    private static WorkspaceRequest readBody(Context ctx) {
+        try {
+            return ctx.bodyAsClass(WorkspaceRequest.class);
+        } catch (Exception e) {
+            log.debug("Invalid workspace request body", e);
+            ctx.status(400).json(error("Invalid JSON body: expecting {\"name\": \"...\", \"description\": \"...\"}"));
+            return null;
+        }
+    }
+
+    private static Map<String, Object> error(String message) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("error", message == null ? "unknown error" : message);
+        return out;
+    }
+}
