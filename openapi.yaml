@@ -471,14 +471,32 @@ components:
       type: string
       enum: [ PENDING, RUNNING, DONE, FAILED ]
       description: >
-        PENDING = awaiting (re)upload (FAILED is also re-uploadable);
-        RUNNING = unused by current synchronous upload path;
-        DONE = parsed and persisted; FAILED = last parse/upload failed.
+        Frozen contract — mirrors Session.State exactly (serialized via name()).
+        Lifecycle: PENDING -> DONE (upload parsed) or PENDING -> FAILED (upload
+        or parse failed); FAILED -> DONE (retry upload accepted).
+        PENDING: awaiting (re)upload; only PENDING and FAILED accept uploads.
+        RUNNING: reserved for future asynchronous processing; never produced by
+        the current synchronous upload path (upload returns 409 for it anyway).
+        DONE: log parsed and report persisted; terminal. FAILED: last
+        upload/parse failed; session persists and retry is allowed.
+      x-enum-descriptions:
+        PENDING: Awaiting (re)upload; uploads accepted.
+        RUNNING: Reserved for async processing; never produced synchronously.
+        DONE: Parsed and persisted; terminal.
+        FAILED: Last upload/parse failed; retry allowed.
     SessionStatus:
       type: string
       nullable: true
       enum: [ OK, WARN, ERROR ]
-      description: Null while PENDING; parser result afterwards (FAILED implies ERROR).
+      description: >
+        Frozen contract — mirrors Session.Status exactly; separate parser-result
+        semantics alongside SessionState. Null while PENDING (and for RUNNING).
+        OK: parsed cleanly. WARN: parsed with warnings (see Session.warning).
+        ERROR: parse/upload failed; always set when state is FAILED.
+      x-enum-descriptions:
+        OK: Parsed cleanly.
+        WARN: Parsed with warnings.
+        ERROR: Parse/upload failed (state FAILED).
     HeaderLine:
       type: object
       description: Mirrors HeaderLine record (lineNumber, line); lineNumber is 0-based.
