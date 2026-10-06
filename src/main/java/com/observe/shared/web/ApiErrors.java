@@ -6,9 +6,6 @@ import io.javalin.http.Context;
 import lombok.extern.slf4j.Slf4j;
 import org.sqlite.SQLiteException;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
 @Slf4j
 public final class ApiErrors {
 
@@ -20,10 +17,10 @@ public final class ApiErrors {
         routes.exception(RepositoryException.class, (e, ctx) -> {
             if (isUniqueViolation(e)) {
                 log.error("Repository conflict: {}", e.getMessage(), e);
-                conflict(ctx, "Resource already exists");
+                conflict(ctx);
             } else {
                 log.error("Repository failure", e);
-                serverError(ctx, "Storage operation failed");
+                serverError(ctx, ApiErrorCode.STORAGE_ERROR, "Storage operation failed");
             }
         });
 
@@ -34,26 +31,20 @@ public final class ApiErrors {
 
         routes.exception(Exception.class, (e, ctx) -> {
             log.error("Uncaught exception", e);
-            serverError(ctx, "Internal server error");
+            serverError(ctx, ApiErrorCode.INTERNAL_ERROR, "Internal server error");
         });
     }
 
-    private static void conflict(Context ctx, String message) {
-        ctx.status(409).json(error(message));
+    private static void conflict(Context ctx) {
+        ctx.status(409).json(ApiError.of(ApiErrorCode.WORKSPACE_NAME_CONFLICT, "Resource already exists"));
     }
 
     private static void badRequest(Context ctx, String message) {
-        ctx.status(400).json(error(message));
+        ctx.status(400).json(ApiError.of(ApiErrorCode.INVALID_REQUEST, message));
     }
 
-    private static void serverError(Context ctx, String message) {
-        ctx.status(500).json(error(message));
-    }
-
-    private static Map<String, Object> error(String message) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("error", message == null ? "Unknown error" : message);
-        return out;
+    private static void serverError(Context ctx, ApiErrorCode code, String message) {
+        ctx.status(500).json(ApiError.of(code, message));
     }
 
     static boolean isUniqueViolation(Throwable e) {

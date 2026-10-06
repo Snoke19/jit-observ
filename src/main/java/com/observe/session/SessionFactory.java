@@ -48,7 +48,7 @@ public final class SessionFactory {
             throw new SessionParseException("Failed to parse " + logFile, e);
         }
 
-        ReportRunner report = new ReportRunnerFactory(new JitReportBuilder(parser), logFile.toFile(), collected).build();
+        ReportRunner report = new ReportRunnerFactory(new JitReportBuilder(parser), name, collected).build();
 
         ParserInfo info = report.parserInfo();
         String warning = computeWarning(info);

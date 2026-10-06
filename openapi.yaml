@@ -5,7 +5,16 @@ info:
   description: >
     Upload HotSpot JIT compilation logs (`-XX:+LogCompilation`) into sessions
     grouped by workspaces, and browse the parsed reports.
-    All timestamps are ISO-8601 strings (Instant.toString). Errors use `{ "error": "<message>" }`.
+    All timestamps are ISO-8601 strings (Instant.toString). Errors use
+    `{ "code": "<FROZEN_CODE>", "message": "<human-readable>" }`; the frontend
+    classifies failures by `code`, never by parsing `message`.
+    Input validation (P1.2, deterministic on both endpoints that apply it):
+    workspace `name` is trimmed, must be non-blank, at most 128 characters;
+    `description` is optional, stored verbatim, at most 1024 characters;
+    upload `log` filenames longer than 255 characters are rejected, while a
+    missing or blank filename simply leaves the session name null (the filename
+    is only a display-name fallback). Violations answer 400 INVALID_REQUEST.
+    Malformed ids in paths answer 404, never 400.
     NOTE: all nested session operations (lookup, deletion, upload,
     parser-info) are scoped to the owning workspace (P0.8-P0.11); cross-workspace
     access returns 404.
@@ -220,7 +229,11 @@ paths:
                 log:
                   type: string
                   format: binary
-                  description: HotSpot compilation log file
+                  description: >
+                    HotSpot compilation log file. The client filename (at most
+                    255 characters) is only a display-name fallback when the
+                    session has no name yet; a missing or blank filename leaves
+                    the session name null.
       responses:
         '200':
           description: Upload parsed synchronously; returns the finished session
@@ -301,9 +314,10 @@ paths:
       tags: [ Sessions ]
       summary: Get the parsed ParserInfo report of a session
       description: >
-        Lookup is scoped to the owning workspace. 404 when the session does not
-        exist, belongs to another workspace, or its report file does not exist;
-        422 when the report exists but cannot be read or deserialized.
+        Lookup is scoped to the owning workspace. 404 SESSION_NOT_FOUND when
+        the session does not exist or belongs to another workspace; 404
+        REPORT_READ_FAILED when it has no report file; 422 REPORT_READ_FAILED
+        when the report exists but cannot be read or deserialized.
       responses:
         '200':
           description: The persisted parser report
@@ -393,11 +407,16 @@ components:
       type: object
       required: [ name ]
       properties:
-        name: { type: string, minLength: 1, description: Required, must not be blank. }
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Required. Trimmed server-side; blank rejected; at most 128 characters. Uniqueness is exact-match on the trimmed name (no case folding).
         description:
           type: string
+          maxLength: 1024
           nullable: true
-          description: Optional; may be omitted or null.
+          description: Optional; may be omitted or null. Stored verbatim (not trimmed); at most 1024 characters.
     Session:
       type: object
       description: "Mirrors SessionResponse (com.observe.session.dto.SessionResponse). P0.7: the internal report storage path is not public; report availability is exposed via done/state/reportSize and content via parser-info."
@@ -581,12 +600,43 @@ components:
             $ref: '#/components/schemas/HeaderLine'
     Error:
       type: object
-      required: [ error ]
+      description: >
+        Stable error body (P1.1). The frontend classifies failures by `code`,
+        which is frozen; `message` is human-readable and may change freely.
+        Internal failure details never appear in either field.
+      required: [ code, message ]
       properties:
-        error: { type: string }
+        code: { $ref: '#/components/schemas/ErrorCode' }
+        message: { type: string }
+    ErrorCode:
+      type: string
+      description: Frozen machine-readable error classification.
+      enum:
+        - WORKSPACE_NOT_FOUND
+        - SESSION_NOT_FOUND
+        - SESSION_NOT_PENDING
+        - INVALID_REQUEST
+        - INVALID_LOG
+        - REPORT_READ_FAILED
+        - STORAGE_ERROR
+        - WORKSPACE_NAME_CONFLICT
+        - INTERNAL_ERROR
+      x-enum-descriptions:
+        WORKSPACE_NOT_FOUND: No workspace with that id.
+        SESSION_NOT_FOUND: No session with that id in that workspace.
+        SESSION_NOT_PENDING: Upload to a RUNNING or DONE session (only PENDING/FAILED accept uploads).
+        INVALID_REQUEST: Blank name, malformed JSON, or missing `log` part.
+        INVALID_LOG: Upload or parse failed; the session was marked FAILED.
+        REPORT_READ_FAILED: No report for the session, or the report could not be read.
+        STORAGE_ERROR: Persistence failed.
+        WORKSPACE_NAME_CONFLICT: Unique-name violation.
+        INTERNAL_ERROR: Unexpected server failure (no details disclosed).
   responses:
     BadRequest:
-      description: Invalid request (blank name, malformed JSON, missing `log` part)
+      description: >
+        Invalid request (code INVALID_REQUEST): blank name, name over 128
+        characters, description over 1024 characters, malformed JSON, missing
+        `log` part, or `log` filename over 255 characters.
       content:
         application/json:
           schema:
@@ -605,4 +655,4 @@ components:
             $ref: '#/components/schemas/Error'
           examples:
             notPending:
-              value: { error: 'Session is not pending: DONE' }
+              value: { code: SESSION_NOT_PENDING, message: 'Session is not pending: DONE' }

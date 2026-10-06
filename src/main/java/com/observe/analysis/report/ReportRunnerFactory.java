@@ -3,7 +3,6 @@ package com.observe.analysis.report;
 import com.observe.analysis.model.ParserInfo;
 import com.observe.analysis.parser.ParseCollector;
 
-import java.io.File;
 import java.util.Objects;
 
 /**
@@ -14,24 +13,27 @@ import java.util.Objects;
  * <pre>
  * ParseCollector collected = new ParseCollector();
  * ILogParser parser = new HotSpotLogParser(collected);
- * parser.processLogFile(logFile, collected);
+ * parser.processLogFile(tempFile, collected);
  *
  * ReportRunner runner = new ReportRunnerFactory(
- *         new JitReportBuilder(parser), logFile, collected).build();
+ *         new JitReportBuilder(parser), "hotspot.log", collected).build();
  * </pre>
  *
- * <p>Currently collects only the ParserInfo piece; further pieces will be
- * collected here as they land.</p>
+ * <p>The {@code logFile} is a display name only (currently the uploaded
+ * filename, null when unknown): it is recorded on the report and served via
+ * the API, so it must never be a server-local filesystem path. Currently
+ * collects only the ParserInfo piece; further pieces will be collected here
+ * as they land.</p>
  */
 public final class ReportRunnerFactory {
 
     private final JitReportBuilder builder;
-    private final File logFile;
+    private final String logFile;
     private final ParseCollector collected;
 
-    public ReportRunnerFactory(JitReportBuilder builder, File logFile, ParseCollector collected) {
+    public ReportRunnerFactory(JitReportBuilder builder, String logFile, ParseCollector collected) {
         this.builder = Objects.requireNonNull(builder, "builder");
-        this.logFile = Objects.requireNonNull(logFile, "logFile");
+        this.logFile = logFile;
         this.collected = Objects.requireNonNull(collected, "collected");
     }
 
@@ -45,7 +47,7 @@ public final class ReportRunnerFactory {
     }
 
     private ParserInfo collectParserInfo() {
-        ParserInfo info = builder.buildParserInfo(logFile.getAbsolutePath());
+        ParserInfo info = builder.buildParserInfo(logFile);
         info.getParseErrors().addAll(collected.errors());
         info.getLogMessages().addAll(collected.messages());
         return info;

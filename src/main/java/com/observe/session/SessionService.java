@@ -85,18 +85,17 @@ public class SessionService {
     }
 
     /**
-     * Loads the persisted {@link ParserInfo} report for a session owned by the given workspace.
+     * Loads the persisted {@link ParserInfo} report file for a session.
      *
-     * @return empty when the session does not exist, belongs to another workspace,
-     * or its report file does not exist
+     * <p>Ownership is checked by the caller via
+     * {@link #findByIdAndWorkspaceId(String, String)} so that a missing session
+     * and a missing report map to different error codes.
+     *
+     * @return empty when the session has no report file yet
      * @throws IOException when the report file exists but cannot be read or parsed
      */
-    public Optional<ParserInfo> findParserInfo(String workspaceId, String sessionId) throws IOException {
-        Objects.requireNonNull(workspaceId, "workspaceId");
+    public Optional<ParserInfo> findReportParserInfo(String sessionId) throws IOException {
         Objects.requireNonNull(sessionId, "sessionId");
-        if (sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId).isEmpty()) {
-            return Optional.empty();
-        }
         Optional<Path> reportFile = workspaceStore.find(sessionId, FileSlot.REPORT);
         if (reportFile.isEmpty()) {
             return Optional.empty();
@@ -143,7 +142,7 @@ public class SessionService {
         } catch (SessionParseException e) {
             log.error("Failed to parse session: sessionId={}", sessionId, e);
             sessionRepository.update(session.failed());
-            return new UploadResult.Failed(sessionId, e.getMessage());
+            return new UploadResult.Failed(sessionId, sanitizedParseReason(e.getMessage(), tempLog, filename));
         } finally {
             if (tempLog != null) {
                 try {
@@ -185,5 +184,21 @@ public class SessionService {
         SessionResponse response = SessionResponse.of(toPersist, parsed.warning(), null);
         log.info("Session processed: sessionId={}, status={}, reportSize={}", sessionId, toPersist.getStatus(), reportSize);
         return new UploadResult.Accepted(response);
+    }
+
+    /**
+     * Parser failures name the staging temp file, which is a server-internal
+     * path and must never reach the API. Swap it for the uploaded filename so
+     * the message stays useful without leaking filesystem layout.
+     */
+    static String sanitizedParseReason(String detail, Path tempLog, String filename) {
+        if (detail == null || detail.isBlank()) {
+            return "Log could not be parsed";
+        }
+        if (tempLog != null) {
+            String displayName = filename == null || filename.isBlank() ? "uploaded log" : filename;
+            detail = detail.replace(tempLog.toString(), displayName);
+        }
+        return detail;
     }
 }

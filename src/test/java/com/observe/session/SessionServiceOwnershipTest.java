@@ -55,7 +55,7 @@ class SessionServiceOwnershipTest {
         }
 
         @Override
-        public ReportRunner read(InputStream in) throws IOException {
+        public ReportRunner read(InputStream in) {
             reads++;
             return new ReportRunner(new ParserInfo());
         }
@@ -117,7 +117,6 @@ class SessionServiceOwnershipTest {
 
         assertThat(result).isInstanceOf(UploadResult.NotPending.class);
     }
-
     @Test
     @DisplayName("upload to an unknown workspace returns workspace 404")
     void test_upload_to_unknown_workspace_is_rejected() {
@@ -130,15 +129,42 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
+    @DisplayName("unreadable upload marks the session FAILED and a later upload retries it")
+    void test_failed_upload_can_be_retried() {
+        Session session = savePendingSession(workspaceA);
+        java.io.InputStream broken = new java.io.InputStream() {
+            @Override
+            public int read() throws java.io.IOException {
+                throw new java.io.IOException("broken pipe");
+            }
+        };
+
+        UploadResult failed = service.upload(workspaceA, session.getId(), broken, "x.log");
+
+        assertThat(failed).isInstanceOf(UploadResult.Failed.class);
+        Session failedRow = sessions.findById(session.getId()).orElseThrow();
+        assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
+        assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
+
+        UploadResult retried = service.upload(workspaceA, session.getId(),
+            new ByteArrayInputStream(new byte[0]), "y.log");
+
+        assertThat(retried).isInstanceOf(UploadResult.Accepted.class);
+        assertThat(sessions.findById(session.getId()).orElseThrow().getState())
+            .isEqualTo(Session.State.DONE);
+    }
+
+    @Test
     @DisplayName("parser-info of another workspace returns empty without reading the report")
     void test_parser_info_of_foreign_session_is_rejected() throws IOException {
         Session session = savePendingSession(workspaceA);
         store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
 
-        assertThat(service.findParserInfo(workspaceA, session.getId())).isPresent();
+        assertThat(service.findByIdAndWorkspaceId(session.getId(), workspaceA)).isPresent();
+        assertThat(service.findReportParserInfo(session.getId())).isPresent();
         int readsAfterOwnedAccess = serializer.reads;
 
-        assertThat(service.findParserInfo(workspaceB, session.getId())).isEmpty();
+        assertThat(service.findByIdAndWorkspaceId(session.getId(), workspaceB)).isEmpty();
         assertThat(serializer.reads).isEqualTo(readsAfterOwnedAccess);
     }
 

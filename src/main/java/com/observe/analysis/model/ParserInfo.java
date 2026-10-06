@@ -42,9 +42,10 @@ public class ParserInfo implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * Path of the JIT log file that was parsed, as passed to
+     * Display name of the JIT log file that was parsed (the uploaded filename,
+     * never a server-local path), as passed to
      * {@code buildParserInfo}. Informational — identifies which log this piece
-     * describes when several reports are compared.
+     * describes when several reports are compared. Null when unknown.
      */
     private String logFile;
 

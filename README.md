@@ -127,11 +127,13 @@ HTTP. The CLI is untouched: this is a second entry point, not a replacement.
 mvn -q package
 mvn -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt
 
-java -cp "target/classes:$(cat target/cp.txt)" com.observe.ApiServer [port]
+java -cp "target/classes:$(cat target/cp.txt)" com.observe.ApiServer [port] [host]
 ```
 
-The port defaults to `8080` and can be given as the first argument. The server binds
-`0.0.0.0`, so it is reachable from outside its own container.
+The port defaults to `8080` and can be given as the first argument. The server
+binds `127.0.0.1` (loopback only) by default, so it is not reachable from the
+network; pass an explicit host as the second argument to listen elsewhere (e.g. `0.0.0.0` inside a container - only on
+trusted networks).
 
 ### Sessions
 

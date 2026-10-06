@@ -43,7 +43,8 @@ public class JitReportBuilder {
     }
 
     /**
-     * @param logFilePath path of the parsed log, recorded on the piece
+     * @param logFilePath display name of the parsed log, recorded on the piece
+     *                    (never a server-local path; may be null when unknown)
      * @param parseErrors errors reported by the ILogParseErrorListener during parsing
      *                    (may be null)
      * @param logMessages entries reported by the parser's ILogListener during parsing

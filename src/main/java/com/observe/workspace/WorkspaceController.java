@@ -1,12 +1,12 @@
 package com.observe.workspace;
 
+import com.observe.shared.web.ApiError;
+import com.observe.shared.web.ApiErrorCode;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 @Slf4j
@@ -31,14 +31,18 @@ public final class WorkspaceController {
         if (body == null) {
             return;
         }
-        if (body.name() == null || body.name().isBlank()) {
-            ctx.status(400).json(error("Workspace 'name' is required"));
+        String name;
+        try {
+            name = WorkspaceValidation.requireName(body.name());
+            WorkspaceValidation.checkDescription(body.description());
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(error(ApiErrorCode.INVALID_REQUEST, e.getMessage()));
             return;
         }
 
-        Optional<Workspace> created = workspaceService.create(body.name(), body.description());
+        Optional<Workspace> created = workspaceService.create(name, body.description());
         if (created.isEmpty()) {
-            ctx.status(500).json(error("Failed to create workspace"));
+            ctx.status(500).json(error(ApiErrorCode.STORAGE_ERROR, "Failed to create workspace"));
             return;
         }
 
@@ -49,7 +53,7 @@ public final class WorkspaceController {
         Optional<Workspace> workspace = workspaceService.findById(ctx.pathParam("id"));
 
         if (workspace.isEmpty()) {
-            ctx.status(404).json(error("No such workspace"));
+            ctx.status(404).json(error(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
             return;
         }
 
@@ -67,15 +71,19 @@ public final class WorkspaceController {
         if (body == null) {
             return;
         }
-        if (body.name() == null || body.name().isBlank()) {
-            ctx.status(400).json(error("Workspace 'name' is required"));
+        String name;
+        try {
+            name = WorkspaceValidation.requireName(body.name());
+            WorkspaceValidation.checkDescription(body.description());
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(error(ApiErrorCode.INVALID_REQUEST, e.getMessage()));
             return;
         }
 
-        Optional<Workspace> updated = workspaceService.update(ctx.pathParam("id"), body.name(), body.description());
+        Optional<Workspace> updated = workspaceService.update(ctx.pathParam("id"), name, body.description());
 
         if (updated.isEmpty()) {
-            ctx.status(404).json(error("No such workspace"));
+            ctx.status(404).json(error(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
             return;
         }
 
@@ -86,7 +94,7 @@ public final class WorkspaceController {
         boolean removed = workspaceService.deleteById(ctx.pathParam("id"));
 
         if (!removed) {
-            ctx.status(404).json(error("No such workspace"));
+            ctx.status(404).json(error(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
             return;
         }
 
@@ -98,14 +106,13 @@ public final class WorkspaceController {
             return ctx.bodyAsClass(WorkspaceRequest.class);
         } catch (Exception e) {
             log.debug("Invalid workspace request body", e);
-            ctx.status(400).json(error("Invalid JSON body: expecting {\"name\": \"...\", \"description\": \"...\"}"));
+            ctx.status(400).json(error(ApiErrorCode.INVALID_REQUEST,
+                "Invalid JSON body: expecting {\"name\": \"...\", \"description\": \"...\"}"));
             return null;
         }
     }
 
-    private static Map<String, Object> error(String message) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("error", message == null ? "unknown error" : message);
-        return out;
+    private static ApiError error(ApiErrorCode code, String message) {
+        return ApiError.of(code, message);
     }
 }
