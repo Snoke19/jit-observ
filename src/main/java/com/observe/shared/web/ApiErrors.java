@@ -12,25 +12,40 @@ public final class ApiErrors {
     private ApiErrors() {
     }
 
+    /**
+     * Log-level policy (P2.3), consistent across the API:
+     *
+     * <ul>
+     *   <li>ERROR with a stacktrace for server faults (5xx, uncaught) —
+     *       something is broken and needs attention.</li>
+     *   <li>WARN with a stacktrace for handled degradations worth noticing
+     *       (constraint conflicts surfacing as 409s).</li>
+     *   <li>DEBUG without a stacktrace for routine client-caused failures
+     *       (400s, which the frontend's own validation normally prevents).</li>
+     * </ul>
+     *
+     * <p>All error logs carry the request/session MDC set by
+     * {@link RequestCorrelation}; messages never carry internal details (P1.1).
+     */
     public static void register(RoutesConfig routes) {
 
         routes.exception(RepositoryException.class, (e, ctx) -> {
             if (isUniqueViolation(e)) {
-                log.error("Repository conflict: {}", e.getMessage(), e);
+                log.warn("Repository conflict [WORKSPACE_NAME_CONFLICT]: {}", e.getMessage(), e);
                 conflict(ctx);
             } else {
-                log.error("Repository failure", e);
+                log.error("Repository failure [STORAGE_ERROR]", e);
                 serverError(ctx, ApiErrorCode.STORAGE_ERROR, "Storage operation failed");
             }
         });
 
         routes.exception(IllegalArgumentException.class, (e, ctx) -> {
-            log.error("Bad request: {}", e.getMessage(), e);
+            log.debug("Bad request [INVALID_REQUEST]: {}", e.getMessage());
             badRequest(ctx, e.getMessage());
         });
 
         routes.exception(Exception.class, (e, ctx) -> {
-            log.error("Uncaught exception", e);
+            log.error("Uncaught exception [INTERNAL_ERROR]", e);
             serverError(ctx, ApiErrorCode.INTERNAL_ERROR, "Internal server error");
         });
     }

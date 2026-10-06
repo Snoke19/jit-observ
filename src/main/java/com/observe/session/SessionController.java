@@ -35,10 +35,12 @@ public final class SessionController {
         Optional<Session> session = sessionService.create(ctx.pathParam("workspaceId"));
 
         if (session.isEmpty()) {
+            log.debug("session not created: workspace not found");
             ctx.status(404).json(error(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
             return;
         }
 
+        log.info("session created: sessionId={}", session.get().getId());
         ctx.status(201).json(SessionResponse.of(session.get()));
     }
 
@@ -48,6 +50,7 @@ public final class SessionController {
 
         UploadedFile uploaded = ctx.uploadedFile("log");
         if (uploaded == null) {
+            log.debug("upload rejected: missing 'log' file part");
             ctx.status(400).json(error(ApiErrorCode.INVALID_REQUEST, "Missing 'log' file part"));
             return;
         }
@@ -56,6 +59,7 @@ public final class SessionController {
         try {
             filename = normalizeUploadFilename(uploaded.filename());
         } catch (IllegalArgumentException e) {
+            log.debug("upload rejected: invalid filename: {}", e.getMessage());
             ctx.status(400).json(error(ApiErrorCode.INVALID_REQUEST, e.getMessage()));
             return;
         }
@@ -69,10 +73,8 @@ public final class SessionController {
                 "Workspace not found: " + workspace.workspaceId())),
             session -> ctx.status(404).json(error(ApiErrorCode.SESSION_NOT_FOUND,
                 "Session not found: " + session.sessionId())),
-            notPending -> ctx.status(409).json(error(ApiErrorCode.SESSION_NOT_PENDING,
-                "Session is not pending: " + notPending.state())),
-            failed -> ctx.status(422).json(error(ApiErrorCode.INVALID_LOG,
-                "Upload failed: " + failed.reason()))
+            notPending -> notPending(ctx, notPending.state()),
+            failed -> uploadFailed(ctx, failed.reason())
         );
     }
 
@@ -86,6 +88,7 @@ public final class SessionController {
             ctx.pathParam("id"), ctx.pathParam("workspaceId"));
 
         if (session.isEmpty()) {
+            log.debug("session not found");
             ctx.status(404).json(error(ApiErrorCode.SESSION_NOT_FOUND, "No such session"));
             return;
         }
@@ -98,6 +101,7 @@ public final class SessionController {
         String sessionId = ctx.pathParam("id");
 
         if (sessionService.findByIdAndWorkspaceId(sessionId, workspaceId).isEmpty()) {
+            log.debug("parser info not served: session not found");
             ctx.status(404).json(error(ApiErrorCode.SESSION_NOT_FOUND, "No such session"));
             return;
         }
@@ -106,11 +110,12 @@ public final class SessionController {
         try {
             info = sessionService.findReportParserInfo(sessionId);
         } catch (Exception e) {
-            log.error("Failed to load parser info: sessionId={}", sessionId, e);
+            log.error("Failed to load parser info [REPORT_READ_FAILED]: sessionId={}", sessionId, e);
             ctx.status(422).json(error(ApiErrorCode.REPORT_READ_FAILED, "Report could not be read"));
             return;
         }
         if (info.isEmpty()) {
+            log.debug("parser info not served: no report for session");
             ctx.status(404).json(error(ApiErrorCode.REPORT_READ_FAILED, "No report for session"));
             return;
         }
@@ -122,11 +127,25 @@ public final class SessionController {
             ctx.pathParam("id"), ctx.pathParam("workspaceId"));
 
         if (!removed) {
+            log.debug("session not deleted: not found");
             ctx.status(404).json(error(ApiErrorCode.SESSION_NOT_FOUND, "No such session"));
             return;
         }
 
+        log.info("session deleted");
         ctx.status(204);
+    }
+
+    private static Object notPending(Context ctx, com.observe.session.model.Session.State state) {
+        log.debug("upload rejected: session not pending: state={}", state);
+        return ctx.status(409).json(error(ApiErrorCode.SESSION_NOT_PENDING,
+            "Session is not pending: " + state));
+    }
+
+    private static Object uploadFailed(Context ctx, String reason) {
+        log.warn("upload failed [INVALID_LOG]: reason={}", reason);
+        return ctx.status(422).json(error(ApiErrorCode.INVALID_LOG,
+            "Upload failed: " + reason));
     }
 
     private static ApiError error(ApiErrorCode code, String message) {

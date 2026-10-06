@@ -11,6 +11,7 @@ import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.shared.web.ApiErrors;
+import com.observe.shared.web.RequestCorrelation;
 import com.observe.system.HealthController;
 import com.observe.system.HealthService;
 import com.observe.workspace.WorkspaceController;
@@ -103,6 +104,7 @@ public final class ApiServer {
             sessionController.register(config.routes);
             workspaceController.register(config.routes);
             healthController.register(config.routes);
+            RequestCorrelation.register(config.routes);
             ApiErrors.register(config.routes);
         });
     }

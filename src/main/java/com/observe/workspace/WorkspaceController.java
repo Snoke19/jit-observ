@@ -36,16 +36,19 @@ public final class WorkspaceController {
             name = WorkspaceValidation.requireName(body.name());
             WorkspaceValidation.checkDescription(body.description());
         } catch (IllegalArgumentException e) {
+            log.debug("workspace not created: invalid name/description: {}", e.getMessage());
             ctx.status(400).json(error(ApiErrorCode.INVALID_REQUEST, e.getMessage()));
             return;
         }
 
         Optional<Workspace> created = workspaceService.create(name, body.description());
         if (created.isEmpty()) {
+            log.error("workspace not created [STORAGE_ERROR]");
             ctx.status(500).json(error(ApiErrorCode.STORAGE_ERROR, "Failed to create workspace"));
             return;
         }
 
+        log.info("workspace created: workspaceId={}", created.get().getId());
         ctx.status(201).json(created.get());
     }
 
@@ -53,6 +56,7 @@ public final class WorkspaceController {
         Optional<Workspace> workspace = workspaceService.findById(ctx.pathParam("id"));
 
         if (workspace.isEmpty()) {
+            log.debug("workspace not found");
             ctx.status(404).json(error(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
             return;
         }
@@ -76,6 +80,7 @@ public final class WorkspaceController {
             name = WorkspaceValidation.requireName(body.name());
             WorkspaceValidation.checkDescription(body.description());
         } catch (IllegalArgumentException e) {
+            log.debug("workspace not updated: invalid name/description: {}", e.getMessage());
             ctx.status(400).json(error(ApiErrorCode.INVALID_REQUEST, e.getMessage()));
             return;
         }
@@ -83,10 +88,12 @@ public final class WorkspaceController {
         Optional<Workspace> updated = workspaceService.update(ctx.pathParam("id"), name, body.description());
 
         if (updated.isEmpty()) {
+            log.debug("workspace not updated: not found");
             ctx.status(404).json(error(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
             return;
         }
 
+        log.info("workspace updated");
         ctx.json(updated.get());
     }
 
@@ -94,10 +101,12 @@ public final class WorkspaceController {
         boolean removed = workspaceService.deleteById(ctx.pathParam("id"));
 
         if (!removed) {
+            log.debug("workspace not deleted: not found");
             ctx.status(404).json(error(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
             return;
         }
 
+        log.info("workspace deleted");
         ctx.status(204);
     }
 

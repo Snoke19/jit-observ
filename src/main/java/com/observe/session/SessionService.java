@@ -136,11 +136,15 @@ public class SessionService {
             Files.copy(logContent, tempLog, StandardCopyOption.REPLACE_EXISTING);
             parsed = SessionFactory.parse(sessionId, session.getName() != null ? session.getName() : filename, tempLog);
         } catch (IOException e) {
-            log.error("Failed to stage or read upload: sessionId={}", sessionId, e);
+            log.error("Failed to stage or read upload [STORAGE_ERROR]: sessionId={}", sessionId, e);
             sessionRepository.update(session.failed());
             return new UploadResult.Failed(sessionId, "Upload read failed");
         } catch (SessionParseException e) {
-            log.error("Failed to parse session: sessionId={}", sessionId, e);
+            // The log itself is unparseable: warn (handled degradation with a
+            // useful reason), not error — nothing is broken server-side.
+            // The sessionId comes from the MDC; the message carries the
+            // sanitised reason via the 422 response, not the log line.
+            log.warn("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, e);
             sessionRepository.update(session.failed());
             return new UploadResult.Failed(sessionId, sanitizedParseReason(e.getMessage(), tempLog, filename));
         } finally {
@@ -159,7 +163,7 @@ public class SessionService {
             reportFile = workspaceStore.save(sessionId, FileSlot.REPORT, reportSerializer, parsed.report());
             reportSize = Files.size(reportFile);
         } catch (IOException e) {
-            log.error("Failed to serialise report: sessionId={}", sessionId, e);
+            log.error("Failed to serialise report [STORAGE_ERROR]: sessionId={}", sessionId, e);
             workspaceStore.deleteSession(sessionId);
             sessionRepository.update(session.failed());
             return new UploadResult.Failed(sessionId, "Report serialisation failed");
