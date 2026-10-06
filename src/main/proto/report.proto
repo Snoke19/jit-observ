@@ -7,6 +7,14 @@ option java_outer_classname = "ReportProto";
 option java_multiple_files = false;
 
 // Persistent storage schema for JIT Observatory reports.
+//
+// COMPATIBILITY CONTRACT (P0.20): every report file on user disks is written
+// in this schema, so field numbers are frozen at release. Rules:
+//   - never renumber or reuse a field number;
+//   - when removing a field, keep its number in a `reserved` range;
+//   - only add new fields with fresh numbers (see the free ranges below);
+//   - ReportProtoContractTest pins every number and reserved range, so a
+//     violation fails the build instead of corrupting user data.
 // This file is the storage contract: field numbers are stable and must
 // never be reused. Use `reserved` when removing fields.
 message Report {
@@ -14,6 +22,12 @@ message Report {
   ParserInfo parser_info = 1;
 
   reserved 2 to 9;
+
+  // Field 10: explicit format version (P0.21). Writers always stamp the
+  // current version; readers accept 0 (pre-version files, same schema) and 1
+  // and reject anything newer with an error. Bump when a breaking storage
+  // change lands, and extend the reserved ranges if a field is removed.
+  int32 format_version = 10;
 }
 
 // Mirrors com.observe.analysis.model.ParserInfo.
