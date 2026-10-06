@@ -124,6 +124,9 @@ paths:
     delete:
       tags: [ Workspaces ]
       summary: Delete a workspace and all its sessions (cascades)
+      description: >
+        Removes the workspace row, all of its session rows, and every
+        session's persisted report files.
       responses:
         '204':
           description: Deleted
@@ -277,7 +280,8 @@ paths:
       description: >
         Deletion is scoped to the owning workspace (id + workspace_id in a
         single statement); 404 when the session does not exist or belongs to
-        another workspace.
+        another workspace. Deleting a session also removes its persisted report
+        files, so parser-info returns 404 afterwards.
       responses:
         '204':
           description: Deleted

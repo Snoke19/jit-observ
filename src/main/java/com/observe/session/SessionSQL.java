@@ -49,6 +49,12 @@ final class SessionSQL {
         ORDER BY created_at
         """;
 
+    static final String GET_ALL = """
+        SELECT id, name, workspace_id, state, status, created_at, completed_at, loaded_at, report_path, report_size
+        FROM sessions
+        ORDER BY created_at
+        """;
+
     static final String DELETE_BY_ID = """
         DELETE FROM sessions
         WHERE id = ?

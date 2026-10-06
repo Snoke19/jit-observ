@@ -255,6 +255,40 @@ tag records: it carries `compileId`, `depth`, `stampSeconds` and the raw
 carry an explicit `import com.observe.model.Record;`, which wins over the
 implicit `java.lang` import.
 
+### Persistence failure semantics
+
+SQLite and the filesystem cannot share one ACID transaction, so ordering and
+compensation are explicit instead:
+
+- **Transaction boundaries.** `JdbcTemplate` opens one connection per call with
+  auto-commit, so every repository call is a single-statement implicit
+  transaction (atomic in SQLite). `TransactionManager`
+  (`shared/persistence`) exists for future multi-statement database flows but
+  is currently unused - no service flow spans multiple database statements
+  today (workspace deletion relies on single-statement `ON DELETE CASCADE`,
+  which is atomic). The filesystem can never join a database transaction.
+- **Deletes are database-first, filesystem-second.** Session delete removes
+  the scoped row, then the session directory; workspace delete removes the
+  workspace row (session rows cascade), then each session directory.
+- **DB delete succeeds, file delete fails:** the record is gone (API returns
+  404), orphan files remain on disk. The failure is logged (`WorkspaceStore` logs per-file errors; services log an
+  unexpected cleanup
+  failure as a warning) and the HTTP response still reports success, because
+  the record deletion is authoritative. Startup reconciliation removes the
+  orphaned files.
+- **File cleanup succeeds, DB delete fails:** impossible by construction -
+  files are only touched after the database statement reports success. A crash
+  between the two steps collapses to the previous case (orphan files,
+  reconciled at startup).
+- **Upload:** parse, then atomic write-then-rename of the report file, then
+  the row update to DONE. If the row update fails after the file was saved,
+  the just-written file is removed best-effort and the upload returns 422 (`Failed`); a failed file save marks the
+  session FAILED with no file. Both
+  are consistent - orphans only arise from a crash between the steps, and
+  reconciliation handles those.
+- **No internals leak:** cleanup failures are only ever logged; HTTP error
+  bodies stay generic (`{ "error": "<message>" }`).
+
 ## What gets reported
 
 Seven top-level sections, in this order:

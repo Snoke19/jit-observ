@@ -51,10 +51,31 @@ public class SessionService {
         return sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId);
     }
 
+    /**
+     * Deletes a session owned by the given workspace: the database row first,
+     * then all filesystem data owned by the session (report file, attachments,
+     * session directory).
+     *
+     * <p>Filesystem cleanup is best-effort: {@code WorkspaceStore.deleteSession}
+     * tolerates missing data and logs failures instead of throwing. If cleanup
+     * leaves files behind, startup reconciliation repairs the inconsistency
+     * (orphaned report files). The record deletion is authoritative regardless.
+     *
+     * @return false when the session does not exist or belongs to another
+     * workspace, in which case nothing (database or filesystem) is touched
+     */
     public boolean deleteByIdAndWorkspaceId(String sessionId, String workspaceId) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(workspaceId, "workspaceId");
-        return sessionRepository.deleteByIdAndWorkspaceId(sessionId, workspaceId);
+        if (!sessionRepository.deleteByIdAndWorkspaceId(sessionId, workspaceId)) {
+            return false;
+        }
+        try {
+            workspaceStore.deleteSession(sessionId);
+        } catch (RuntimeException e) {
+            log.warn("Session record deleted but filesystem cleanup failed: sessionId={}", sessionId, e);
+        }
+        return true;
     }
 
     public List<SessionSummaryResponse> findAllByWorkspaceId(String workspaceId) {

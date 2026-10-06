@@ -137,6 +137,19 @@ public final class SessionRepository {
         return sessions;
     }
 
+    public List<Session> findAll() {
+        log.debug("Finding all sessions");
+
+        List<Session> sessions = jdbcTemplate.queryForList(
+            GET_ALL,
+            ps -> {
+            },
+            this::map);
+
+        log.debug("Loaded {} session(s)", sessions.size());
+        return sessions;
+    }
+
     public boolean delete(String id) {
         Objects.requireNonNull(id, "id");
 

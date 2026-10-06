@@ -1,0 +1,180 @@
+package com.observe.session;
+
+import com.observe.analysis.model.ParserInfo;
+import com.observe.analysis.report.ReportRunner;
+import com.observe.session.model.Session;
+import com.observe.session.serialization.ReportSerializer;
+import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
+import com.observe.shared.persistence.sqlite.SqliteDataSource;
+import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
+import com.observe.workspace.FileSlot;
+import com.observe.workspace.Workspace;
+import com.observe.workspace.WorkspaceRepository;
+import com.observe.workspace.WorkspaceStore;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DisplayName("StartupReconciliation recovery")
+class StartupReconciliationTest {
+
+    @TempDir
+    private Path tempDir;
+
+    private SessionRepository sessions;
+    private WorkspaceRepository workspaces;
+    private WorkspaceStore store;
+    private StubSerializer serializer;
+
+    private String workspaceId;
+
+    private static final class StubSerializer implements ReportSerializer {
+        boolean failReads;
+
+        @Override
+        public void write(ReportRunner report, OutputStream out) throws IOException {
+            out.write(7);
+        }
+
+        @Override
+        public ReportRunner read(InputStream in) throws IOException {
+            if (failReads) {
+                throw new IOException("corrupt report");
+            }
+            return new ReportRunner(new ParserInfo());
+        }
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
+        SqliteDataSource dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
+        try (Connection connection = dataSource.openConnection()) {
+            LiquibaseMigrator.migrate(connection);
+        }
+
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        sessions = new SessionRepository(jdbc);
+        workspaces = new WorkspaceRepository(jdbc, sessions);
+        store = WorkspaceStore.atPath(tempDir.resolve("store"));
+        serializer = new StubSerializer();
+
+        Workspace workspace = workspaces.save("test-workspace", null).orElseThrow();
+        workspaceId = workspace.getId().toString();
+    }
+
+    private Session savePendingSession() {
+        Session session = Session.pending(UUID.randomUUID().toString(), "session");
+        sessions.save(workspaceId, session).orElseThrow();
+        return session;
+    }
+
+    private Session saveDoneSession() {
+        Session session = savePendingSession();
+        sessions.update(session.toBuilder().state(Session.State.DONE).status(Session.Status.OK).build())
+            .orElseThrow();
+        return session;
+    }
+
+    private StartupReconciliation reconciliation() {
+        return new StartupReconciliation(sessions, store, serializer);
+    }
+
+    @Test
+    @DisplayName("orphaned session directory without a database row is removed")
+    void test_orphan_dir_is_removed() throws IOException {
+        String orphanId = UUID.randomUUID().toString();
+        Path orphanDir = store.root().resolve(orphanId);
+        Files.createDirectories(orphanDir);
+        Files.write(orphanDir.resolve("report.pb"), new byte[]{1, 2, 3});
+
+        StartupReconciliation.Report report = reconciliation().run();
+
+        assertThat(Files.exists(orphanDir)).isFalse();
+        assertThat(report.orphanDirsRemoved()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("leftover temporary files are removed but real reports are kept")
+    void test_temp_files_are_removed() throws IOException {
+        Session session = saveDoneSession();
+        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        Path tmp = store.root().resolve(session.getId()).resolve("report-12345.tmp");
+        Files.createFile(tmp);
+
+        StartupReconciliation.Report report = reconciliation().run();
+
+        assertThat(Files.exists(tmp)).isFalse();
+        assertThat(store.find(session.getId(), FileSlot.REPORT)).isPresent();
+        assertThat(report.tempFilesRemoved()).isEqualTo(1);
+        assertThat(sessions.findById(session.getId()).orElseThrow().getState())
+            .isEqualTo(Session.State.DONE);
+    }
+
+    @Test
+    @DisplayName("DONE session with a missing report file is marked FAILED")
+    void test_done_without_file_is_marked_failed() {
+        Session session = saveDoneSession();
+
+        StartupReconciliation.Report report = reconciliation().run();
+
+        Session repaired = sessions.findById(session.getId()).orElseThrow();
+        assertThat(repaired.getState()).isEqualTo(Session.State.FAILED);
+        assertThat(repaired.getStatus()).isEqualTo(Session.Status.ERROR);
+        assertThat(report.sessionsMarkedFailed()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("DONE session with a corrupt report file is marked FAILED")
+    void test_done_with_corrupt_file_is_marked_failed() throws IOException {
+        serializer.failReads = true;
+        Session session = saveDoneSession();
+        Path dir = store.root().resolve(session.getId());
+        Files.createDirectories(dir);
+        Files.write(dir.resolve("report.pb"), new byte[]{9, 9, 9});
+
+        StartupReconciliation.Report report = reconciliation().run();
+
+        Session repaired = sessions.findById(session.getId()).orElseThrow();
+        assertThat(repaired.getState()).isEqualTo(Session.State.FAILED);
+        assertThat(repaired.getStatus()).isEqualTo(Session.Status.ERROR);
+        assertThat(report.sessionsMarkedFailed()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("DONE session with a readable report is left alone")
+    void test_done_with_valid_report_is_untouched() throws IOException {
+        Session session = saveDoneSession();
+        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+
+        StartupReconciliation.Report report = reconciliation().run();
+
+        assertThat(sessions.findById(session.getId()).orElseThrow().getState())
+            .isEqualTo(Session.State.DONE);
+        assertThat(report).isEqualTo(new StartupReconciliation.Report(1, 0, 0, 0));
+    }
+
+    @Test
+    @DisplayName("stray report file of a PENDING session is removed, row is unchanged")
+    void test_stray_file_of_pending_session_is_removed() throws IOException {
+        Session session = savePendingSession();
+        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+
+        StartupReconciliation.Report report = reconciliation().run();
+
+        assertThat(store.find(session.getId(), FileSlot.REPORT)).isEmpty();
+        assertThat(sessions.findById(session.getId()).orElseThrow().getState())
+            .isEqualTo(Session.State.PENDING);
+        assertThat(report.sessionsMarkedFailed()).isZero();
+    }
+}

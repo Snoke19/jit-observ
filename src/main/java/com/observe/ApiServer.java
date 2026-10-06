@@ -5,6 +5,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.observe.session.SessionController;
 import com.observe.session.SessionRepository;
 import com.observe.session.SessionService;
+import com.observe.session.StartupReconciliation;
 import com.observe.session.serialization.ProtobufReportSerializer;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -56,14 +57,22 @@ public final class ApiServer {
 
         WorkspaceStore workspaceStore = WorkspaceStore.atPath(Path.of("data", "workspaces"));
 
+        ProtobufReportSerializer reportSerializer = new ProtobufReportSerializer();
+
         SessionService sessionService = new SessionService(
             workspaceStore,
             sessionRepository,
             workspaceRepository,
-            new ProtobufReportSerializer()
+            reportSerializer
         );
 
         WorkspaceService workspaceService = new WorkspaceService(workspaceRepository, workspaceStore);
+
+        try {
+            new StartupReconciliation(sessionRepository, workspaceStore, reportSerializer).run();
+        } catch (RuntimeException e) {
+            log.error("Startup reconciliation failed; server continues with unreconciled state", e);
+        }
         SessionController sessionController = new SessionController(sessionService);
         WorkspaceController workspaceController = new WorkspaceController(workspaceService);
 

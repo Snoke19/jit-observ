@@ -21,6 +21,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.util.List;
@@ -150,5 +151,90 @@ class SessionServiceOwnershipTest {
         List<SessionSummaryResponse> listed = service.findAllByWorkspaceId(workspaceA);
 
         assertThat(listed).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("deleting a session removes its database row and its filesystem data")
+    void test_delete_removes_row_and_files() throws IOException {
+        Session session = savePendingSession(workspaceA);
+        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        assertThat(store.find(session.getId(), FileSlot.REPORT)).isPresent();
+
+        assertThat(service.deleteByIdAndWorkspaceId(session.getId(), workspaceA)).isTrue();
+
+        assertThat(sessions.findById(session.getId())).isEmpty();
+        assertThat(store.find(session.getId(), FileSlot.REPORT)).isEmpty();
+        assertThat(Files.exists(store.root().resolve(session.getId()))).isFalse();
+    }
+
+    @Test
+    @DisplayName("deleting a session without filesystem data succeeds")
+    void test_delete_without_files_succeeds() {
+        Session session = savePendingSession(workspaceA);
+
+        assertThat(service.deleteByIdAndWorkspaceId(session.getId(), workspaceA)).isTrue();
+
+        assertThat(sessions.findById(session.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("deleting a session of another workspace touches neither row nor files")
+    void test_delete_of_foreign_session_touches_nothing() throws IOException {
+        Session session = savePendingSession(workspaceA);
+        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+
+        assertThat(service.deleteByIdAndWorkspaceId(session.getId(), workspaceB)).isFalse();
+
+        assertThat(sessions.findById(session.getId())).isPresent();
+        assertThat(store.find(session.getId(), FileSlot.REPORT)).isPresent();
+    }
+
+    @Test
+    @DisplayName("deleting a workspace removes its sessions rows and all their files")
+    void test_workspace_delete_removes_rows_and_files() throws IOException {
+        com.observe.workspace.WorkspaceService workspaceService =
+            new com.observe.workspace.WorkspaceService(workspaces, store);
+
+        Session first = savePendingSession(workspaceA);
+        Session second = savePendingSession(workspaceA);
+        Session other = savePendingSession(workspaceB);
+        store.save(first.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        store.save(second.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        store.save(other.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+
+        assertThat(workspaceService.deleteById(workspaceA)).isTrue();
+
+        assertThat(workspaces.findById(workspaceA)).isEmpty();
+        assertThat(sessions.findById(first.getId())).isEmpty();
+        assertThat(sessions.findById(second.getId())).isEmpty();
+        assertThat(store.find(first.getId(), FileSlot.REPORT)).isEmpty();
+        assertThat(store.find(second.getId(), FileSlot.REPORT)).isEmpty();
+        assertThat(Files.exists(store.root().resolve(first.getId()))).isFalse();
+        assertThat(Files.exists(store.root().resolve(second.getId()))).isFalse();
+
+        assertThat(workspaces.findById(workspaceB)).isPresent();
+        assertThat(sessions.findById(other.getId())).isPresent();
+        assertThat(store.find(other.getId(), FileSlot.REPORT)).isPresent();
+    }
+
+    @Test
+    @DisplayName("deleting a workspace without sessions succeeds")
+    void test_workspace_delete_without_sessions_succeeds() {
+        com.observe.workspace.WorkspaceService workspaceService =
+            new com.observe.workspace.WorkspaceService(workspaces, store);
+
+        assertThat(workspaceService.deleteById(workspaceA)).isTrue();
+
+        assertThat(workspaces.findById(workspaceA)).isEmpty();
+        assertThat(workspaces.findById(workspaceB)).isPresent();
+    }
+
+    @Test
+    @DisplayName("deleting an unknown workspace returns false")
+    void test_workspace_delete_unknown_returns_false() {
+        com.observe.workspace.WorkspaceService workspaceService =
+            new com.observe.workspace.WorkspaceService(workspaces, store);
+
+        assertThat(workspaceService.deleteById(UUID.randomUUID().toString())).isFalse();
     }
 }
