@@ -1,77 +1,597 @@
-# JIT Observatory (MVP)
+# JIT Observatory
 
-Мінімальна аплікація для читання та live-стрімінгу **JFR JIT-подій**.
+**JIT Observatory** is a Java/JVM developer tool for collecting, parsing, persisting, and exposing **HotSpot JIT
+compilation-log data**.
 
-## Можливості (v0.1)
+The current release target is **0.0.1-alpha**.
 
-1. **Читання `.jfr` файлу** — показує Compilation / Inlining / Deoptimization події
-2. **Live stream** — стрімить JIT-події з поточної JVM у реальному часі
-3. **Фільтр за пакетом** — `--package com.bookcalendar`
+The current application is a **Javalin REST API**. It accepts HotSpot `-XX:+LogCompilation` logs, parses them with
+**JITWatch 1.7.0**, builds a structured report, stores workspace/session metadata in **SQLite**, and persists the report
+as a **Protocol Buffers** binary file.
 
-## Вимоги
+The project is an observability tool, not an optimizer: it records JVM/JIT evidence so developers can inspect behavior
+and benchmark changes themselves.
 
-- JDK 21+ (JFR streaming API)
+## Current scope
 
-## Збірка
+The current report implementation is intentionally focused on the **parser/report metadata layer**. The persisted report
+currently contains `ParserInfo`, including:
+
+- uploaded log display name;
+- reconstructed VM command when available;
+- JDK major version;
+- log base timestamp;
+- classes resolved by JITWatch;
+- parsed classpath locations;
+- parse errors and parser messages;
+- hidden-class warnings;
+- hsdis/disassembler availability;
+- HotSpot split-log header information;
+- header, class-loader, compilation, and assembly line counts.
+
+The report model is designed to grow with additional JIT-specific sections later. The current Protobuf schema therefore
+treats the existing fields as a persistent storage contract.
+
+## Architecture
+
+```
+HotSpot JVM
+    |
+    | -XX:+LogCompilation
+    v
+HotSpot compilation log
+    |
+    v
+JIT Observatory
+    |
+    +---- JITWatch 1.7.0
+    +---- parser / report model
+    |
+    +----------------------+
+    |                      |
+    v                      v
+ SQLite                Protobuf file
+ metadata              report snapshot
+    |                      |
+    +----------+-----------+
+               |
+               v
+         Javalin REST API
+               |
+               v
+          future frontend
+```
+
+The application separates HTTP handling, application logic, analysis/report construction, and persistence.
+
+## Request flow
+
+A report upload is currently synchronous:
+
+```
+HTTP multipart upload
+        |
+        v
+SessionController
+        |
+        v
+SessionService
+        |
+        +---- stage uploaded log in temporary file
+        |
+        +---- parse with JITWatch
+        |
+        +---- build ReportRunner / ParserInfo
+        |
+        +---- serialize report to Protobuf
+        |
+        +---- atomically persist report file
+        |
+        +---- update SQLite session metadata
+        |
+        v
+HTTP response
+```
+
+There is currently **no background worker, queue, or polling protocol**.
+
+## Workspace and session model
+
+The HTTP application organizes persisted data as:
+
+```
+Workspace
+ └── Session
+      └── report.bin
+```
+
+Session lifecycle:
+
+```
+PENDING ─────────> DONE
+   |
+   └─────────────> FAILED
+                       |
+                       └── retry ──> DONE
+```
+
+Supported states are:
+
+| State     | Meaning                                                                                            |
+|-----------|----------------------------------------------------------------------------------------------------|
+| `PENDING` | Session is waiting for an upload.                                                                  |
+| `RUNNING` | Reserved API value for future asynchronous processing; not produced by the current implementation. |
+| `DONE`    | Log was parsed and the report was persisted.                                                       |
+| `FAILED`  | The last upload/parse failed; another upload is allowed.                                           |
+
+Only `PENDING` and `FAILED` sessions accept uploads. `DONE` and `RUNNING` return `409` for upload attempts.
+
+## REST API
+
+The API is implemented with **Javalin 7.2.3**.
+
+| Method   | Endpoint                                                         | Purpose                                |
+|----------|------------------------------------------------------------------|----------------------------------------|
+| `GET`    | `/api/workspaces`                                                | List workspaces                        |
+| `POST`   | `/api/workspaces`                                                | Create a workspace                     |
+| `GET`    | `/api/workspaces/{id}`                                           | Get a workspace                        |
+| `PUT`    | `/api/workspaces/{id}`                                           | Update a workspace                     |
+| `DELETE` | `/api/workspaces/{id}`                                           | Delete a workspace and its sessions    |
+| `POST`   | `/api/workspaces/{workspaceId}/sessions`                         | Create a session                       |
+| `GET`    | `/api/workspaces/{workspaceId}/sessions`                         | List sessions                          |
+| `GET`    | `/api/workspaces/{workspaceId}/sessions/{sessionId}`             | Get a session                          |
+| `DELETE` | `/api/workspaces/{workspaceId}/sessions/{sessionId}`             | Delete a session                       |
+| `POST`   | `/api/workspaces/{workspaceId}/sessions/{sessionId}/upload`      | Upload and synchronously parse a log   |
+| `GET`    | `/api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info` | Read the persisted `ParserInfo` report |
+| `GET`    | `/api/health`                                                    | Health/readiness endpoint              |
+
+The authoritative API contract is [openapi.yaml](openapi.yaml).
+
+### Upload contract
+
+The upload endpoint expects a `multipart/form-data` request containing a required `log` file part.
+
+Successful processing:
+
+1. stage the uploaded log in a temporary file;
+2. parse it with JITWatch;
+3. build the report;
+4. serialize the report to Protobuf;
+5. persist the report using an atomic write/rename;
+6. update the session metadata/state;
+7. return the completed session with HTTP `200`.
+
+Failures are represented by the session becoming `FAILED` and an HTTP `422` response.
+
+The session name uses the existing session name when present; otherwise the uploaded filename can become the display
+name. Server-local filesystem paths are not exposed through the API.
+
+### Workspace ownership
+
+Nested session operations are always scoped to the workspace in the URL.
+
+A session belonging to workspace A cannot be accessed through workspace B's URL. Cross-workspace access returns `404`.
+
+This applies to session lookup, deletion, upload, and parser-info retrieval.
+
+### Validation
+
+Current API validation includes:
+
+- workspace names are trimmed and must be non-blank;
+- workspace names are limited to 128 characters;
+- workspace names are unique by exact trimmed value;
+- workspace descriptions are optional and limited to 1024 characters;
+- upload filenames are limited to 255 characters;
+- malformed path identifiers result in `404`;
+- the multipart upload must contain the `log` part.
+
+### Error contract
+
+Errors use a stable machine-readable body:
+
+```json
+{
+  "code": "SESSION_NOT_FOUND",
+  "message": "Session not found"
+}
+```
+
+Frontend code should classify failures by `code`, not by parsing `message`.
+
+Current error codes:
+
+- `WORKSPACE_NOT_FOUND`
+- `SESSION_NOT_FOUND`
+- `SESSION_NOT_PENDING`
+- `INVALID_REQUEST`
+- `INVALID_LOG`
+- `REPORT_READ_FAILED`
+- `STORAGE_ERROR`
+- `WORKSPACE_NAME_CONFLICT`
+- `INTERNAL_ERROR`
+
+## HTTP limits
+
+The server applies explicit request and multipart limits because HotSpot logs can become large.
+
+| Setting                          |  Limit |
+|----------------------------------|-------:|
+| Maximum HTTP request body        | 256 MB |
+| Maximum multipart request        | 100 MB |
+| Maximum uploaded file            | 100 MB |
+| Maximum in-memory multipart part |  10 MB |
+
+Multipart data larger than the in-memory threshold is cached in the system temporary directory.
+
+## Persistence
+
+### SQLite
+
+SQLite stores application metadata, including:
+
+- workspaces;
+- sessions;
+- workspace/session ownership;
+- session state and status;
+- timestamps;
+- persisted report metadata such as report path and size.
+
+The default database path is:
+
+```
+data/jit-observ.db
+```
+
+The schema is managed with **Liquibase 5.0.4**.
+
+### Filesystem
+
+Large report payloads are stored outside SQLite.
+
+The default report root is:
+
+```
+data/workspaces/
+```
+
+Each session owns its report data below that root. The exact filesystem layout is an internal implementation detail and
+is not part of the public API.
+
+Session identifiers are validated before being used as filesystem path components, and persisted report writes use a
+temporary file followed by an atomic move where supported.
+
+### Protocol Buffers
+
+The persistent report schema is:
+
+```
+src/main/proto/report.proto
+```
+
+Package:
+
+```
+jitobserv.report.v1
+```
+
+The current schema contains:
+
+- `Report`
+- `ParserInfo`
+- `HeaderLine`
+
+The top-level report contains an explicit `format_version`. The current report format version is **1**.
+
+Protobuf field numbers are a persistent storage contract:
+
+- never renumber an existing field;
+- never reuse a removed field number;
+- reserve removed field numbers;
+- add new fields with new numbers.
+
+Readers accept the current format and older version `0` files produced before explicit version stamping. Newer
+unsupported report versions are rejected.
+
+## Persistence failure and recovery semantics
+
+SQLite and the filesystem do not participate in one ACID transaction, so the application defines explicit ordering and
+recovery behavior.
+
+### Upload
+
+```
+parse
+  |
+write temporary report
+  |
+atomic rename
+  |
+update session metadata
+  |
+DONE
+```
+
+If report serialization/storage fails, the session is marked `FAILED` and best-effort cleanup removes the session's
+report data.
+
+### Delete
+
+Session deletion removes the database row first and then performs best-effort filesystem cleanup.
+
+Workspace deletion removes its database data and associated session storage according to the workspace store lifecycle.
+
+### Startup reconciliation
+
+The server runs startup reconciliation against SQLite session metadata and report storage before it starts listening.
+
+Reconciliation detects inconsistencies such as:
+
+- missing report files;
+- invalid/corrupt persisted reports;
+- temporary report files;
+- orphaned report data.
+
+If reconciliation itself encounters an unexpected runtime failure, the server logs the failure and continues startup
+with the state unreconciled.
+
+## Health and readiness
+
+`GET /api/health` reports:
+
+- overall status;
+- database status;
+- report-storage status.
+
+The server performs database initialization/migrations and attempts startup reconciliation before listening.
+
+A healthy response is:
+
+```json
+{
+  "status": "UP",
+  "database": "UP",
+  "storage": "UP"
+}
+```
+
+A degraded response uses HTTP `503`.
+
+## HTTP server
+
+The server entry point is:
+
+```
+com.observe.ApiServer
+```
+
+Default bare-metal configuration:
+
+- host: `127.0.0.1`;
+- port: `8080`;
+- database: `data/jit-observ.db`;
+- report root: `data/workspaces/`.
+
+The host and port can be supplied as positional arguments:
 
 ```bash
-cd jit-observatory
+java -cp "target/classes:$(cat target/cp.txt)" com.observe.ApiServer 8080 127.0.0.1
+```
+
+Javalin uses embedded Jetty; no external application server is required.
+
+### Docker
+
+The repository contains a multi-stage Docker build.
+
+The container:
+
+- builds and verifies the application with Java 17/Maven;
+- runs the application as `com.observe.ApiServer`;
+- exposes port `8080`;
+- stores application data under `/app/data`;
+- binds to `0.0.0.0` inside the container.
+
+Example:
+
+```bash
+docker build -t jit-observ .
+docker run -d --name jit-observ -p 8080:8080 -v jit-observ-data:/app/data jit-observ
+```
+
+The container entry point intentionally uses `0.0.0.0`; bare-metal execution defaults to loopback.
+
+## Building
+
+Requirements:
+
+- **JDK 17**
+- **Maven**
+- Docker is optional.
+
+Standard Maven build:
+
+```bash
+mvn -q verify
+```
+
+Package the application:
+
+```bash
 mvn -q package
 ```
 
-## Використання
+The project currently uses a local JITWatch binary:
 
-### 1. Читати готовий .jfr файл
-
-```bash
-java -jar target/jit-observatory-0.1.0-SNAPSHOT.jar file recording.jfr
-java -jar target/jit-observatory-0.1.0-SNAPSHOT.jar file recording.jfr --package com.observe
+```
+lib/jitwatch-ui-1.7.0-shaded-win-x64.jar
 ```
 
-### 2. Live stream у поточній JVM
+This is a Windows-specific local `system`-scope dependency. The current build is therefore not yet a portable JITWatch
+distribution.
 
-```bash
-java -jar target/jit-observatory-0.1.0-SNAPSHOT.jar live
-java -jar target/jit-observatory-0.1.0-SNAPSHOT.jar live --package com.observe
+See [BUILD.md](BUILD.md) for the existing build notes and Docker workflow.
+
+## Project structure
+
+The current source tree is organized around the following responsibilities:
+
+```
+src/main/java/com/observe/
+
+├── analysis/
+│   ├── model/          Parsed report/domain models
+│   ├── parser/         Log-format selection and parse listeners
+│   └── report/         Report construction and Protobuf mapping
+│
+├── session/
+│   ├── dto/            HTTP session response DTOs
+│   ├── model/          Session domain model
+│   └── serialization/  Report serialization abstraction + Protobuf implementation
+│
+├── workspace/           Workspace domain, service, repository and filesystem store
+│
+├── shared/
+│   ├── persistence/    Shared transaction/SQLite infrastructure
+│   └── web/            Error handling and request correlation
+│
+├── system/              Health/readiness
+│
+└── ApiServer.java       Application composition root / HTTP server
 ```
 
-### 3. Спостерігати за іншою JVM (JitLab)
+Persistence resources:
 
-**Крок A — запустити додаток з JFR:**
-
-```bash
-java -XX:StartFlightRecording=name=jit,settings=profile,disk=true,maxage=15m,filename=jitlab.jfr \
-     -cp target/classes com.observe.JitLab
+```
+src/main/proto/report.proto
+src/main/resources/db/
+src/main/resources/logback.xml
 ```
 
-**Крок B — після завершення (або зняти запис через jcmd) прочитати файл:**
+Tests are organized by application area:
 
-```bash
-java -jar jit-observatory.jar file jitlab.jfr --package com.observe
+```
+src/test/java/com/observe/
+├── api/
+├── session/
+├── shared/
+├── system/
+└── workspace/
 ```
 
-**Або continuous recording + dump:**
+The project intentionally keeps HTTP DTOs separate from internal analysis, persistence, and domain models.
 
-```bash
-# у процесі JitLab
-jcmd <pid> JFR.start name=jit settings=profile
-# ... працює ...
-jcmd <pid> JFR.dump name=jit filename=jitlab.jfr
-jcmd <pid> JFR.stop name=jit
+## Technology stack
+
+| Technology              | Role                            |
+|-------------------------|---------------------------------|
+| Java 17                 | Runtime and language level      |
+| Maven                   | Build and dependency management |
+| Javalin 7.2.3           | REST API / HTTP server          |
+| Jetty                   | Embedded HTTP runtime           |
+| SQLite                  | Local metadata database         |
+| Liquibase 5.0.4         | Database migrations             |
+| Protocol Buffers 3.25.5 | Binary report persistence       |
+| JITWatch 1.7.0          | HotSpot LogCompilation parsing  |
+| Jackson 2.22.3          | JSON serialization              |
+| JUnit 5                 | Testing                         |
+| AssertJ                 | Test assertions                 |
+| SLF4J + Logback         | Logging                         |
+| Lombok                  | Boilerplate reduction           |
+
+## JITWatch dependency
+
+The current build uses:
+
+```
+lib/jitwatch-ui-1.7.0-shaded-win-x64.jar
 ```
 
-## Що показується
+as a local Maven `system` dependency.
 
-| Подія     | Опис                                        |
-|-----------|---------------------------------------------|
-| `COMPILE` | Метод скомпільовано (level, OSR, size, час) |
-| `INLINE`  | Рішення про інлайнінг (OK / FAIL + причина) |
-| `DEOPT`   | Деоптимізація                               |
-| `FAIL`    | Невдала компіляція                          |
+This dependency is currently Windows-specific. The project therefore treats portability of the JITWatch runtime as a
+future improvement rather than claiming cross-platform support today.
 
-## Наступні кроки
+## Frontend boundary
 
-- Підключення до **іншої** JVM через `EventStream.openRepository()`
-- Агрегація по методах (hot methods table)
-- Простий UI (JavaFX)
-- Method detail panel
+The backend is being stabilized before the web UI is implemented.
+
+The intended boundary is:
+
+```
+Frontend
+   |
+   | REST / JSON
+   v
+JIT Observatory API
+   |
+   +-- workspace/session metadata
+   +-- persisted ParserInfo report
+```
+
+A frontend should depend only on the public HTTP contract defined by the API and [openapi.yaml](openapi.yaml).
+
+It should **not** depend directly on:
+
+- SQLite tables;
+- filesystem paths;
+- Protobuf classes or field numbers;
+- repository classes;
+- internal analysis models.
+
+The planned frontend is an interactive developer tool for exploring the report and, as the report model grows, JIT
+methods, compilation events, and timelines.
+
+## Testing
+
+The repository contains unit and integration coverage for the current backend, including:
+
+- API integration behavior;
+- workspace persistence and validation;
+- session persistence;
+- session/workspace ownership;
+- upload validation;
+- startup reconciliation;
+- health checks;
+- Protobuf/report serialization.
+
+Run the full suite with:
+
+```bash
+mvn -q verify
+```
+
+## Documentation
+
+Additional project documentation:
+
+- [BUILD.md](BUILD.md) — build and Docker notes
+- [openapi.yaml](openapi.yaml) — authoritative HTTP API contract
+- [JITWATCH-COVERAGE.md](JITWATCH-COVERAGE.md) — JITWatch capability/coverage notes
+
+## Release status
+
+Current version:
+
+```
+0.0.1-alpha
+```
+
+The current backend milestone is to stabilize the API and persistence contract before implementing the web frontend.
+
+The immediate product direction is:
+
+1. stabilize the current workspace/session/report API;
+2. expose richer JIT report data through the report model;
+3. build the interactive frontend around the stable API;
+4. add richer method, compilation, and timeline observability as the report schema evolves.
+
+## Design principles
+
+1. **Observe, don't optimize.** The tool exposes JVM/JIT behavior rather than automatically changing it.
+2. **Preserve evidence.** Parsed information should not be discarded unnecessarily.
+3. **Separate metadata from report payloads.** SQLite handles relational metadata; report snapshots live in files.
+4. **Treat persistence formats as contracts.** Protobuf field numbers and report format versions must remain compatible.
+5. **Keep storage behind the API.** Consumers should not depend on SQLite or filesystem layout.
+6. **Make failure semantics explicit.** Database/filesystem consistency and recovery behavior are deliberate.
+7. **Build incrementally.** The current ParserInfo report is the foundation for richer JIT observability data.
