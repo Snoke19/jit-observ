@@ -1,0 +1,297 @@
+openapi: 3.0.3
+info:
+  title: JIT Observatory API
+  version: 1.0.0
+  description: >
+    Upload HotSpot JIT compilation logs (`-XX:+LogCompilation`) into sessions
+    grouped by workspaces, and browse the parsed reports.
+    All timestamps are ISO-8601 strings. Errors use `{ "error": "<message>" }`.
+servers:
+  - url: http://localhost:8080
+    description: Local server (default port, configurable via CLI arg)
+tags:
+  - name: Workspaces
+  - name: Sessions
+paths:
+  /api/workspaces:
+    get:
+      tags: [ Workspaces ]
+      summary: List all workspaces
+      responses:
+        '200':
+          description: Workspaces ordered by creation time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Workspace'
+    post:
+      tags: [ Workspaces ]
+      summary: Create a workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceRequest'
+            examples:
+              basic:
+                value: { name: my-workspace, description: JIT run 2026-10-06 }
+      responses:
+        '201':
+          description: Workspace created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/workspaces/{id}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [ Workspaces ]
+      summary: Get a workspace by id (with its session ids)
+      responses:
+        '200':
+          description: The workspace
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [ Workspaces ]
+      summary: Rename / update a workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceRequest'
+      responses:
+        '200':
+          description: The updated workspace
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [ Workspaces ]
+      summary: Delete a workspace and all its sessions (cascades)
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/workspaces/{workspaceId}/sessions:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+    get:
+      tags: [ Sessions ]
+      summary: List session summaries of a workspace
+      responses:
+        '200':
+          description: Session summaries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SessionSummary'
+    post:
+      tags: [ Sessions ]
+      summary: Create a PENDING session in a workspace
+      responses:
+        '201':
+          description: Session created (PENDING, ready for upload)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/upload:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [ Sessions ]
+      summary: Upload a JIT log into a session and parse it
+      description: >
+        Multipart upload with the log in the `log` file part. Accepted for
+        PENDING sessions and for retrying FAILED ones; RUNNING/DONE sessions
+        get 409. Re-uploading overwrites the session record and its report
+        file in place. Responds 202 with the session summary.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [ log ]
+              properties:
+                log:
+                  type: string
+                  format: binary
+                  description: HotSpot compilation log file
+      responses:
+        '202':
+          description: Upload accepted and parsed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictState'
+        '422':
+          description: Upload or parse failed (session marked FAILED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/workspaces/{workspaceId}/sessions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [ Sessions ]
+      summary: Get a session by id
+      responses:
+        '200':
+          description: The session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [ Sessions ]
+      summary: Delete a session
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  parameters:
+    WorkspaceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    WorkspaceIdPath:
+      name: workspaceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    Workspace:
+      type: object
+      required: [ id, name, createdAt, sessions ]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: Unique across workspaces }
+        description: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        sessions:
+          type: array
+          items:
+            type: object
+            required: [ id ]
+            properties:
+              id: { type: string, format: uuid }
+    WorkspaceRequest:
+      type: object
+      required: [ name ]
+      properties:
+        name: { type: string, minLength: 1 }
+        description: { type: string, nullable: true }
+    Session:
+      type: object
+      required: [ id, loadedAt, state ]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, nullable: true }
+        sourcePath: { type: string, nullable: true }
+        loadedAt: { type: string, format: date-time }
+        state: { $ref: '#/components/schemas/SessionState' }
+        status: { $ref: '#/components/schemas/SessionStatus' }
+        warning: { type: string, nullable: true }
+        error: { type: string, nullable: true }
+        reportPath: { type: string, nullable: true, description: Workspace-relative path of the persisted report }
+        reportSize: { type: integer, format: int64, nullable: true }
+        done: { type: boolean }
+    SessionSummary:
+      type: object
+      required: [ id, loadedAt, state, methodCount, compiledMethodCount ]
+      properties:
+        id: { type: string }
+        name: { type: string, nullable: true }
+        path: { type: string, nullable: true }
+        loadedAt: { type: string, format: date-time }
+        state: { $ref: '#/components/schemas/SessionState' }
+        status: { $ref: '#/components/schemas/SessionStatus' }
+        warning: { type: string, nullable: true }
+        error: { type: string, nullable: true }
+        methodCount: { type: integer, description: Populated for DONE sessions with a report }
+        compiledMethodCount: { type: integer }
+    SessionState:
+      type: string
+      enum: [ PENDING, RUNNING, DONE, FAILED ]
+    SessionStatus:
+      type: string
+      nullable: true
+      enum: [ OK, WARN, ERROR ]
+    Error:
+      type: object
+      required: [ error ]
+      properties:
+        error: { type: string }
+  responses:
+    BadRequest:
+      description: Invalid request (blank name, malformed JSON, missing `log` part)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Workspace or session not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Name already taken (workspace names are unique)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ConflictState:
+      description: Session is not PENDING (e.g. already DONE)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            notPending:
+              value: { error: 'Session is not pending: FAILED' }
