@@ -12,7 +12,6 @@ public final class SessionResponse {
     public final String createdAt;
     public final String completedAt;
     public final String loadedAt;
-    public final String reportPath;
     public final Long reportSize;
     public final boolean done;
     public final String warning;
@@ -27,7 +26,6 @@ public final class SessionResponse {
         this.createdAt = session.getCreatedAt() == null ? null : session.getCreatedAt().toString();
         this.completedAt = session.getCompletedAt() == null ? null : session.getCompletedAt().toString();
         this.loadedAt = session.getLoadedAt() == null ? null : session.getLoadedAt().toString();
-        this.reportPath = session.getReportPath();
         this.reportSize = session.getReportSize();
         this.done = session.isDone();
         this.warning = warning;

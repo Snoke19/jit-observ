@@ -178,7 +178,6 @@ paths:
                     createdAt: null
                     completedAt: null
                     loadedAt: '2026-10-06T10:01:00Z'
-                    reportPath: null
                     reportSize: null
                     done: false
                     warning: null
@@ -233,7 +232,6 @@ paths:
                     createdAt: '2026-10-06T10:01:00Z'
                     completedAt: '2026-10-06T10:02:00Z'
                     loadedAt: '2026-10-06T10:01:00Z'
-                    reportPath: sessions/22222222-2222-2222-2222-222222222222/report.bin
                     reportSize: 12345
                     done: true
                     warning: null
@@ -393,7 +391,7 @@ components:
           description: Optional; may be omitted or null.
     Session:
       type: object
-      description: Mirrors SessionResponse (com.observe.session.dto.SessionResponse).
+      description: "Mirrors SessionResponse (com.observe.session.dto.SessionResponse). P0.7: the internal report storage path is not public; report availability is exposed via done/state/reportSize and content via parser-info."
       required: [ id, workspaceId, state, loadedAt, done ]
       properties:
         id: { type: string, format: uuid }
@@ -424,15 +422,11 @@ components:
           type: string
           format: date-time
           description: Creation/ingest timestamp; always present.
-        reportPath:
-          type: string
-          nullable: true
-          description: Workspace-relative path of the persisted report; null until DONE.
         reportSize:
           type: integer
           format: int64
           nullable: true
-          description: Size in bytes of the persisted report; null until DONE.
+          description: "Size in bytes of the persisted report; null until DONE. Together with done/state, this is the report-availability metadata (P0.7: the internal storage path is not public)."
         done:
           type: boolean
           description: True only when state == DONE.
