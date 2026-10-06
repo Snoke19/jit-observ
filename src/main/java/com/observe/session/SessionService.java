@@ -1,10 +1,17 @@
 package com.observe.session;
 
+import com.observe.analysis.model.ParserInfo;
+import com.observe.analysis.report.ReportRunner;
+import com.observe.session.dto.SessionResponse;
+import com.observe.session.dto.SessionSummaryResponse;
+import com.observe.session.model.Session;
+import com.observe.session.serialization.ReportSerializer;
 import com.observe.workspace.FileSlot;
 import com.observe.workspace.WorkspaceRepository;
 import com.observe.workspace.WorkspaceStore;
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -48,10 +55,35 @@ public class SessionService {
         return sessionRepository.delete(id);
     }
 
-    public List<SessionSummary> findAllByWorkspaceId(String workspaceId) {
+    public List<SessionSummaryResponse> findAllByWorkspaceId(String workspaceId) {
         return sessionRepository.findByWorkspaceId(workspaceId).stream()
-            .map(SessionSummary::of)
+            .map(SessionSummaryResponse::of)
             .collect(Collectors.toList());
+    }
+
+    /**
+     * Loads the persisted {@link ParserInfo} report for a session.
+     *
+     * @return empty when the session or its report file does not exist
+     * @throws IOException when the report file exists but cannot be read or parsed
+     */
+    public Optional<ParserInfo> findParserInfo(String sessionId) throws IOException {
+        Objects.requireNonNull(sessionId, "sessionId");
+        if (sessionRepository.findById(sessionId).isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<Path> reportFile = workspaceStore.find(sessionId, FileSlot.REPORT);
+        if (reportFile.isEmpty()) {
+            return Optional.empty();
+        }
+        Path path = reportFile.get();
+        try (InputStream in = new BufferedInputStream(Files.newInputStream(path))) {
+            ReportRunner report = reportSerializer.read(in);
+            return Optional.ofNullable(report.parserInfo());
+        } catch (IOException e) {
+            log.error("Failed to load report: sessionId={}", sessionId, e);
+            throw e;
+        }
     }
 
     public UploadResult upload(String workspaceId, String sessionId, InputStream logContent, String filename) {
@@ -67,22 +99,25 @@ public class SessionService {
         if (session == null) {
             return new UploadResult.SessionMissing(sessionId);
         }
+        if (!session.isPending() && session.getState() != Session.State.PENDING && session.getState() != Session.State.FAILED) {
+            return new UploadResult.NotPending(session.getState());
+        }
 
         // jitwatch parser needs a File, so stage the upload in a system temp
         // file, parse it, and drop the temp file in `finally`.
         Path tempLog = null;
-        SessionReport parsed;
+        ParsedSession parsed;
         try {
             tempLog = Files.createTempFile("jit-observ-", ".log");
             Files.copy(logContent, tempLog, StandardCopyOption.REPLACE_EXISTING);
-            parsed = SessionFactory.parse(sessionId, filename, tempLog);
+            parsed = SessionFactory.parse(sessionId, session.getName() != null ? session.getName() : filename, tempLog);
         } catch (IOException e) {
             log.error("Failed to stage or read upload: sessionId={}", sessionId, e);
-            sessionRepository.update(session.failed("Upload read failed: " + e.getMessage()));
+            sessionRepository.update(session.failed());
             return new UploadResult.Failed(sessionId, "Upload read failed");
         } catch (SessionParseException e) {
             log.error("Failed to parse session: sessionId={}", sessionId, e);
-            sessionRepository.update(session.failed(e.getMessage()));
+            sessionRepository.update(session.failed());
             return new UploadResult.Failed(sessionId, e.getMessage());
         } finally {
             if (tempLog != null) {
@@ -97,31 +132,33 @@ public class SessionService {
         Path reportFile;
         long reportSize;
         try {
-            reportFile = workspaceStore.save(sessionId, FileSlot.REPORT, reportSerializer, parsed.getReport());
+            reportFile = workspaceStore.save(sessionId, FileSlot.REPORT, reportSerializer, parsed.report());
             reportSize = Files.size(reportFile);
         } catch (IOException e) {
             log.error("Failed to serialise report: sessionId={}", sessionId, e);
             workspaceStore.deleteSession(sessionId);
-            sessionRepository.update(session.failed("Report serialisation failed: " + e.getMessage()));
+            sessionRepository.update(session.failed());
             return new UploadResult.Failed(sessionId, "Report serialisation failed");
         }
 
         // Persist DONE state plus the report path and size. The runner stays on disk.
         String relativePath = workspaceStore.relativePath(sessionId, FileSlot.REPORT);
-        Session toPersist = parsed.toSession().withReport(relativePath, reportSize);
+        Session parsedSession = parsed.session();
+        Session toPersist = parsedSession.toBuilder()
+            .workspaceId(session.getWorkspaceId())
+            .createdAt(session.getCreatedAt() != null ? session.getCreatedAt() : parsedSession.getCreatedAt())
+            .loadedAt(session.getLoadedAt())
+            .reportPath(relativePath)
+            .reportSize(reportSize)
+            .build();
 
         if (sessionRepository.update(toPersist).isEmpty()) {
             workspaceStore.deleteSession(sessionId);
             return new UploadResult.Failed(sessionId, "Session row vanished during parse");
         }
 
-        SessionReport response = parsed.toBuilder()
-            .reportPath(relativePath)
-            .reportSize(reportSize)
-            .build();
-
-        log.info("Session processed: sessionId={}, status={}, reportSize={}",
-            sessionId, response.getStatus(), reportSize);
+        SessionResponse response = SessionResponse.of(toPersist, parsed.warning(), null);
+        log.info("Session processed: sessionId={}, status={}, reportSize={}", sessionId, toPersist.getStatus(), reportSize);
         return new UploadResult.Accepted(response);
     }
 }

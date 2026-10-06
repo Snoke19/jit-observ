@@ -8,7 +8,7 @@ public sealed interface FileSlot permits FileSlot.Single, FileSlot.Multi {
 
     String key();
 
-    Single REPORT = new Single("report", "report.bin");
+    Single REPORT = new Single("report", "report.pb");
 
     Multi ATTACHMENTS = new Multi(
         "attachments",

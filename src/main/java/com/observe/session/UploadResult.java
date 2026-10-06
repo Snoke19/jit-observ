@@ -1,5 +1,8 @@
 package com.observe.session;
 
+import com.observe.session.dto.SessionResponse;
+import com.observe.session.model.Session;
+
 import java.util.function.Function;
 
 public sealed interface UploadResult {
@@ -12,7 +15,7 @@ public sealed interface UploadResult {
         Function<Failed, T> onFailed
     );
 
-    record Accepted(Session session) implements UploadResult {
+    record Accepted(SessionResponse session) implements UploadResult {
         @Override
         public <T> void match(Function<Accepted, T> onAccepted,
                               Function<WorkspaceMissing, T> onWorkspaceMissing,

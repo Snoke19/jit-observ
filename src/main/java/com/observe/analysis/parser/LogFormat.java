@@ -32,7 +32,7 @@ public enum LogFormat {
         StringBuilder sb = new StringBuilder();
 
         for (LogFormat f : values()) {
-            if (sb.length() > 0) sb.append(", ");
+            if (!sb.isEmpty()) sb.append(", ");
             sb.append(f.key);
         }
 

@@ -1,4 +1,4 @@
-package com.observe.session;
+package com.observe.session.serialization;
 
 import com.observe.analysis.report.ReportRunner;
 

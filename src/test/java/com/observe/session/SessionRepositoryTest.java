@@ -1,5 +1,6 @@
 package com.observe.session;
 
+import com.observe.session.model.Session;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
@@ -171,8 +172,6 @@ class SessionRepositoryTest {
             assertThat(loaded.getReportPath()).isNull();
             assertThat(loaded.getReportSize()).isNull();
             assertThat(loaded.hasReport()).isFalse();
-            assertThat(loaded.getError()).isNull();
-            assertThat(loaded.getWarning()).isNull();
         }
 
         @Test
@@ -250,17 +249,6 @@ class SessionRepositoryTest {
     @Nested
     @DisplayName("update")
     class Update {
-
-        @Test
-        void test_changes_state() {
-            Session pending = newPendingSession();
-            sessions.save(workspaceId, pending).orElseThrow();
-
-            sessions.update(pending.running()).orElseThrow();
-
-            assertThat(sessions.findById(pending.getId()).orElseThrow().getState())
-                .isEqualTo(Session.State.RUNNING);
-        }
 
         @Test
         void test_sets_completed_at_when_done() throws SQLException {

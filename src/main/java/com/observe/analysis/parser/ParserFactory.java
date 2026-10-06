@@ -14,17 +14,11 @@ public final class ParserFactory {
             throw new IllegalArgumentException("format is null");
         }
 
-        switch (format) {
-            case HOTSPOT:
-                return new HotSpotLogParser(listener);
-            case J9:
-            case GRAAL:
-                throw new IllegalArgumentException(
-                    "No parser registered for format: " + format.displayName());
-            default:
-                throw new IllegalArgumentException(
-                    "Unhandled format: " + format);
-        }
+        return switch (format) {
+            case HOTSPOT -> new HotSpotLogParser(listener);
+            case J9, GRAAL ->
+                throw new IllegalArgumentException("No parser registered for format: " + format.displayName());
+        };
     }
 
     public static ILogParser create(String formatKey, IJITListener listener) {
@@ -33,21 +27,5 @@ public final class ParserFactory {
             throw new IllegalArgumentException("Unknown log format: '" + formatKey + "'. Known formats: " + LogFormat.keys());
         }
         return create(format, listener);
-    }
-
-    public static ILogParser createDefault(IJITListener listener) {
-        return create(LogFormat.HOTSPOT, listener);
-    }
-
-    public static boolean supports(LogFormat format) {
-        if (format == null) return false;
-        switch (format) {
-            case HOTSPOT:
-                return true;
-            case J9:
-            case GRAAL:
-            default:
-                return false;
-        }
     }
 }

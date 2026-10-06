@@ -1,9 +1,8 @@
-package com.observe.session;
+package com.observe.session.model;
 
 import lombok.Data;
 import lombok.experimental.SuperBuilder;
 
-import java.nio.file.Path;
 import java.time.Instant;
 
 @Data
@@ -16,48 +15,47 @@ public class Session {
 
     private final String id;
     private final String name;
-    private final Path sourcePath;
-    private final Instant loadedAt;
     private final State state;
     private final Status status;
-    private final String warning;
-    private final String error;
+    private final Instant createdAt;
+    private final Instant completedAt;
+    private final Instant loadedAt;
 
     private final String reportPath;
     private final Long reportSize;
+
+    private final String workspaceId;
 
     public static Session pending(String id, String name) {
         return builder()
             .id(id)
             .name(name)
+            .createdAt(Instant.now())
             .loadedAt(Instant.now())
             .state(State.PENDING)
             .build();
     }
 
-    public Session running() {
+    public Session done(Status status, String reportPath, long reportSize) {
         return toBuilder()
-            .state(State.RUNNING)
-            .error(null)
-            .build();
-    }
-
-    public Session failed(String error) {
-        return toBuilder()
-            .state(State.FAILED)
-            .status(Status.ERROR)
-            .warning(null)
-            .error(error)
-            .reportPath(null)
-            .reportSize(null)
-            .build();
-    }
-
-    public Session withReport(String reportPath, long reportSize) {
-        return toBuilder()
+            .state(State.DONE)
+            .status(status)
+            .completedAt(Instant.now())
             .reportPath(reportPath)
             .reportSize(reportSize)
             .build();
+    }
+
+    public Session failed() {
+        return toBuilder()
+            .state(State.FAILED)
+            .status(Status.ERROR)
+            .completedAt(Instant.now())
+            .build();
+    }
+
+    public boolean isPending() {
+        return state == State.PENDING || state == State.FAILED;
     }
 
     public boolean isDone() {

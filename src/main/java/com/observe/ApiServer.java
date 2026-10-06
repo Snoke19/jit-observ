@@ -2,10 +2,10 @@ package com.observe;
 
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.observe.session.JavaSerializationReportSerializer;
 import com.observe.session.SessionController;
 import com.observe.session.SessionRepository;
 import com.observe.session.SessionService;
+import com.observe.session.serialization.ProtobufReportSerializer;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
@@ -60,7 +60,7 @@ public final class ApiServer {
             workspaceStore,
             sessionRepository,
             workspaceRepository,
-            new JavaSerializationReportSerializer()
+            new ProtobufReportSerializer()
         );
 
         WorkspaceService workspaceService = new WorkspaceService(workspaceRepository, workspaceStore);

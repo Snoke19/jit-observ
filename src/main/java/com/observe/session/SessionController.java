@@ -1,5 +1,8 @@
 package com.observe.session;
 
+import com.observe.session.dto.SessionResponse;
+import com.observe.session.dto.SessionSummaryResponse;
+import com.observe.session.model.Session;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
 import io.javalin.http.UploadedFile;
@@ -24,6 +27,7 @@ public final class SessionController {
         routes.post("/api/workspaces/{workspaceId}/sessions/{sessionId}/upload", this::upload);
         routes.get("/api/workspaces/{workspaceId}/sessions", this::getAll);
         routes.get("/api/workspaces/{workspaceId}/sessions/{id}", this::getById);
+        routes.get("/api/workspaces/{workspaceId}/sessions/{id}/parser-info", this::getParserInfo);
         routes.delete("/api/workspaces/{workspaceId}/sessions/{id}", this::deleteById);
     }
 
@@ -35,7 +39,7 @@ public final class SessionController {
             return;
         }
 
-        ctx.status(201).json(session.get());
+        ctx.status(201).json(SessionResponse.of(session.get()));
     }
 
     private void upload(Context ctx) {
@@ -52,7 +56,7 @@ public final class SessionController {
             sessionService.upload(workspaceId, sessionId, in, uploaded.filename()));
 
         result.match(
-            accepted -> ctx.status(202).json(SessionSummary.of(accepted.session())),
+            accepted -> ctx.status(202).json(accepted.session()),
             workspace -> ctx.status(404).json(error("Workspace not found: " + workspace.workspaceId())),
             session -> ctx.status(404).json(error("Session not found: " + session.sessionId())),
             notPending -> ctx.status(409).json(error("Session is not pending: " + notPending.state())),
@@ -61,7 +65,7 @@ public final class SessionController {
     }
 
     private void getAll(Context ctx) {
-        List<SessionSummary> summaries = sessionService.findAllByWorkspaceId(ctx.pathParam("workspaceId"));
+        List<SessionSummaryResponse> summaries = sessionService.findAllByWorkspaceId(ctx.pathParam("workspaceId"));
         ctx.json(summaries);
     }
 
@@ -73,7 +77,24 @@ public final class SessionController {
             return;
         }
 
-        ctx.json(session.get());
+        ctx.json(SessionResponse.of(session.get()));
+    }
+
+    private void getParserInfo(Context ctx) {
+        String sessionId = ctx.pathParam("id");
+        Optional<com.observe.analysis.model.ParserInfo> info;
+        try {
+            info = sessionService.findParserInfo(sessionId);
+        } catch (Exception e) {
+            log.error("Failed to load parser info: sessionId={}", sessionId, e);
+            ctx.status(422).json(error("Report could not be read"));
+            return;
+        }
+        if (info.isEmpty()) {
+            ctx.status(404).json(error("No such session or report"));
+            return;
+        }
+        ctx.json(info.get());
     }
 
     private void deleteById(Context ctx) {
