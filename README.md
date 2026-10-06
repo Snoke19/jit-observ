@@ -135,71 +135,52 @@ The port defaults to `8080` and can be given as the first argument. The server b
 
 ### Sessions
 
-| Method   | Path                             | Answer                                         |
-|----------|----------------------------------|------------------------------------------------|
-| `GET`    | `/api/health`                    | `200` readiness, session count, queue depth    |
-| `POST`   | `/api/sessions`                  | `201` already loaded, `202` queued, `503` busy |
-| `GET`    | `/api/sessions`                  | `200` summaries, newest first                  |
-| `GET`    | `/api/sessions/{id}`             | `200` state, plus the report once DONE         |
-| `DELETE` | `/api/sessions/{id}`             | `204`, and the session's files are deleted     |
-| `GET`    | `/api/sessions/{id}/attachments` | `200` attachment metadata                      |
-| `POST`   | `/api/sessions/{id}/attachments` | `201` updated summary                          |
+Uploads are synchronous: parsing, report persistence, and the state transition
+all complete inside the `POST .../upload` request, which returns `200` with the
+finished session. There is no worker, no queue, and nothing to poll - the
+response already carries the final state. A failed parse returns `422` and marks
+the session `FAILED`; uploading again to a `PENDING` or `FAILED` session retries
+it (`409` otherwise). `RUNNING` is a reserved state value the implementation
+never produces. All nested session routes are scoped to the owning workspace:
+a session id accessed through another workspace's URL answers `404`.
+
+| Method   | Path                                                        | Answer                                                                                                   |
+|----------|-------------------------------------------------------------|----------------------------------------------------------------------------------------------------------|
+| `POST`   | `/api/workspaces/{workspaceId}/sessions`                    | `201` PENDING session, ready for upload                                                                  |
+| `GET`    | `/api/workspaces/{workspaceId}/sessions`                    | `200` session summaries                                                                                  |
+| `GET`    | `/api/workspaces/{workspaceId}/sessions/{id}`               | `200` session, or `404`                                                                                  |
+| `DELETE` | `/api/workspaces/{workspaceId}/sessions/{id}`               | `204`, and the session's files are deleted                                                               |
+| `POST`   | `/api/workspaces/{workspaceId}/sessions/{sessionId}/upload` | `200` finished session; `400` missing `log` part; `404`; `409` unless PENDING/FAILED; `422` parse failed |
+| `GET`    | `/api/workspaces/{workspaceId}/sessions/{id}/parser-info`   | `200` report; `404` no session/report; `422` unreadable report                                           |
 
 ```bash
-# upload a log, then poll until it is DONE
-curl -sF log=@hotspot.log localhost:8080/api/sessions
-curl -s localhost:8080/api/sessions/s-hotspot-log-3f2a1b9c
+# create a session, upload a log, read back the finished session and its report
+curl -s -X POST localhost:8080/api/workspaces/$WS/sessions
+curl -sF log=@hotspot.log localhost:8080/api/workspaces/$WS/sessions/$SESSION/upload
+curl -s localhost:8080/api/workspaces/$WS/sessions/$SESSION/parser-info
 ```
 
-**Uploads do not wait for the parse.** A log takes seconds to parse and close to a
-gigabyte of heap to do it, so a request that blocked on it would eventually be cut off
-by whatever proxy sits in front, and the client would see a failure for work that was
-still running. `POST` stores the file, hands the parse to a worker, and returns `202`
-with an id. The session then moves through:
-
-```
-PENDING -> RUNNING -> DONE
-                     -> FAILED
-```
-
-`GET /api/sessions/{id}` reports the state; the report keys only appear once the
-session is `DONE`. `?summary=1` returns the small object instead of the full report.
-
-**Ids are derived from the file's contents** - `s-hotspot-log-3f2a1b9c`, where the
-suffix is a SHA-256 prefix. Re-uploading the same bytes produces the same id, so a retry
-cannot create a second session, and the server answers `200` with the existing session
-rather than parsing the same log again. Slugifying the file name alone was not enough:
-`hotspot_second.log` and `hotspot-second.log` both reduce to `s-hotspot-second-log`,
-and because the store replaces on id, a collision silently destroyed the earlier
-session rather than failing.
+**Session ids are random UUIDs.** Re-uploading to the same session overwrites its
+record and its report file in place; uploading to a `DONE` session is rejected
+with `409` instead of silently destroying the earlier result.
 
 ### Limits
 
-Parsing is bounded, because memory is the constraint and not CPU - a pool sized to the
-machine would be a pool of gigabytes.
+Uploads are bounded by the HTTP layer, because a log can be large:
 
-| Setting           | Value  | Why                                                 |
-|-------------------|--------|-----------------------------------------------------|
-| Concurrent parses | 1      | each one wants roughly a gigabyte of heap           |
-| Queued uploads    | 16     | past this, `POST` answers `503` instead of queueing |
-| Retained sessions | 32     | oldest completed one is evicted, files and all      |
-| Max request body  | 256 MB | a log bigger than this should be read from disk     |
+| Setting                  | Value  | Why                                             |
+|--------------------------|--------|-------------------------------------------------|
+| Max request body         | 256 MB | hard cap on a single HTTP request               |
+| Max total multipart size | 100 MB | multipart uploads above this are rejected       |
+| Max single uploaded file | 100 MB | a larger log must be trimmed before upload      |
+| Max in-memory file part  | 10 MB  | larger parts spill to the system temp directory |
 
-Session metadata and completed reports survive restarts. SQLite stores session state
-and a relative `reports/<id>.bin` path; the versioned, compressed report snapshot lives
-in the filesystem (never as a SQLite BLOB). Sessions that were `PENDING` or `RUNNING`
-when the process stopped are restored as `FAILED`, while completed reports are loaded
-back into `Session.report`. Missing, corrupt, temporary, and orphan report files are
-reconciled at startup.
-
-The default storage layout is `data/jit-observ.db` and `data/reports/`. Both paths can
-be overridden with JVM system properties:
-
-```bash
-java -Djit-observ.storage.database=/path/to/jit-observ.db \
-     -Djit-observ.storage.reports=/path/to/reports \
-     -cp "target/classes:$(cat target/cp.txt)" com.observe.ApiServer
-```
+Session metadata survives restarts in SQLite (`data/jit-observ.db`); report
+snapshots (Protobuf) live under `data/workspaces/<sessionId>/`. Both paths are
+currently hardcoded in `ApiServer`. Deleting a session removes its row and its
+files; deleting a workspace removes its session rows (cascade) and their files (see "Persistence failure semantics" for
+ordering and failure behavior).
+Missing, corrupt, temporary, and orphan report files are reconciled at startup.
 
 Javalin is pinned to **7.2.3** and runs on Java 17. Route registration lives inside
 the Javalin configuration block; Jetty is embedded, so there is no separate container
@@ -381,16 +362,16 @@ A session owns its persisted report and attachments.
 
 #### Upload semantics
 
-The implementation currently performs parsing during the request lifecycle, while the OpenAPI contract describes 202
-Accepted asynchronous processing.
+Decided for 0.0.1-alpha: synchronous upload (P0.16). Parsing happens inside the
+request lifecycle and the contract returns 200 OK with the finished session;
+there is no 202, no worker, and nothing to poll.
 
-For 0.0.1-alpha, prefer the simpler synchronous contract unless true background processing is implemented:
-
-- [ ] Decide and document synchronous vs asynchronous upload.
-- [ ] If synchronous: use 200 OK after parsing/persistence completes.
-- [ ] If asynchronous: keep 202 Accepted, return a stable session resource, and make the state machine genuinely
-  background-driven.
-- [ ] Make OpenAPI, implementation, and frontend behavior agree exactly.
+- [x] Decide and document synchronous vs asynchronous upload.
+- [x] Synchronous: 200 OK after parsing/persistence completes.
+- [ ] Asynchronous (deferred past alpha): 202 Accepted, a real worker, and
+  persisted PENDING -> RUNNING -> DONE/FAILED transitions - only if background
+  processing is ever implemented.
+- [x] OpenAPI, implementation, and frontend behavior agree (see `openapi.yaml`).
 
 #### Protobuf persistence
 

@@ -56,7 +56,7 @@ public final class SessionController {
             sessionService.upload(workspaceId, sessionId, in, uploaded.filename()));
 
         result.match(
-            accepted -> ctx.status(202).json(accepted.session()),
+            accepted -> ctx.status(200).json(accepted.session()),
             workspace -> ctx.status(404).json(error("Workspace not found: " + workspace.workspaceId())),
             session -> ctx.status(404).json(error("Session not found: " + session.sessionId())),
             notPending -> ctx.status(409).json(error("Session is not pending: " + notPending.state())),

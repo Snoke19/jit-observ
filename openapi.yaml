@@ -198,10 +198,13 @@ paths:
       tags: [ Sessions ]
       summary: Upload a JIT log into a session and parse it (synchronous)
       description: >
-        Multipart upload with the log in the `log` file part. Parsing happens
-        synchronously inside the request: accepted PENDING sessions and retryable
-        FAILED sessions are parsed, the report is persisted, and the full Session
-        is returned with 202. RUNNING/DONE sessions get 409. Both path
+        Upload is synchronous (P0.16 decision for 0.0.1-alpha): there is no
+        background worker, no queue, and no polling - parsing, report
+        persistence, and the state transition all complete inside the request.
+        Multipart upload with the log in the `log` file part. Accepted PENDING
+        sessions and retryable FAILED sessions are parsed, the report is
+        persisted, and the full Session is returned with 200. RUNNING/DONE
+        sessions get 409. Both path
         parameters are validated: 404 when the workspace does not exist, and
         404 when the session does not exist or belongs to another workspace.
         Re-uploading overwrites the
@@ -219,8 +222,8 @@ paths:
                   format: binary
                   description: HotSpot compilation log file
       responses:
-        '202':
-          description: Upload parsed synchronously; returns the full session
+        '200':
+          description: Upload parsed synchronously; returns the finished session
           content:
             application/json:
               schema:
