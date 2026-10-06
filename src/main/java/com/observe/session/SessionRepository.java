@@ -104,6 +104,26 @@ public final class SessionRepository {
         return result;
     }
 
+    public Optional<Session> findByIdAndWorkspaceId(String sessionId, String workspaceId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        log.debug("Finding session by id and workspace: sessionId={}, workspaceId={}", sessionId, workspaceId);
+
+        Optional<Session> result = jdbcTemplate.query(
+            GET_BY_ID_AND_WORKSPACE,
+            ps -> {
+                ps.setString(1, sessionId);
+                ps.setString(2, workspaceId);
+            },
+            rs -> rs.next() ? map(rs) : null);
+
+        result.ifPresentOrElse(
+            s -> log.debug("Session loaded: id={}, state={}", s.getId(), s.getState()),
+            () -> log.debug("Session not found in workspace: sessionId={}, workspaceId={}", sessionId, workspaceId)
+        );
+        return result;
+    }
+
     public List<Session> findByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         log.debug("Finding sessions for workspace: {}", workspaceId);
@@ -128,6 +148,24 @@ public final class SessionRepository {
         }
 
         log.debug("Session deleted: sessionId={}", id);
+        return true;
+    }
+
+    public boolean deleteByIdAndWorkspaceId(String sessionId, String workspaceId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(workspaceId, "workspaceId");
+
+        int affected = jdbcTemplate.update(DELETE_BY_ID_AND_WORKSPACE, ps -> {
+            ps.setString(1, sessionId);
+            ps.setString(2, workspaceId);
+        });
+
+        if (affected == 0) {
+            log.debug("Session not found for delete in workspace: sessionId={}, workspaceId={}", sessionId, workspaceId);
+            return false;
+        }
+
+        log.debug("Session deleted: sessionId={}, workspaceId={}", sessionId, workspaceId);
         return true;
     }
 

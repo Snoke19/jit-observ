@@ -70,7 +70,8 @@ public final class SessionController {
     }
 
     private void getById(Context ctx) {
-        Optional<Session> session = sessionService.findById(ctx.pathParam("id"));
+        Optional<Session> session = sessionService.findByIdAndWorkspaceId(
+            ctx.pathParam("id"), ctx.pathParam("workspaceId"));
 
         if (session.isEmpty()) {
             ctx.status(404).json(error("No such session"));
@@ -81,10 +82,11 @@ public final class SessionController {
     }
 
     private void getParserInfo(Context ctx) {
+        String workspaceId = ctx.pathParam("workspaceId");
         String sessionId = ctx.pathParam("id");
         Optional<com.observe.analysis.model.ParserInfo> info;
         try {
-            info = sessionService.findParserInfo(sessionId);
+            info = sessionService.findParserInfo(workspaceId, sessionId);
         } catch (Exception e) {
             log.error("Failed to load parser info: sessionId={}", sessionId, e);
             ctx.status(422).json(error("Report could not be read"));
@@ -98,7 +100,8 @@ public final class SessionController {
     }
 
     private void deleteById(Context ctx) {
-        boolean removed = sessionService.deleteById(ctx.pathParam("id"));
+        boolean removed = sessionService.deleteByIdAndWorkspaceId(
+            ctx.pathParam("id"), ctx.pathParam("workspaceId"));
 
         if (!removed) {
             ctx.status(404).json(error("No such session"));

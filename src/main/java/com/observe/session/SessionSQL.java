@@ -37,6 +37,11 @@ final class SessionSQL {
         FROM sessions WHERE id = ?
         """;
 
+    static final String GET_BY_ID_AND_WORKSPACE = """
+        SELECT id, name, workspace_id, state, status, created_at, completed_at, loaded_at, report_path, report_size
+        FROM sessions WHERE id = ? AND workspace_id = ?
+        """;
+
     static final String GET_BY_WORKSPACE = """
         SELECT id, name, workspace_id, state, status, created_at, completed_at, loaded_at, report_path, report_size
         FROM sessions
@@ -47,5 +52,10 @@ final class SessionSQL {
     static final String DELETE_BY_ID = """
         DELETE FROM sessions
         WHERE id = ?
+        """;
+
+    static final String DELETE_BY_ID_AND_WORKSPACE = """
+        DELETE FROM sessions
+        WHERE id = ? AND workspace_id = ?
         """;
 }

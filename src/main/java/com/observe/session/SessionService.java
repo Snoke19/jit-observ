@@ -45,14 +45,16 @@ public class SessionService {
         return workspaceRepository.createSession(workspaceId);
     }
 
-    public Optional<Session> findById(String id) {
-        Objects.requireNonNull(id, "id");
-        return sessionRepository.findById(id);
+    public Optional<Session> findByIdAndWorkspaceId(String sessionId, String workspaceId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        return sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId);
     }
 
-    public boolean deleteById(String id) {
-        Objects.requireNonNull(id, "id");
-        return sessionRepository.delete(id);
+    public boolean deleteByIdAndWorkspaceId(String sessionId, String workspaceId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        return sessionRepository.deleteByIdAndWorkspaceId(sessionId, workspaceId);
     }
 
     public List<SessionSummaryResponse> findAllByWorkspaceId(String workspaceId) {
@@ -62,14 +64,16 @@ public class SessionService {
     }
 
     /**
-     * Loads the persisted {@link ParserInfo} report for a session.
+     * Loads the persisted {@link ParserInfo} report for a session owned by the given workspace.
      *
-     * @return empty when the session or its report file does not exist
+     * @return empty when the session does not exist, belongs to another workspace,
+     * or its report file does not exist
      * @throws IOException when the report file exists but cannot be read or parsed
      */
-    public Optional<ParserInfo> findParserInfo(String sessionId) throws IOException {
+    public Optional<ParserInfo> findParserInfo(String workspaceId, String sessionId) throws IOException {
+        Objects.requireNonNull(workspaceId, "workspaceId");
         Objects.requireNonNull(sessionId, "sessionId");
-        if (sessionRepository.findById(sessionId).isEmpty()) {
+        if (sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId).isEmpty()) {
             return Optional.empty();
         }
         Optional<Path> reportFile = workspaceStore.find(sessionId, FileSlot.REPORT);
@@ -95,7 +99,7 @@ public class SessionService {
             return new UploadResult.WorkspaceMissing(workspaceId);
         }
 
-        Session session = sessionRepository.findById(sessionId).orElse(null);
+        Session session = sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId).orElse(null);
         if (session == null) {
             return new UploadResult.SessionMissing(sessionId);
         }

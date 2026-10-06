@@ -1,0 +1,154 @@
+package com.observe.session;
+
+import com.observe.analysis.model.ParserInfo;
+import com.observe.analysis.report.ReportRunner;
+import com.observe.session.dto.SessionSummaryResponse;
+import com.observe.session.model.Session;
+import com.observe.session.serialization.ReportSerializer;
+import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
+import com.observe.shared.persistence.sqlite.SqliteDataSource;
+import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
+import com.observe.workspace.FileSlot;
+import com.observe.workspace.Workspace;
+import com.observe.workspace.WorkspaceRepository;
+import com.observe.workspace.WorkspaceStore;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DisplayName("SessionService workspace ownership")
+class SessionServiceOwnershipTest {
+
+    @TempDir
+    private Path tempDir;
+
+    private SessionRepository sessions;
+    private WorkspaceRepository workspaces;
+    private WorkspaceStore store;
+    private RecordingSerializer serializer;
+    private SessionService service;
+
+    private String workspaceA;
+    private String workspaceB;
+
+    private static final class RecordingSerializer implements ReportSerializer {
+        int writes;
+        int reads;
+
+        @Override
+        public void write(ReportRunner report, OutputStream out) throws IOException {
+            writes++;
+            out.write(1);
+        }
+
+        @Override
+        public ReportRunner read(InputStream in) throws IOException {
+            reads++;
+            return new ReportRunner(new ParserInfo());
+        }
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
+        SqliteDataSource dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
+        try (Connection connection = dataSource.openConnection()) {
+            LiquibaseMigrator.migrate(connection);
+        }
+
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        sessions = new SessionRepository(jdbc);
+        workspaces = new WorkspaceRepository(jdbc, sessions);
+        store = WorkspaceStore.atPath(tempDir.resolve("store"));
+        serializer = new RecordingSerializer();
+        service = new SessionService(store, sessions, workspaces, serializer);
+
+        workspaceA = saveWorkspace("workspace-a");
+        workspaceB = saveWorkspace("workspace-b");
+    }
+
+    private String saveWorkspace(String name) {
+        Workspace workspace = workspaces.save(name, null).orElseThrow();
+        return workspace.getId().toString();
+    }
+
+    private Session savePendingSession(String workspaceId) {
+        Session session = Session.pending(UUID.randomUUID().toString(), "session");
+        sessions.save(workspaceId, session).orElseThrow();
+        return session;
+    }
+
+    @Test
+    @DisplayName("upload to a session of another workspace returns 404 without touching the session")
+    void test_upload_to_foreign_session_is_rejected() {
+        Session session = savePendingSession(workspaceA);
+
+        UploadResult result = service.upload(
+            workspaceB, session.getId(), new ByteArrayInputStream(new byte[0]), "evil.log");
+
+        assertThat(result).isInstanceOf(UploadResult.SessionMissing.class);
+        assertThat(serializer.reads).isZero();
+        assertThat(serializer.writes).isZero();
+        assertThat(sessions.findById(session.getId()).orElseThrow().getState())
+            .isEqualTo(Session.State.PENDING);
+    }
+
+    @Test
+    @DisplayName("upload to a session of the owning workspace passes the ownership check")
+    void test_upload_to_own_session_passes_ownership() {
+        Session session = savePendingSession(workspaceA);
+        sessions.update(session.toBuilder().state(Session.State.DONE).status(Session.Status.OK).build())
+            .orElseThrow();
+
+        UploadResult result = service.upload(
+            workspaceA, session.getId(), new ByteArrayInputStream(new byte[0]), "x.log");
+
+        assertThat(result).isInstanceOf(UploadResult.NotPending.class);
+    }
+
+    @Test
+    @DisplayName("upload to an unknown workspace returns workspace 404")
+    void test_upload_to_unknown_workspace_is_rejected() {
+        Session session = savePendingSession(workspaceA);
+
+        UploadResult result = service.upload(
+            UUID.randomUUID().toString(), session.getId(), new ByteArrayInputStream(new byte[0]), "x.log");
+
+        assertThat(result).isInstanceOf(UploadResult.WorkspaceMissing.class);
+    }
+
+    @Test
+    @DisplayName("parser-info of another workspace returns empty without reading the report")
+    void test_parser_info_of_foreign_session_is_rejected() throws IOException {
+        Session session = savePendingSession(workspaceA);
+        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+
+        assertThat(service.findParserInfo(workspaceA, session.getId())).isPresent();
+        int readsAfterOwnedAccess = serializer.reads;
+
+        assertThat(service.findParserInfo(workspaceB, session.getId())).isEmpty();
+        assertThat(serializer.reads).isEqualTo(readsAfterOwnedAccess);
+    }
+
+    @Test
+    @DisplayName("session listing stays scoped to the requested workspace")
+    void test_session_listing_stays_scoped() {
+        savePendingSession(workspaceA);
+        savePendingSession(workspaceB);
+
+        List<SessionSummaryResponse> listed = service.findAllByWorkspaceId(workspaceA);
+
+        assertThat(listed).hasSize(1);
+    }
+}

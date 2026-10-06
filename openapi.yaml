@@ -6,9 +6,9 @@ info:
     Upload HotSpot JIT compilation logs (`-XX:+LogCompilation`) into sessions
     grouped by workspaces, and browse the parsed reports.
     All timestamps are ISO-8601 strings (Instant.toString). Errors use `{ "error": "<message>" }`.
-    NOTE: nested session routes include {workspaceId} in the path, but the current
-    implementation does not validate workspace ownership for getById/deleteById/upload/parser-info
-    (lookup is by session id only). See P0.8-P0.11.
+    NOTE: all nested session operations (lookup, deletion, upload,
+    parser-info) are scoped to the owning workspace (P0.8-P0.11); cross-workspace
+    access returns 404.
 servers:
   - url: http://localhost:8080
     description: Local server (default port, configurable via CLI arg)
@@ -198,9 +198,10 @@ paths:
         Multipart upload with the log in the `log` file part. Parsing happens
         synchronously inside the request: accepted PENDING sessions and retryable
         FAILED sessions are parsed, the report is persisted, and the full Session
-        is returned with 202. RUNNING/DONE sessions get 409. The workspaceId path
-        parameter IS validated (404 when the workspace does not exist), but
-        session-workspace ownership is NOT validated. Re-uploading overwrites the
+        is returned with 202. RUNNING/DONE sessions get 409. Both path
+        parameters are validated: 404 when the workspace does not exist, and
+        404 when the session does not exist or belongs to another workspace.
+        Re-uploading overwrites the
         session record and its report file in place.
       requestBody:
         required: true
@@ -259,8 +260,8 @@ paths:
       tags: [ Sessions ]
       summary: Get a session by id
       description: >
-        The workspaceId path parameter is currently ignored; lookup is by session
-        id only (no cross-workspace 404 yet).
+        Lookup is scoped to the owning workspace (id + workspace_id); 404 when
+        the session does not exist or belongs to another workspace.
       responses:
         '200':
           description: The session
@@ -274,8 +275,9 @@ paths:
       tags: [ Sessions ]
       summary: Delete a session
       description: >
-        The workspaceId path parameter is currently ignored; deletion is by
-        session id only.
+        Deletion is scoped to the owning workspace (id + workspace_id in a
+        single statement); 404 when the session does not exist or belongs to
+        another workspace.
       responses:
         '204':
           description: Deleted
@@ -292,9 +294,9 @@ paths:
       tags: [ Sessions ]
       summary: Get the parsed ParserInfo report of a session
       description: >
-        The workspaceId path parameter is currently ignored. 404 when the session
-        or its report file does not exist; 422 when the report exists but cannot
-        be read or deserialized.
+        Lookup is scoped to the owning workspace. 404 when the session does not
+        exist, belongs to another workspace, or its report file does not exist;
+        422 when the report exists but cannot be read or deserialized.
       responses:
         '200':
           description: The persisted parser report
