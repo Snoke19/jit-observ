@@ -20,7 +20,9 @@ import com.observe.workspace.WorkspaceService;
 import com.observe.workspace.WorkspaceStore;
 import io.javalin.Javalin;
 import io.javalin.config.SizeUnit;
+import io.javalin.http.HttpStatus;
 import io.javalin.json.JavalinJackson;
+import io.javalin.plugin.bundled.CorsPlugin;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.bridge.SLF4JBridgeHandler;
 
@@ -30,6 +32,8 @@ import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.List;
 
 @Slf4j
 public final class ApiServer {
@@ -46,6 +50,16 @@ public final class ApiServer {
      * Maximum size of a single HTTP request.
      */
     private static final long MAX_REQUEST_BYTES = 256L * 1024 * 1024;
+
+    /**
+     * Comma-separated browser origins allowed to call the API. Override with
+     * {@code -Djit.observ.cors.allowed-origins=...} or
+     * {@code JIT_OBSERV_CORS_ALLOWED_ORIGINS}.
+     */
+    private static final String CORS_ORIGINS_PROPERTY = "jit.observ.cors.allowed-origins";
+    private static final String CORS_ORIGINS_ENV = "JIT_OBSERV_CORS_ALLOWED_ORIGINS";
+    private static final List<String> DEFAULT_CORS_ORIGINS =
+        List.of("http://localhost:5173", "http://127.0.0.1:5173");
 
     private final Javalin app;
 
@@ -101,6 +115,14 @@ public final class ApiServer {
             config.jetty.multipartConfig.maxInMemoryFileSize(10, SizeUnit.MB);
             config.jetty.multipartConfig.maxTotalRequestSize(100, SizeUnit.MB);
 
+            List<String> corsOrigins = corsOrigins();
+            config.registerPlugin(new CorsPlugin(cors -> cors.addRule(rule ->
+                rule.allowHost(corsOrigins.get(0),
+                    corsOrigins.subList(1, corsOrigins.size()).toArray(String[]::new)))));
+
+            // The plugin answers unmatched OPTIONS with 200; preflights should be 204.
+            config.routes.options("*", ctx -> ctx.status(HttpStatus.NO_CONTENT));
+
             sessionController.register(config.routes);
             workspaceController.register(config.routes);
             healthController.register(config.routes);
@@ -136,6 +158,22 @@ public final class ApiServer {
         server.start(host, port);
 
         Runtime.getRuntime().addShutdownHook(new Thread(server::stop, "api-shutdown"));
+    }
+
+    private static List<String> corsOrigins() {
+        String configured = System.getProperty(CORS_ORIGINS_PROPERTY);
+        if (configured == null || configured.isBlank()) {
+            configured = System.getenv(CORS_ORIGINS_ENV);
+        }
+        if (configured == null || configured.isBlank()) {
+            return DEFAULT_CORS_ORIGINS;
+        }
+
+        List<String> origins = Arrays.stream(configured.split(","))
+            .map(String::trim)
+            .filter(origin -> !origin.isEmpty())
+            .toList();
+        return origins.isEmpty() ? DEFAULT_CORS_ORIGINS : origins;
     }
 
     private static int resolvePort(String[] args) {

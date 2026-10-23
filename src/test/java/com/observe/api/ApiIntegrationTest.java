@@ -65,6 +65,23 @@ class ApiIntegrationTest {
         return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
+    private static HttpResponse<String> getWithOrigin(String path, String origin) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + path))
+            .header("Origin", origin)
+            .GET()
+            .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<String> options(String path, String origin) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + path))
+            .header("Origin", origin)
+            .header("Access-Control-Request-Method", "POST")
+            .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+            .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     private static HttpResponse<String> delete(String path) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(base + path)).DELETE().build();
         return http.send(request, HttpResponse.BodyHandlers.ofString());
@@ -164,6 +181,24 @@ class ApiIntegrationTest {
         assertThat(body.get("database").asText()).isEqualTo("UP");
         assertThat(body.get("storage").asText()).isEqualTo("UP");
         assertThat(body.size()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("CORS allows the local frontend origin, including error responses")
+    void test_cors() throws Exception {
+        String origin = "http://localhost:5173";
+
+        HttpResponse<String> preflight = options("/workspaces", origin);
+        assertThat(preflight.statusCode()).isEqualTo(204);
+        assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin")).hasValue(origin);
+
+        HttpResponse<String> listed = getWithOrigin("/workspaces", origin);
+        assertThat(listed.statusCode()).isEqualTo(200);
+        assertThat(listed.headers().firstValue("Access-Control-Allow-Origin")).hasValue(origin);
+
+        HttpResponse<String> missing = getWithOrigin("/workspaces/does-not-exist", origin);
+        assertThat(missing.statusCode()).isEqualTo(404);
+        assertThat(missing.headers().firstValue("Access-Control-Allow-Origin")).hasValue(origin);
     }
 
     @Test
