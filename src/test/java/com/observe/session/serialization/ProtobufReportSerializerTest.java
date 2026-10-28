@@ -33,9 +33,6 @@ class ProtobufReportSerializerTest {
         info.setHasParseError(true);
         info.setHiddenClassWarningNeeded(true);
         info.setHiddenClassWarning("hidden classes were filtered out");
-        info.setAssemblyAvailable(true);
-        info.setDisassemblerFilename("hsdis-amd64.so");
-        info.setDisassemblerLibraryPath("/usr/lib/hsdis");
         info.getClassLocations().add("/app/app.jar");
         info.getClassLocations().add("/app/lib/dep.jar");
         info.getParseErrors().add("tag error: unrecognized <task> attribute");
@@ -145,7 +142,6 @@ class ProtobufReportSerializerTest {
             assertThat(info.getBaseTimestamp()).isZero();
             assertThat(info.isHasParseError()).isFalse();
             assertThat(info.isHiddenClassWarningNeeded()).isFalse();
-            assertThat(info.isAssemblyAvailable()).isFalse();
         }
     }
 
@@ -159,16 +155,12 @@ class ProtobufReportSerializerTest {
             info.setLogFile(null);
             info.setVmCommand(null);
             info.setHiddenClassWarning(null);
-            info.setDisassemblerFilename(null);
-            info.setDisassemblerLibraryPath(null);
 
             ParserInfo restored = roundTrip(new ReportRunner(info)).parserInfo();
 
             assertThat(restored.getLogFile()).isNull();
             assertThat(restored.getVmCommand()).isNull();
             assertThat(restored.getHiddenClassWarning()).isNull();
-            assertThat(restored.getDisassemblerFilename()).isNull();
-            assertThat(restored.getDisassemblerLibraryPath()).isNull();
         }
 
         @Test
@@ -187,14 +179,10 @@ class ProtobufReportSerializerTest {
         void test_optional_strings_keep_empty_distinct_from_null() throws IOException {
             ParserInfo info = new ParserInfo();
             info.setHiddenClassWarning("");
-            info.setDisassemblerFilename("");
-            info.setDisassemblerLibraryPath("");
 
             ParserInfo restored = roundTrip(new ReportRunner(info)).parserInfo();
 
             assertThat(restored.getHiddenClassWarning()).isEqualTo("");
-            assertThat(restored.getDisassemblerFilename()).isEqualTo("");
-            assertThat(restored.getDisassemblerLibraryPath()).isEqualTo("");
         }
 
         @Test

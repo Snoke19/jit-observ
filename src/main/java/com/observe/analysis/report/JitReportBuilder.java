@@ -2,15 +2,11 @@ package com.observe.analysis.report;
 
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.chrisnewland.jitwatch.util.DisassemblyUtil;
 import com.observe.analysis.model.HeaderLine;
 import com.observe.analysis.model.ParserInfo;
 import lombok.Getter;
 
 import java.io.File;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -64,14 +60,6 @@ public class JitReportBuilder {
             // Optional information. Throwable (not Exception) on purpose: these are
             // default interface methods, so against an older JITWatch jar the call
             // fails with NoSuchMethodError, which is an Error.
-        }
-        try {
-            info.setDisassemblerFilename(DisassemblyUtil.getDisassemblerFilename());
-            info.setDisassemblerLibraryPath(DisassemblyUtil.getDynamicLibraryPath());
-            info.setAssemblyAvailable(isDisassemblerAvailableSafe(info.getDisassemblerFilename()));
-        } catch (Throwable ignored) {
-            // Optional information. Throwable on purpose: without hsdis the
-            // disassembler lookup can fail with UnsatisfiedLinkError, an Error.
         }
 
         ParsedClasspath classpath = parser.getParsedClasspath();
@@ -186,61 +174,5 @@ public class JitReportBuilder {
 
     private int size(List<?> list) {
         return list == null ? 0 : list.size();
-    }
-
-    /**
-     * Checks whether the hsdis binary is available, working around a Windows bug in
-     * JITWatch 1.7's {@code DisassemblyUtil.getDisassemblerFilePath()} where
-     * {@code PATH} is split on {@code ":"} instead of {@link java.io.File#pathSeparator}.
-     */
-    private boolean isDisassemblerAvailableSafe(String binaryName) {
-        try {
-            if (DisassemblyUtil.isDisassemblerAvailable()) {
-                return true;
-            }
-        } catch (Throwable ignored) {
-            // Fall through to the Windows-safe lookup below.
-        }
-
-        if (binaryName == null || binaryName.isEmpty()) {
-            return false;
-        }
-
-        String javaHome = System.getProperty("java.home", "");
-        String[][] candidates = {
-            {javaHome, "bin", binaryName},
-            {javaHome, "bin", "server", binaryName},
-            {javaHome, "lib", binaryName},
-            {javaHome, "lib", "server", binaryName}
-        };
-
-        for (String[] parts : candidates) {
-            try {
-                if (Files.isRegularFile(Paths.get(parts[0],
-
-                    Arrays.copyOfRange(parts, 1, parts.length)))) {
-                    return true;
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-
-        String pathEnv = System.getenv("PATH");
-        if (pathEnv != null) {
-            for (String dir : pathEnv.split(Pattern.quote(File.pathSeparator))) {
-                String trimmed = dir.trim();
-
-                if (!trimmed.isEmpty()) {
-                    try {
-                        if (Files.isRegularFile(Paths.get(trimmed, binaryName))) {
-                            return true;
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }
-        }
-
-        return false;
     }
 }

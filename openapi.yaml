@@ -338,9 +338,6 @@ paths:
                     hasParseError: false
                     hiddenClassWarningNeeded: false
                     hiddenClassWarning: ''
-                    assemblyAvailable: false
-                    disassemblerFilename: null
-                    disassemblerLibraryPath: null
                     classLocations: [ ]
                     parseErrors: [ ]
                     logMessages: [ ]
@@ -561,7 +558,7 @@ components:
       required:
         [ jdkMajorVersion, baseTimestamp, locatedClasses, modelParseErrors,
           hasParseError, hiddenClassWarningNeeded, hiddenClassWarning,
-          assemblyAvailable, classLocations, parseErrors, logMessages,
+          classLocations, parseErrors, logMessages,
           headerLines, classLoaderLines, compilationLines, assemblyLines, header ]
       properties:
         logFile:
@@ -595,17 +592,6 @@ components:
           type: string
           nullable: true
           description: Warning text when hiddenClassWarningNeeded, else empty string (may be null for old reports).
-        assemblyAvailable:
-          type: boolean
-          description: True when an hsdis disassembler library was found.
-        disassemblerFilename:
-          type: string
-          nullable: true
-          description: Expected hsdis file name; null when unknown.
-        disassemblerLibraryPath:
-          type: string
-          nullable: true
-          description: Directory searched for hsdis; null when unknown.
         classLocations:
           type: array
           items: { type: string }

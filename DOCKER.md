@@ -1,5 +1,14 @@
 # Building and running
 
+services:
+parser:
+environment:
+JITWATCH_ARTIFACTS_DIR: /data/run
+JITWATCH_CLASS_LOCATIONS: "/data/run/target/classes:/data/run/lib/app.jar"
+volumes:
+
+- ./artifacts:/data/run:ro
+
 ## The normal way
 
 ```bash

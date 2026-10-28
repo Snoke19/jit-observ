@@ -38,3 +38,6 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+/DUMP_LAMBDA_PROXY_CLASS_FILES
+/DUMP_CLASS_FILES

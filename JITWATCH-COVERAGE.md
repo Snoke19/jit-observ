@@ -95,14 +95,6 @@ HotSpot header as a fallback.
 
 ## 3. Disassembler / hsdis information
 
-The report records whether machine-code disassembly is available in the environment used to process the log.
-
-Current fields:
-
-- assemblyAvailable;
-- disassemblerFilename;
-- disassemblerLibraryPath.
-
 The availability check uses JITWatch's DisassemblyUtil and contains a Windows-safe fallback for locating the
 disassembler binary.
 
@@ -151,9 +143,6 @@ Current persisted fields include:
 
 - hiddenClassWarningNeeded
 - hiddenClassWarning
-- assemblyAvailable
-- disassemblerFilename
-- disassemblerLibraryPath
 
 ### Split-log information
 
