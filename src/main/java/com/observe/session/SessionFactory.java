@@ -11,15 +11,22 @@ import com.observe.analysis.report.ReportRunnerFactory;
 import com.observe.session.model.Session;
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.*;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Entry point for parsing a JIT log file into a {@link ParsedSession}.
  */
 @Slf4j
 public final class SessionFactory {
+
+    private static final String CLASS_LOCATIONS_ENV = "JITWATCH_CLASS_LOCATIONS";
+    private static final String HEADER_CLASSPATH = "java.class.path=";
 
     private SessionFactory() {
     }
@@ -41,6 +48,7 @@ public final class SessionFactory {
 
         ParseCollector collected = new ParseCollector();
         ILogParser parser = ParserFactory.create(format, collected);
+        configureClassLocations(parser, logFile);
 
         try {
             parser.processLogFile(logFile.toFile(), collected);
@@ -80,6 +88,86 @@ public final class SessionFactory {
             .build();
 
         return new ParsedSession(session, report, warning);
+    }
+
+    private static void configureClassLocations(ILogParser parser, Path logFile) {
+        String explicitLocations = System.getenv(CLASS_LOCATIONS_ENV);
+
+        if (explicitLocations != null && !explicitLocations.isBlank()) {
+            parser.getConfig().setClassLocations(
+                Arrays.stream(explicitLocations.split(Pattern.quote(File.pathSeparator)))
+                    .map(String::trim)
+                    .filter(path -> !path.isEmpty())
+                    .toList()
+            );
+        } else {
+            applyLogClasspath(parser, logFile);
+        }
+
+        Path root = artifactsRoot(logFile);
+
+        Set<String> locations = new LinkedHashSet<>(parser.getConfig().getConfiguredClassLocations());
+
+        for (String dir : List.of("DUMP_LAMBDA_PROXY_CLASS_FILES", "DUMP_CLASS_FILES")) {
+            Path path = root.resolve(dir).normalize();
+
+            if (Files.isDirectory(path)) {
+                locations.add(path.toString());
+            } else {
+                log.debug("Dump directory not found: {}", path);
+            }
+        }
+
+        parser.getConfig().setClassLocations(new ArrayList<>(locations));
+    }
+
+    private static Path artifactsRoot(Path logFile) {
+        String configured = System.getenv("JITWATCH_ARTIFACTS_DIR");
+
+        return configured != null && !configured.isBlank()
+            ? Path.of(configured).toAbsolutePath().normalize()
+            : logFile.toAbsolutePath().normalize().getParent();
+    }
+
+    /**
+     * Use an explicit class-location override when supplied. Otherwise, fall back
+     * to the classpath recorded in the log. Those paths belong to the JVM that
+     * produced the log and may not exist in this process or container.
+     */
+    private static void applyLogClasspath(ILogParser parser, Path logFile) {
+        try (Stream<String> lines = Files.lines(logFile)) {
+            lines.limit(200)
+                .map(String::trim)
+                .filter(line -> line.startsWith(HEADER_CLASSPATH))
+                .findFirst()
+                .ifPresent(line -> parser.getConfig().setClassLocations(classLocations(line)));
+        } catch (Exception e) {
+            log.debug("Could not read classpath from log header: logFile={}", logFile, e);
+        }
+    }
+
+    static List<String> classLocations(String classpathLine) {
+        String raw = classpathLine.substring(HEADER_CLASSPATH.length()).trim();
+
+        String separator;
+        if (raw.contains(";") || isWindowsDrivePath(raw)) {
+            separator = ";";
+        } else if (raw.contains(":")) {
+            separator = ":";
+        } else {
+            separator = File.pathSeparator;
+        }
+
+        return Arrays.stream(raw.split(Pattern.quote(separator))).map(String::trim)
+            .filter(entry -> !entry.isEmpty())
+            .toList();
+    }
+
+    private static boolean isWindowsDrivePath(String value) {
+        return value.length() >= 3 &&
+            Character.isLetter(value.charAt(0)) &&
+            value.charAt(1) == ':' &&
+            (value.charAt(2) == '\\' || value.charAt(2) == '/');
     }
 
     private static String computeWarning(ParserInfo info) {

@@ -430,7 +430,7 @@ lib/jitwatch-ui-1.7.0-shaded-win-x64.jar
 This is a Windows-specific local `system`-scope dependency. The current build is therefore not yet a portable JITWatch
 distribution.
 
-See [BUILD.md](BUILD.md) for the existing build notes and Docker workflow.
+See [DOCKER.md](DOCKER.md) for the existing build notes and Docker workflow.
 
 ## Project structure
 
@@ -565,7 +565,10 @@ mvn -q verify
 
 Additional project documentation:
 
-- [BUILD.md](BUILD.md) — build and Docker notes
+- [DOCKER.md](DOCKER.md) — build and Docker notes
+- [HSDIS-BUILD.md](HSDIS-BUILD.md) — building `hsdis-amd64.dll` so HotSpot logs contain real assembly
+- [JITWATCH-JDK-COMPAT.md](JITWATCH-JDK-COMPAT.md) — required JVM flags, running against different JDKs, and what
+  changes per JDK in JITWatch parsing
 - [openapi.yaml](openapi.yaml) — authoritative HTTP API contract
 - [JITWATCH-COVERAGE.md](JITWATCH-COVERAGE.md) — JITWatch capability/coverage notes
 
