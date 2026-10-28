@@ -233,7 +233,6 @@ Two lines per run, harmless, not fixable from the run configuration. A JDK 17 lo
 
 - `jdkMajorVersion` and `baseTimestamp`;
 - `hiddenClassWarning` / `hiddenClassWarningNeeded` — message text is version-specific;
-- `assemblyLines` and `assemblyAvailable` — format branch above;
 - `classLoaderLines` — a run that touches only CDS-archived classes logs no `<class_load>` events, so `0` is normal
   for small programs;
 - `logMessages` — new JDKs add nmethod shapes the parser does not model (e.g. `compile_kind="cnt"`).
