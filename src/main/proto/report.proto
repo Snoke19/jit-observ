@@ -42,9 +42,6 @@ message ParserInfo {
   bool hidden_class_warning_needed = 6;
   // Optional strings use proto3 optional for nullability.
   optional string hidden_class_warning = 7;
-  bool assembly_available = 8;
-  optional string disassembler_filename = 9;
-  optional string disassembler_library_path = 10;
   repeated string class_locations = 11;
   repeated string parse_errors = 12;
   repeated string log_messages = 13;

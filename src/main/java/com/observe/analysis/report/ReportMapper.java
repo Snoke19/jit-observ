@@ -62,10 +62,10 @@ public final class ReportMapper {
      * Rebuilds a domain report from its Protobuf representation.
      *
      * @throws InvalidProtocolBufferException when the file claims a format
-     *         version newer than {@link #REPORT_FORMAT_VERSION}. Callers treat
-     *         this like corruption: parser-info answers {@code 422} and startup
-     *         reconciliation marks the session {@code FAILED} so only a
-     *         re-upload (which overwrites the file) can recover it.
+     *                                        version newer than {@link #REPORT_FORMAT_VERSION}. Callers treat
+     *                                        this like corruption: parser-info answers {@code 422} and startup
+     *                                        reconciliation marks the session {@code FAILED} so only a
+     *                                        re-upload (which overwrites the file) can recover it.
      */
     public static ReportRunner fromProto(ReportProto.Report proto) throws InvalidProtocolBufferException {
         Objects.requireNonNull(proto, "proto");
@@ -98,13 +98,6 @@ public final class ReportMapper {
 
         if (info.getHiddenClassWarning() != null) parseInfoProto.setHiddenClassWarning(info.getHiddenClassWarning());
 
-        parseInfoProto.setAssemblyAvailable(info.isAssemblyAvailable());
-
-        if (info.getDisassemblerFilename() != null)
-            parseInfoProto.setDisassemblerFilename(info.getDisassemblerFilename());
-        if (info.getDisassemblerLibraryPath() != null)
-            parseInfoProto.setDisassemblerLibraryPath(info.getDisassemblerLibraryPath());
-
         parseInfoProto.addAllClassLocations(info.getClassLocations());
         parseInfoProto.addAllParseErrors(info.getParseErrors());
         parseInfoProto.addAllLogMessages(info.getLogMessages());
@@ -133,9 +126,6 @@ public final class ReportMapper {
         info.setHasParseError(parseInfoProto.getHasParseError());
         info.setHiddenClassWarningNeeded(parseInfoProto.getHiddenClassWarningNeeded());
         info.setHiddenClassWarning(parseInfoProto.hasHiddenClassWarning() ? parseInfoProto.getHiddenClassWarning() : null);
-        info.setAssemblyAvailable(parseInfoProto.getAssemblyAvailable());
-        info.setDisassemblerFilename(parseInfoProto.hasDisassemblerFilename() ? parseInfoProto.getDisassemblerFilename() : null);
-        info.setDisassemblerLibraryPath(parseInfoProto.hasDisassemblerLibraryPath() ? parseInfoProto.getDisassemblerLibraryPath() : null);
         info.getClassLocations().addAll(parseInfoProto.getClassLocationsList());
         info.getParseErrors().addAll(parseInfoProto.getParseErrorsList());
         info.getLogMessages().addAll(parseInfoProto.getLogMessagesList());

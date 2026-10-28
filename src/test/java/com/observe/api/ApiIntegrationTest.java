@@ -73,8 +73,8 @@ class ApiIntegrationTest {
         return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
-    private static HttpResponse<String> options(String path, String origin) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(base + path))
+    private static HttpResponse<String> options(String origin) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/workspaces"))
             .header("Origin", origin)
             .header("Access-Control-Request-Method", "POST")
             .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
@@ -188,7 +188,7 @@ class ApiIntegrationTest {
     void test_cors() throws Exception {
         String origin = "http://localhost:5173";
 
-        HttpResponse<String> preflight = options("/workspaces", origin);
+        HttpResponse<String> preflight = options(origin);
         assertThat(preflight.statusCode()).isEqualTo(204);
         assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin")).hasValue(origin);
 
@@ -314,7 +314,7 @@ class ApiIntegrationTest {
         assertThat(parser.get("jdkMajorVersion").asInt()).isZero();
         assertThat(parser.get("headerLines").asInt()).isPositive();
         assertThat(parser.get("header").isArray()).isTrue();
-        assertThat(parser.size()).isEqualTo(20);
+        assertThat(parser.size()).isEqualTo(17);
     }
 
     @Test

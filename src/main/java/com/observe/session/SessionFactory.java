@@ -183,17 +183,6 @@ public final class SessionFactory {
             return null;
         }
 
-        if (!info.isAssemblyAvailable()) {
-            log.warn(
-                "Session warning [hsdis not available]: logFile={}, expectedBinary={}, searchEnv={}, assemblyLinesInLog={}",
-                logFile,
-                info.getDisassemblerFilename(),
-                info.getDisassemblerLibraryPath(),
-                info.getAssemblyLines()
-            );
-            return "hsdis not available";
-        }
-
         if (info.getClassLocations().isEmpty()) {
             log.warn(
                 "Session warning [classpath empty — bytecode unavailable]: logFile={}, classLoaderLines={}, locatedClasses={}",
@@ -214,9 +203,8 @@ public final class SessionFactory {
         }
 
         log.debug(
-            "No session warnings: logFile={}, disassembler={}, classLocations={}, locatedClasses={}",
+            "No session warnings: logFile={}, classLocations={}, locatedClasses={}",
             logFile,
-            info.getDisassemblerFilename(),
             info.getClassLocations().size(),
             info.getLocatedClasses().size()
         );

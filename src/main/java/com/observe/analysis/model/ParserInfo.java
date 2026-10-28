@@ -114,26 +114,6 @@ public class ParserInfo implements Serializable {
     private String hiddenClassWarning;
 
     /**
-     * True when a HotSpot disassembler library (hsdis) was found and assembly
-     * output can be displayed ({@code DisassemblyUtil.isDisassemblerAvailable()}).
-     * False on machines without hsdis — {@link #assemblyLines} can still be
-     * non-zero, the raw disassembly text is in the log either way.
-     */
-    private boolean assemblyAvailable;
-
-    /**
-     * File name JITWatch expects the disassembler library to have, e.g.
-     * {@code hsdis-amd64.so} ({@code DisassemblyUtil.getDisassemblerFilename()}).
-     */
-    private String disassemblerFilename;
-
-    /**
-     * Directory JITWatch searches for the hsdis disassembler library
-     * ({@code DisassemblyUtil.getDynamicLibraryPath()}).
-     */
-    private String disassemblerLibraryPath;
-
-    /**
      * Classpath entries (jars and class directories) JITWatch parsed from the
      * log's class-loader lines, sorted alphabetically
      * ({@code ILogParser.getParsedClasspath().getClassLocations()}).
