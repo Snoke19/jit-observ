@@ -70,9 +70,6 @@ class ReportProtoContractTest {
             Map.entry(5, "has_parse_error"),
             Map.entry(6, "hidden_class_warning_needed"),
             Map.entry(7, "hidden_class_warning"),
-            Map.entry(8, "assembly_available"),
-            Map.entry(9, "disassembler_filename"),
-            Map.entry(10, "disassembler_library_path"),
             Map.entry(11, "class_locations"),
             Map.entry(12, "parse_errors"),
             Map.entry(13, "log_messages"),
@@ -106,9 +103,5 @@ class ReportProtoContractTest {
             .as("vm_command stays a plain proto3 string (empty collapses to null)").isFalse();
         assertThat(info.findFieldByNumber(7).hasPresence())
             .as("hidden_class_warning stays optional (real null)").isTrue();
-        assertThat(info.findFieldByNumber(9).hasPresence())
-            .as("disassembler_filename stays optional (real null)").isTrue();
-        assertThat(info.findFieldByNumber(10).hasPresence())
-            .as("disassembler_library_path stays optional (real null)").isTrue();
     }
 }
