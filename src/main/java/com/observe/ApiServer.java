@@ -6,7 +6,7 @@ import com.observe.session.SessionController;
 import com.observe.session.SessionRepository;
 import com.observe.session.SessionService;
 import com.observe.session.StartupReconciliation;
-import com.observe.session.serialization.ProtobufReportSerializer;
+import com.observe.session.serialization.JavaReportSerializer;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
@@ -81,7 +81,7 @@ public final class ApiServer {
 
         WorkspaceStore workspaceStore = WorkspaceStore.atPath(storeRoot);
 
-        ProtobufReportSerializer reportSerializer = new ProtobufReportSerializer();
+        JavaReportSerializer reportSerializer = new JavaReportSerializer();
 
         SessionService sessionService = new SessionService(
             workspaceStore,

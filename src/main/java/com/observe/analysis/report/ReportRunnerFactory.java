@@ -47,9 +47,6 @@ public final class ReportRunnerFactory {
     }
 
     private ParserInfo collectParserInfo() {
-        ParserInfo info = builder.buildParserInfo(logFile);
-        info.getParseErrors().addAll(collected.errors());
-        info.getLogMessages().addAll(collected.messages());
-        return info;
+        return builder.buildParserInfo(logFile, collected.errors(), collected.messages());
     }
 }

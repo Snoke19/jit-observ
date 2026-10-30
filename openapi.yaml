@@ -13,11 +13,19 @@ info:
     `description` is optional, stored verbatim, at most 1024 characters;
     upload `log` filenames longer than 255 characters are rejected, while a
     missing or blank filename simply leaves the session name null (the filename
-    is only a display-name fallback). Violations answer 400 INVALID_REQUEST.
+    is only a display-name fallback, never a filesystem path). Violations answer
+    400 INVALID_REQUEST.
     Malformed ids in paths answer 404, never 400.
     NOTE: all nested session operations (lookup, deletion, upload,
     parser-info) are scoped to the owning workspace (P0.8-P0.11); cross-workspace
-    access returns 404.
+    access returns 404. A session keeps its existing name on a retry upload;
+    the uploaded filename is used only when the name is still null.
+    Any endpoint may answer 500 with `STORAGE_ERROR` (persistence failure) or
+    `INTERNAL_ERROR` (unexpected failure); the body is always the Error object.
+    Workspace create/update answer 409 `WORKSPACE_NAME_CONFLICT` when the name
+    already exists (exact match on the trimmed name).
+    Reports are persisted as opaque Java object files; clients consume only the
+    JSON resources below and must not depend on the on-disk layout.
 servers:
   - url: http://localhost:8080
     description: Local server (default port, configurable via CLI arg)
@@ -47,6 +55,8 @@ paths:
                       description: JIT run 2026-10-06
                       createdAt: '2026-10-06T10:00:00Z'
                       sessionsCount: 1
+        '500':
+          $ref: '#/components/responses/ServerError'
     post:
       tags: [ Workspaces ]
       summary: Create a workspace
@@ -78,12 +88,10 @@ paths:
                     sessions: [ ]
         '400':
           $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/NameConflict'
         '500':
-          description: Failed to create workspace (persistence failure)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          $ref: '#/components/responses/ServerError'
   /api/workspaces/{id}:
     parameters:
       - $ref: '#/components/parameters/WorkspaceId'
@@ -108,6 +116,8 @@ paths:
                       - id: 22222222-2222-2222-2222-222222222222
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
     put:
       tags: [ Workspaces ]
       summary: Rename / update a workspace
@@ -131,6 +141,10 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/NameConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
     delete:
       tags: [ Workspaces ]
       summary: Delete a workspace and all its sessions (cascades)
@@ -142,6 +156,8 @@ paths:
           description: Deleted
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/workspaces/{workspaceId}/sessions:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
@@ -170,6 +186,8 @@ paths:
                       status: null
                       warning: null
                       error: null
+        '500':
+          $ref: '#/components/responses/ServerError'
     post:
       tags: [ Sessions ]
       summary: Create a PENDING session in a workspace
@@ -197,6 +215,8 @@ paths:
                     error: null
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/workspaces/{workspaceId}/sessions/{sessionId}/upload:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
@@ -217,8 +237,11 @@ paths:
         sessions get 409. Both path
         parameters are validated: 404 when the workspace does not exist, and
         404 when the session does not exist or belongs to another workspace.
-        Re-uploading overwrites the
-        session record and its report file in place.
+        Re-uploading replaces the report file; the session keeps its name when
+        one is already set, otherwise the uploaded filename becomes its name.
+        A failure answers 422 INVALID_LOG and leaves the session FAILED, which
+        stays retryable; a storage failure during the write is also reported as
+        422 INVALID_LOG and marks the session FAILED.
       requestBody:
         required: true
         content:
@@ -264,11 +287,15 @@ paths:
         '409':
           $ref: '#/components/responses/ConflictState'
         '422':
-          description: Upload or parse failed (session marked FAILED)
+          description: >
+            Upload, parse or report-write failed; the session is marked FAILED
+            and remains retryable. The code is INVALID_LOG.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/workspaces/{workspaceId}/sessions/{id}:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
@@ -291,6 +318,8 @@ paths:
                 $ref: '#/components/schemas/Session'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
     delete:
       tags: [ Sessions ]
       summary: Delete a session
@@ -304,6 +333,8 @@ paths:
           description: Deleted
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/workspaces/{workspaceId}/sessions/{id}/parser-info:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
@@ -334,12 +365,17 @@ paths:
                     jdkMajorVersion: 17
                     baseTimestamp: 0
                     locatedClasses: [ ]
-                    modelParseErrors: [ ]
                     hasParseError: false
+                    hiddenClassWarningAvailable: true
                     hiddenClassWarningNeeded: false
                     hiddenClassWarning: ''
                     classLocations: [ ]
+                    classLocationsSource: UNAVAILABLE
+                    declaredClasspathRaw: null
+                    declaredClasspathSeparator: null
+                    parseErrorsProvided: true
                     parseErrors: [ ]
+                    logMessagesProvided: true
                     logMessages: [ ]
                     headerLines: 0
                     classLoaderLines: 0
@@ -349,11 +385,15 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
-          description: Report exists but could not be read or parsed
+          description: >
+            The report file exists but could not be read, deserialized or
+            decoded (code REPORT_READ_FAILED).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/health:
     get:
       tags: [ System ]
@@ -452,7 +492,9 @@ components:
         name:
           type: string
           nullable: true
-          description: Null until an upload supplies a filename; persisted name afterwards.
+          description: >
+            Display name. Null until an upload supplies a filename; a retry
+            upload keeps the name already stored.
         workspaceId:
           type: string
           format: uuid
@@ -547,18 +589,26 @@ components:
         ERROR: Parse/upload failed (state FAILED).
     HeaderLine:
       type: object
-      description: Mirrors HeaderLine record (lineNumber, line); lineNumber is 0-based.
+      description: >
+        Mirrors the HeaderLine record (lineNumber, line). lineNumber is
+        JITWatch's 0-based parser line index; the HotSpot splitter skips blank
+        lines, so it is not necessarily the physical file line. line is the
+        retained text without a line terminator.
       required: [ lineNumber, line ]
       properties:
         lineNumber: { type: integer, format: int64 }
-        line: { type: string }
+        line:
+          type: string
+          nullable: true
+          description: Null only when JITWatch retained no text for the line.
     ParserInfo:
       type: object
       description: Mirrors com.observe.analysis.model.ParserInfo (all fields always present; strings/lists as below).
       required:
-        [ jdkMajorVersion, baseTimestamp, locatedClasses, modelParseErrors,
-          hasParseError, hiddenClassWarningNeeded, hiddenClassWarning,
-          classLocations, parseErrors, logMessages,
+        [ jdkMajorVersion, baseTimestamp, locatedClasses,
+          hasParseError, hiddenClassWarningAvailable, hiddenClassWarningNeeded, hiddenClassWarning,
+          classLocations, classLocationsSource, parseErrorsProvided, parseErrors,
+          logMessagesProvided, logMessages,
           headerLines, classLoaderLines, compilationLines, assemblyLines, header ]
       properties:
         logFile:
@@ -579,35 +629,63 @@ components:
         locatedClasses:
           type: array
           items: { type: string }
-          description: Always empty on JITWatch 1.7.0 (no accessor); kept for compatibility.
-        modelParseErrors:
-          type: array
-          items: { type: string }
-          description: Always empty on JITWatch 1.7.0; parser errors are in parseErrors.
+          description: >
+            Sorted, unique fully-qualified names of classes JITWatch resolved while parsing,
+            including the default package. These are class names, not file or JAR locations.
         hasParseError:
           type: boolean
           description: True when the log did not parse cleanly; expect parseErrors entries.
+        hiddenClassWarningAvailable:
+          type: boolean
+          description: True when the optional JITWatch hidden-class warning API could be read.
         hiddenClassWarningNeeded: { type: boolean }
         hiddenClassWarning:
           type: string
           nullable: true
-          description: Warning text when hiddenClassWarningNeeded, else empty string (may be null for old reports).
+          description: Warning text when hiddenClassWarningNeeded, else empty string.
         classLocations:
           type: array
           items: { type: string }
-          description: Classpath entries parsed from class-loader lines, sorted; empty when none.
+          description: >
+            Producer-side classpath entries (paths are not verified on the analysis server).
+            Taken from parsed class-loader lines, or from the header java.class.path when the
+            log has no class-loader lines. Header fallback entries keep their original order,
+            duplicates and whitespace; an empty entry or '.' is the producer's working directory.
+        classLocationsSource:
+          type: string
+          enum: [ PARSED_CLASSPATH, HEADER_JAVA_CLASS_PATH, UNAVAILABLE ]
+          description: Which source produced classLocations; UNAVAILABLE also means the producer path separator could not be determined.
+          x-enum-descriptions:
+            PARSED_CLASSPATH: Locations parsed from class-loader lines (sorted, unique).
+            HEADER_JAVA_CLASS_PATH: Entries split from the header java.class.path (original order kept).
+            UNAVAILABLE: No classpath found, or the producer separator is unknown.
+        declaredClasspathRaw:
+          type: string
+          nullable: true
+          description: XML-decoded java.class.path value from the log header properties; null when not found.
+        declaredClasspathSeparator:
+          type: string
+          nullable: true
+          enum: [ ':', ';' ]
+          description: Producer path separator from path.separator or os.name; null when it cannot be determined.
+        parseErrorsProvided:
+          type: boolean
+          description: True when the caller supplied a parse-error list; false means diagnostics were not collected, not that the log is clean.
         parseErrors:
           type: array
           items: { type: string }
           description: 'One "title: body" string per ILogParseErrorListener error; empty when clean.'
+        logMessagesProvided:
+          type: boolean
+          description: True when the caller supplied a parser log-message list; false means they were not collected.
         logMessages:
           type: array
           items: { type: string }
           description: ILogListener entries (e.g. 'No compiler thread set'); empty when none.
-        headerLines: { type: integer, description: Count of SplitLog header lines. }
-        classLoaderLines: { type: integer }
-        compilationLines: { type: integer }
-        assemblyLines: { type: integer }
+        headerLines: { type: integer, description: Count of lines in header (header.size()); includes XML header content, not only the preamble. }
+        classLoaderLines: { type: integer, description: Count of lines JITWatch classified as class-loader output. }
+        compilationLines: { type: integer, description: Count of lines in JITWatch's compilation category; not a count of compilations. }
+        assemblyLines: { type: integer, description: Count of lines in JITWatch's assembly category; not a count of decoded instructions. }
         header:
           type: array
           description: Header lines with positions; headerLines is the count of this list.
@@ -657,7 +735,7 @@ components:
         WORKSPACE_NOT_FOUND: No workspace with that id.
         SESSION_NOT_FOUND: No session with that id in that workspace.
         SESSION_NOT_PENDING: Upload to a RUNNING or DONE session (only PENDING/FAILED accept uploads).
-        INVALID_REQUEST: Blank name, malformed JSON, or missing `log` part.
+        INVALID_REQUEST: Blank or over-long workspace name/description, malformed JSON, missing `log` part, or `log` filename over 255 characters.
         INVALID_LOG: Upload or parse failed; the session was marked FAILED.
         REPORT_READ_FAILED: No report for the session, or the report could not be read.
         STORAGE_ERROR: Persistence failed.
@@ -674,11 +752,21 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     NotFound:
-      description: Workspace or session (or report) not found
+      description: >
+        Workspace, session or report not found. The code distinguishes them:
+        WORKSPACE_NOT_FOUND, SESSION_NOT_FOUND, or REPORT_READ_FAILED when the
+        session exists but has no report file yet.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+          examples:
+            workspace:
+              value: { code: WORKSPACE_NOT_FOUND, message: 'No such workspace' }
+            session:
+              value: { code: SESSION_NOT_FOUND, message: 'No such session' }
+            noReport:
+              value: { code: REPORT_READ_FAILED, message: 'No report for session' }
     ConflictState:
       description: Session is RUNNING or DONE (only PENDING/FAILED accept uploads)
       content:
@@ -688,3 +776,28 @@ components:
           examples:
             notPending:
               value: { code: SESSION_NOT_PENDING, message: 'Session is not pending: DONE' }
+    NameConflict:
+      description: >
+        Workspace name already exists (exact match on the trimmed name, no case
+        folding); code WORKSPACE_NAME_CONFLICT.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            conflict:
+              value: { code: WORKSPACE_NAME_CONFLICT, message: 'Resource already exists' }
+    ServerError:
+      description: >
+        The request could not be completed: STORAGE_ERROR when persistence
+        fails, INTERNAL_ERROR for an unexpected failure. Internal details are
+        never included in the body.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            storage:
+              value: { code: STORAGE_ERROR, message: 'Storage operation failed' }
+            internal:
+              value: { code: INTERNAL_ERROR, message: 'Internal server error' }

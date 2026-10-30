@@ -29,8 +29,8 @@ currently contains `ParserInfo`, including:
 - HotSpot split-log header information;
 - header, class-loader, compilation, and assembly line counts.
 
-The report model is designed to grow with additional JIT-specific sections later. The current Protobuf schema therefore
-treats the existing fields as a persistent storage contract.
+The report model is designed to grow with additional JIT-specific sections later. Reports are persisted as Java object
+graphs using native Java serialization.
 
 ## Architecture
 
@@ -50,7 +50,7 @@ JIT Observatory
     +----------------------+
     |                      |
     v                      v
- SQLite                Protobuf file
+ SQLite                report.ser
  metadata              report snapshot
     |                      |
     +----------+-----------+
@@ -83,7 +83,7 @@ SessionService
         |
         +---- build ReportRunner / ParserInfo
         |
-        +---- serialize report to Protobuf
+        +---- serialize report to Java object file
         |
         +---- atomically persist report file
         |
@@ -102,7 +102,7 @@ The HTTP application organizes persisted data as:
 ```
 Workspace
  └── Session
-      └── report.bin
+      └── report.ser
 ```
 
 Session lifecycle:
@@ -156,7 +156,7 @@ Successful processing:
 1. stage the uploaded log in a temporary file;
 2. parse it with JITWatch;
 3. build the report;
-4. serialize the report to Protobuf;
+4. serialize the report to a `report.ser` file using Java object serialization;
 5. persist the report using an atomic write/rename;
 6. update the session metadata/state;
 7. return the completed session with HTTP `200`.
@@ -261,37 +261,15 @@ is not part of the public API.
 Session identifiers are validated before being used as filesystem path components, and persisted report writes use a
 temporary file followed by an atomic move where supported.
 
-### Protocol Buffers
+### Report serialization
 
-The persistent report schema is:
+Each session's report is stored as `report.ser` inside the session directory. The file contains the
+`ReportRunner` Java object graph written with `ObjectOutputStream` and read back with `ObjectInputStream`; there is no
+intermediate JSON, XML, or schema mapping.
 
-```
-src/main/proto/report.proto
-```
-
-Package:
-
-```
-jitobserv.report.v1
-```
-
-The current schema contains:
-
-- `Report`
-- `ParserInfo`
-- `HeaderLine`
-
-The top-level report contains an explicit `format_version`. The current report format version is **1**.
-
-Protobuf field numbers are a persistent storage contract:
-
-- never renumber an existing field;
-- never reuse a removed field number;
-- reserve removed field numbers;
-- add new fields with new numbers.
-
-Readers accept the current format and older version `0` files produced before explicit version stamping. Newer
-unsupported report versions are rejected.
+The application is in alpha, so the serialized layout is an internal implementation detail: report files are not
+migrated, and a file from a different build may fail to load or may load with newly added fields at their defaults.
+Deleting a session's report and re-uploading the source log is the only supported recovery for an unreadable file.
 
 ## Persistence failure and recovery semantics
 
@@ -442,12 +420,12 @@ src/main/java/com/observe/
 ├── analysis/
 │   ├── model/          Parsed report/domain models
 │   ├── parser/         Log-format selection and parse listeners
-│   └── report/         Report construction and Protobuf mapping
+│   └── report/         Report construction
 │
 ├── session/
 │   ├── dto/            HTTP session response DTOs
 │   ├── model/          Session domain model
-│   └── serialization/  Report serialization abstraction + Protobuf implementation
+│   └── serialization/  Report serialization abstraction + Java object implementation
 │
 ├── workspace/           Workspace domain, service, repository and filesystem store
 │
@@ -463,7 +441,6 @@ src/main/java/com/observe/
 Persistence resources:
 
 ```
-src/main/proto/report.proto
 src/main/resources/db/
 src/main/resources/logback.xml
 ```
@@ -535,7 +512,7 @@ It should **not** depend directly on:
 
 - SQLite tables;
 - filesystem paths;
-- Protobuf classes or field numbers;
+- serialized report files or their binary layout;
 - repository classes;
 - internal analysis models.
 
@@ -553,7 +530,7 @@ The repository contains unit and integration coverage for the current backend, i
 - upload validation;
 - startup reconciliation;
 - health checks;
-- Protobuf/report serialization.
+- report serialization.
 
 Run the full suite with:
 
@@ -594,7 +571,8 @@ The immediate product direction is:
 1. **Observe, don't optimize.** The tool exposes JVM/JIT behavior rather than automatically changing it.
 2. **Preserve evidence.** Parsed information should not be discarded unnecessarily.
 3. **Separate metadata from report payloads.** SQLite handles relational metadata; report snapshots live in files.
-4. **Treat persistence formats as contracts.** Protobuf field numbers and report format versions must remain compatible.
+4. **Keep report storage opaque.** Java serialization is an internal persistence detail; consumers should not depend on
+   the binary layout, SQLite tables, or filesystem paths.
 5. **Keep storage behind the API.** Consumers should not depend on SQLite or filesystem layout.
 6. **Make failure semantics explicit.** Database/filesystem consistency and recovery behavior are deliberate.
 7. **Build incrementally.** The current ParserInfo report is the foundation for richer JIT observability data.

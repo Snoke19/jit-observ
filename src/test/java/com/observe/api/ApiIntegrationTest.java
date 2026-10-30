@@ -304,7 +304,7 @@ class ApiIntegrationTest {
         assertThat(body.get("reportSize").asLong()).isPositive();
         assertThat(body.has("reportPath")).isFalse();
 
-        assertThat(Files.exists(storeRoot.resolve(sessionId).resolve("report.pb"))).isTrue();
+        assertThat(Files.exists(storeRoot.resolve(sessionId).resolve("report.ser"))).isTrue();
 
         HttpResponse<String> info = get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info");
         assertThat(info.statusCode()).isEqualTo(200);
@@ -349,7 +349,7 @@ class ApiIntegrationTest {
         String workspaceId = createWorkspace("delfiles-" + UUID.randomUUID());
         String sessionId = createSession(workspaceId);
         uploadLog(workspaceId, sessionId, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "a.log");
-        assertThat(Files.exists(storeRoot.resolve(sessionId).resolve("report.pb"))).isTrue();
+        assertThat(Files.exists(storeRoot.resolve(sessionId).resolve("report.ser"))).isTrue();
 
         assertThat(delete("/workspaces/" + workspaceId + "/sessions/" + sessionId).statusCode())
             .isEqualTo(204);
@@ -372,7 +372,7 @@ class ApiIntegrationTest {
         assertThat(delete("/workspaces/" + workspaceId).statusCode()).isEqualTo(204);
 
         assertThat(Files.exists(storeRoot.resolve(sessionId))).isFalse();
-        assertThat(Files.exists(storeRoot.resolve(otherSession).resolve("report.pb"))).isTrue();
+        assertThat(Files.exists(storeRoot.resolve(otherSession).resolve("report.ser"))).isTrue();
         assertThat(get("/workspaces/" + otherId + "/sessions/" + otherSession).statusCode()).isEqualTo(200);
     }
 }

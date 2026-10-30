@@ -1,6 +1,9 @@
 package com.observe.workspace;
 
+import com.observe.analysis.model.HeaderLine;
+import com.observe.analysis.model.ParserInfo;
 import com.observe.analysis.report.ReportRunner;
+import com.observe.session.serialization.JavaReportSerializer;
 import com.observe.session.serialization.ReportSerializer;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
@@ -70,6 +73,22 @@ class WorkspaceStoreTest {
 
         assertEquals(first, second);
         assertEquals("new", Files.readString(second));
+    }
+
+    @Test
+    void test_java_serialized_report_round_trips_through_store() throws IOException {
+        ParserInfo info = new ParserInfo();
+        info.setLogFile("hotspot.log");
+        info.getHeader().add(new HeaderLine(0L, "Java HotSpot(TM) 64-Bit Server VM"));
+        ReportRunner report = new ReportRunner(info);
+
+        JavaReportSerializer serializer = new JavaReportSerializer();
+        Path file = workspaceStore.save("session-ser", FileSlot.REPORT, serializer, report);
+
+        assertEquals(workspaceStore.root().resolve("session-ser").resolve("report.ser"), file);
+        try (InputStream in = Files.newInputStream(file)) {
+            assertEquals(report, serializer.read(in));
+        }
     }
 
     @Test

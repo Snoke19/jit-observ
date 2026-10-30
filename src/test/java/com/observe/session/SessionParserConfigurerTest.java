@@ -1,0 +1,422 @@
+package com.observe.session;
+
+import com.chrisnewland.jitwatch.core.JITWatchConfig;
+import com.chrisnewland.jitwatch.parser.ILogParser;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class SessionParserConfigurerTest {
+
+    @Mock
+    private ILogParser parser;
+
+    @Mock
+    private JITWatchConfig jitWatchConfig;
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void shouldUseEmptyLocationsWhenConfigurationIsEmpty() throws SessionParseException, IOException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, SessionAnalysisConfiguration.empty());
+
+        assertThat(result.classLocations()).isEmpty();
+        assertThat(result.sourceLocations()).isEmpty();
+        assertThat(result.warnings())
+            .singleElement()
+            .asString()
+            .contains("No class locations were configured");
+
+        verify(parser, times(1)).getConfig();
+        verify(jitWatchConfig).setClassLocations(List.of());
+        verify(jitWatchConfig).setSourceLocations(List.of());
+    }
+
+    @Test
+    void shouldResolveConfiguredClassAndSourceLocations() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path projectDirectory = Files.createDirectory(tempDir.resolve("project"));
+        Path classes = Files.createDirectory(projectDirectory.resolve("classes"));
+        Path sources = Files.createDirectory(projectDirectory.resolve("sources"));
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(classes.toString()),
+            List.of(sources.toString()),
+            projectDirectory.toString(),
+            null,
+            false,
+            null
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.classLocations()).containsExactly(classes.toString());
+        assertThat(result.sourceLocations()).containsExactly(sources.toString());
+        assertThat(result.warnings()).isEmpty();
+
+        verify(parser, times(1)).getConfig();
+        verify(jitWatchConfig).setClassLocations(List.of(classes.toString()));
+        verify(jitWatchConfig).setSourceLocations(List.of(sources.toString()));
+    }
+
+    @Test
+    void shouldResolveRelativeLocationsAgainstProjectDirectory() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path projectDirectory = Files.createDirectory(tempDir.resolve("project"));
+        Path classes = Files.createDirectories(projectDirectory.resolve("target/classes"));
+        Path sources = Files.createDirectories(projectDirectory.resolve("src/main/java"));
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of("target/classes"),
+            List.of("src/main/java"),
+            projectDirectory.toString(),
+            null,
+            false,
+            null
+        );
+
+        SessionParserConfigurer.ResolvedLocations result =
+            SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.classLocations()).containsExactly(classes.toString());
+        assertThat(result.sourceLocations()).containsExactly(sources.toString());
+        assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void shouldIncludeDumpDirectoriesWhenTheyExist() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path artifactsDirectory = Files.createDirectory(tempDir.resolve("artifacts"));
+
+        Path lambdaDump = Files.createDirectory(artifactsDirectory.resolve("DUMP_LAMBDA_PROXY_CLASS_FILES"));
+        Path classDump = Files.createDirectory(artifactsDirectory.resolve("DUMP_CLASS_FILES"));
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(classes.toString()),
+            List.of(),
+            null,
+            artifactsDirectory.toString(),
+            false,
+            null
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.classLocations()).containsExactly(classes.toString(), lambdaDump.toString(), classDump.toString());
+        assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void shouldNotIncludeDumpDirectoriesWhenTheyDoNotExist() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path artifactsDirectory = Files.createDirectory(tempDir.resolve("artifacts"));
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(classes.toString()),
+            List.of(),
+            null,
+            artifactsDirectory.toString(),
+            false,
+            null
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.classLocations()).containsExactly(classes.toString());
+        assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void shouldIncludeJdkSourcesWhenRequested() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
+        Path lib = Files.createDirectory(jdkHome.resolve("lib"));
+        Path sourceArchive = Files.createFile(lib.resolve("src.zip"));
+
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(classes.toString()),
+            List.of(),
+            null,
+            null,
+            true,
+            jdkHome.toString()
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.sourceLocations()).containsExactly(sourceArchive.toString());
+        assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void shouldWarnWhenJdkSourcesAreNotFound() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(classes.toString()),
+            List.of(),
+            null,
+            null,
+            true,
+            jdkHome.toString()
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.sourceLocations()).isEmpty();
+        assertThat(result.warnings()).anySatisfy(warning -> assertThat(warning).contains("no readable src.zip was found"));
+    }
+
+    @Test
+    void shouldDeduplicateLocations() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(classes.toString(), classes.toString()),
+            List.of(),
+            null,
+            null,
+            false,
+            null
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.classLocations()).containsExactly(classes.toString());
+    }
+
+    @Test
+    void shouldAcceptJarAndZipArchives() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path jar = Files.createFile(tempDir.resolve("application.jar"));
+        Path zip = Files.createFile(tempDir.resolve("sources.zip"));
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(jar.toString()),
+            List.of(zip.toString()),
+            null,
+            null,
+            false,
+            null
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.classLocations()).containsExactly(jar.toString());
+        assertThat(result.sourceLocations()).containsExactly(zip.toString());
+    }
+
+    @Test
+    void shouldThrowWhenProjectDirectoryDoesNotExist() throws IOException {
+        Path logFile = createLogFile();
+        Path missingDirectory = tempDir.resolve("missing-project");
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(),
+            List.of(),
+            missingDirectory.toString(),
+            null,
+            false,
+            null
+        );
+
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, logFile, configuration))
+            .isInstanceOf(SessionParseException.class)
+            .hasMessageContaining("Project directory is not a readable directory");
+    }
+
+    @Test
+    void shouldThrowWhenArtifactsDirectoryDoesNotExist() throws IOException {
+        Path logFile = createLogFile();
+        Path missingDirectory = tempDir.resolve("missing-artifacts");
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(),
+            List.of(),
+            null,
+            missingDirectory.toString(),
+            false,
+            null
+        );
+
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, logFile, configuration))
+            .isInstanceOf(SessionParseException.class)
+            .hasMessageContaining("Artifacts directory is not a readable directory");
+    }
+
+    @Test
+    void shouldThrowWhenJdkHomeDoesNotExist() throws IOException {
+        Path logFile = createLogFile();
+        Path missingJdk = tempDir.resolve("missing-jdk");
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(),
+            List.of(),
+            null,
+            null,
+            true,
+            missingJdk.toString()
+        );
+
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, logFile, configuration))
+            .isInstanceOf(SessionParseException.class)
+            .hasMessageContaining("JDK home is not a readable directory");
+    }
+
+    @Test
+    void shouldThrowWhenClassLocationDoesNotExist() throws IOException {
+        Path logFile = createLogFile();
+        Path missingClasses = tempDir.resolve("missing-classes");
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(missingClasses.toString()),
+            List.of(),
+            null,
+            null,
+            false,
+            null
+        );
+
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, logFile, configuration))
+            .isInstanceOf(SessionParseException.class)
+            .hasMessageContaining("Class location is not readable");
+    }
+
+    @Test
+    void shouldThrowWhenSourceLocationDoesNotExist() throws IOException {
+        Path logFile = createLogFile();
+        Path missingSources = tempDir.resolve("missing-sources");
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(),
+            List.of(missingSources.toString()),
+            null,
+            null,
+            false,
+            null
+        );
+
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, logFile, configuration))
+            .isInstanceOf(SessionParseException.class)
+            .hasMessageContaining("Source location is not readable");
+    }
+
+    @Test
+    void shouldThrowWhenClassLocationIsNotDirectoryOrArchive() throws IOException {
+        Path logFile = createLogFile();
+        Path invalidFile = Files.createFile(tempDir.resolve("invalid.txt"));
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(invalidFile.toString()),
+            List.of(),
+            null,
+            null,
+            false,
+            null
+        );
+
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, logFile, configuration))
+            .isInstanceOf(SessionParseException.class)
+            .hasMessageContaining("Class location must be a directory or JAR/ZIP archive");
+    }
+
+    @Test
+    void shouldThrowWhenSourceLocationIsNotDirectoryOrArchive() throws IOException {
+        Path logFile = createLogFile();
+        Path invalidFile = Files.createFile(tempDir.resolve("invalid.txt"));
+
+        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+            List.of(),
+            List.of(invalidFile.toString()),
+            null,
+            null,
+            false,
+            null
+        );
+
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, logFile, configuration))
+            .isInstanceOf(SessionParseException.class)
+            .hasMessageContaining("Source location must be a directory or JAR/ZIP archive");
+    }
+
+    @Test
+    void shouldThrowWhenConfigurationIsNull() throws IOException {
+        Path logFile = createLogFile();
+
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, logFile, null))
+            .isInstanceOf(SessionParseException.class)
+            .hasMessage("Session analysis configuration is null");
+    }
+
+    @Test
+    void shouldThrowWhenParserIsNull() throws IOException {
+        Path logFile = createLogFile();
+
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(null, logFile, SessionAnalysisConfiguration.empty()))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessage("parser");
+    }
+
+    @Test
+    void shouldThrowWhenLogFileIsNull() {
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, null, SessionAnalysisConfiguration.empty()))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessage("logFile");
+    }
+
+    @Test
+    void shouldReplacePreviousParserLocationsWithEmptyLists() throws SessionParseException, IOException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+
+        SessionParserConfigurer.configure(parser, logFile, SessionAnalysisConfiguration.empty());
+
+        verify(jitWatchConfig).setClassLocations(List.of());
+        verify(jitWatchConfig).setSourceLocations(List.of());
+    }
+
+    private Path createLogFile() throws IOException {
+        return Files.createFile(tempDir.resolve("hotspot.log"));
+    }
+}

@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1080" viewBox="0 0 1600 1080" role="img"
+     aria-labelledby="title desc">
+    <title id="title">Навіщо JITWatch потрібні classLocations</title>
+    <desc id="desc">Схема показує, як classLocations допомагають core-парсеру завантажити класи й сформувати
+        JITDataModel, а пізніше знайти байткод для UI. sourceLocations використовуються окремо для показу Java-коду.
+    </desc>
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop stop-color="#f5f8ff"/>
+            <stop offset="1" stop-color="#eaf0fb"/>
+        </linearGradient>
+        <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+            <stop stop-color="#2563eb"/>
+            <stop offset="1" stop-color="#1d4ed8"/>
+        </linearGradient>
+        <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1">
+            <stop stop-color="#0f766e"/>
+            <stop offset="1" stop-color="#0d9488"/>
+        </linearGradient>
+        <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+            <feDropShadow dx="0" dy="7" stdDeviation="10" flood-color="#23395d" flood-opacity=".12"/>
+        </filter>
+        <marker id="arrowBlue" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+            <path d="M1,1 L11,6 L1,11 Z" fill="#4773c8"/>
+        </marker>
+        <marker id="arrowTeal" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+            <path d="M1,1 L11,6 L1,11 Z" fill="#0f8b82"/>
+        </marker>
+        <marker id="arrowGray" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+            <path d="M1,1 L11,6 L1,11 Z" fill="#8392aa"/>
+        </marker>
+        <style>
+            text{font-family:Inter,Segoe UI,Arial,sans-serif;fill:#15243b}
+            .title{font-size:38px;font-weight:750;letter-spacing:-.5px}
+            .subtitle{font-size:18px;fill:#53647e}
+            .eyebrow{font-size:13px;font-weight:700;letter-spacing:1.2px;fill:#667892}
+            .cardtitle{font-size:21px;font-weight:700}
+            .body{font-size:16px;fill:#40516b}
+            .small{font-size:14px;fill:#50627d}
+            .code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:14px;fill:#30435f}
+            .white{fill:#fff}
+            .whiteSub{fill:#dce8ff}
+            .bold{font-weight:700}
+        </style>
+    </defs>
+    <rect width="1600" height="1080" rx="28" fill="url(#bg)"/>
+
+    <text x="70" y="68" class="eyebrow">JITWATCH · КОРОТКА СХЕМА</text>
+    <text x="70" y="116" class="title">Навіщо потрібні classLocations?</text>
+    <text x="70" y="148" class="subtitle">Це доступ до .class / JAR, який допомагає парсеру розв’язати класи й методи з
+        JIT-логу.
+    </text>
+
+    <!-- Input cards -->
+    <g filter="url(#shadow)">
+        <rect x="70" y="184" width="430" height="150" rx="20" fill="#fff" stroke="#d9e2f0"/>
+        <rect x="585" y="184" width="430" height="150" rx="20" fill="url(#blue)"/>
+        <rect x="1100" y="184" width="430" height="150" rx="20" fill="#fff" stroke="#d9e2f0"/>
+    </g>
+    <text x="98" y="218" class="eyebrow">ВХІД 1</text>
+    <text x="98" y="250" class="cardtitle">HotSpot JIT-лог</text>
+    <text x="98" y="280" class="code">[Loaded ...] · task_queued · nmethod</text>
+    <text x="98" y="307" class="small">Містить імена класів, методів і компіляцій.</text>
+
+    <text x="613" y="218" class="eyebrow whiteSub">ВХІД 2</text>
+    <text x="613" y="250" class="cardtitle white">classLocations</text>
+    <text x="613" y="280" class="code white">target/classes · app.jar · dump dirs</text>
+    <text x="613" y="307" class="small whiteSub">Шляхи до байткоду, доступні парсеру.</text>
+
+    <text x="1128" y="218" class="eyebrow">ОКРЕМЕ НАЛАШТУВАННЯ</text>
+    <text x="1128" y="250" class="cardtitle">sourceLocations</text>
+    <text x="1128" y="280" class="code">src/main/java · src.zip</text>
+    <text x="1128" y="307" class="small">Для пошуку .java у UI; не формує модель парсера.</text>
+
+    <!-- arrows into parser -->
+    <path d="M285 334 V370 H515 V397" fill="none" stroke="#4773c8" stroke-width="3" marker-end="url(#arrowBlue)"/>
+    <path d="M800 334 V397" fill="none" stroke="#4773c8" stroke-width="3" marker-end="url(#arrowBlue)"/>
+    <path d="M990 334 V356 H1550 V804 H1440 V824" fill="none" stroke="#4773c8" stroke-width="2.5" stroke-dasharray="8 7"
+          marker-end="url(#arrowBlue)"/>
+    <text x="1115" y="350" class="small" fill="#4773c8">classLocations → bytecode lookup у UI</text>
+    <text x="1118" y="386" class="small" fill="#7889a2">окремий UI-шлях</text>
+    <path d="M1315 334 V824" fill="none" stroke="#8392aa" stroke-width="2.5" stroke-dasharray="8 8"
+          marker-end="url(#arrowGray)"/>
+
+    <!-- Parser -->
+    <g filter="url(#shadow)">
+        <rect x="240" y="397" width="1120" height="142" rx="22" fill="#fff" stroke="#b9cdf0" stroke-width="2"/>
+        <rect x="240" y="397" width="14" height="142" rx="7" fill="#2563eb"/>
+    </g>
+    <text x="282" y="432" class="eyebrow">CORE · ДО UI</text>
+    <text x="282" y="466" class="cardtitle">JITWatch parser готує classloader</text>
+    <text x="282" y="496" class="body">Використовує налаштовані classLocations (і доступний classpath), щоб
+        завантажувати потрібні класи.
+    </text>
+    <text x="282" y="520" class="small">HotSpotLogParser обробляє записи логу й намагається зіставити method signatures
+        із завантаженими методами.
+    </text>
+
+    <!-- model arrow -->
+    <path d="M800 539 V594" fill="none" stroke="#4773c8" stroke-width="3.5" marker-end="url(#arrowBlue)"/>
+    <text x="820" y="574" class="small">розв’язання класів + тегів</text>
+
+    <!-- Model -->
+    <g filter="url(#shadow)">
+        <rect x="130" y="594" width="1340" height="190" rx="24" fill="#eaf2ff" stroke="#aac4f0" stroke-width="2"/>
+    </g>
+    <text x="170" y="630" class="eyebrow">ФІНАЛЬНИЙ JITWATCH MODEL</text>
+    <text x="170" y="663" class="cardtitle">JITDataModel</text>
+
+    <rect x="170" y="686" width="355" height="70" rx="14" fill="#fff" stroke="#cbd9ee"/>
+    <text x="190" y="715" class="bold" font-size="16">PackageManager</text>
+    <text x="190" y="740" class="small">пакети → MetaClass → MetaMember</text>
+
+    <rect x="555" y="686" width="355" height="70" rx="14" fill="#fff" stroke="#cbd9ee"/>
+    <text x="575" y="715" class="bold" font-size="16">Compilation records</text>
+    <text x="575" y="740" class="small">task_queued / nmethod прив’язані до методу</text>
+
+    <rect x="940" y="686" width="490" height="70" rx="14" fill="#fff" stroke="#cbd9ee"/>
+    <text x="960" y="715" class="bold" font-size="16">JIT events · statistics · code cache</text>
+    <text x="960" y="740" class="small">Дані моделі для звіту й подальшого аналізу.</text>
+
+    <!-- outputs -->
+    <path d="M440 784 V824" fill="none" stroke="#0f8b82" stroke-width="3" marker-end="url(#arrowTeal)"/>
+    <path d="M1010 784 V824" fill="none" stroke="#4773c8" stroke-width="3" marker-end="url(#arrowBlue)"/>
+
+    <g filter="url(#shadow)">
+        <rect x="70" y="824" width="600" height="154" rx="20" fill="#ecfdf5" stroke="#a8e2c7" stroke-width="2"/>
+        <rect x="720" y="824" width="810" height="154" rx="20" fill="#fff" stroke="#cbd9ee" stroke-width="2"/>
+    </g>
+    <text x="100" y="860" class="eyebrow" fill="#167653">ЯКЩО CLASS LOCATIONS ДОСТУПНІ</text>
+    <text x="100" y="894" class="cardtitle">Повніші зв’язки в моделі</text>
+    <text x="100" y="924" class="body">Клас і метод знайдені → компіляція прив’язана</text>
+    <text x="100" y="951" class="small">JITDataModel може містити відповідні MetaClass / MetaMember.</text>
+
+    <text x="750" y="860" class="eyebrow">ОКРЕМО: ПОДАЛЬШИЙ UI</text>
+    <text x="750" y="894" class="cardtitle">Bytecode у TriView</text>
+    <text x="750" y="924" class="body">Class locations також дають змогу завантажити .class і показати bytecode.</text>
+    <text x="750" y="951" class="small">Пунктир від sourceLocations означає лише пошук .java для source-панелі.</text>
+
+    <!-- missing paths note -->
+    <rect x="70" y="1000" width="1460" height="48" rx="14" fill="#fff7ed" stroke="#fed7aa"/>
+    <circle cx="98" cy="1024" r="9" fill="#ea580c"/>
+    <text x="120" y="1030" class="small">
+        <tspan class="bold">Якщо classLocations немає:</tspan>
+        лог може розібратися, але application-класи/методи можуть не розв’язатися — модель і прив’язки компіляцій будуть
+        неповними. Це не означає автоматичну помилку всього парсингу.
+    </text>
+</svg>

@@ -2,9 +2,7 @@ package com.observe.session.serialization;
 
 import com.observe.analysis.model.HeaderLine;
 import com.observe.analysis.model.ParserInfo;
-import com.observe.analysis.report.ReportMapper;
 import com.observe.analysis.report.ReportRunner;
-import com.observe.analysis.report.proto.ReportProto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -14,12 +12,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DisplayName("ProtobufReportSerializer round-trip")
-class ProtobufReportSerializerTest {
+@DisplayName("JavaReportSerializer round-trip")
+class JavaReportSerializerTest {
 
-    private final ProtobufReportSerializer serializer = new ProtobufReportSerializer();
+    private final JavaReportSerializer serializer = new JavaReportSerializer();
 
     private static ParserInfo completeParserInfo() {
         ParserInfo info = new ParserInfo();
@@ -56,7 +53,7 @@ class ProtobufReportSerializerTest {
 
     private static byte[] serializedBytes(ReportRunner report) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        new ProtobufReportSerializer().write(report, out);
+        new JavaReportSerializer().write(report, out);
         return out.toByteArray();
     }
 
@@ -68,10 +65,9 @@ class ProtobufReportSerializerTest {
         void test_every_field_survives_serialization() throws IOException {
             ReportRunner original = new ReportRunner(completeParserInfo());
 
-            assertThat(serializedBytes(original)).isNotEmpty();
-            ReportRunner restored = roundTrip(original);
-
-            assertThat(restored).isEqualTo(original);
+            byte[] bytes = serializedBytes(original);
+            assertThat(bytes).startsWith((byte) 0xAC, (byte) 0xED);
+            assertThat(roundTrip(original)).isEqualTo(original);
         }
 
         @Test
@@ -115,33 +111,19 @@ class ProtobufReportSerializerTest {
 
         @Test
         void test_default_parser_info_round_trips() throws IOException {
-            ReportRunner restored = roundTrip(new ReportRunner(new ParserInfo()));
-
-            assertThat(restored).isEqualTo(new ReportRunner(new ParserInfo()));
+            assertThat(roundTrip(new ReportRunner(new ParserInfo())))
+                .isEqualTo(new ReportRunner(new ParserInfo()));
         }
 
         @Test
         void test_empty_collections_stay_empty() throws IOException {
-            ReportRunner restored = roundTrip(new ReportRunner(new ParserInfo()));
+            ParserInfo info = roundTrip(new ReportRunner(new ParserInfo())).parserInfo();
 
-            ParserInfo info = restored.parserInfo();
             assertThat(info.getLocatedClasses()).isEmpty();
-            assertThat(info.getModelParseErrors()).isEmpty();
-            assertThat(info.getClassLocations()).isEmpty();
             assertThat(info.getParseErrors()).isEmpty();
+            assertThat(info.getClassLocations()).isEmpty();
             assertThat(info.getLogMessages()).isEmpty();
             assertThat(info.getHeader()).isEmpty();
-        }
-
-        @Test
-        void test_zero_scalars_and_false_flags_survive() throws IOException {
-            ReportRunner restored = roundTrip(new ReportRunner(new ParserInfo()));
-
-            ParserInfo info = restored.parserInfo();
-            assertThat(info.getJdkMajorVersion()).isZero();
-            assertThat(info.getBaseTimestamp()).isZero();
-            assertThat(info.isHasParseError()).isFalse();
-            assertThat(info.isHiddenClassWarningNeeded()).isFalse();
         }
     }
 
@@ -164,87 +146,30 @@ class ProtobufReportSerializerTest {
         }
 
         @Test
-        void test_plain_strings_collapse_empty_to_null() throws IOException {
+        void test_empty_strings_stay_empty() throws IOException {
             ParserInfo info = new ParserInfo();
             info.setLogFile("");
             info.setVmCommand("");
 
             ParserInfo restored = roundTrip(new ReportRunner(info)).parserInfo();
 
-            assertThat(restored.getLogFile()).isNull();
-            assertThat(restored.getVmCommand()).isNull();
+            assertThat(restored.getLogFile()).isEmpty();
+            assertThat(restored.getVmCommand()).isEmpty();
         }
 
         @Test
-        void test_optional_strings_keep_empty_distinct_from_null() throws IOException {
-            ParserInfo info = new ParserInfo();
-            info.setHiddenClassWarning("");
-
-            ParserInfo restored = roundTrip(new ReportRunner(info)).parserInfo();
-
-            assertThat(restored.getHiddenClassWarning()).isEqualTo("");
-        }
-
-        @Test
-        void test_null_header_line_text_comes_back_empty() throws IOException {
+        void test_null_header_line_text_stays_null() throws IOException {
             ParserInfo info = new ParserInfo();
             info.getHeader().add(new HeaderLine(0L, null));
 
             ParserInfo restored = roundTrip(new ReportRunner(info)).parserInfo();
 
-            assertThat(restored.getHeader()).containsExactly(new HeaderLine(0L, ""));
+            assertThat(restored.getHeader()).containsExactly(new HeaderLine(0L, null));
         }
 
         @Test
-        void test_null_parser_info_piece_comes_back_empty() throws IOException {
-            ReportRunner restored = roundTrip(new ReportRunner(null));
-
-            assertThat(restored.parserInfo()).isEqualTo(new ParserInfo());
-        }
-    }
-
-    @Nested
-    @DisplayName("format version compatibility")
-    class FormatVersionCompatibility {
-
-        private byte[] serialized(ReportProto.Report proto) throws IOException {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            proto.writeTo(out);
-            return out.toByteArray();
-        }
-
-        @Test
-        void test_written_files_carry_the_current_version() throws IOException {
-            ReportProto.Report proto = ReportMapper.toProto(new ReportRunner(new ParserInfo()));
-
-            assertThat(proto.getFormatVersion()).isEqualTo(ReportMapper.REPORT_FORMAT_VERSION);
-            assertThat(roundTrip(new ReportRunner(new ParserInfo())))
-                .isEqualTo(new ReportRunner(new ParserInfo()));
-        }
-
-        @Test
-        void test_legacy_files_without_a_version_still_read() throws IOException {
-            ReportProto.Report legacy = ReportMapper.toProto(new ReportRunner(completeParserInfo()))
-                .toBuilder()
-                .clearFormatVersion()
-                .build();
-
-            ReportRunner restored = serializer.read(new ByteArrayInputStream(serialized(legacy)));
-
-            assertThat(restored).isEqualTo(new ReportRunner(completeParserInfo()));
-        }
-
-        @Test
-        void test_newer_files_are_rejected() throws IOException {
-            ReportProto.Report future = ReportMapper.toProto(new ReportRunner(completeParserInfo()))
-                .toBuilder()
-                .setFormatVersion(ReportMapper.REPORT_FORMAT_VERSION + 1)
-                .build();
-            byte[] bytes = serialized(future);
-
-            assertThatThrownBy(() -> serializer.read(new ByteArrayInputStream(bytes)))
-                .isInstanceOf(IOException.class)
-                .hasMessageContaining("Unsupported report format version");
+        void test_null_parser_info_piece_stays_null() throws IOException {
+            assertThat(roundTrip(new ReportRunner(null)).parserInfo()).isNull();
         }
     }
 }

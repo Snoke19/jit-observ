@@ -156,7 +156,7 @@ public class SessionService {
             }
         }
 
-        // Serialise the ReportRunner into report.bin inside the session directory.
+        // Serialize the ReportRunner into report.ser inside the session directory.
         Path reportFile;
         long reportSize;
         try {
