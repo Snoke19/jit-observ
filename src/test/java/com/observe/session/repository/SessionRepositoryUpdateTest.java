@@ -1,0 +1,230 @@
+package com.observe.session.repository;
+
+import com.observe.session.model.Session;
+import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
+import com.observe.shared.persistence.sqlite.SqliteDataSource;
+import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
+import com.observe.workspace.Workspace;
+import com.observe.workspace.WorkspaceRepository;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+public class SessionRepositoryUpdateTest {
+
+    @TempDir
+    static Path tempDir;
+
+    private static SqliteDataSource dataSource;
+    private SessionRepository sessionRepository;
+    private String workspaceId;
+
+    @BeforeAll
+    static void setUpSchema() throws SQLException {
+        dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
+
+        try (Connection connection = dataSource.openConnection()) {
+            LiquibaseMigrator.migrate(connection);
+        }
+    }
+
+    @BeforeEach
+    void setUp() throws SQLException {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("DELETE FROM sessions WHERE id IS NOT NULL");
+            statement.executeUpdate("DELETE FROM workspaces WHERE id IS NOT NULL");
+        }
+
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        sessionRepository = new SessionRepository(jdbc);
+
+        Workspace workspace = new WorkspaceRepository(jdbc, sessionRepository)
+            .save("test-workspace", "desc")
+            .orElseThrow();
+        workspaceId = workspace.getId().toString();
+    }
+
+    private Session newPendingSession() {
+        return Session.builder()
+            .id(UUID.randomUUID().toString())
+            .name("test-session")
+            .createdAt(Instant.now())
+            .state(Session.State.PENDING)
+            .build();
+    }
+
+    @Test
+    void test_rejects_null_session_id() {
+        Session session = Session.builder()
+            .state(Session.State.PENDING)
+            .build();
+
+        assertThatThrownBy(() -> sessionRepository.update(session))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessageContaining("session.id");
+    }
+
+    @Test
+    void test_rejects_null_state() {
+        Session session = newPendingSession().toBuilder()
+            .state(null)
+            .build();
+
+        assertThatThrownBy(() -> sessionRepository.update(session))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessageContaining("session.state");
+    }
+
+    @Test
+    void test_returned_session_does_not_inject_workspace_id() {
+        Session pending = newPendingSession();
+        sessionRepository.save(pending, workspaceId).orElseThrow();
+
+        Session returned = sessionRepository.update(pending.toBuilder()
+            .state(Session.State.RUNNING)
+            .build()).orElseThrow();
+
+        assertThat(returned.getWorkspaceId()).isNull();
+    }
+
+    @Test
+    void test_persists_name_update() {
+        Session pending = newPendingSession().toBuilder().name("original").build();
+        sessionRepository.save(pending, workspaceId).orElseThrow();
+
+        sessionRepository.update(pending.toBuilder().state(Session.State.RUNNING).name("updated").build()).orElseThrow();
+
+        assertThat(sessionRepository.findByIdAndWorkspaceId(pending.getId(), workspaceId).orElseThrow().getName())
+            .isEqualTo("updated");
+    }
+
+    @Test
+    void test_persists_report_fields_update() {
+        Session pending = newPendingSession();
+        sessionRepository.save(pending, workspaceId).orElseThrow();
+
+        sessionRepository.update(pending.toBuilder()
+            .state(Session.State.DONE)
+            .reportPath("/reports/final.pb")
+            .reportSize(2048L)
+            .build()).orElseThrow();
+
+        Session reloaded = sessionRepository.findByIdAndWorkspaceId(pending.getId(), workspaceId).orElseThrow();
+        assertThat(reloaded.getReportPath()).isEqualTo("/reports/final.pb");
+        assertThat(reloaded.getReportSize()).isEqualTo(2048L);
+    }
+
+    @Test
+    void test_persists_report_size_zero_update() {
+        Session pending = newPendingSession();
+        sessionRepository.save(pending, workspaceId).orElseThrow();
+
+        sessionRepository.update(pending.toBuilder()
+            .state(Session.State.DONE)
+            .reportSize(0L)
+            .build()).orElseThrow();
+
+        assertThat(sessionRepository.findByIdAndWorkspaceId(pending.getId(), workspaceId).orElseThrow().getReportSize())
+            .isEqualTo(0L);
+    }
+
+    @Test
+    void test_persists_status() {
+        Session pending = newPendingSession();
+        sessionRepository.save(pending, workspaceId).orElseThrow();
+
+        sessionRepository.update(pending.toBuilder()
+            .state(Session.State.DONE)
+            .status(Session.Status.WARN)
+            .build()).orElseThrow();
+
+        assertThat(sessionRepository.findByIdAndWorkspaceId(pending.getId(), workspaceId).orElseThrow().getStatus())
+            .isEqualTo(Session.Status.WARN);
+    }
+
+    @Test
+    void test_clears_status_when_set_to_null() {
+        Session pending = newPendingSession();
+        sessionRepository.save(pending, workspaceId).orElseThrow();
+
+        sessionRepository.update(pending.toBuilder()
+            .state(Session.State.DONE)
+            .status(Session.Status.OK)
+            .build()).orElseThrow();
+
+        sessionRepository.update(pending.toBuilder()
+            .state(Session.State.RUNNING)
+            .status(null)
+            .build()).orElseThrow();
+
+        assertThat(sessionRepository.findByIdAndWorkspaceId(pending.getId(), workspaceId).orElseThrow().getStatus()).isNull();
+    }
+
+    @Test
+    void test_returns_empty_for_unknown_id() {
+        Session unknown = Session.builder()
+            .id(UUID.randomUUID().toString())
+            .state(Session.State.PENDING)
+            .build();
+
+        assertThat(sessionRepository.update(unknown)).isEmpty();
+    }
+
+    @Test
+    void test_does_not_overwrite_immutable_fields() {
+        Session pending = newPendingSession().toBuilder()
+            .createdAt(Instant.parse("2026-01-01T10:00:00Z"))
+            .build();
+        sessionRepository.save(pending, workspaceId).orElseThrow();
+
+        String originalId = pending.getId();
+
+        Session mutated = pending.toBuilder()
+            .state(Session.State.RUNNING)
+            .build();
+        sessionRepository.update(mutated).orElseThrow();
+
+        Session reloaded = sessionRepository.findByIdAndWorkspaceId(originalId, workspaceId).orElseThrow();
+        assertThat(reloaded.getCreatedAt()).isEqualTo(pending.getCreatedAt());
+        assertThat(reloaded.getWorkspaceId()).isEqualTo(workspaceId);
+    }
+
+    @Test
+    void test_rejects_null_session() {
+        assertThatThrownBy(() -> sessionRepository.update(null)).isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void test_returned_session_preserves_input_fields() {
+        Session pending = newPendingSession().toBuilder()
+            .name("my-session")
+            .build();
+        sessionRepository.save(pending, workspaceId).orElseThrow();
+
+        Session returned = sessionRepository.update(pending.toBuilder()
+            .state(Session.State.DONE)
+            .status(Session.Status.WARN)
+            .reportPath("/reports/r.pb")
+            .reportSize(512L)
+            .build()).orElseThrow();
+
+        assertThat(returned.getId()).isEqualTo(pending.getId());
+        assertThat(returned.getName()).isEqualTo("my-session");
+        assertThat(returned.getState()).isEqualTo(Session.State.DONE);
+        assertThat(returned.getStatus()).isEqualTo(Session.Status.WARN);
+        assertThat(returned.getReportPath()).isEqualTo("/reports/r.pb");
+        assertThat(returned.getReportSize()).isEqualTo(512L);
+        assertThat(returned.getWorkspaceId()).isNull();
+    }
+}

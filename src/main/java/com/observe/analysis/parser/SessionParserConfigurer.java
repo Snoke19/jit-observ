@@ -1,7 +1,8 @@
-package com.observe.session;
+package com.observe.analysis.parser;
 
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.parser.ILogParser;
+import com.observe.exception.SessionParseException;
 
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -21,7 +22,7 @@ public final class SessionParserConfigurer {
         }
     }
 
-    public static ResolvedLocations configure(ILogParser parser, Path logFile, SessionAnalysisConfiguration configuration) throws SessionParseException {
+    public static ResolvedLocations configure(ILogParser parser, Path logFile, AnalysisPropertiesConfiguration configuration) throws SessionParseException {
         Objects.requireNonNull(parser, "parser");
         Objects.requireNonNull(logFile, "logFile");
 

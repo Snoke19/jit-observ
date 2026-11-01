@@ -1,9 +1,13 @@
 package com.observe.session;
 
+import com.observe.analysis.SessionAnalysis;
+import com.observe.analysis.SessionAnalysisResult;
 import com.observe.analysis.model.ParserInfo;
+import com.observe.exception.SessionParseException;
 import com.observe.session.dto.SessionResponse;
 import com.observe.session.dto.SessionSummaryResponse;
 import com.observe.session.model.Session;
+import com.observe.session.repository.SessionRepository;
 import com.observe.session.serialization.ReportSerializer;
 import com.observe.workspace.FileSlot;
 import com.observe.workspace.WorkspaceRepository;
@@ -115,7 +119,7 @@ public class SessionService {
         try {
             tempLog = Files.createTempFile("jit-observ-", ".log");
             Files.copy(logContent, tempLog, StandardCopyOption.REPLACE_EXISTING);
-            ParsedSession parsed = SessionFactory.parse(sessionId, sessionName, tempLog);
+            SessionAnalysisResult parsed = SessionAnalysis.parse(sessionId, sessionName, tempLog);
 
             return persistReport(session, parsed, workspaceId);
         } catch (IOException ioException) {
@@ -131,7 +135,7 @@ public class SessionService {
         }
     }
 
-    private UploadResult persistReport(Session session, ParsedSession parsed, String workspaceId) {
+    private UploadResult persistReport(Session session, SessionAnalysisResult parsed, String workspaceId) {
         String sessionId = session.getId();
 
         Path reportFile;

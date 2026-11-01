@@ -2,6 +2,9 @@ package com.observe.session;
 
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.parser.ILogParser;
+import com.observe.analysis.parser.AnalysisPropertiesConfiguration;
+import com.observe.analysis.parser.SessionParserConfigurer;
+import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,7 +38,7 @@ class SessionParserConfigurerTest {
 
         Path logFile = createLogFile();
 
-        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, SessionAnalysisConfiguration.empty());
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, AnalysisPropertiesConfiguration.empty());
 
         assertThat(result.classLocations()).isEmpty();
         assertThat(result.sourceLocations()).isEmpty();
@@ -58,7 +61,7 @@ class SessionParserConfigurerTest {
         Path classes = Files.createDirectory(projectDirectory.resolve("classes"));
         Path sources = Files.createDirectory(projectDirectory.resolve("sources"));
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(classes.toString()),
             List.of(sources.toString()),
             projectDirectory.toString(),
@@ -87,7 +90,7 @@ class SessionParserConfigurerTest {
         Path classes = Files.createDirectories(projectDirectory.resolve("target/classes"));
         Path sources = Files.createDirectories(projectDirectory.resolve("src/main/java"));
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of("target/classes"),
             List.of("src/main/java"),
             projectDirectory.toString(),
@@ -115,7 +118,7 @@ class SessionParserConfigurerTest {
         Path classDump = Files.createDirectory(artifactsDirectory.resolve("DUMP_CLASS_FILES"));
         Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(classes.toString()),
             List.of(),
             null,
@@ -138,7 +141,7 @@ class SessionParserConfigurerTest {
         Path artifactsDirectory = Files.createDirectory(tempDir.resolve("artifacts"));
         Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(classes.toString()),
             List.of(),
             null,
@@ -164,7 +167,7 @@ class SessionParserConfigurerTest {
 
         Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(classes.toString()),
             List.of(),
             null,
@@ -187,7 +190,7 @@ class SessionParserConfigurerTest {
         Path jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
         Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(classes.toString()),
             List.of(),
             null,
@@ -209,7 +212,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(classes.toString(), classes.toString()),
             List.of(),
             null,
@@ -231,7 +234,7 @@ class SessionParserConfigurerTest {
         Path jar = Files.createFile(tempDir.resolve("application.jar"));
         Path zip = Files.createFile(tempDir.resolve("sources.zip"));
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(jar.toString()),
             List.of(zip.toString()),
             null,
@@ -251,7 +254,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path missingDirectory = tempDir.resolve("missing-project");
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(),
             List.of(),
             missingDirectory.toString(),
@@ -270,7 +273,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path missingDirectory = tempDir.resolve("missing-artifacts");
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(),
             List.of(),
             null,
@@ -289,7 +292,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path missingJdk = tempDir.resolve("missing-jdk");
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(),
             List.of(),
             null,
@@ -308,7 +311,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path missingClasses = tempDir.resolve("missing-classes");
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(missingClasses.toString()),
             List.of(),
             null,
@@ -327,7 +330,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path missingSources = tempDir.resolve("missing-sources");
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(),
             List.of(missingSources.toString()),
             null,
@@ -346,7 +349,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path invalidFile = Files.createFile(tempDir.resolve("invalid.txt"));
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(invalidFile.toString()),
             List.of(),
             null,
@@ -365,7 +368,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path invalidFile = Files.createFile(tempDir.resolve("invalid.txt"));
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             List.of(),
             List.of(invalidFile.toString()),
             null,
@@ -392,14 +395,14 @@ class SessionParserConfigurerTest {
     void shouldThrowWhenParserIsNull() throws IOException {
         Path logFile = createLogFile();
 
-        assertThatThrownBy(() -> SessionParserConfigurer.configure(null, logFile, SessionAnalysisConfiguration.empty()))
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(null, logFile, AnalysisPropertiesConfiguration.empty()))
             .isInstanceOf(NullPointerException.class)
             .hasMessage("parser");
     }
 
     @Test
     void shouldThrowWhenLogFileIsNull() {
-        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, null, SessionAnalysisConfiguration.empty()))
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, null, AnalysisPropertiesConfiguration.empty()))
             .isInstanceOf(NullPointerException.class)
             .hasMessage("logFile");
     }
@@ -410,7 +413,7 @@ class SessionParserConfigurerTest {
 
         Path logFile = createLogFile();
 
-        SessionParserConfigurer.configure(parser, logFile, SessionAnalysisConfiguration.empty());
+        SessionParserConfigurer.configure(parser, logFile, AnalysisPropertiesConfiguration.empty());
 
         verify(jitWatchConfig).setClassLocations(List.of());
         verify(jitWatchConfig).setSourceLocations(List.of());

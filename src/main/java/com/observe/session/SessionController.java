@@ -1,5 +1,6 @@
 package com.observe.session;
 
+import com.observe.analysis.model.ParserInfo;
 import com.observe.session.dto.SessionResponse;
 import com.observe.session.model.Session;
 import com.observe.shared.web.ApiError;
@@ -89,7 +90,7 @@ public final class SessionController {
             return;
         }
 
-        Optional<com.observe.analysis.model.ParserInfo> info;
+        Optional<ParserInfo> info;
         try {
             info = sessionService.findReportParserInfo(sessionId);
         } catch (Exception e) {

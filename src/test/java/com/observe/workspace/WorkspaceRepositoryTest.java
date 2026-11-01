@@ -1,7 +1,7 @@
 package com.observe.workspace;
 
-import com.observe.session.SessionRepository;
 import com.observe.session.model.Session;
+import com.observe.session.repository.SessionRepository;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;

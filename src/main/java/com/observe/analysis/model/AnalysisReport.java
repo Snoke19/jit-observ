@@ -1,6 +1,4 @@
-package com.observe.analysis.report;
-
-import com.observe.analysis.model.ParserInfo;
+package com.observe.analysis.model;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -12,7 +10,7 @@ import java.io.Serializable;
  *
  * <p>Access pieces via the record accessors, e.g. {@code report.parserInfo()}.</p>
  */
-public record ReportRunner(ParserInfo parserInfo) implements Serializable {
+public record AnalysisReport(ParserInfo parserInfo) implements Serializable {
 
     /**
      * Standard serialization version id.

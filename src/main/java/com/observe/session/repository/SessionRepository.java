@@ -1,5 +1,4 @@
-
-package com.observe.session;
+package com.observe.session.repository;
 
 import com.observe.session.model.Session;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
@@ -14,7 +13,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import static com.observe.session.SessionSQL.*;
+import static com.observe.session.repository.SessionSQL.*;
 
 @Slf4j
 public final class SessionRepository {
@@ -38,7 +37,7 @@ public final class SessionRepository {
             ps.setString(3, workspaceId);
             ps.setString(4, session.getState().name());
             ps.setString(5, enumName(session.getStatus()));
-            setInstant(ps, session.getCreatedAt());
+            ps.setLong(6, session.getCreatedAt().toEpochMilli());
             ps.setString(7, session.getReportPath());
             setLong(ps, 8, session.getReportSize());
         });
@@ -143,28 +142,15 @@ public final class SessionRepository {
             .workspaceId(rs.getString("workspace_id"))
             .state(Session.State.valueOf(rs.getString("state")))
             .status(parseStatus(rs.getString("status")))
-            .createdAt(getCreatedAt(rs))
+            .createdAt(Instant.ofEpochMilli(rs.getLong("created_at")))
             .reportPath(rs.getString("report_path"))
             .reportSize(getReportSize(rs))
             .build();
     }
 
-    private static Instant getCreatedAt(ResultSet rs) throws SQLException {
-        long value = rs.getLong("created_at");
-        return rs.wasNull() ? null : Instant.ofEpochMilli(value);
-    }
-
     private static Long getReportSize(ResultSet rs) throws SQLException {
         long value = rs.getLong("report_size");
         return rs.wasNull() ? null : value;
-    }
-
-    private static void setInstant(PreparedStatement ps, Instant instant) throws SQLException {
-        if (instant == null) {
-            ps.setNull(6, Types.INTEGER);
-        } else {
-            ps.setLong(6, instant.toEpochMilli());
-        }
     }
 
     private static void setLong(PreparedStatement ps, int index, Long value) throws SQLException {

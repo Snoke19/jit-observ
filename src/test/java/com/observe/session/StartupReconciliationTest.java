@@ -1,8 +1,9 @@
 package com.observe.session;
 
+import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.ParserInfo;
-import com.observe.analysis.report.ReportRunner;
 import com.observe.session.model.Session;
+import com.observe.session.repository.SessionRepository;
 import com.observe.session.serialization.ReportSerializer;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -43,16 +44,16 @@ class StartupReconciliationTest {
         boolean failReads;
 
         @Override
-        public void write(ReportRunner report, OutputStream out) throws IOException {
+        public void write(AnalysisReport report, OutputStream out) throws IOException {
             out.write(7);
         }
 
         @Override
-        public ReportRunner read(InputStream in) throws IOException {
+        public AnalysisReport read(InputStream in) throws IOException {
             if (failReads) {
                 throw new IOException("corrupt report");
             }
-            return new ReportRunner(new ParserInfo());
+            return new AnalysisReport(new ParserInfo());
         }
     }
 
@@ -117,7 +118,7 @@ class StartupReconciliationTest {
     @DisplayName("leftover temporary files are removed but real reports are kept")
     void test_temp_files_are_removed() throws IOException {
         Session session = saveDoneSession();
-        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        store.save(session.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
         Path tmp = store.root().resolve(session.getId()).resolve("report-12345.tmp");
         Files.createFile(tmp);
 
@@ -164,7 +165,7 @@ class StartupReconciliationTest {
     @DisplayName("DONE session with a readable report is left alone")
     void test_done_with_valid_report_is_untouched() throws IOException {
         Session session = saveDoneSession();
-        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        store.save(session.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
 
         StartupReconciliation.Report report = reconciliation().run();
 
@@ -177,7 +178,7 @@ class StartupReconciliationTest {
     @DisplayName("stray report file of a PENDING session is removed, row is unchanged")
     void test_stray_file_of_pending_session_is_removed() throws IOException {
         Session session = savePendingSession();
-        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        store.save(session.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
 
         StartupReconciliation.Report report = reconciliation().run();
 

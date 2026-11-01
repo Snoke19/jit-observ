@@ -1,6 +1,6 @@
 package com.observe.workspace;
 
-import com.observe.analysis.report.ReportRunner;
+import com.observe.analysis.model.AnalysisReport;
 import com.observe.session.serialization.ReportSerializer;
 import lombok.extern.slf4j.Slf4j;
 
@@ -50,7 +50,7 @@ public final class WorkspaceStore implements Closeable {
      *
      * @return the final path of the saved file
      */
-    public Path save(String sessionId, FileSlot.Single slot, ReportSerializer serializer, ReportRunner report) throws IOException {
+    public Path save(String sessionId, FileSlot.Single slot, ReportSerializer serializer, AnalysisReport report) throws IOException {
         Objects.requireNonNull(slot, "slot");
         Objects.requireNonNull(serializer, "serializer");
         Objects.requireNonNull(report, "report");

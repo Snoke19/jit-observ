@@ -1,6 +1,6 @@
 package com.observe.session.serialization;
 
-import com.observe.analysis.report.ReportRunner;
+import com.observe.analysis.model.AnalysisReport;
 
 import java.io.*;
 
@@ -19,14 +19,14 @@ public final class JavaReportSerializer implements ReportSerializer {
         "maxdepth=64;maxrefs=10000000;maxarray=1000000;com.observe.**;java.lang.**;java.util.**;**[**;!*");
 
     @Override
-    public void write(ReportRunner report, OutputStream out) throws IOException {
+    public void write(AnalysisReport report, OutputStream out) throws IOException {
         ObjectOutputStream objectOut = new ObjectOutputStream(out);
         objectOut.writeObject(report);
         objectOut.flush();
     }
 
     @Override
-    public ReportRunner read(InputStream in) throws IOException {
+    public AnalysisReport read(InputStream in) throws IOException {
         ObjectInputStream objectIn = new ObjectInputStream(in);
         objectIn.setObjectInputFilter(FILTER);
         Object value;
@@ -37,7 +37,7 @@ public final class JavaReportSerializer implements ReportSerializer {
             throw new IOException("Report class not found", e);
         }
 
-        if (!(value instanceof ReportRunner report)) {
+        if (!(value instanceof AnalysisReport report)) {
             throw new IOException("Not a report file: " + (value == null ? "null" : value.getClass().getName()));
         }
 

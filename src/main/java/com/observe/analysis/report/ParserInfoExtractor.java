@@ -24,18 +24,14 @@ import java.util.regex.Pattern;
  * added here later.</p>
  */
 @Getter
-public class JitReportBuilder {
+public class ParserInfoExtractor {
 
     private final IReadOnlyJITDataModel model;
     private final ILogParser parser;
 
-    public JitReportBuilder(ILogParser parser) {
+    public ParserInfoExtractor(ILogParser parser) {
         this.parser = Objects.requireNonNull(parser, "parser");
         this.model = parser.getModel();
-    }
-
-    public ParserInfo buildParserInfo(String logFilePath) {
-        return buildParserInfo(logFilePath, null, null);
     }
 
     /**

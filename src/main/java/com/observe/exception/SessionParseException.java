@@ -1,4 +1,4 @@
-package com.observe.session;
+package com.observe.exception;
 
 public final class SessionParseException extends Exception {
 

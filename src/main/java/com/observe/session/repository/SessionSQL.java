@@ -1,4 +1,4 @@
-package com.observe.session;
+package com.observe.session.repository;
 
 final class SessionSQL {
 

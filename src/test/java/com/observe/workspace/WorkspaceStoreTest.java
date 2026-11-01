@@ -1,8 +1,8 @@
 package com.observe.workspace;
 
+import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.HeaderLine;
 import com.observe.analysis.model.ParserInfo;
-import com.observe.analysis.report.ReportRunner;
 import com.observe.session.serialization.JavaReportSerializer;
 import com.observe.session.serialization.ReportSerializer;
 import lombok.extern.slf4j.Slf4j;
@@ -80,7 +80,7 @@ class WorkspaceStoreTest {
         ParserInfo info = new ParserInfo();
         info.setLogFile("hotspot.log");
         info.getHeader().add(new HeaderLine(0L, "Java HotSpot(TM) 64-Bit Server VM"));
-        ReportRunner report = new ReportRunner(info);
+        AnalysisReport report = new AnalysisReport(info);
 
         JavaReportSerializer serializer = new JavaReportSerializer();
         Path file = workspaceStore.save("session-ser", FileSlot.REPORT, serializer, report);
@@ -520,14 +520,14 @@ class WorkspaceStoreTest {
     private void failingSingleSave() throws IOException {
         ReportSerializer failing = new ReportSerializer() {
             @Override
-            public void write(ReportRunner report, OutputStream out) throws IOException {
+            public void write(AnalysisReport report, OutputStream out) throws IOException {
                 out.write("part".getBytes(StandardCharsets.UTF_8));
                 out.flush();
                 throw new IOException("simulated mid-stream failure");
             }
 
             @Override
-            public ReportRunner read(InputStream in) throws IOException {
+            public AnalysisReport read(InputStream in) throws IOException {
                 throw new IOException("not supported in test");
             }
         };
@@ -538,23 +538,23 @@ class WorkspaceStoreTest {
         byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
         return new ReportSerializer() {
             @Override
-            public void write(ReportRunner report, OutputStream out) throws IOException {
+            public void write(AnalysisReport report, OutputStream out) throws IOException {
                 out.write(bytes);
             }
 
             @Override
-            public ReportRunner read(InputStream in) throws IOException {
+            public AnalysisReport read(InputStream in) throws IOException {
                 throw new IOException("not supported in test");
             }
         };
     }
 
-    private static ReportRunner dummyReport() {
+    private static AnalysisReport dummyReport() {
         try {
             var field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
             field.setAccessible(true);
             sun.misc.Unsafe unsafe = (sun.misc.Unsafe) field.get(null);
-            return (ReportRunner) unsafe.allocateInstance(ReportRunner.class);
+            return (AnalysisReport) unsafe.allocateInstance(AnalysisReport.class);
         } catch (Exception e) {
             throw new IllegalStateException("cannot allocate dummy ReportRunner", e);
         }

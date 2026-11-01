@@ -264,7 +264,7 @@ temporary file followed by an atomic move where supported.
 ### Report serialization
 
 Each session's report is stored as `report.ser` inside the session directory. The file contains the
-`ReportRunner` Java object graph written with `ObjectOutputStream` and read back with `ObjectInputStream`; there is no
+`AnalysisReport` Java object graph written with `ObjectOutputStream` and read back with `ObjectInputStream`; there is no
 intermediate JSON, XML, or schema mapping.
 
 The application is in alpha, so the serialized layout is an internal implementation detail: report files are not

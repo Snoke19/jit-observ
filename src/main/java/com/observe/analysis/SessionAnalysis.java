@@ -1,13 +1,12 @@
-package com.observe.session;
+package com.observe.analysis;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
+import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.ParserInfo;
-import com.observe.analysis.parser.LogFormat;
-import com.observe.analysis.parser.ParseCollector;
-import com.observe.analysis.parser.ParserFactory;
-import com.observe.analysis.report.JitReportBuilder;
-import com.observe.analysis.report.ReportRunner;
-import com.observe.analysis.report.ReportRunnerFactory;
+import com.observe.analysis.parser.*;
+import com.observe.analysis.report.AnalysisReportFactory;
+import com.observe.analysis.report.ParserInfoExtractor;
+import com.observe.exception.SessionParseException;
 import com.observe.session.model.Session;
 import lombok.extern.slf4j.Slf4j;
 
@@ -18,23 +17,23 @@ import java.util.List;
 import java.util.Set;
 
 @Slf4j
-public final class SessionFactory {
+public final class SessionAnalysis {
 
-    private SessionFactory() {
+    private SessionAnalysis() {
     }
 
-    public static ParsedSession parse(String id, String name, Path logFile) throws SessionParseException {
+    public static SessionAnalysisResult parse(String id, String name, Path logFile) throws SessionParseException {
         try {
-            return parse(id, name, logFile, SessionAnalysisConfiguration.loadDefaults());
+            return parse(id, name, logFile, AnalysisPropertiesConfiguration.loadDefaults());
         } catch (Exception e) {
             throw new SessionParseException("Failed to load session analysis configuration", e);
         }
     }
 
-    public static synchronized ParsedSession parse(String id,
-                                                   String name,
-                                                   Path logFile,
-                                                   SessionAnalysisConfiguration configuration) throws SessionParseException {
+    public static synchronized SessionAnalysisResult parse(String id,
+                                                           String name,
+                                                           Path logFile,
+                                                           AnalysisPropertiesConfiguration configuration) throws SessionParseException {
         if (id == null || id.isBlank()) {
             throw new SessionParseException("session id is null or blank");
         }
@@ -57,10 +56,10 @@ public final class SessionFactory {
             log.warn("Session configuration warning: id={}, warning={}", id, warning);
         }
 
-        final ReportRunner report;
+        final AnalysisReport report;
         try {
             parser.processLogFile(input.toFile(), collected);
-            report = new ReportRunnerFactory(new JitReportBuilder(parser), name, collected).build();
+            report = new AnalysisReportFactory(new ParserInfoExtractor(parser), name, collected).build();
         } catch (Exception e) {
             throw new SessionParseException("Failed to parse/build report for " + input, e);
         }
@@ -92,7 +91,7 @@ public final class SessionFactory {
             .status(status)
             .build();
 
-        return new ParsedSession(session, report, warning);
+        return new SessionAnalysisResult(session, report, warning);
     }
 
     private static String computeWarning(ParserInfo info, List<String> configurationWarnings, List<String> messages) {

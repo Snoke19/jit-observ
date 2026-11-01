@@ -1,7 +1,8 @@
 package com.observe.session;
 
-import com.observe.analysis.report.ReportRunner;
+import com.observe.analysis.model.AnalysisReport;
 import com.observe.session.model.Session;
+import com.observe.session.repository.SessionRepository;
 import com.observe.session.serialization.ReportSerializer;
 import com.observe.workspace.FileSlot;
 import com.observe.workspace.WorkspaceStore;
@@ -143,7 +144,7 @@ public final class StartupReconciliation {
                 return markFailed(session, "DONE session has no report file");
             }
             try (InputStream in = new BufferedInputStream(Files.newInputStream(reportFile))) {
-                ReportRunner report = serializer.read(in);
+                AnalysisReport report = serializer.read(in);
                 if (report == null || report.parserInfo() == null) {
                     return markFailed(session, "report has no parser info");
                 }

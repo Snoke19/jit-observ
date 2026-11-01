@@ -1,9 +1,9 @@
 package com.observe.server;
 
 import com.observe.session.SessionController;
-import com.observe.session.SessionRepository;
 import com.observe.session.SessionService;
 import com.observe.session.StartupReconciliation;
+import com.observe.session.repository.SessionRepository;
 import com.observe.session.serialization.JavaReportSerializer;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;

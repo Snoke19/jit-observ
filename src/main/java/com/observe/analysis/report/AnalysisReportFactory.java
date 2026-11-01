@@ -1,5 +1,6 @@
 package com.observe.analysis.report;
 
+import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.ParserInfo;
 import com.observe.analysis.parser.ParseCollector;
 
@@ -25,25 +26,25 @@ import java.util.Objects;
  * collects only the ParserInfo piece; further pieces will be collected here
  * as they land.</p>
  */
-public final class ReportRunnerFactory {
+public final class AnalysisReportFactory {
 
-    private final JitReportBuilder builder;
+    private final ParserInfoExtractor builder;
     private final String logFile;
     private final ParseCollector collected;
 
-    public ReportRunnerFactory(JitReportBuilder builder, String logFile, ParseCollector collected) {
+    public AnalysisReportFactory(ParserInfoExtractor builder, String logFile, ParseCollector collected) {
         this.builder = Objects.requireNonNull(builder, "builder");
         this.logFile = logFile;
         this.collected = Objects.requireNonNull(collected, "collected");
     }
 
     /**
-     * Builds a fresh {@link ReportRunner}. Safe to call repeatedly: each call
+     * Builds a fresh {@link AnalysisReport}. Safe to call repeatedly: each call
      * produces an independent {@link ParserInfo} (the collector's lists are
      * copied in, never aliased).
      */
-    public ReportRunner build() {
-        return new ReportRunner(collectParserInfo());
+    public AnalysisReport build() {
+        return new AnalysisReport(collectParserInfo());
     }
 
     private ParserInfo collectParserInfo() {

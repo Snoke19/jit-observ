@@ -1,8 +1,8 @@
 package com.observe.session.serialization;
 
+import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.HeaderLine;
 import com.observe.analysis.model.ParserInfo;
-import com.observe.analysis.report.ReportRunner;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -45,13 +45,13 @@ class JavaReportSerializerTest {
         return info;
     }
 
-    private ReportRunner roundTrip(ReportRunner report) throws IOException {
+    private AnalysisReport roundTrip(AnalysisReport report) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         serializer.write(report, out);
         return serializer.read(new ByteArrayInputStream(out.toByteArray()));
     }
 
-    private static byte[] serializedBytes(ReportRunner report) throws IOException {
+    private static byte[] serializedBytes(AnalysisReport report) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         new JavaReportSerializer().write(report, out);
         return out.toByteArray();
@@ -63,7 +63,7 @@ class JavaReportSerializerTest {
 
         @Test
         void test_every_field_survives_serialization() throws IOException {
-            ReportRunner original = new ReportRunner(completeParserInfo());
+            AnalysisReport original = new AnalysisReport(completeParserInfo());
 
             byte[] bytes = serializedBytes(original);
             assertThat(bytes).startsWith((byte) 0xAC, (byte) 0xED);
@@ -72,7 +72,7 @@ class JavaReportSerializerTest {
 
         @Test
         void test_nested_header_lines_keep_order_and_numbers() throws IOException {
-            ReportRunner restored = roundTrip(new ReportRunner(completeParserInfo()));
+            AnalysisReport restored = roundTrip(new AnalysisReport(completeParserInfo()));
 
             assertThat(restored.parserInfo().getHeader())
                 .containsExactly(
@@ -83,7 +83,7 @@ class JavaReportSerializerTest {
 
         @Test
         void test_timestamp_and_version_scalars_are_exact() throws IOException {
-            ReportRunner restored = roundTrip(new ReportRunner(completeParserInfo()));
+            AnalysisReport restored = roundTrip(new AnalysisReport(completeParserInfo()));
 
             assertThat(restored.parserInfo().getJdkMajorVersion()).isEqualTo(17);
             assertThat(restored.parserInfo().getBaseTimestamp()).isEqualTo(1728211200L);
@@ -95,7 +95,7 @@ class JavaReportSerializerTest {
 
         @Test
         void test_parser_errors_and_log_messages_are_preserved() throws IOException {
-            ReportRunner restored = roundTrip(new ReportRunner(completeParserInfo()));
+            AnalysisReport restored = roundTrip(new AnalysisReport(completeParserInfo()));
 
             assertThat(restored.parserInfo().getParseErrors()).containsExactly(
                 "tag error: unrecognized <task> attribute",
@@ -111,13 +111,13 @@ class JavaReportSerializerTest {
 
         @Test
         void test_default_parser_info_round_trips() throws IOException {
-            assertThat(roundTrip(new ReportRunner(new ParserInfo())))
-                .isEqualTo(new ReportRunner(new ParserInfo()));
+            assertThat(roundTrip(new AnalysisReport(new ParserInfo())))
+                .isEqualTo(new AnalysisReport(new ParserInfo()));
         }
 
         @Test
         void test_empty_collections_stay_empty() throws IOException {
-            ParserInfo info = roundTrip(new ReportRunner(new ParserInfo())).parserInfo();
+            ParserInfo info = roundTrip(new AnalysisReport(new ParserInfo())).parserInfo();
 
             assertThat(info.getLocatedClasses()).isEmpty();
             assertThat(info.getParseErrors()).isEmpty();
@@ -138,7 +138,7 @@ class JavaReportSerializerTest {
             info.setVmCommand(null);
             info.setHiddenClassWarning(null);
 
-            ParserInfo restored = roundTrip(new ReportRunner(info)).parserInfo();
+            ParserInfo restored = roundTrip(new AnalysisReport(info)).parserInfo();
 
             assertThat(restored.getLogFile()).isNull();
             assertThat(restored.getVmCommand()).isNull();
@@ -151,7 +151,7 @@ class JavaReportSerializerTest {
             info.setLogFile("");
             info.setVmCommand("");
 
-            ParserInfo restored = roundTrip(new ReportRunner(info)).parserInfo();
+            ParserInfo restored = roundTrip(new AnalysisReport(info)).parserInfo();
 
             assertThat(restored.getLogFile()).isEmpty();
             assertThat(restored.getVmCommand()).isEmpty();
@@ -162,14 +162,14 @@ class JavaReportSerializerTest {
             ParserInfo info = new ParserInfo();
             info.getHeader().add(new HeaderLine(0L, null));
 
-            ParserInfo restored = roundTrip(new ReportRunner(info)).parserInfo();
+            ParserInfo restored = roundTrip(new AnalysisReport(info)).parserInfo();
 
             assertThat(restored.getHeader()).containsExactly(new HeaderLine(0L, null));
         }
 
         @Test
         void test_null_parser_info_piece_stays_null() throws IOException {
-            assertThat(roundTrip(new ReportRunner(null)).parserInfo()).isNull();
+            assertThat(roundTrip(new AnalysisReport(null)).parserInfo()).isNull();
         }
     }
 }

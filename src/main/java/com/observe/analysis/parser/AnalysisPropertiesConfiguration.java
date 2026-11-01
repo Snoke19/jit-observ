@@ -1,4 +1,4 @@
-package com.observe.session;
+package com.observe.analysis.parser;
 
 import org.apache.commons.configuration2.PropertiesConfiguration;
 import org.apache.commons.configuration2.builder.FileBasedConfigurationBuilder;
@@ -7,20 +7,20 @@ import org.apache.commons.configuration2.builder.fluent.Parameters;
 import java.net.URL;
 import java.util.List;
 
-public final class SessionAnalysisConfiguration {
+public final class AnalysisPropertiesConfiguration {
 
     private final PropertiesConfiguration configuration;
 
-    private SessionAnalysisConfiguration(PropertiesConfiguration configuration) {
+    private AnalysisPropertiesConfiguration(PropertiesConfiguration configuration) {
         this.configuration = configuration;
     }
 
-    public static SessionAnalysisConfiguration of(List<String> classLocations,
-                                                  List<String> sourceLocations,
-                                                  String projectDirectory,
-                                                  String artifactsDirectory,
-                                                  boolean includeJdkSources,
-                                                  String jdkHome) {
+    public static AnalysisPropertiesConfiguration of(List<String> classLocations,
+                                                     List<String> sourceLocations,
+                                                     String projectDirectory,
+                                                     String artifactsDirectory,
+                                                     boolean includeJdkSources,
+                                                     String jdkHome) {
         PropertiesConfiguration configuration = new PropertiesConfiguration();
 
         configuration.setProperty("classLocations", classLocations);
@@ -30,22 +30,19 @@ public final class SessionAnalysisConfiguration {
         configuration.setProperty("includeJdkSources", includeJdkSources);
         configuration.setProperty("jdkHome", jdkHome);
 
-        return new SessionAnalysisConfiguration(configuration);
+        return new AnalysisPropertiesConfiguration(configuration);
     }
 
-    public static SessionAnalysisConfiguration empty() {
-        return new SessionAnalysisConfiguration(new PropertiesConfiguration());
+    public static AnalysisPropertiesConfiguration empty() {
+        return new AnalysisPropertiesConfiguration(new PropertiesConfiguration());
     }
 
-    public static SessionAnalysisConfiguration loadDefaults() throws Exception {
-        URL resource = SessionAnalysisConfiguration.class
-            .getClassLoader()
+    public static AnalysisPropertiesConfiguration loadDefaults() throws Exception {
+        URL resource = AnalysisPropertiesConfiguration.class.getClassLoader()
             .getResource("application.properties");
 
         if (resource == null) {
-            throw new IllegalStateException(
-                "Configuration file not found: application.properties"
-            );
+            throw new IllegalStateException("Configuration file not found: application.properties");
         }
 
         Parameters parameters = new Parameters();
@@ -54,7 +51,7 @@ public final class SessionAnalysisConfiguration {
             new FileBasedConfigurationBuilder<>(PropertiesConfiguration.class)
                 .configure(parameters.properties().setURL(resource));
 
-        return new SessionAnalysisConfiguration(builder.getConfiguration());
+        return new AnalysisPropertiesConfiguration(builder.getConfiguration());
     }
 
     public List<String> getClassLocations() {

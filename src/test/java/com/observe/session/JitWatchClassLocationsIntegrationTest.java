@@ -5,9 +5,8 @@ import com.chrisnewland.jitwatch.model.bytecode.BytecodeInstruction;
 import com.chrisnewland.jitwatch.model.bytecode.ClassBC;
 import com.chrisnewland.jitwatch.model.bytecode.MemberBytecode;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.analysis.parser.LogFormat;
-import com.observe.analysis.parser.ParseCollector;
-import com.observe.analysis.parser.ParserFactory;
+import com.observe.analysis.parser.*;
+import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -129,7 +128,7 @@ class JitWatchClassLocationsIntegrationTest {
         ParseCollector collector = new ParseCollector();
         ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, collector);
 
-        SessionAnalysisConfiguration configuration = SessionAnalysisConfiguration.of(
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
             classLocations,
             sourceLocations,
             tempDir.toString(),
@@ -269,7 +268,7 @@ class JitWatchClassLocationsIntegrationTest {
             .toList();
 
         List<CompilerThreadSnapshot> compilerThreads = model.getCompilerThreads().stream()
-            .map(thread -> snapshotThread(thread))
+            .map(this::snapshotThread)
             .toList();
 
         return new ModelSnapshot(

@@ -1,0 +1,143 @@
+package com.observe.session.repository;
+
+import com.observe.session.model.Session;
+import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
+import com.observe.shared.persistence.sqlite.SqliteDataSource;
+import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
+import com.observe.workspace.Workspace;
+import com.observe.workspace.WorkspaceRepository;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+public class SessionRepositoryFindByIdAndWorkspaceIdTest {
+
+    @TempDir
+    static Path tempDir;
+
+    private static SqliteDataSource dataSource;
+    private SessionRepository sessionRepository;
+    private String workspaceId;
+
+    @BeforeAll
+    static void setUpSchema() throws SQLException {
+        dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
+
+        try (Connection connection = dataSource.openConnection()) {
+            LiquibaseMigrator.migrate(connection);
+        }
+    }
+
+    @BeforeEach
+    void setUp() throws SQLException {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("DELETE FROM sessions WHERE id IS NOT NULL");
+            statement.executeUpdate("DELETE FROM workspaces WHERE id IS NOT NULL");
+        }
+
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        sessionRepository = new SessionRepository(jdbc);
+
+        Workspace workspace = new WorkspaceRepository(jdbc, sessionRepository)
+            .save("test-workspace", "desc")
+            .orElseThrow();
+        workspaceId = workspace.getId().toString();
+    }
+
+    private Session newPendingSession() {
+        return Session.builder()
+            .id(UUID.randomUUID().toString())
+            .name("test-session")
+            .createdAt(Instant.now())
+            .state(Session.State.PENDING)
+            .build();
+    }
+
+    @Test
+    void test_returns_empty_for_session_of_other_workspace() {
+        String otherWorkspaceId = new WorkspaceRepository(
+            new JdbcTemplate(dataSource), sessionRepository)
+            .save("other", "desc")
+            .orElseThrow()
+            .getId()
+            .toString();
+
+        Session session = newPendingSession();
+        sessionRepository.save(session, workspaceId).orElseThrow();
+
+        assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId(), otherWorkspaceId)).isEmpty();
+    }
+
+    @Test
+    void test_returns_empty_for_unknown_session() {
+        assertThat(sessionRepository.findByIdAndWorkspaceId(UUID.randomUUID().toString(), workspaceId)).isEmpty();
+    }
+
+    @Test
+    void test_returns_empty_for_unknown_workspace() {
+        Session session = newPendingSession();
+        sessionRepository.save(session, workspaceId).orElseThrow();
+
+        assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId(), UUID.randomUUID().toString())).isEmpty();
+    }
+
+    @Test
+    void test_rejects_null_session_id() {
+        assertThatThrownBy(() -> sessionRepository.findByIdAndWorkspaceId(null, workspaceId))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessageContaining("sessionId");
+    }
+
+    @Test
+    void test_rejects_null_workspace_id() {
+        assertThatThrownBy(() -> sessionRepository.findByIdAndWorkspaceId(UUID.randomUUID().toString(), null))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessageContaining("workspaceId");
+    }
+
+    @Test
+    void test_returns_session_with_all_fields() {
+        Session session = newPendingSession().toBuilder()
+            .name("my-session")
+            .createdAt(Instant.parse("2026-01-01T10:00:00Z"))
+            .status(Session.Status.WARN)
+            .reportPath("/reports/r.pb")
+            .reportSize(1024L)
+            .build();
+        sessionRepository.save(session, workspaceId).orElseThrow();
+
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+
+        assertThat(loaded.getId()).isEqualTo(session.getId());
+        assertThat(loaded.getName()).isEqualTo("my-session");
+        assertThat(loaded.getWorkspaceId()).isEqualTo(workspaceId);
+        assertThat(loaded.getState()).isEqualTo(Session.State.PENDING);
+        assertThat(loaded.getStatus()).isEqualTo(Session.Status.WARN);
+        assertThat(loaded.getCreatedAt()).isEqualTo(Instant.parse("2026-01-01T10:00:00Z"));
+        assertThat(loaded.getReportPath()).isEqualTo("/reports/r.pb");
+        assertThat(loaded.getReportSize()).isEqualTo(1024L);
+    }
+
+    @Test
+    void test_returns_only_requested_session_when_multiple_exist() {
+        Session first = newPendingSession();
+        Session second = newPendingSession();
+        sessionRepository.save(first, workspaceId).orElseThrow();
+        sessionRepository.save(second, workspaceId).orElseThrow();
+
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(second.getId(), workspaceId).orElseThrow();
+
+        assertThat(loaded.getId()).isEqualTo(second.getId());
+    }
+}

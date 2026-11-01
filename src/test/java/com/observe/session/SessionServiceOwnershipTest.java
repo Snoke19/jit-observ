@@ -1,8 +1,9 @@
 package com.observe.session;
 
+import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.ParserInfo;
-import com.observe.analysis.report.ReportRunner;
 import com.observe.session.model.Session;
+import com.observe.session.repository.SessionRepository;
 import com.observe.session.serialization.ReportSerializer;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -48,15 +49,15 @@ class SessionServiceOwnershipTest {
         int reads;
 
         @Override
-        public void write(ReportRunner report, OutputStream out) throws IOException {
+        public void write(AnalysisReport report, OutputStream out) throws IOException {
             writes++;
             out.write(1);
         }
 
         @Override
-        public ReportRunner read(InputStream in) {
+        public AnalysisReport read(InputStream in) {
             reads++;
-            return new ReportRunner(new ParserInfo());
+            return new AnalysisReport(new ParserInfo());
         }
     }
 
@@ -167,7 +168,7 @@ class SessionServiceOwnershipTest {
     @DisplayName("parser-info of another workspace returns empty without reading the report")
     void test_parser_info_of_foreign_session_is_rejected() throws IOException {
         Session session = savePendingSession(workspaceA);
-        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        store.save(session.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
 
         assertThat(service.findByIdAndWorkspaceId(session.getId(), workspaceA)).isPresent();
         assertThat(service.findReportParserInfo(session.getId())).isPresent();
@@ -181,7 +182,7 @@ class SessionServiceOwnershipTest {
     @DisplayName("deleting a session removes its database row and its filesystem data")
     void test_delete_removes_row_and_files() throws IOException {
         Session session = savePendingSession(workspaceA);
-        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        store.save(session.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
         assertThat(store.find(session.getId(), FileSlot.REPORT)).isPresent();
 
         service.deleteByIdAndWorkspaceId(session.getId(), workspaceA);
@@ -205,7 +206,7 @@ class SessionServiceOwnershipTest {
     @DisplayName("deleting a session of another workspace touches neither row nor files")
     void test_delete_of_foreign_session_touches_nothing() throws IOException {
         Session session = savePendingSession(workspaceA);
-        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        store.save(session.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
 
         service.deleteByIdAndWorkspaceId(session.getId(), workspaceB);
 
@@ -222,9 +223,9 @@ class SessionServiceOwnershipTest {
         Session first = savePendingSession(workspaceA);
         Session second = savePendingSession(workspaceA);
         Session other = savePendingSession(workspaceB);
-        store.save(first.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
-        store.save(second.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
-        store.save(other.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        store.save(first.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
+        store.save(second.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
+        store.save(other.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
 
         assertThat(workspaceService.deleteById(workspaceA)).isTrue();
 
