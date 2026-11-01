@@ -29,6 +29,13 @@ final class SessionSQL {
         WHERE id = ?
         """;
 
+    static final String CLAIM_FOR_PROCESSING = """
+        UPDATE sessions
+        SET state = 'RUNNING',
+            status = NULL
+        WHERE id = ? AND workspace_id = ? AND state IN ('PENDING', 'FAILED')
+        """;
+
     static final String GET_BY_ID_AND_WORKSPACE = """
         SELECT id, name, workspace_id, state, status, created_at, report_path, report_size
         FROM sessions WHERE id = ? AND workspace_id = ?

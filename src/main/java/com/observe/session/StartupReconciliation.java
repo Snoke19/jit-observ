@@ -31,6 +31,7 @@ import java.util.stream.Stream;
  * <ul>
  *   <li>orphaned session directories (no database row) are deleted;</li>
  *   <li>leftover {@code *.tmp} files from atomic writes are deleted;</li>
+ *   <li>sessions left in {@code RUNNING} by a crash are marked {@code FAILED};</li>
  *   <li>{@code DONE} sessions with a missing or corrupt report are marked
  *       {@code FAILED}/{@code ERROR} so the API stops claiming a report;</li>
  *   <li>report files attached to non-{@code DONE} sessions are deleted (the
@@ -137,6 +138,14 @@ public final class StartupReconciliation {
      */
     private boolean repairSession(Session session) {
         String sessionId = session.getId();
+
+        if (session.getState() == Session.State.RUNNING) {
+            // No upload survives a restart, so the claim is stale.
+            boolean marked = markFailed(session, "upload was interrupted by restart");
+            store.find(sessionId, FileSlot.REPORT).ifPresent(path -> removeStrayReport(session, path));
+            return marked;
+        }
+
         Path reportFile = store.find(sessionId, FileSlot.REPORT).orElse(null);
 
         if (session.getState() == Session.State.DONE) {
@@ -155,15 +164,19 @@ public final class StartupReconciliation {
         }
 
         if (reportFile != null) {
-            log.info("Removing stray report file of non-DONE session: sessionId={}, state={}",
-                sessionId, session.getState());
-            try {
-                Files.deleteIfExists(reportFile);
-            } catch (IOException e) {
-                log.warn("Failed to remove stray report file: sessionId={}", sessionId, e);
-            }
+            removeStrayReport(session, reportFile);
         }
         return false;
+    }
+
+    private static void removeStrayReport(Session session, Path reportFile) {
+        log.info("Removing stray report file of non-DONE session: sessionId={}, state={}", session.getId(), session.getState());
+
+        try {
+            Files.deleteIfExists(reportFile);
+        } catch (IOException e) {
+            log.warn("Failed to remove stray report file: sessionId={}", session.getId(), e);
+        }
     }
 
     private boolean markFailed(Session session, String reason) {

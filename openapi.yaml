@@ -229,9 +229,10 @@ paths:
         background worker, no queue, and no polling - parsing, report
         persistence, and the state transition all complete inside the request.
         Multipart upload with the log in the `log` file part. Accepted PENDING
-        sessions and retryable FAILED sessions are parsed, the report is
-        persisted, and the full Session is returned with 200. RUNNING/DONE
-        sessions get 409. Both path
+        sessions and retryable FAILED sessions are atomically claimed
+        (state becomes RUNNING) before parsing, the report is persisted, and
+        the full Session is returned with 200. RUNNING/DONE sessions, and a
+        session already claimed by a concurrent upload, get 409. Both path
         parameters are validated: 404 when the workspace does not exist, and
         404 when the session does not exist or belongs to another workspace.
         Re-uploading replaces the report file; the session keeps its name when
@@ -251,7 +252,8 @@ paths:
                   type: string
                   format: binary
                   description: >
-                    HotSpot compilation log file. The client filename (at most
+                    HotSpot compilation log file (maximum 100 MB, enforced by
+                    the multipart layer). The client filename (at most
                     255 characters) is only a display-name fallback when the
                     session has no name yet; a missing or blank filename leaves
                     the session name null.
@@ -546,16 +548,18 @@ components:
       enum: [ PENDING, RUNNING, DONE, FAILED ]
       description: >
         Frozen contract — mirrors Session.State exactly (serialized via name()).
-        Lifecycle: PENDING -> DONE (upload parsed) or PENDING -> FAILED (upload
-        or parse failed); FAILED -> DONE (retry upload accepted).
+        Lifecycle: PENDING -> RUNNING (upload claim) -> DONE (parsed) or
+        RUNNING -> FAILED (upload/parse failed); FAILED -> RUNNING (retry
+        claim) -> DONE. A session left RUNNING by a crash is marked FAILED at
+        startup.
         PENDING: awaiting (re)upload; only PENDING and FAILED accept uploads.
-        RUNNING: reserved for future asynchronous processing; never produced by
-        the current synchronous upload path (upload returns 409 for it anyway).
+        RUNNING: an upload claimed the session and is parsing it; concurrent
+        uploads get 409.
         DONE: log parsed and report persisted; terminal. FAILED: last
         upload/parse failed; session persists and retry is allowed.
       x-enum-descriptions:
         PENDING: Awaiting (re)upload; uploads accepted.
-        RUNNING: Reserved for async processing; never produced synchronously.
+        RUNNING: Claimed by an upload and parsing; concurrent uploads get 409.
         DONE: Parsed and persisted; terminal.
         FAILED: Last upload/parse failed; retry allowed.
     SessionStatus:

@@ -85,7 +85,7 @@ SessionService
         |
         +---- serialize report to Java object file
         |
-        +---- atomically persist report file
+        +---- persist report file (atomic rename where supported)
         |
         +---- update SQLite session metadata
         |
@@ -108,23 +108,26 @@ Workspace
 Session lifecycle:
 
 ```
-PENDING ─────────> DONE
-   |
-   └─────────────> FAILED
-                       |
-                       └── retry ──> DONE
+PENDING ──claim──> RUNNING ──> DONE
+   ^                  |
+   |                  └──────> FAILED
+   |                              |
+   └────────── retry <────────────┘
 ```
 
 Supported states are:
 
-| State     | Meaning                                                                                            |
-|-----------|----------------------------------------------------------------------------------------------------|
-| `PENDING` | Session is waiting for an upload.                                                                  |
-| `RUNNING` | Reserved API value for future asynchronous processing; not produced by the current implementation. |
-| `DONE`    | Log was parsed and the report was persisted.                                                       |
-| `FAILED`  | The last upload/parse failed; another upload is allowed.                                           |
+| State     | Meaning                                                                           |
+|-----------|-----------------------------------------------------------------------------------|
+| `PENDING` | Session is waiting for an upload.                                                 |
+| `RUNNING` | An upload claimed the session and is parsing it; concurrent uploads return `409`. |
+| `DONE`    | Log was parsed and the report was persisted.                                      |
+| `FAILED`  | The last upload/parse failed; another upload is allowed.                          |
 
-Only `PENDING` and `FAILED` sessions accept uploads. `DONE` and `RUNNING` return `409` for upload attempts.
+Only `PENDING` and `FAILED` sessions accept uploads. The transition to `RUNNING` is a single
+conditional SQL update, so exactly one concurrent upload can claim a session. `DONE` and
+`RUNNING` return `409` for upload attempts. A session left `RUNNING` by a crash is marked
+`FAILED` during startup reconciliation.
 
 ## REST API
 
@@ -153,13 +156,14 @@ The upload endpoint expects a `multipart/form-data` request containing a require
 
 Successful processing:
 
-1. stage the uploaded log in a temporary file;
-2. parse it with JITWatch;
-3. build the report;
-4. serialize the report to a `report.ser` file using Java object serialization;
-5. persist the report using an atomic write/rename;
-6. update the session metadata/state;
-7. return the completed session with HTTP `200`.
+1. atomically claim the session (`PENDING`/`FAILED` -> `RUNNING`);
+2. stage the uploaded log in a temporary file;
+3. parse it with JITWatch;
+4. build the report;
+5. serialize the report to a `report.ser` file using Java object serialization;
+6. persist the report using an atomic rename where supported (plain replace otherwise);
+7. update the session metadata/state;
+8. return the completed session with HTTP `200`.
 
 Failures are represented by the session becoming `FAILED` and an HTTP `422` response.
 
@@ -283,7 +287,7 @@ parse
   |
 write temporary report
   |
-atomic rename
+atomic rename where supported
   |
 update session metadata
   |

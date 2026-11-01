@@ -92,6 +92,18 @@ public class SessionService {
         }
     }
 
+    /**
+     * Uploads and parses a log for a session.
+     *
+     * <p>The caller owns {@code logContent} and must close it; this method never
+     * closes the stream. The HTTP layer already enforces the multipart size
+     * limit (see {@code ApiServer#configureHttp}), so the stream is copied to a
+     * temporary file without a second, in-memory size check.
+     *
+     * <p>The session is claimed with a single conditional database update before
+     * parsing starts. If another request already claimed it, no parsing happens
+     * and {@link UploadResult.NotPending} reports the current state.
+     */
     public UploadResult upload(String workspaceId, String sessionId, InputStream logContent, String filename) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         Objects.requireNonNull(sessionId, "sessionId");
@@ -105,8 +117,11 @@ public class SessionService {
         if (session == null) {
             return new UploadResult.SessionMissing(sessionId);
         }
-        if (!session.isPending()) {
-            return new UploadResult.NotPending(session.getState());
+
+        if (!sessionRepository.claimForProcessing(sessionId, workspaceId)) {
+            return sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId)
+                .<UploadResult>map(current -> new UploadResult.NotPending(current.getState()))
+                .orElseGet(() -> new UploadResult.SessionMissing(sessionId));
         }
 
         return stageAndParse(session, logContent, filename, workspaceId);
@@ -118,6 +133,7 @@ public class SessionService {
         Path tempLog = null;
 
         try {
+            // A crash can leave this file in java.io.tmpdir; the OS temp cleaner owns it.
             tempLog = Files.createTempFile("jit-observ-", ".log");
             Files.copy(logContent, tempLog, StandardCopyOption.REPLACE_EXISTING);
             SessionAnalysisResult parsed = SessionAnalysis.parse(sessionId, sessionName, tempLog);
@@ -131,6 +147,11 @@ public class SessionService {
             log.warn("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, sessionParseException);
             sessionRepository.update(session.failed());
             return new UploadResult.Failed(sessionId, sanitizedParseReason(sessionParseException.getMessage(), tempLog, filename));
+        } catch (RuntimeException runtimeException) {
+            log.error("Unexpected failure during upload [STORAGE_ERROR]: sessionId={}", sessionId, runtimeException);
+            deleteSessionFiles(sessionId);
+            sessionRepository.update(session.failed());
+            throw runtimeException;
         } finally {
             deleteSilently(tempLog);
         }
@@ -147,7 +168,7 @@ public class SessionService {
             reportSize = Files.size(reportFile);
         } catch (IOException ioException) {
             log.error("Failed to serialise report [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
-            workspaceFileStore.deleteSession(sessionId);
+            deleteSessionFiles(sessionId);
             sessionRepository.update(session.failed());
             return new UploadResult.Failed(sessionId, "Report serialisation failed");
         }
@@ -160,12 +181,20 @@ public class SessionService {
             .build();
 
         if (sessionRepository.update(toPersist).isEmpty()) {
-            workspaceFileStore.deleteSession(sessionId);
+            deleteSessionFiles(sessionId);
             return new UploadResult.Failed(sessionId, "Session row vanished during parse");
         }
 
         log.info("Session processed: sessionId={}, status={}, reportSize={}", sessionId, toPersist.getStatus(), reportSize);
         return new UploadResult.Accepted(SessionResponse.of(toPersist, parsed.warning(), null));
+    }
+
+    private void deleteSessionFiles(String sessionId) {
+        try {
+            workspaceFileStore.deleteSession(sessionId);
+        } catch (RuntimeException exception) {
+            log.warn("Failed to clean up session files: sessionId={}", sessionId, exception);
+        }
     }
 
     private static void deleteSilently(Path path) {

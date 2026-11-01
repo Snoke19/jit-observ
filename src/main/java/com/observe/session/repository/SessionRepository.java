@@ -74,6 +74,26 @@ public final class SessionRepository {
         return Optional.of(session);
     }
 
+    /**
+     * Atomically moves a {@code PENDING} or {@code FAILED} session to
+     * {@code RUNNING}. The conditional single-statement update guarantees that
+     * only one concurrent upload can claim the session.
+     *
+     * @return true when this caller won the claim
+     */
+    public boolean claimForProcessing(String sessionId, String workspaceId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(workspaceId, "workspaceId");
+
+        int affected = jdbcTemplate.update(CLAIM_FOR_PROCESSING, ps -> {
+            ps.setString(1, sessionId);
+            ps.setString(2, workspaceId);
+        });
+
+        log.debug("Session claim: sessionId={}, workspaceId={}, claimed={}", sessionId, workspaceId, affected == 1);
+        return affected == 1;
+    }
+
     public Optional<Session> findByIdAndWorkspaceId(String sessionId, String workspaceId) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(workspaceId, "workspaceId");

@@ -27,8 +27,10 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("SessionService workspace ownership")
 class SessionServiceOwnershipTest {
@@ -48,10 +50,14 @@ class SessionServiceOwnershipTest {
     private static final class RecordingSerializer implements ReportSerializer {
         int writes;
         int reads;
+        boolean failWritesWithRuntimeException;
 
         @Override
         public void write(AnalysisReport report, OutputStream out) throws IOException {
             writes++;
+            if (failWritesWithRuntimeException) {
+                throw new IllegalStateException("simulated serializer failure");
+            }
             out.write(1);
         }
 
@@ -156,6 +162,72 @@ class SessionServiceOwnershipTest {
 
         assertThat(retried).isInstanceOf(UploadResult.Accepted.class);
         assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState()).isEqualTo(Session.State.DONE);
+    }
+
+    @Test
+    @DisplayName("unexpected failure after claim marks the session FAILED instead of leaving it RUNNING")
+    void test_unexpected_failure_marks_claimed_session_failed() {
+        Session session = savePendingSession(workspaceA);
+        serializer.failWritesWithRuntimeException = true;
+
+        assertThatThrownBy(() -> service.upload(workspaceA, session.getId(),
+            new ByteArrayInputStream(new byte[0]), "x.log"))
+            .isInstanceOf(IllegalStateException.class);
+
+        Session row = sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow();
+        assertThat(row.getState()).isEqualTo(Session.State.FAILED);
+        assertThat(row.getStatus()).isEqualTo(Session.Status.ERROR);
+    }
+
+    @Test
+    @DisplayName("two concurrent uploads to the same session: only the claim winner parses")
+    void test_concurrent_uploads_only_one_claims_the_session() throws Exception {
+        Session session = savePendingSession(workspaceA);
+
+        CountDownLatch copyStarted = new CountDownLatch(1);
+        CountDownLatch releaseCopy = new CountDownLatch(1);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        try (InputStream blocking = new InputStream() {
+            private boolean started;
+
+            @Override
+            public int read() throws IOException {
+                if (!started) {
+                    started = true;
+                    copyStarted.countDown();
+
+                    try {
+                        if (!releaseCopy.await(5, TimeUnit.SECONDS)) {
+                            throw new IOException("timed out waiting to continue");
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("interrupted", e);
+                    }
+                }
+                return -1;
+            }
+        }) {
+            Future<UploadResult> first = executor.submit(
+                () -> service.upload(workspaceA, session.getId(), blocking, "first.log")
+            );
+
+            assertThat(copyStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+            UploadResult second = service.upload(
+                workspaceA, session.getId(),
+                new ByteArrayInputStream(new byte[0]), "second.log"
+            );
+
+            assertThat(second).isInstanceOf(UploadResult.NotPending.class);
+            assertThat(((UploadResult.NotPending) second).state())
+                .isEqualTo(Session.State.RUNNING);
+
+            releaseCopy.countDown();
+
+            assertThat(first.get(10, TimeUnit.SECONDS)).isNotNull();
+        }
     }
 
     @Test

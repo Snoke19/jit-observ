@@ -175,6 +175,20 @@ class StartupReconciliationTest {
     }
 
     @Test
+    @DisplayName("session left RUNNING by a crash is marked FAILED")
+    void test_running_session_is_marked_failed() {
+        Session session = savePendingSession();
+        sessions.update(session.toBuilder().state(Session.State.RUNNING).build()).orElseThrow();
+
+        StartupReconciliation.Report report = reconciliation().run();
+
+        Session repaired = sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        assertThat(repaired.getState()).isEqualTo(Session.State.FAILED);
+        assertThat(repaired.getStatus()).isEqualTo(Session.Status.ERROR);
+        assertThat(report.sessionsMarkedFailed()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("stray report file of a PENDING session is removed, row is unchanged")
     void test_stray_file_of_pending_session_is_removed() throws IOException {
         Session session = savePendingSession();

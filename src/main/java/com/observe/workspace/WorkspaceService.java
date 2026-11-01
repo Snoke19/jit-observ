@@ -50,20 +50,6 @@ public class WorkspaceService {
         return workspaceRepository.update(id, name, description);
     }
 
-    /**
-     * Deletes a workspace and everything it owns: the workspace row, all of its
-     * session rows (via {@code ON DELETE CASCADE} on
-     * {@code sessions.workspace_id}; foreign keys are enforced per connection),
-     * and every session's filesystem data (report files, attachments, session
-     * directories).
-     *
-     * <p>Filesystem cleanup is best-effort per session directory (missing data
-     * is tolerated, failures are logged inside the store). Leftovers, e.g. from
-     * sessions created concurrently with the deletion, are repaired by startup
-     * reconciliation (orphaned report files).
-     *
-     * @return false when the workspace does not exist, in which case nothing is touched
-     */
     public boolean deleteById(String id) {
         Objects.requireNonNull(id, "id");
 

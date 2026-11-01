@@ -31,10 +31,6 @@ public class Session {
             .build();
     }
 
-    public boolean isPending() {
-        return state == State.PENDING || state == State.FAILED;
-    }
-
     public boolean isDone() {
         return state == State.DONE;
     }
