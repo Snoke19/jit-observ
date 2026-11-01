@@ -1,7 +1,7 @@
-package com.observe.workspace;
+package com.observe.workspace.file_store;
 
 import com.observe.analysis.model.AnalysisReport;
-import com.observe.session.serialization.ReportSerializer;
+import com.observe.workspace.file_store.serialization.ReportSerializer;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.*;
@@ -12,14 +12,14 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
-public final class WorkspaceStore implements Closeable {
+public final class WorkspaceFileStore implements Closeable {
 
     private final Path root;
     private final boolean ownsRoot;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final Thread shutdownHook;
 
-    private WorkspaceStore(Path root, boolean ownsRoot) throws IOException {
+    private WorkspaceFileStore(Path root, boolean ownsRoot) throws IOException {
         this.root = root.toAbsolutePath().normalize();
         this.ownsRoot = ownsRoot;
 
@@ -29,12 +29,12 @@ public final class WorkspaceStore implements Closeable {
         Runtime.getRuntime().addShutdownHook(this.shutdownHook);
     }
 
-    public static WorkspaceStore initTempFolder() throws IOException {
-        return new WorkspaceStore(Files.createTempDirectory("jit-observ-"), true);
+    public static WorkspaceFileStore initTempFolder() throws IOException {
+        return new WorkspaceFileStore(Files.createTempDirectory("jit-observ-"), true);
     }
 
-    public static WorkspaceStore atPath(Path root) throws IOException {
-        return new WorkspaceStore(root, false);
+    public static WorkspaceFileStore atPath(Path root) throws IOException {
+        return new WorkspaceFileStore(root, false);
     }
 
     public Path root() {

@@ -4,14 +4,15 @@ import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.ParserInfo;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
-import com.observe.session.serialization.ReportSerializer;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
-import com.observe.workspace.FileSlot;
-import com.observe.workspace.Workspace;
-import com.observe.workspace.WorkspaceRepository;
-import com.observe.workspace.WorkspaceStore;
+import com.observe.workspace.WorkspaceService;
+import com.observe.workspace.file_store.FileSlot;
+import com.observe.workspace.file_store.WorkspaceFileStore;
+import com.observe.workspace.file_store.serialization.ReportSerializer;
+import com.observe.workspace.model.Workspace;
+import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,7 @@ class SessionServiceOwnershipTest {
 
     private SessionRepository sessions;
     private WorkspaceRepository workspaces;
-    private WorkspaceStore store;
+    private WorkspaceFileStore store;
     private RecordingSerializer serializer;
     private SessionService service;
 
@@ -80,7 +81,7 @@ class SessionServiceOwnershipTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessions = new SessionRepository(jdbc);
         workspaces = new WorkspaceRepository(jdbc, sessions);
-        store = WorkspaceStore.atPath(tempDir.resolve("store"));
+        store = WorkspaceFileStore.atPath(tempDir.resolve("store"));
         serializer = new RecordingSerializer();
         service = new SessionService(store, serializer, sessions, workspaces);
 
@@ -90,7 +91,7 @@ class SessionServiceOwnershipTest {
 
     private String saveWorkspace(String name) {
         Workspace workspace = workspaces.save(name, null).orElseThrow();
-        return workspace.getId().toString();
+        return workspace.id().toString();
     }
 
     private Session savePendingSession(String workspaceId) {
@@ -104,25 +105,21 @@ class SessionServiceOwnershipTest {
     void test_upload_to_foreign_session_is_rejected() {
         Session session = savePendingSession(workspaceA);
 
-        UploadResult result = service.upload(
-            workspaceB, session.getId(), new ByteArrayInputStream(new byte[0]), "evil.log");
+        UploadResult result = service.upload(workspaceB, session.getId(), new ByteArrayInputStream(new byte[0]), "evil.log");
 
         assertThat(result).isInstanceOf(UploadResult.SessionMissing.class);
         assertThat(serializer.reads).isZero();
         assertThat(serializer.writes).isZero();
-        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState())
-            .isEqualTo(Session.State.PENDING);
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState()).isEqualTo(Session.State.PENDING);
     }
 
     @Test
     @DisplayName("upload to a session of the owning workspace passes the ownership check")
     void test_upload_to_own_session_passes_ownership() {
         Session session = savePendingSession(workspaceA);
-        sessions.update(session.toBuilder().state(Session.State.DONE).status(Session.Status.OK).build())
-            .orElseThrow();
+        sessions.update(session.toBuilder().state(Session.State.DONE).status(Session.Status.OK).build()).orElseThrow();
 
-        UploadResult result = service.upload(
-            workspaceA, session.getId(), new ByteArrayInputStream(new byte[0]), "x.log");
+        UploadResult result = service.upload(workspaceA, session.getId(), new ByteArrayInputStream(new byte[0]), "x.log");
 
         assertThat(result).isInstanceOf(UploadResult.NotPending.class);
     }
@@ -132,8 +129,7 @@ class SessionServiceOwnershipTest {
     void test_upload_to_unknown_workspace_is_rejected() {
         Session session = savePendingSession(workspaceA);
 
-        UploadResult result = service.upload(
-            UUID.randomUUID().toString(), session.getId(), new ByteArrayInputStream(new byte[0]), "x.log");
+        UploadResult result = service.upload(UUID.randomUUID().toString(), session.getId(), new ByteArrayInputStream(new byte[0]), "x.log");
 
         assertThat(result).isInstanceOf(UploadResult.WorkspaceMissing.class);
     }
@@ -156,12 +152,10 @@ class SessionServiceOwnershipTest {
         assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
         assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
 
-        UploadResult retried = service.upload(
-            workspaceA, session.getId(), new ByteArrayInputStream(new byte[0]), "y.log");
+        UploadResult retried = service.upload(workspaceA, session.getId(), new ByteArrayInputStream(new byte[0]), "y.log");
 
         assertThat(retried).isInstanceOf(UploadResult.Accepted.class);
-        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState())
-            .isEqualTo(Session.State.DONE);
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState()).isEqualTo(Session.State.DONE);
     }
 
     @Test
@@ -217,8 +211,7 @@ class SessionServiceOwnershipTest {
     @Test
     @DisplayName("deleting a workspace removes its sessions rows and all their files")
     void test_workspace_delete_removes_rows_and_files() throws IOException {
-        com.observe.workspace.WorkspaceService workspaceService =
-            new com.observe.workspace.WorkspaceService(workspaces, store);
+        WorkspaceService workspaceService = new WorkspaceService(workspaces, store);
 
         Session first = savePendingSession(workspaceA);
         Session second = savePendingSession(workspaceA);
@@ -245,8 +238,7 @@ class SessionServiceOwnershipTest {
     @Test
     @DisplayName("deleting a workspace without sessions succeeds")
     void test_workspace_delete_without_sessions_succeeds() {
-        com.observe.workspace.WorkspaceService workspaceService =
-            new com.observe.workspace.WorkspaceService(workspaces, store);
+        WorkspaceService workspaceService = new WorkspaceService(workspaces, store);
 
         assertThat(workspaceService.deleteById(workspaceA)).isTrue();
 
@@ -257,8 +249,7 @@ class SessionServiceOwnershipTest {
     @Test
     @DisplayName("deleting an unknown workspace returns false")
     void test_workspace_delete_unknown_returns_false() {
-        com.observe.workspace.WorkspaceService workspaceService =
-            new com.observe.workspace.WorkspaceService(workspaces, store);
+        WorkspaceService workspaceService = new WorkspaceService(workspaces, store);
 
         assertThat(workspaceService.deleteById(UUID.randomUUID().toString())).isFalse();
     }

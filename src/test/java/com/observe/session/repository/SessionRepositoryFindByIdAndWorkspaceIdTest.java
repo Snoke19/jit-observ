@@ -4,8 +4,8 @@ import com.observe.session.model.Session;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
-import com.observe.workspace.Workspace;
-import com.observe.workspace.WorkspaceRepository;
+import com.observe.workspace.model.Workspace;
+import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,7 +52,7 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
         Workspace workspace = new WorkspaceRepository(jdbc, sessionRepository)
             .save("test-workspace", "desc")
             .orElseThrow();
-        workspaceId = workspace.getId().toString();
+        workspaceId = workspace.id().toString();
     }
 
     private Session newPendingSession() {
@@ -70,7 +70,7 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
             new JdbcTemplate(dataSource), sessionRepository)
             .save("other", "desc")
             .orElseThrow()
-            .getId()
+            .id()
             .toString();
 
         Session session = newPendingSession();

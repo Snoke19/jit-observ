@@ -5,6 +5,8 @@ import com.observe.session.repository.SessionRepository;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
+import com.observe.workspace.model.Workspace;
+import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -52,17 +54,17 @@ class WorkspaceRepositoryTest {
 
             assertThat(saved).isPresent();
             Workspace ws = saved.get();
-            assertThat(ws.getId()).isNotNull();
-            assertThat(ws.getName()).isEqualTo("my-workspace");
-            assertThat(ws.getDescription()).isEqualTo("a description");
-            assertThat(ws.getCreatedAt()).isNotNull();
-            assertThat(ws.getSessions()).isEmpty();
+            assertThat(ws.id()).isNotNull();
+            assertThat(ws.name()).isEqualTo("my-workspace");
+            assertThat(ws.description()).isEqualTo("a description");
+            assertThat(ws.createdAt()).isNotNull();
+            assertThat(ws.sessions()).isEmpty();
         }
 
         @Test
         void test_generates_unique_id_per_call() {
-            UUID first = workspaces.save("a", "d").orElseThrow().getId();
-            UUID second = workspaces.save("b", "d").orElseThrow().getId();
+            UUID first = workspaces.save("a", "d").orElseThrow().id();
+            UUID second = workspaces.save("b", "d").orElseThrow().id();
 
             assertThat(first).isNotEqualTo(second);
         }
@@ -71,11 +73,11 @@ class WorkspaceRepositoryTest {
         void test_persists_workspace_so_it_can_be_loaded_back() {
             Workspace saved = workspaces.save("persisted", "desc").orElseThrow();
 
-            Workspace loaded = workspaces.findById(saved.getId().toString()).orElseThrow();
+            Workspace loaded = workspaces.findById(saved.id().toString()).orElseThrow();
 
-            assertThat(loaded.getName()).isEqualTo("persisted");
-            assertThat(loaded.getDescription()).isEqualTo("desc");
-            assertThat(loaded.getCreatedAt()).isEqualTo(saved.getCreatedAt());
+            assertThat(loaded.name()).isEqualTo("persisted");
+            assertThat(loaded.description()).isEqualTo("desc");
+            assertThat(loaded.createdAt()).isEqualTo(saved.createdAt());
         }
 
         @Test
@@ -104,12 +106,12 @@ class WorkspaceRepositoryTest {
         void test_returns_workspace_with_all_fields() {
             Workspace saved = workspaces.save("name", "description").orElseThrow();
 
-            Workspace loaded = workspaces.findById(saved.getId().toString()).orElseThrow();
+            Workspace loaded = workspaces.findById(saved.id().toString()).orElseThrow();
 
-            assertThat(loaded.getId()).isEqualTo(saved.getId());
-            assertThat(loaded.getName()).isEqualTo("name");
-            assertThat(loaded.getDescription()).isEqualTo("description");
-            assertThat(loaded.getCreatedAt()).isEqualTo(saved.getCreatedAt());
+            assertThat(loaded.id()).isEqualTo(saved.id());
+            assertThat(loaded.name()).isEqualTo("name");
+            assertThat(loaded.description()).isEqualTo("description");
+            assertThat(loaded.createdAt()).isEqualTo(saved.createdAt());
         }
 
         @Test
@@ -127,40 +129,40 @@ class WorkspaceRepositoryTest {
         void test_adds_session_to_existing_workspace() {
             Workspace saved = workspaces.save("name", "desc").orElseThrow();
 
-            Optional<Workspace> updated = workspaces.addSession(saved.getId().toString());
+            Optional<Workspace> updated = workspaces.addSession(saved.id().toString());
 
             assertThat(updated).isPresent();
-            assertThat(updated.get().getSessions()).hasSize(1);
+            assertThat(updated.get().sessions()).hasSize(1);
         }
 
         @Test
         void test_new_session_has_generated_id() {
             Workspace saved = workspaces.save("name", "desc").orElseThrow();
-            Workspace updated = workspaces.addSession(saved.getId().toString()).orElseThrow();
+            Workspace updated = workspaces.addSession(saved.id().toString()).orElseThrow();
 
-            assertThat(updated.getSessions().get(0).id()).isNotNull();
+            assertThat(updated.sessions().get(0).id()).isNotNull();
         }
 
         @Test
         void test_multiple_sessions_accumulate() {
             Workspace saved = workspaces.save("name", "desc").orElseThrow();
 
-            workspaces.addSession(saved.getId().toString()).orElseThrow();
-            workspaces.addSession(saved.getId().toString()).orElseThrow();
-            Workspace afterThree = workspaces.addSession(saved.getId().toString()).orElseThrow();
+            workspaces.addSession(saved.id().toString()).orElseThrow();
+            workspaces.addSession(saved.id().toString()).orElseThrow();
+            Workspace afterThree = workspaces.addSession(saved.id().toString()).orElseThrow();
 
-            assertThat(afterThree.getSessions()).hasSize(3);
+            assertThat(afterThree.sessions()).hasSize(3);
         }
 
         @Test
         void test_sessions_have_distinct_ids() {
             Workspace saved = workspaces.save("name", "desc").orElseThrow();
 
-            workspaces.addSession(saved.getId().toString()).orElseThrow();
-            Workspace afterTwo = workspaces.addSession(saved.getId().toString()).orElseThrow();
+            workspaces.addSession(saved.id().toString()).orElseThrow();
+            Workspace afterTwo = workspaces.addSession(saved.id().toString()).orElseThrow();
 
-            UUID first = afterTwo.getSessions().get(0).id();
-            UUID second = afterTwo.getSessions().get(1).id();
+            UUID first = afterTwo.sessions().get(0).id();
+            UUID second = afterTwo.sessions().get(1).id();
             assertThat(first).isNotEqualTo(second);
         }
 
@@ -174,19 +176,19 @@ class WorkspaceRepositoryTest {
             Workspace first = workspaces.save("first", "d").orElseThrow();
             Workspace second = workspaces.save("second", "d").orElseThrow();
 
-            workspaces.addSession(first.getId().toString()).orElseThrow();
+            workspaces.addSession(first.id().toString()).orElseThrow();
 
-            Workspace reloadedSecond = workspaces.findById(second.getId().toString()).orElseThrow();
-            assertThat(reloadedSecond.getSessions()).isEmpty();
+            Workspace reloadedSecond = workspaces.findById(second.id().toString()).orElseThrow();
+            assertThat(reloadedSecond.sessions()).isEmpty();
         }
 
         @Test
         void test_persists_session_in_session_repository() {
             Workspace saved = workspaces.save("name", "desc").orElseThrow();
 
-            workspaces.addSession(saved.getId().toString()).orElseThrow();
+            workspaces.addSession(saved.id().toString()).orElseThrow();
 
-            List<Session> persisted = sessions.findByWorkspaceId(saved.getId().toString());
+            List<Session> persisted = sessions.findByWorkspaceId(saved.id().toString());
             assertThat(persisted).hasSize(1);
             assertThat(persisted.get(0).getState()).isEqualTo(Session.State.PENDING);
         }

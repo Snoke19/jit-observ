@@ -1,4 +1,4 @@
-package com.observe.workspace;
+package com.observe.workspace.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

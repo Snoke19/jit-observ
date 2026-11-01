@@ -3,9 +3,9 @@ package com.observe.session;
 import com.observe.analysis.model.AnalysisReport;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
-import com.observe.session.serialization.ReportSerializer;
-import com.observe.workspace.FileSlot;
-import com.observe.workspace.WorkspaceStore;
+import com.observe.workspace.file_store.FileSlot;
+import com.observe.workspace.file_store.WorkspaceFileStore;
+import com.observe.workspace.file_store.serialization.ReportSerializer;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.BufferedInputStream;
@@ -47,10 +47,10 @@ public final class StartupReconciliation {
     }
 
     private final SessionRepository sessions;
-    private final WorkspaceStore store;
+    private final WorkspaceFileStore store;
     private final ReportSerializer serializer;
 
-    public StartupReconciliation(SessionRepository sessions, WorkspaceStore store, ReportSerializer serializer) {
+    public StartupReconciliation(SessionRepository sessions, WorkspaceFileStore store, ReportSerializer serializer) {
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.store = Objects.requireNonNull(store, "store");
         this.serializer = Objects.requireNonNull(serializer, "serializer");

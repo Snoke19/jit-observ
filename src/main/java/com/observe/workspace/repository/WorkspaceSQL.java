@@ -1,4 +1,4 @@
-package com.observe.workspace;
+package com.observe.workspace.repository;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;

@@ -1,9 +1,10 @@
-package com.observe.workspace;
+package com.observe.workspace.repository;
 
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.statement.RepositoryException;
+import com.observe.workspace.model.Workspace;
 import lombok.extern.slf4j.Slf4j;
 import org.sqlite.SQLiteErrorCode;
 import org.sqlite.SQLiteException;
@@ -13,7 +14,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.*;
 
-import static com.observe.workspace.WorkspaceSQL.*;
+import static com.observe.workspace.repository.WorkspaceSQL.*;
 
 @Slf4j
 public final class WorkspaceRepository {
@@ -124,7 +125,7 @@ public final class WorkspaceRepository {
             this::mapWorkspace);
 
         result.ifPresentOrElse(
-            w -> log.debug("Workspace loaded: id={}, sessions={}", w.getId(), w.getSessions().size()),
+            w -> log.debug("Workspace loaded: id={}, sessions={}", w.id(), w.sessions().size()),
             () -> log.debug("Workspace not found: id={}", id)
         );
         return result;

@@ -1,5 +1,6 @@
 package com.observe.workspace;
 
+import com.observe.workspace.validation.WorkspaceValidation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

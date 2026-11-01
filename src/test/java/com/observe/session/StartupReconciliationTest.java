@@ -4,14 +4,14 @@ import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.ParserInfo;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
-import com.observe.session.serialization.ReportSerializer;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
-import com.observe.workspace.FileSlot;
-import com.observe.workspace.Workspace;
-import com.observe.workspace.WorkspaceRepository;
-import com.observe.workspace.WorkspaceStore;
+import com.observe.workspace.file_store.FileSlot;
+import com.observe.workspace.file_store.WorkspaceFileStore;
+import com.observe.workspace.file_store.serialization.ReportSerializer;
+import com.observe.workspace.model.Workspace;
+import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,7 +36,7 @@ class StartupReconciliationTest {
 
     private String workspaceId;
 
-    private WorkspaceStore store;
+    private WorkspaceFileStore store;
     private StubSerializer serializer;
     private SessionRepository sessions;
 
@@ -76,11 +76,11 @@ class StartupReconciliationTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessions = new SessionRepository(jdbc);
         WorkspaceRepository workspaces = new WorkspaceRepository(jdbc, sessions);
-        store = WorkspaceStore.atPath(tempDir.resolve("store"));
+        store = WorkspaceFileStore.atPath(tempDir.resolve("store"));
         serializer = new StubSerializer();
 
         Workspace workspace = workspaces.save("test-workspace", null).orElseThrow();
-        workspaceId = workspace.getId().toString();
+        workspaceId = workspace.id().toString();
     }
 
     private Session savePendingSession() {

@@ -8,10 +8,10 @@ import com.observe.session.dto.SessionResponse;
 import com.observe.session.dto.SessionSummaryResponse;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
-import com.observe.session.serialization.ReportSerializer;
-import com.observe.workspace.FileSlot;
-import com.observe.workspace.WorkspaceRepository;
-import com.observe.workspace.WorkspaceStore;
+import com.observe.workspace.file_store.FileSlot;
+import com.observe.workspace.file_store.WorkspaceFileStore;
+import com.observe.workspace.file_store.serialization.ReportSerializer;
+import com.observe.workspace.repository.WorkspaceRepository;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.BufferedInputStream;
@@ -28,16 +28,16 @@ import java.util.stream.Collectors;
 @Slf4j
 public class SessionService {
 
-    private final WorkspaceStore workspaceStore;
+    private final WorkspaceFileStore workspaceFileStore;
     private final ReportSerializer reportSerializer;
     private final SessionRepository sessionRepository;
     private final WorkspaceRepository workspaceRepository;
 
-    public SessionService(WorkspaceStore workspaceStore,
+    public SessionService(WorkspaceFileStore workspaceFileStore,
                           ReportSerializer reportSerializer,
                           SessionRepository sessionRepository,
                           WorkspaceRepository workspaceRepository) {
-        this.workspaceStore = Objects.requireNonNull(workspaceStore, "workspaceStore");
+        this.workspaceFileStore = Objects.requireNonNull(workspaceFileStore, "workspaceFileStore");
         this.reportSerializer = Objects.requireNonNull(reportSerializer, "reportSerializer");
         this.sessionRepository = Objects.requireNonNull(sessionRepository, "sessionRepository");
         this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
@@ -61,7 +61,7 @@ public class SessionService {
         if (!sessionRepository.deleteByIdAndWorkspaceId(sessionId, workspaceId)) return false;
 
         try {
-            workspaceStore.deleteSession(sessionId);
+            workspaceFileStore.deleteSession(sessionId);
         } catch (RuntimeException exception) {
             log.error("Session record deleted but filesystem cleanup failed: sessionId={}", sessionId, exception);
         }
@@ -78,7 +78,8 @@ public class SessionService {
 
     public Optional<ParserInfo> findReportParserInfo(String sessionId) throws IOException {
         Objects.requireNonNull(sessionId, "sessionId");
-        Optional<Path> reportFile = workspaceStore.find(sessionId, FileSlot.REPORT);
+
+        Optional<Path> reportFile = workspaceFileStore.find(sessionId, FileSlot.REPORT);
         if (reportFile.isEmpty()) {
             return Optional.empty();
         }
@@ -140,12 +141,13 @@ public class SessionService {
 
         Path reportFile;
         long reportSize;
+
         try {
-            reportFile = workspaceStore.save(sessionId, FileSlot.REPORT, reportSerializer, parsed.report());
+            reportFile = workspaceFileStore.save(sessionId, FileSlot.REPORT, reportSerializer, parsed.report());
             reportSize = Files.size(reportFile);
         } catch (IOException ioException) {
             log.error("Failed to serialise report [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
-            workspaceStore.deleteSession(sessionId);
+            workspaceFileStore.deleteSession(sessionId);
             sessionRepository.update(session.failed());
             return new UploadResult.Failed(sessionId, "Report serialisation failed");
         }
@@ -153,12 +155,12 @@ public class SessionService {
         Session toPersist = parsed.session().toBuilder()
             .workspaceId(workspaceId)
             .createdAt(session.getCreatedAt())
-            .reportPath(workspaceStore.relativePath(sessionId, FileSlot.REPORT))
+            .reportPath(workspaceFileStore.relativePath(sessionId, FileSlot.REPORT))
             .reportSize(reportSize)
             .build();
 
         if (sessionRepository.update(toPersist).isEmpty()) {
-            workspaceStore.deleteSession(sessionId);
+            workspaceFileStore.deleteSession(sessionId);
             return new UploadResult.Failed(sessionId, "Session row vanished during parse");
         }
 
@@ -176,7 +178,7 @@ public class SessionService {
         }
     }
 
-    static String sanitizedParseReason(String detail, Path tempLog, String filename) {
+    private static String sanitizedParseReason(String detail, Path tempLog, String filename) {
         if (detail == null || detail.isBlank()) return "Log could not be parsed";
 
         if (tempLog != null) {

@@ -1,5 +1,9 @@
 package com.observe.workspace;
 
+import com.observe.workspace.dto.WorkspaceDto;
+import com.observe.workspace.file_store.WorkspaceFileStore;
+import com.observe.workspace.model.Workspace;
+import com.observe.workspace.repository.WorkspaceRepository;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
@@ -10,12 +14,12 @@ import java.util.stream.Collectors;
 @Slf4j
 public class WorkspaceService {
 
-    private final WorkspaceStore workspaceStore;
+    private final WorkspaceFileStore workspaceFileStore;
     private final WorkspaceRepository workspaceRepository;
 
-    public WorkspaceService(WorkspaceRepository workspaceRepository, WorkspaceStore workspaceStore) {
+    public WorkspaceService(WorkspaceRepository workspaceRepository, WorkspaceFileStore workspaceFileStore) {
         this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
-        this.workspaceStore = Objects.requireNonNull(workspaceStore, "workspaceStore");
+        this.workspaceFileStore = Objects.requireNonNull(workspaceFileStore, "workspaceFileStore");
     }
 
     public Optional<Workspace> create(String name, String description) {
@@ -26,11 +30,11 @@ public class WorkspaceService {
     public List<WorkspaceDto> findAll() {
         return workspaceRepository.findAll().stream()
             .map(data -> WorkspaceDto.builder()
-                .id(data.getId())
-                .name(data.getName())
-                .description(data.getDescription())
-                .createdAt(data.getCreatedAt())
-                .sessionsCount(data.getSessions().size())
+                .id(data.id())
+                .name(data.name())
+                .description(data.description())
+                .createdAt(data.createdAt())
+                .sessionsCount(data.sessions().size())
                 .build())
             .collect(Collectors.toList());
     }
@@ -72,9 +76,9 @@ public class WorkspaceService {
             return false;
         }
 
-        for (Workspace.SessionInfo session : workspace.get().getSessions()) {
+        for (Workspace.SessionInfo session : workspace.get().sessions()) {
             try {
-                workspaceStore.deleteSession(session.id().toString());
+                workspaceFileStore.deleteSession(session.id().toString());
             } catch (RuntimeException e) {
                 log.warn("Workspace record deleted but filesystem cleanup failed: workspaceId={}, sessionId={}",
                     id, session.id(), e);

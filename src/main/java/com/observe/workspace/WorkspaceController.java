@@ -2,6 +2,10 @@ package com.observe.workspace;
 
 import com.observe.shared.web.ApiError;
 import com.observe.shared.web.ApiErrorCode;
+import com.observe.workspace.dto.WorkspaceDto;
+import com.observe.workspace.dto.WorkspaceRequest;
+import com.observe.workspace.model.Workspace;
+import com.observe.workspace.validation.WorkspaceValidation;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
 import lombok.extern.slf4j.Slf4j;
@@ -48,7 +52,7 @@ public final class WorkspaceController {
             return;
         }
 
-        log.info("workspace created: workspaceId={}", created.get().getId());
+        log.info("workspace created: workspaceId={}", created.get().id());
         ctx.status(201).json(created.get());
     }
 

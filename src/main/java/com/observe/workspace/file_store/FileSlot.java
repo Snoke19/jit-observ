@@ -1,4 +1,4 @@
-package com.observe.workspace;
+package com.observe.workspace.file_store;
 
 import java.util.Locale;
 import java.util.Objects;
