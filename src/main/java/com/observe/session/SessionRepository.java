@@ -32,19 +32,15 @@ public final class SessionRepository {
         Objects.requireNonNull(session.getState(), "session.state");
         Objects.requireNonNull(session.getCreatedAt(), "session.createdAt");
 
-        int affected = jdbcTemplate.update(INSERT, preparedStatement -> {
-            preparedStatement.setString(1, session.getId());
-            preparedStatement.setString(2, session.getName());
-            preparedStatement.setString(3, workspaceId);
-            preparedStatement.setString(4, session.getState().name());
-            preparedStatement.setString(5, enumName(session.getStatus()));
-            setInstant(preparedStatement, session.getCreatedAt());
-            preparedStatement.setString(7, session.getReportPath());
-            if (session.getReportSize() == null) {
-                preparedStatement.setNull(8, Types.INTEGER);
-            } else {
-                preparedStatement.setLong(8, session.getReportSize());
-            }
+        int affected = jdbcTemplate.update(INSERT, ps -> {
+            ps.setString(1, session.getId());
+            ps.setString(2, session.getName());
+            ps.setString(3, workspaceId);
+            ps.setString(4, session.getState().name());
+            ps.setString(5, enumName(session.getStatus()));
+            setInstant(ps, session.getCreatedAt());
+            ps.setString(7, session.getReportPath());
+            setLong(ps, 8, session.getReportSize());
         });
 
         if (affected != 1) {
@@ -61,37 +57,22 @@ public final class SessionRepository {
         Objects.requireNonNull(session.getId(), "session.id");
         Objects.requireNonNull(session.getState(), "session.state");
 
-        Session toPersist = session.toBuilder().build();
-
-        int affected = jdbcTemplate.update(UPDATE, preparedStatement -> {
-            preparedStatement.setString(1, toPersist.getName());
-            preparedStatement.setString(2, toPersist.getState().name());
-            preparedStatement.setString(3, enumName(toPersist.getStatus()));
-            preparedStatement.setString(4, toPersist.getReportPath());
-            if (toPersist.getReportSize() == null) {
-                preparedStatement.setNull(5, Types.INTEGER);
-            } else {
-                preparedStatement.setLong(5, toPersist.getReportSize());
-            }
-            preparedStatement.setString(6, toPersist.getId());
+        int affected = jdbcTemplate.update(UPDATE, ps -> {
+            ps.setString(1, session.getName());
+            ps.setString(2, session.getState().name());
+            ps.setString(3, enumName(session.getStatus()));
+            ps.setString(4, session.getReportPath());
+            setLong(ps, 5, session.getReportSize());
+            ps.setString(6, session.getId());
         });
 
         if (affected == 0) {
-            log.debug("Session not found for update: sessionId={}", toPersist.getId());
+            log.debug("Session not found for update: sessionId={}", session.getId());
             return Optional.empty();
         }
-        log.debug("Session updated: sessionId={}, state={}", toPersist.getId(), toPersist.getState());
-        return Optional.of(toPersist);
-    }
 
-    public List<Session> findAll() {
-        log.debug("Finding all sessions");
-
-        List<Session> sessions = jdbcTemplate.queryForList(GET_ALL, ps -> {
-        }, this::map);
-
-        log.debug("Loaded {} session(s)", sessions.size());
-        return sessions;
+        log.debug("Session updated: sessionId={}, state={}", session.getId(), session.getState());
+        return Optional.of(session);
     }
 
     public Optional<Session> findByIdAndWorkspaceId(String sessionId, String workspaceId) {
@@ -127,6 +108,16 @@ public final class SessionRepository {
         return sessions;
     }
 
+    public List<Session> findAll() {
+        log.debug("Finding all sessions");
+
+        List<Session> sessions = jdbcTemplate.queryForList(GET_ALL, ps -> {
+        }, this::map);
+
+        log.debug("Loaded {} session(s)", sessions.size());
+        return sessions;
+    }
+
     public boolean deleteByIdAndWorkspaceId(String sessionId, String workspaceId) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(workspaceId, "workspaceId");
@@ -137,7 +128,7 @@ public final class SessionRepository {
         });
 
         if (affected == 0) {
-            log.debug("Session not found for delete in workspace: sessionId={}, workspaceId={}", sessionId, workspaceId);
+            log.debug("Session not found for delete: sessionId={}, workspaceId={}", sessionId, workspaceId);
             return false;
         }
 
@@ -145,32 +136,42 @@ public final class SessionRepository {
         return true;
     }
 
-    private Session map(ResultSet resultSet) throws SQLException {
-        long rawSize = resultSet.getLong("report_size");
-        Long reportSize = resultSet.wasNull() ? null : rawSize;
-
+    private Session map(ResultSet rs) throws SQLException {
         return Session.builder()
-            .id(resultSet.getString("id"))
-            .name(resultSet.getString("name"))
-            .workspaceId(resultSet.getString("workspace_id"))
-            .state(Session.State.valueOf(resultSet.getString("state")))
-            .status(parseStatus(resultSet.getString("status")))
-            .createdAt(getInstant(resultSet))
-            .reportPath(resultSet.getString("report_path"))
-            .reportSize(reportSize)
+            .id(rs.getString("id"))
+            .name(rs.getString("name"))
+            .workspaceId(rs.getString("workspace_id"))
+            .state(Session.State.valueOf(rs.getString("state")))
+            .status(parseStatus(rs.getString("status")))
+            .createdAt(getCreatedAt(rs))
+            .reportPath(rs.getString("report_path"))
+            .reportSize(getReportSize(rs))
             .build();
     }
 
-    private static Instant getInstant(ResultSet resultSet) throws SQLException {
-        long timestamp = resultSet.getLong("created_at");
-        return resultSet.wasNull() ? null : Instant.ofEpochMilli(timestamp);
+    private static Instant getCreatedAt(ResultSet rs) throws SQLException {
+        long value = rs.getLong("created_at");
+        return rs.wasNull() ? null : Instant.ofEpochMilli(value);
     }
 
-    private static void setInstant(PreparedStatement preparedStatement, Instant instant) throws SQLException {
+    private static Long getReportSize(ResultSet rs) throws SQLException {
+        long value = rs.getLong("report_size");
+        return rs.wasNull() ? null : value;
+    }
+
+    private static void setInstant(PreparedStatement ps, Instant instant) throws SQLException {
         if (instant == null) {
-            preparedStatement.setNull(6, Types.INTEGER);
+            ps.setNull(6, Types.INTEGER);
         } else {
-            preparedStatement.setLong(6, instant.toEpochMilli());
+            ps.setLong(6, instant.toEpochMilli());
+        }
+    }
+
+    private static void setLong(PreparedStatement ps, int index, Long value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.INTEGER);
+        } else {
+            ps.setLong(index, value);
         }
     }
 
@@ -180,7 +181,7 @@ public final class SessionRepository {
         try {
             return Session.Status.valueOf(raw);
         } catch (IllegalArgumentException e) {
-            throw new SQLException("Unknown session status in DB: " + raw, e);
+            throw new SQLException("Unknown session status: " + raw, e);
         }
     }
 

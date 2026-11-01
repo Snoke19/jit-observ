@@ -78,18 +78,10 @@ public final class ApiServer {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         SessionRepository sessionRepository = new SessionRepository(jdbc);
         WorkspaceRepository workspaceRepository = new WorkspaceRepository(jdbc, sessionRepository);
-
         WorkspaceStore workspaceStore = WorkspaceStore.atPath(storeRoot);
-
         JavaReportSerializer reportSerializer = new JavaReportSerializer();
 
-        SessionService sessionService = new SessionService(
-            workspaceStore,
-            sessionRepository,
-            workspaceRepository,
-            reportSerializer
-        );
-
+        SessionService sessionService = new SessionService(workspaceStore, reportSerializer, sessionRepository, workspaceRepository);
         WorkspaceService workspaceService = new WorkspaceService(workspaceRepository, workspaceStore);
 
         try {
@@ -117,10 +109,8 @@ public final class ApiServer {
 
             List<String> corsOrigins = corsOrigins();
             config.registerPlugin(new CorsPlugin(cors -> cors.addRule(rule ->
-                rule.allowHost(corsOrigins.get(0),
-                    corsOrigins.subList(1, corsOrigins.size()).toArray(String[]::new)))));
-
-            // The plugin answers unmatched OPTIONS with 200; preflights should be 204.
+                rule.allowHost(corsOrigins.get(0), corsOrigins.subList(1, corsOrigins.size()).toArray(String[]::new))))
+            );
             config.routes.options("*", ctx -> ctx.status(HttpStatus.NO_CONTENT));
 
             sessionController.register(config.routes);

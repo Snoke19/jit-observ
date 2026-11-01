@@ -81,7 +81,7 @@ class SessionServiceOwnershipTest {
         workspaces = new WorkspaceRepository(jdbc, sessions);
         store = WorkspaceStore.atPath(tempDir.resolve("store"));
         serializer = new RecordingSerializer();
-        service = new SessionService(store, sessions, workspaces, serializer);
+        service = new SessionService(store, serializer, sessions, workspaces);
 
         workspaceA = saveWorkspace("workspace-a");
         workspaceB = saveWorkspace("workspace-b");

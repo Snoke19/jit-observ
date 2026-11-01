@@ -1,5 +1,6 @@
 package com.observe.session;
 
+import com.observe.util.FileUtil;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -11,27 +12,27 @@ class SessionUploadValidationTest {
 
     @Test
     void test_plain_filename_passes_through() {
-        assertThat(SessionController.normalizeUploadFilename("hotspot.log")).isEqualTo("hotspot.log");
+        assertThat(FileUtil.validateFilename("hotspot.log")).isEqualTo("hotspot.log");
     }
 
     @Test
     void test_missing_or_blank_filename_becomes_null() {
-        assertThat(SessionController.normalizeUploadFilename(null)).isNull();
-        assertThat(SessionController.normalizeUploadFilename("")).isNull();
-        assertThat(SessionController.normalizeUploadFilename("   ")).isNull();
+        assertThat(FileUtil.validateFilename(null)).isNull();
+        assertThat(FileUtil.validateFilename("")).isNull();
+        assertThat(FileUtil.validateFilename("   ")).isNull();
     }
 
     @Test
     void test_filename_at_max_length_is_accepted() {
-        String name = "a".repeat(SessionController.MAX_UPLOAD_FILENAME_LENGTH);
+        String name = "a".repeat(FileUtil.MAX_UPLOAD_FILENAME_LENGTH);
 
-        assertThat(SessionController.normalizeUploadFilename(name)).isEqualTo(name);
+        assertThat(FileUtil.validateFilename(name)).isEqualTo(name);
     }
 
     @Test
     void test_overlong_filename_is_rejected() {
-        assertThatThrownBy(() -> SessionController.normalizeUploadFilename(
-            "a".repeat(SessionController.MAX_UPLOAD_FILENAME_LENGTH + 1)))
+        assertThatThrownBy(() -> FileUtil.validateFilename(
+            "a".repeat(FileUtil.MAX_UPLOAD_FILENAME_LENGTH + 1)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("at most 255 characters");
     }
