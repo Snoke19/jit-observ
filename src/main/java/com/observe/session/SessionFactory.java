@@ -13,7 +13,6 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -89,7 +88,6 @@ public final class SessionFactory {
         Session session = Session.builder()
             .id(id)
             .name(name)
-            .loadedAt(Instant.now())
             .state(Session.State.DONE)
             .status(status)
             .build();

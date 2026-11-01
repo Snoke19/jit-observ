@@ -152,12 +152,6 @@ public final class SessionController {
         return ApiError.of(code, message);
     }
 
-    /**
-     * Deterministic upload filename rules (P1.2): the filename is only a
-     * display-name fallback when the session has no name yet. A missing or
-     * blank filename becomes null (never stored); overlong names are rejected
-     * so the stored session name is always bounded.
-     */
     static final int MAX_UPLOAD_FILENAME_LENGTH = 255;
 
     static String normalizeUploadFilename(String filename) {

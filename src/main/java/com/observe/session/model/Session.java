@@ -18,39 +18,16 @@ public class Session {
     private final State state;
     private final Status status;
     private final Instant createdAt;
-    private final Instant completedAt;
-    private final Instant loadedAt;
 
     private final String reportPath;
     private final Long reportSize;
 
     private final String workspaceId;
 
-    public static Session pending(String id, String name) {
-        return builder()
-            .id(id)
-            .name(name)
-            .createdAt(Instant.now())
-            .loadedAt(Instant.now())
-            .state(State.PENDING)
-            .build();
-    }
-
-    public Session done(Status status, String reportPath, long reportSize) {
-        return toBuilder()
-            .state(State.DONE)
-            .status(status)
-            .completedAt(Instant.now())
-            .reportPath(reportPath)
-            .reportSize(reportSize)
-            .build();
-    }
-
     public Session failed() {
         return toBuilder()
             .state(State.FAILED)
             .status(Status.ERROR)
-            .completedAt(Instant.now())
             .build();
     }
 
@@ -60,9 +37,5 @@ public class Session {
 
     public boolean isDone() {
         return state == State.DONE;
-    }
-
-    public boolean hasReport() {
-        return reportPath != null;
     }
 }

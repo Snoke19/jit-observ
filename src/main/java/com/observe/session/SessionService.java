@@ -79,6 +79,7 @@ public class SessionService {
     }
 
     public List<SessionSummaryResponse> findAllByWorkspaceId(String workspaceId) {
+        Objects.requireNonNull(workspaceId, "workspaceId");
         return sessionRepository.findByWorkspaceId(workspaceId).stream()
             .map(SessionSummaryResponse::of)
             .collect(Collectors.toList());
@@ -127,8 +128,6 @@ public class SessionService {
             return new UploadResult.NotPending(session.getState());
         }
 
-        // jitwatch parser needs a File, so stage the upload in a system temp
-        // file, parse it, and drop the temp file in `finally`.
         Path tempLog = null;
         ParsedSession parsed;
         try {
@@ -140,10 +139,6 @@ public class SessionService {
             sessionRepository.update(session.failed());
             return new UploadResult.Failed(sessionId, "Upload read failed");
         } catch (SessionParseException e) {
-            // The log itself is unparseable: warn (handled degradation with a
-            // useful reason), not error — nothing is broken server-side.
-            // The sessionId comes from the MDC; the message carries the
-            // sanitised reason via the 422 response, not the log line.
             log.warn("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, e);
             sessionRepository.update(session.failed());
             return new UploadResult.Failed(sessionId, sanitizedParseReason(e.getMessage(), tempLog, filename));
@@ -156,7 +151,6 @@ public class SessionService {
             }
         }
 
-        // Serialize the ReportRunner into report.ser inside the session directory.
         Path reportFile;
         long reportSize;
         try {
@@ -169,13 +163,11 @@ public class SessionService {
             return new UploadResult.Failed(sessionId, "Report serialisation failed");
         }
 
-        // Persist DONE state plus the report path and size. The runner stays on disk.
         String relativePath = workspaceStore.relativePath(sessionId, FileSlot.REPORT);
         Session parsedSession = parsed.session();
         Session toPersist = parsedSession.toBuilder()
             .workspaceId(session.getWorkspaceId())
             .createdAt(session.getCreatedAt() != null ? session.getCreatedAt() : parsedSession.getCreatedAt())
-            .loadedAt(session.getLoadedAt())
             .reportPath(relativePath)
             .reportSize(reportSize)
             .build();
@@ -190,11 +182,6 @@ public class SessionService {
         return new UploadResult.Accepted(response);
     }
 
-    /**
-     * Parser failures name the staging temp file, which is a server-internal
-     * path and must never reach the API. Swap it for the uploaded filename so
-     * the message stays useful without leaking filesystem layout.
-     */
     static String sanitizedParseReason(String detail, Path tempLog, String filename) {
         if (detail == null || detail.isBlank()) {
             return "Log could not be parsed";

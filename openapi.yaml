@@ -181,7 +181,6 @@ paths:
                   value:
                     - id: 22222222-2222-2222-2222-222222222222
                       name: null
-                      loadedAt: '2026-10-06T10:01:00Z'
                       state: PENDING
                       status: null
                       warning: null
@@ -206,9 +205,7 @@ paths:
                     workspaceId: 11111111-1111-1111-1111-111111111111
                     state: PENDING
                     status: null
-                    createdAt: null
-                    completedAt: null
-                    loadedAt: '2026-10-06T10:01:00Z'
+                    createdAt: '2026-10-06T10:01:00Z'
                     reportSize: null
                     done: false
                     warning: null
@@ -274,8 +271,6 @@ paths:
                     state: DONE
                     status: OK
                     createdAt: '2026-10-06T10:01:00Z'
-                    completedAt: '2026-10-06T10:02:00Z'
-                    loadedAt: '2026-10-06T10:01:00Z'
                     reportSize: 12345
                     done: true
                     warning: null
@@ -486,7 +481,7 @@ components:
     Session:
       type: object
       description: "Mirrors SessionResponse (com.observe.session.dto.SessionResponse). P0.7: the internal report storage path is not public; report availability is exposed via done/state/reportSize and content via parser-info."
-      required: [ id, workspaceId, state, loadedAt, done ]
+      required: [ id, workspaceId, state, createdAt, done ]
       properties:
         id: { type: string, format: uuid }
         name:
@@ -507,17 +502,7 @@ components:
         createdAt:
           type: string
           format: date-time
-          nullable: true
-          description: Null for freshly created sessions (in-memory pending has no createdAt; DB defaults it to loadedAt on re-read).
-        completedAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: Set when the session reaches DONE/FAILED; null while PENDING/RUNNING.
-        loadedAt:
-          type: string
-          format: date-time
-          description: Creation/ingest timestamp; always present.
+          description: Set when the session is created; never changes afterwards.
         reportSize:
           type: integer
           format: int64
@@ -536,14 +521,13 @@ components:
           description: Always null in current implementation (failures use HTTP 422 + state FAILED, not this field).
     SessionSummary:
       type: object
-      description: "Mirrors SessionSummaryResponse (subset of Session, no workspaceId/createdAt/completedAt/report fields)."
-      required: [ id, loadedAt, state ]
+      description: "Mirrors SessionSummaryResponse (subset of Session, no workspaceId/createdAt/report fields)."
+      required: [ id, state ]
       properties:
         id: { type: string, format: uuid }
         name:
           type: string
           nullable: true
-        loadedAt: { type: string, format: date-time }
         state: { $ref: '#/components/schemas/SessionState' }
         status:
           allOf:

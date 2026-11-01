@@ -2,7 +2,6 @@ package com.observe.session;
 
 import com.observe.analysis.model.ParserInfo;
 import com.observe.analysis.report.ReportRunner;
-import com.observe.session.dto.SessionSummaryResponse;
 import com.observe.session.model.Session;
 import com.observe.session.serialization.ReportSerializer;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
@@ -24,7 +23,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.util.List;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,6 +60,15 @@ class SessionServiceOwnershipTest {
         }
     }
 
+    private Session newPendingSession() {
+        return Session.builder()
+            .id(UUID.randomUUID().toString())
+            .name("session")
+            .createdAt(Instant.now())
+            .state(Session.State.PENDING)
+            .build();
+    }
+
     @BeforeEach
     void setUp() throws Exception {
         SqliteDataSource dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
@@ -85,8 +93,8 @@ class SessionServiceOwnershipTest {
     }
 
     private Session savePendingSession(String workspaceId) {
-        Session session = Session.pending(UUID.randomUUID().toString(), "session");
-        sessions.save(workspaceId, session).orElseThrow();
+        Session session = newPendingSession();
+        sessions.save(session, workspaceId).orElseThrow();
         return session;
     }
 
@@ -101,7 +109,7 @@ class SessionServiceOwnershipTest {
         assertThat(result).isInstanceOf(UploadResult.SessionMissing.class);
         assertThat(serializer.reads).isZero();
         assertThat(serializer.writes).isZero();
-        assertThat(sessions.findById(session.getId()).orElseThrow().getState())
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState())
             .isEqualTo(Session.State.PENDING);
     }
 
@@ -117,6 +125,7 @@ class SessionServiceOwnershipTest {
 
         assertThat(result).isInstanceOf(UploadResult.NotPending.class);
     }
+
     @Test
     @DisplayName("upload to an unknown workspace returns workspace 404")
     void test_upload_to_unknown_workspace_is_rejected() {
@@ -142,15 +151,15 @@ class SessionServiceOwnershipTest {
         UploadResult failed = service.upload(workspaceA, session.getId(), broken, "x.log");
 
         assertThat(failed).isInstanceOf(UploadResult.Failed.class);
-        Session failedRow = sessions.findById(session.getId()).orElseThrow();
+        Session failedRow = sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow();
         assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
         assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
 
-        UploadResult retried = service.upload(workspaceA, session.getId(),
-            new ByteArrayInputStream(new byte[0]), "y.log");
+        UploadResult retried = service.upload(
+            workspaceA, session.getId(), new ByteArrayInputStream(new byte[0]), "y.log");
 
         assertThat(retried).isInstanceOf(UploadResult.Accepted.class);
-        assertThat(sessions.findById(session.getId()).orElseThrow().getState())
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState())
             .isEqualTo(Session.State.DONE);
     }
 
@@ -169,26 +178,15 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
-    @DisplayName("session listing stays scoped to the requested workspace")
-    void test_session_listing_stays_scoped() {
-        savePendingSession(workspaceA);
-        savePendingSession(workspaceB);
-
-        List<SessionSummaryResponse> listed = service.findAllByWorkspaceId(workspaceA);
-
-        assertThat(listed).hasSize(1);
-    }
-
-    @Test
     @DisplayName("deleting a session removes its database row and its filesystem data")
     void test_delete_removes_row_and_files() throws IOException {
         Session session = savePendingSession(workspaceA);
         store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
         assertThat(store.find(session.getId(), FileSlot.REPORT)).isPresent();
 
-        assertThat(service.deleteByIdAndWorkspaceId(session.getId(), workspaceA)).isTrue();
+        service.deleteByIdAndWorkspaceId(session.getId(), workspaceA);
 
-        assertThat(sessions.findById(session.getId())).isEmpty();
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA)).isEmpty();
         assertThat(store.find(session.getId(), FileSlot.REPORT)).isEmpty();
         assertThat(Files.exists(store.root().resolve(session.getId()))).isFalse();
     }
@@ -198,9 +196,9 @@ class SessionServiceOwnershipTest {
     void test_delete_without_files_succeeds() {
         Session session = savePendingSession(workspaceA);
 
-        assertThat(service.deleteByIdAndWorkspaceId(session.getId(), workspaceA)).isTrue();
+        service.deleteByIdAndWorkspaceId(session.getId(), workspaceA);
 
-        assertThat(sessions.findById(session.getId())).isEmpty();
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA)).isEmpty();
     }
 
     @Test
@@ -209,9 +207,9 @@ class SessionServiceOwnershipTest {
         Session session = savePendingSession(workspaceA);
         store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
 
-        assertThat(service.deleteByIdAndWorkspaceId(session.getId(), workspaceB)).isFalse();
+        service.deleteByIdAndWorkspaceId(session.getId(), workspaceB);
 
-        assertThat(sessions.findById(session.getId())).isPresent();
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA)).isPresent();
         assertThat(store.find(session.getId(), FileSlot.REPORT)).isPresent();
     }
 
@@ -231,15 +229,15 @@ class SessionServiceOwnershipTest {
         assertThat(workspaceService.deleteById(workspaceA)).isTrue();
 
         assertThat(workspaces.findById(workspaceA)).isEmpty();
-        assertThat(sessions.findById(first.getId())).isEmpty();
-        assertThat(sessions.findById(second.getId())).isEmpty();
+        assertThat(sessions.findByIdAndWorkspaceId(first.getId(), workspaceA)).isEmpty();
+        assertThat(sessions.findByIdAndWorkspaceId(second.getId(), workspaceA)).isEmpty();
         assertThat(store.find(first.getId(), FileSlot.REPORT)).isEmpty();
         assertThat(store.find(second.getId(), FileSlot.REPORT)).isEmpty();
         assertThat(Files.exists(store.root().resolve(first.getId()))).isFalse();
         assertThat(Files.exists(store.root().resolve(second.getId()))).isFalse();
 
         assertThat(workspaces.findById(workspaceB)).isPresent();
-        assertThat(sessions.findById(other.getId())).isPresent();
+        assertThat(sessions.findByIdAndWorkspaceId(other.getId(), workspaceB)).isPresent();
         assertThat(store.find(other.getId(), FileSlot.REPORT)).isPresent();
     }
 

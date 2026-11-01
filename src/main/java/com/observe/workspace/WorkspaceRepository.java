@@ -58,26 +58,27 @@ public final class WorkspaceRepository {
     public Optional<Session> createSession(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
 
-        Session pending = Session.builder()
+        Session session = Session.builder()
             .id(UUID.randomUUID().toString())
+            .workspaceId(workspaceId)
             .state(Session.State.PENDING)
-            .loadedAt(Instant.now())
+            .createdAt(Instant.now())
             .build();
 
         try {
-            if (sessionRepository.save(workspaceId, pending).isEmpty()) {
+            if (sessionRepository.save(session, workspaceId).isEmpty()) {
                 return Optional.empty();
             }
         } catch (RepositoryException e) {
             if (isForeignKeyViolation(e)) {
-                log.debug("Cannot add session — workspace not found: workspaceId={}, sessionId={}", workspaceId, pending.getId());
+                log.debug("Cannot add session — workspace not found: workspaceId={}, sessionId={}", workspaceId, session.getId());
             } else {
-                log.error("Failed to add session: workspaceId={}, sessionId={}", workspaceId, pending.getId(), e);
+                log.error("Failed to add session: workspaceId={}, sessionId={}", workspaceId, session.getId(), e);
             }
             return Optional.empty();
         }
 
-        return Optional.of(pending);
+        return Optional.of(session);
     }
 
     public Optional<Workspace> update(String id, String name, String description) {

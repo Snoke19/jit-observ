@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <changeSet id="005-sessions-fix-created-at-type" author="jit-observ">
+        <comment>Fix created_at column type from TEXT to INTEGER — stores Instant as epoch millis</comment>
+
+        <sql>CREATE TABLE sessions_new
+             (
+                 id           TEXT PRIMARY KEY,
+                 name         TEXT,
+                 workspace_id TEXT    NOT NULL,
+                 state        TEXT    NOT NULL,
+                 status       TEXT,
+                 created_at   INTEGER NOT NULL,
+                 report_path  TEXT,
+                 report_size  INTEGER,
+
+                 FOREIGN KEY (workspace_id)
+                     REFERENCES workspaces (id)
+                     ON DELETE CASCADE
+             )</sql>
+
+        <sql>INSERT INTO sessions_new (id, name, workspace_id, state, status, created_at, report_path, report_size)
+             SELECT id,
+                    name,
+                    workspace_id,
+                    state,
+                    status,
+                    created_at,
+                    report_path,
+                    report_size
+             FROM sessions</sql>
+
+        <sql>DROP TABLE sessions</sql>
+
+        <sql>ALTER TABLE sessions_new RENAME TO sessions</sql>
+
+        <sql>CREATE INDEX IF NOT EXISTS idx_sessions_workspace_id ON sessions (workspace_id)</sql>
+        <sql>CREATE INDEX IF NOT EXISTS idx_sessions_created_at ON sessions (created_at)</sql>
+        <sql>CREATE INDEX IF NOT EXISTS idx_sessions_state ON sessions (state)</sql>
+    </changeSet>
+
+</databaseChangeLog>

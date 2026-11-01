@@ -22,6 +22,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,12 +33,11 @@ class StartupReconciliationTest {
     @TempDir
     private Path tempDir;
 
-    private SessionRepository sessions;
-    private WorkspaceRepository workspaces;
+    private String workspaceId;
+
     private WorkspaceStore store;
     private StubSerializer serializer;
-
-    private String workspaceId;
+    private SessionRepository sessions;
 
     private static final class StubSerializer implements ReportSerializer {
         boolean failReads;
@@ -56,6 +56,15 @@ class StartupReconciliationTest {
         }
     }
 
+    private Session newPendingSession() {
+        return Session.builder()
+            .id(UUID.randomUUID().toString())
+            .name("session")
+            .createdAt(Instant.now())
+            .state(Session.State.PENDING)
+            .build();
+    }
+
     @BeforeEach
     void setUp() throws Exception {
         SqliteDataSource dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
@@ -65,7 +74,7 @@ class StartupReconciliationTest {
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessions = new SessionRepository(jdbc);
-        workspaces = new WorkspaceRepository(jdbc, sessions);
+        WorkspaceRepository workspaces = new WorkspaceRepository(jdbc, sessions);
         store = WorkspaceStore.atPath(tempDir.resolve("store"));
         serializer = new StubSerializer();
 
@@ -74,8 +83,8 @@ class StartupReconciliationTest {
     }
 
     private Session savePendingSession() {
-        Session session = Session.pending(UUID.randomUUID().toString(), "session");
-        sessions.save(workspaceId, session).orElseThrow();
+        Session session = newPendingSession();
+        sessions.save(session, workspaceId).orElseThrow();
         return session;
     }
 
@@ -117,7 +126,7 @@ class StartupReconciliationTest {
         assertThat(Files.exists(tmp)).isFalse();
         assertThat(store.find(session.getId(), FileSlot.REPORT)).isPresent();
         assertThat(report.tempFilesRemoved()).isEqualTo(1);
-        assertThat(sessions.findById(session.getId()).orElseThrow().getState())
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow().getState())
             .isEqualTo(Session.State.DONE);
     }
 
@@ -128,7 +137,7 @@ class StartupReconciliationTest {
 
         StartupReconciliation.Report report = reconciliation().run();
 
-        Session repaired = sessions.findById(session.getId()).orElseThrow();
+        Session repaired = sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
         assertThat(repaired.getState()).isEqualTo(Session.State.FAILED);
         assertThat(repaired.getStatus()).isEqualTo(Session.Status.ERROR);
         assertThat(report.sessionsMarkedFailed()).isEqualTo(1);
@@ -145,7 +154,7 @@ class StartupReconciliationTest {
 
         StartupReconciliation.Report report = reconciliation().run();
 
-        Session repaired = sessions.findById(session.getId()).orElseThrow();
+        Session repaired = sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
         assertThat(repaired.getState()).isEqualTo(Session.State.FAILED);
         assertThat(repaired.getStatus()).isEqualTo(Session.Status.ERROR);
         assertThat(report.sessionsMarkedFailed()).isEqualTo(1);
@@ -159,7 +168,7 @@ class StartupReconciliationTest {
 
         StartupReconciliation.Report report = reconciliation().run();
 
-        assertThat(sessions.findById(session.getId()).orElseThrow().getState())
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow().getState())
             .isEqualTo(Session.State.DONE);
         assertThat(report).isEqualTo(new StartupReconciliation.Report(1, 0, 0, 0));
     }
@@ -173,7 +182,7 @@ class StartupReconciliationTest {
         StartupReconciliation.Report report = reconciliation().run();
 
         assertThat(store.find(session.getId(), FileSlot.REPORT)).isEmpty();
-        assertThat(sessions.findById(session.getId()).orElseThrow().getState())
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow().getState())
             .isEqualTo(Session.State.PENDING);
         assertThat(report.sessionsMarkedFailed()).isZero();
     }
