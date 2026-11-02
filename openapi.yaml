@@ -230,11 +230,12 @@ paths:
         persistence, and the state transition all complete inside the request.
         Multipart upload with the log in the `log` file part. The total multipart
         request is limited to 100 MiB including headers and boundaries; each
-        file is also limited to 100 MiB, so the usable log size is smaller.
+        individual file is also limited to 100 MiB. Since the total includes all
+        parts and multipart overhead, a log must be smaller than 100 MiB; logs
+        at or above 100 MiB are not supported.
         Oversized multipart requests are rejected before the session is claimed.
-        Accepted PENDING
-        sessions and retryable FAILED sessions are atomically claimed
-        (state becomes RUNNING) before parsing, the report is persisted, and
+        Accepted PENDING sessions and retryable FAILED sessions are atomically
+        claimed (state becomes RUNNING) before parsing, the report is persisted, and
         the full Session is returned with 200. RUNNING/DONE sessions, and a
         session already claimed by a concurrent upload, get 409. Both path
         parameters are validated: 404 when the workspace does not exist, and
@@ -256,9 +257,10 @@ paths:
                   type: string
                   format: binary
                   description: >
-                    HotSpot compilation log file (less than 100 MiB due to request overhead, enforced by
-                    the multipart layer). The client filename (at most
-                    255 characters) is only a display-name fallback when the
+                    HotSpot compilation log file. Each file is limited to 100 MiB,
+                    but the whole request is also limited to 100 MiB including
+                    all parts, boundaries, and headers, so the log must be smaller.
+                    The client filename (at most 255 characters) is only a display-name fallback when the
                     session has no name yet; a missing or blank filename leaves
                     the session name null.
       responses:

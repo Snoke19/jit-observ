@@ -1,9 +1,7 @@
 package com.observe.session;
 
 import com.chrisnewland.jitwatch.model.*;
-import com.chrisnewland.jitwatch.model.bytecode.BytecodeInstruction;
 import com.chrisnewland.jitwatch.model.bytecode.ClassBC;
-import com.chrisnewland.jitwatch.model.bytecode.MemberBytecode;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.analysis.parser.*;
 import com.observe.exception.SessionParseException;
@@ -147,104 +145,19 @@ class JitWatchClassLocationsIntegrationTest {
 
         if (!classLocations.isEmpty()) {
             MetaClass probe = parser.getModel().getPackageManager().getMetaClass(PROBE_CLASS);
-            assertThat(probe).isNotNull();
+            assertThat(probe).as("%s: probe class; classes=%s, parse errors=%s, messages=%s",
+                scenario, resolved.classLocations(), collector.errors(), collector.messages()).isNotNull();
             ClassBC bytecode = probe.getClassBytecode(parser.getModel(), parser.getConfig().getAllClassLocations());
-            assertThat(bytecode).isNotNull();
+            assertThat(bytecode).as("%s: bytecode for %s using %s",
+                scenario, PROBE_CLASS, parser.getConfig().getAllClassLocations()).isNotNull();
             IMetaMember method = probe.getMetaMembers().stream()
                 .filter(member -> PROBE_METHOD.equals(member.getMemberName())).findFirst().orElseThrow();
-            assertThat(bytecode.getMemberBytecode(method)).isNotNull();
-            assertThat(bytecode.getMemberBytecode(method).getInstructions()).isNotEmpty();
+            assertThat(bytecode.getMemberBytecode(method)).as("%s: bytecode for %s", scenario, PROBE_METHOD).isNotNull();
+            assertThat(bytecode.getMemberBytecode(method).getInstructions())
+                .as("%s: instructions for %s", scenario, PROBE_METHOD).isNotEmpty();
         }
         ModelSnapshot snapshot = snapshot(parser);
-        System.out.printf("JITWatch final model [%s]:%n%s%n", scenario, snapshot);
-        System.out.printf("JITWatch class-to-bytecode trace [%s]:%n%s%n", scenario, describeProbe(parser));
-        System.out.printf("JITWatch parser diagnostics [%s]: parseErrors=%s, messages=%s%n",
-            scenario, collector.errors(), collector.messages());
-
         return new ParseResult(snapshot, resolved.classLocations(), resolved.sourceLocations(), resolved.warnings());
-    }
-
-    /**
-     * Prints the exact chain from configured paths to the probe method in the
-     * JITDataModel, its compilation/events, and its class-file bytecode.
-     */
-    private String describeProbe(ILogParser parser) {
-        StringBuilder out = new StringBuilder();
-        var config = parser.getConfig();
-        var model = parser.getModel();
-
-        out.append("configured classLocations: ")
-            .append(config.getConfiguredClassLocations()).append('\n');
-        out.append("classpath parsed from log: ")
-            .append(parser.getParsedClasspath() == null
-                ? List.of()
-                : parser.getParsedClasspath().getClassLocations())
-            .append('\n');
-        out.append("all bytecode lookup locations: ")
-            .append(config.getAllClassLocations()).append('\n');
-        out.append("sourceLocations (UI only): ")
-            .append(config.getSourceLocations()).append('\n');
-
-        MetaClass metaClass = model.getPackageManager().getMetaClass(PROBE_CLASS);
-        if (metaClass == null) {
-            out.append("JITDataModel MetaClass: NOT FOUND: ").append(PROBE_CLASS);
-            return out.toString();
-        }
-
-        out.append("JITDataModel MetaClass: ")
-            .append(metaClass.getFullyQualifiedName())
-            .append("; hasCompiledMethods=")
-            .append(metaClass.hasCompiledMethods()).append('\n');
-
-        List<IMetaMember> probeMembers = metaClass.getMetaMembers().stream()
-            .filter(member -> PROBE_METHOD.equals(member.getMemberName()))
-            .toList();
-
-        for (IMetaMember member : probeMembers) {
-            out.append("  MetaMember: ").append(member.getFullyQualifiedMemberName())
-                .append("; compiled=").append(member.isCompiled()).append('\n');
-
-            for (Compilation compilation : member.getCompilations()) {
-                out.append("    Compilation id=").append(compilation.getCompileID())
-                    .append("; compiler=").append(compilation.getCompiler())
-                    .append("; level=").append(compilation.getLevel())
-                    .append("; queuedAttributes=").append(compilation.getQueuedAttributes())
-                    .append("; compiledAttributes=").append(compilation.getCompiledAttributes())
-                    .append('\n');
-            }
-
-            out.append("    JIT events:\n");
-            model.getEventListCopy().stream()
-                .filter(event -> event.getEventMember() != null)
-                .filter(event -> member.getFullyQualifiedMemberName()
-                    .equals(event.getEventMember().getFullyQualifiedMemberName()))
-                .forEach(event -> out.append("      ")
-                    .append(event.getEventType())
-                    .append(" at ").append(event.getStamp()).append('\n'));
-        }
-
-        ClassBC classBytecode = metaClass.getClassBytecode(model, config.getAllClassLocations());
-        if (classBytecode == null) {
-            out.append("ClassBC: NOT FOUND in the available class locations.\n");
-        } else {
-            out.append("ClassBC loaded for: ")
-                .append(classBytecode.getFullyQualifiedClassName()).append('\n');
-            for (IMetaMember member : probeMembers) {
-                MemberBytecode bytecode = classBytecode.getMemberBytecode(member);
-                if (bytecode == null) {
-                    out.append("  Bytecode not found for: ")
-                        .append(member.getFullyQualifiedMemberName()).append('\n');
-                    continue;
-                }
-                out.append("  Bytecode for ")
-                    .append(member.getFullyQualifiedMemberName()).append(':').append('\n');
-                for (BytecodeInstruction instruction : bytecode.getInstructions()) {
-                    out.append("    ").append(instruction.getOffset())
-                        .append(": ").append(instruction.getComment()).append('\n');
-                }
-            }
-        }
-        return out.toString();
     }
 
     /**

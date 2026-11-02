@@ -223,14 +223,15 @@ The server applies explicit request and multipart limits because HotSpot logs ca
 |----------------------------------------|--------:|
 | Maximum body read via Javalin `body()` | 256 MiB |
 | Maximum multipart request              | 100 MiB |
-| Maximum uploaded file                  | 100 MiB |
+| Maximum individual uploaded file       | 100 MiB |
 | Maximum in-memory multipart part       |  10 MiB |
 
 The 256 MiB setting limits Javalin buffered `body()` reads, not multipart
 streaming; Jetty enforces the multipart limits independently. The 100 MiB
-request limit includes boundaries and headers, so the maximum log payload is
-slightly less than 100 MiB. Multipart parsing occurs before the session is
-claimed. The 100 MiB limit is retained pending product sizing guidance; allow
+request limit includes all parts, boundaries and headers; therefore even a
+single file cannot reach its individual 100 MiB limit in a valid request. Logs
+at or above 100 MiB are not supported by this endpoint. Multipart parsing occurs
+before the session is claimed. The 100 MiB limit is retained pending product sizing guidance; allow
 for the multipart cache, a second staged copy, parser memory and concurrent
 uploads when sizing temporary disk and heap.
 
