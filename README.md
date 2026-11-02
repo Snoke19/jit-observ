@@ -219,14 +219,30 @@ Current error codes:
 
 The server applies explicit request and multipart limits because HotSpot logs can become large.
 
-| Setting                          |  Limit |
-|----------------------------------|-------:|
-| Maximum HTTP request body        | 256 MB |
-| Maximum multipart request        | 100 MB |
-| Maximum uploaded file            | 100 MB |
-| Maximum in-memory multipart part |  10 MB |
+| Setting                                |   Limit |
+|----------------------------------------|--------:|
+| Maximum body read via Javalin `body()` | 256 MiB |
+| Maximum multipart request              | 100 MiB |
+| Maximum uploaded file                  | 100 MiB |
+| Maximum in-memory multipart part       |  10 MiB |
 
-Multipart data larger than the in-memory threshold is cached in the system temporary directory.
+The 256 MiB setting limits Javalin buffered `body()` reads, not multipart
+streaming; Jetty enforces the multipart limits independently. The 100 MiB
+request limit includes boundaries and headers, so the maximum log payload is
+slightly less than 100 MiB. Multipart parsing occurs before the session is
+claimed. The 100 MiB limit is retained pending product sizing guidance; allow
+for the multipart cache, a second staged copy, parser memory and concurrent
+uploads when sizing temporary disk and heap.
+
+Jetty's multipart cache and staged parser inputs use `jit-observ-uploads` under
+`java.io.tmpdir`, not the persistent report store. Normal request completion
+removes these files, but crashes can leave sensitive logs behind. Stop **all**
+instances sharing that directory before removing abandoned files from it;
+startup does not automatically sweep it because another instance may be using
+it. Provision and monitor temporary disk accordingly. Container temporary
+storage may be ephemeral; the `/app/data` volume only persists metadata and
+reports. On Windows, open handles may prevent deletion; resolve the handle and
+retry cleanup after stopping all instances.
 
 ## Persistence
 

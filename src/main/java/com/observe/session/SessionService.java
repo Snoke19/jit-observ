@@ -43,6 +43,10 @@ public class SessionService {
         this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
     }
 
+    public static Path uploadDirectory() {
+        return Path.of(System.getProperty("java.io.tmpdir"), "jit-observ-uploads");
+    }
+
     public Optional<Session> create(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         return workspaceRepository.createSession(workspaceId);
@@ -76,8 +80,10 @@ public class SessionService {
             .collect(Collectors.toList());
     }
 
-    public Optional<ParserInfo> findReportParserInfo(String sessionId) throws IOException {
-        Objects.requireNonNull(sessionId, "sessionId");
+    public Optional<ParserInfo> findReportParserInfo(Session session) throws IOException {
+        Objects.requireNonNull(session, "session");
+        if (!session.isDone()) return Optional.empty();
+        String sessionId = session.getId();
 
         Optional<Path> reportFile = workspaceFileStore.find(sessionId, FileSlot.REPORT);
         if (reportFile.isEmpty()) {
@@ -133,8 +139,10 @@ public class SessionService {
         Path tempLog = null;
 
         try {
-            // A crash can leave this file in java.io.tmpdir; the OS temp cleaner owns it.
-            tempLog = Files.createTempFile("jit-observ-", ".log");
+            // Kept separate from persistent reports; crash leftovers require operator cleanup.
+            Path uploadDirectory = uploadDirectory();
+            Files.createDirectories(uploadDirectory);
+            tempLog = Files.createTempFile(uploadDirectory, "upload-", ".log");
             Files.copy(logContent, tempLog, StandardCopyOption.REPLACE_EXISTING);
             SessionAnalysisResult parsed = SessionAnalysis.parse(sessionId, sessionName, tempLog);
 

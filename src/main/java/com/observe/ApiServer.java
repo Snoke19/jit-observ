@@ -6,6 +6,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.observe.server.ApplicationContext;
 import com.observe.server.CorsOrigins;
 import com.observe.server.ServerArgs;
+import com.observe.session.SessionService;
 import com.observe.shared.web.ApiErrors;
 import com.observe.shared.web.RequestCorrelation;
 import io.javalin.Javalin;
@@ -18,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.slf4j.bridge.SLF4JBridgeHandler;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
@@ -35,6 +37,7 @@ public final class ApiServer {
     }
 
     public ApiServer(Path databasePath, Path storeRoot) throws SQLException, IOException {
+        Files.createDirectories(SessionService.uploadDirectory());
         ApplicationContext ctx = new ApplicationContext(databasePath, storeRoot);
         this.app = buildApp(ctx);
     }
@@ -86,8 +89,9 @@ public final class ApiServer {
     }
 
     private static void configureHttp(JavalinConfig config) {
+        // Applies to Context.body() reads, not Jetty multipart parsing.
         config.http.maxRequestSize = MAX_REQUEST_BYTES;
-        config.jetty.multipartConfig.cacheDirectory(System.getProperty("java.io.tmpdir"));
+        config.jetty.multipartConfig.cacheDirectory(SessionService.uploadDirectory().toString());
         config.jetty.multipartConfig.maxFileSize(100, SizeUnit.MB);
         config.jetty.multipartConfig.maxInMemoryFileSize(10, SizeUnit.MB);
         config.jetty.multipartConfig.maxTotalRequestSize(100, SizeUnit.MB);

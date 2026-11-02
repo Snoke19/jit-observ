@@ -3,6 +3,7 @@ package com.observe.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.ApiServer;
+import com.observe.session.SessionService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -18,7 +19,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -315,6 +318,37 @@ class ApiIntegrationTest {
         assertThat(parser.get("headerLines").asInt()).isPositive();
         assertThat(parser.get("header").isArray()).isTrue();
         assertThat(parser.size()).isEqualTo(17);
+    }
+
+    @Test
+    @DisplayName("oversized multipart requests are rejected before claiming the session")
+    void oversizedMultipartDoesNotClaimOrLeak() throws Exception {
+        String workspaceId = createWorkspace("oversize-" + UUID.randomUUID());
+        String sessionId = createSession(workspaceId);
+        Path uploads = SessionService.uploadDirectory();
+        Set<Path> before;
+        try (var paths = Files.list(uploads)) {
+            before = paths.collect(Collectors.toSet());
+        }
+
+        // A disk-backed publisher avoids allocating a 100 MiB byte array in the test JVM.
+        Path payload = tempDir.resolve("oversized.bin");
+        try (var file = new java.io.RandomAccessFile(payload.toFile(), "rw")) {
+            file.setLength(100L * 1024 * 1024 + 1);
+        }
+        String boundary = "oversize-" + UUID.randomUUID();
+        String header = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"log\"; filename=\"large.log\"\r\nContent-Type: application/octet-stream\r\n\r\n";
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/upload"))
+            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+            .POST(HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofString(header),
+                HttpRequest.BodyPublishers.ofFile(payload), HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n")))
+            .build();
+        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isGreaterThanOrEqualTo(400);
+        assertThat(jsonBody(get("/workspaces/" + workspaceId + "/sessions/" + sessionId)).get("state").asText()).isEqualTo("PENDING");
+        try (var paths = Files.list(uploads)) {
+            assertThat(paths.collect(Collectors.toSet())).isEqualTo(before);
+        }
     }
 
     @Test

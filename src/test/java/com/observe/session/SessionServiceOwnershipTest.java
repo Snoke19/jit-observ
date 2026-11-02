@@ -165,6 +165,28 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
+    void failedStagingRemovesTemporaryInput() throws IOException {
+        Path uploads = SessionService.uploadDirectory();
+        Files.createDirectories(uploads);
+        java.util.Set<Path> before;
+        try (var paths = Files.list(uploads)) {
+            before = paths.collect(java.util.stream.Collectors.toSet());
+        }
+        Session session = savePendingSession(workspaceA);
+        InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("broken upload");
+            }
+        };
+        assertThat(service.upload(workspaceA, session.getId(), broken, "broken.log"))
+            .isInstanceOf(UploadResult.Failed.class);
+        try (var paths = Files.list(uploads)) {
+            assertThat(paths.collect(java.util.stream.Collectors.toSet())).isEqualTo(before);
+        }
+    }
+
+    @Test
     @DisplayName("unexpected failure after claim marks the session FAILED instead of leaving it RUNNING")
     void test_unexpected_failure_marks_claimed_session_failed() {
         Session session = savePendingSession(workspaceA);
@@ -227,6 +249,10 @@ class SessionServiceOwnershipTest {
             releaseCopy.countDown();
 
             assertThat(first.get(10, TimeUnit.SECONDS)).isNotNull();
+        } finally {
+            releaseCopy.countDown();
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         }
     }
 
@@ -236,12 +262,23 @@ class SessionServiceOwnershipTest {
         Session session = savePendingSession(workspaceA);
         store.save(session.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
 
-        assertThat(service.findByIdAndWorkspaceId(session.getId(), workspaceA)).isPresent();
-        assertThat(service.findReportParserInfo(session.getId())).isPresent();
+        Session done = sessions.update(session.toBuilder().state(Session.State.DONE).status(Session.Status.OK).build()).orElseThrow();
+        assertThat(service.findReportParserInfo(done)).isPresent();
         int readsAfterOwnedAccess = serializer.reads;
 
         assertThat(service.findByIdAndWorkspaceId(session.getId(), workspaceB)).isEmpty();
         assertThat(serializer.reads).isEqualTo(readsAfterOwnedAccess);
+    }
+
+    @Test
+    void nonDoneSessionsNeverReadStaleReports() throws IOException {
+        Session session = savePendingSession(workspaceA);
+        store.save(session.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
+        for (Session.State state : new Session.State[]{Session.State.PENDING, Session.State.RUNNING, Session.State.FAILED}) {
+            Session current = sessions.update(session.toBuilder().state(state).build()).orElseThrow();
+            assertThat(service.findReportParserInfo(current)).isEmpty();
+        }
+        assertThat(serializer.reads).isZero();
     }
 
     @Test

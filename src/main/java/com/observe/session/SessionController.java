@@ -85,14 +85,15 @@ public final class SessionController {
         String workspaceId = ctx.pathParam("workspaceId");
         String sessionId = ctx.pathParam("id");
 
-        if (sessionService.findByIdAndWorkspaceId(sessionId, workspaceId).isEmpty()) {
+        Optional<Session> session = sessionService.findByIdAndWorkspaceId(sessionId, workspaceId);
+        if (session.isEmpty()) {
             ctx.status(404).json(ApiError.of(ApiErrorCode.SESSION_NOT_FOUND, "No such session"));
             return;
         }
 
         Optional<ParserInfo> info;
         try {
-            info = sessionService.findReportParserInfo(sessionId);
+            info = sessionService.findReportParserInfo(session.orElseThrow());
         } catch (Exception e) {
             ctx.status(422).json(ApiError.of(ApiErrorCode.REPORT_READ_FAILED, "Report could not be read"));
             return;

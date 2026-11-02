@@ -228,7 +228,11 @@ paths:
         Upload is synchronous (P0.16 decision for 0.0.1-alpha): there is no
         background worker, no queue, and no polling - parsing, report
         persistence, and the state transition all complete inside the request.
-        Multipart upload with the log in the `log` file part. Accepted PENDING
+        Multipart upload with the log in the `log` file part. The total multipart
+        request is limited to 100 MiB including headers and boundaries; each
+        file is also limited to 100 MiB, so the usable log size is smaller.
+        Oversized multipart requests are rejected before the session is claimed.
+        Accepted PENDING
         sessions and retryable FAILED sessions are atomically claimed
         (state becomes RUNNING) before parsing, the report is persisted, and
         the full Session is returned with 200. RUNNING/DONE sessions, and a
@@ -252,7 +256,7 @@ paths:
                   type: string
                   format: binary
                   description: >
-                    HotSpot compilation log file (maximum 100 MB, enforced by
+                    HotSpot compilation log file (less than 100 MiB due to request overhead, enforced by
                     the multipart layer). The client filename (at most
                     255 characters) is only a display-name fallback when the
                     session has no name yet; a missing or blank filename leaves
@@ -345,7 +349,7 @@ paths:
       description: >
         Lookup is scoped to the owning workspace. 404 SESSION_NOT_FOUND when
         the session does not exist or belongs to another workspace; 404
-        REPORT_READ_FAILED when it has no report file; 422 REPORT_READ_FAILED
+        REPORT_READ_FAILED when it is not DONE or has no report file; 422 REPORT_READ_FAILED
         when the report exists but cannot be read or deserialized.
       responses:
         '200':
