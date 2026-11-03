@@ -1,12 +1,12 @@
 package com.observe.session.model;
 
+import lombok.Builder;
 import lombok.Data;
-import lombok.experimental.SuperBuilder;
 
 import java.time.Instant;
 
 @Data
-@SuperBuilder(toBuilder = true)
+@Builder
 public class Session {
 
     public enum State {PENDING, RUNNING, DONE, FAILED}
@@ -20,14 +20,20 @@ public class Session {
     private final Instant createdAt;
 
     private final String reportPath;
-    private final Long reportSize;
+    private final Long reportFileSize;
 
     private final String workspaceId;
 
     public Session failed() {
-        return toBuilder()
+        return Session.builder()
+                .id(id)
+                .name(name)
+                .createdAt(createdAt)
             .state(State.FAILED)
             .status(Status.ERROR)
+                .workspaceId(workspaceId)
+                .reportPath(reportPath)
+                .reportFileSize(reportFileSize)
             .build();
     }
 

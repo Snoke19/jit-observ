@@ -3,7 +3,7 @@ package com.observe.session;
 import com.observe.analysis.SessionAnalysis;
 import com.observe.analysis.SessionAnalysisResult;
 import com.observe.analysis.model.ParserInfo;
-import com.observe.exception.SessionParseException;
+import com.observe.exception.*;
 import com.observe.session.dto.SessionResponse;
 import com.observe.session.dto.SessionSummaryResponse;
 import com.observe.session.model.Session;
@@ -28,22 +28,22 @@ import java.util.stream.Collectors;
 @Slf4j
 public class SessionService {
 
-    private final WorkspaceFileStore workspaceFileStore;
     private final ReportSerializer reportSerializer;
+    private final WorkspaceFileStore workspaceFileStore;
     private final SessionRepository sessionRepository;
     private final WorkspaceRepository workspaceRepository;
 
-    public SessionService(WorkspaceFileStore workspaceFileStore,
-                          ReportSerializer reportSerializer,
+    public SessionService(ReportSerializer reportSerializer,
                           SessionRepository sessionRepository,
+                          WorkspaceFileStore workspaceFileStore,
                           WorkspaceRepository workspaceRepository) {
-        this.workspaceFileStore = Objects.requireNonNull(workspaceFileStore, "workspaceFileStore");
         this.reportSerializer = Objects.requireNonNull(reportSerializer, "reportSerializer");
+        this.workspaceFileStore = Objects.requireNonNull(workspaceFileStore, "workspaceFileStore");
         this.sessionRepository = Objects.requireNonNull(sessionRepository, "sessionRepository");
         this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
     }
 
-    public static Path uploadDirectory() {
+    public static Path temporaryUploadDirectory() {
         return Path.of(System.getProperty("java.io.tmpdir"), "jit-observ-uploads");
     }
 
@@ -52,13 +52,13 @@ public class SessionService {
         return workspaceRepository.createSession(workspaceId);
     }
 
-    public Optional<Session> findByIdAndWorkspaceId(String sessionId, String workspaceId) {
+    public Optional<Session> find(String sessionId, String workspaceId) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(workspaceId, "workspaceId");
         return sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId);
     }
 
-    public boolean deleteByIdAndWorkspaceId(String sessionId, String workspaceId) {
+    public boolean delete(String sessionId, String workspaceId) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(workspaceId, "workspaceId");
 
@@ -73,8 +73,9 @@ public class SessionService {
         return true;
     }
 
-    public List<SessionSummaryResponse> findAllByWorkspaceId(String workspaceId) {
+    public List<SessionSummaryResponse> findSummariesByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
+
         return sessionRepository.findByWorkspaceId(workspaceId).stream()
             .map(SessionSummaryResponse::of)
             .collect(Collectors.toList());
@@ -83,163 +84,164 @@ public class SessionService {
     public Optional<ParserInfo> findReportParserInfo(Session session) throws IOException {
         Objects.requireNonNull(session, "session");
         if (!session.isDone()) return Optional.empty();
-        String sessionId = session.getId();
 
+        String sessionId = session.getId();
         Optional<Path> reportFile = workspaceFileStore.find(sessionId, FileSlot.REPORT);
         if (reportFile.isEmpty()) {
             return Optional.empty();
         }
 
-        try (InputStream in = new BufferedInputStream(Files.newInputStream(reportFile.get()))) {
-            return Optional.ofNullable(reportSerializer.read(in).parserInfo());
+        try (InputStream reportInputStream = new BufferedInputStream(Files.newInputStream(reportFile.get()))) {
+            return Optional.ofNullable(reportSerializer.read(reportInputStream).parserInfo());
         } catch (IOException exception) {
             log.error("Failed to load report: sessionId={}", sessionId, exception);
+
             throw exception;
         }
     }
 
-    /**
-     * Uploads and parses a log for a session.
-     *
-     * <p>The caller owns {@code logContent} and must close it; this method never
-     * closes the stream. The HTTP layer already enforces the multipart size
-     * limit (see {@code ApiServer#configureHttp}), so the stream is copied to a
-     * temporary file without a second, in-memory size check.
-     *
-     * <p>The session is claimed with a single conditional database update before
-     * parsing starts. If another request already claimed it, no parsing happens
-     * and {@link UploadResult.NotPending} reports the current state.
-     */
-    public UploadResult upload(String workspaceId, String sessionId, InputStream logContent, String filename) {
+    public SessionResponse uploadLog(String workspaceId, String sessionId, InputStream logInputStream, String originalFilename) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         Objects.requireNonNull(sessionId, "sessionId");
-        Objects.requireNonNull(logContent, "logContent");
+        Objects.requireNonNull(logInputStream, "logInputStream");
 
         if (workspaceRepository.findById(workspaceId).isEmpty()) {
-            return new UploadResult.WorkspaceMissing(workspaceId);
+            throw new WorkspaceMissingException(workspaceId);
         }
 
-        Session session = sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId).orElse(null);
-        if (session == null) {
-            return new UploadResult.SessionMissing(sessionId);
-        }
+        Session session = sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId)
+            .orElseThrow(() -> new SessionMissingException(sessionId));
 
-        // Fast path: do not queue behind an in-flight parse just to learn the row is not claimable.
         if (session.getState() != Session.State.PENDING && session.getState() != Session.State.FAILED) {
-            return new UploadResult.NotPending(session.getState());
+            throw new NotPendingException(session.getState());
         }
 
         if (!sessionRepository.claimForProcessing(sessionId, workspaceId)) {
-            return sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId)
-                .<UploadResult>map(current -> new UploadResult.NotPending(current.getState()))
-                .orElseGet(() -> new UploadResult.SessionMissing(sessionId));
+            Session currentSession = sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId)
+                .orElseThrow(() -> new SessionMissingException(sessionId));
+
+            throw new NotPendingException(currentSession.getState());
         }
 
-        return stageAndParse(session, logContent, filename, workspaceId);
+        return processUpload(session, logInputStream, originalFilename, workspaceId);
     }
 
-    private UploadResult stageAndParse(Session session, InputStream logContent, String filename, String workspaceId) {
+    private SessionResponse processUpload(Session session, InputStream logInputStream, String originalFilename, String workspaceId) {
         String sessionId = session.getId();
-        String sessionName = session.getName() != null ? session.getName() : filename;
-        Path tempLog = null;
+        String analysisSessionName = session.getName() != null ? session.getName() : originalFilename;
+        Path stagedLogFile = null;
 
         try {
-            // Kept separate from persistent reports; crash leftovers require operator cleanup.
-            Path uploadDirectory = uploadDirectory();
-            Files.createDirectories(uploadDirectory);
-            tempLog = Files.createTempFile(uploadDirectory, "upload-", ".log");
-            Files.copy(logContent, tempLog, StandardCopyOption.REPLACE_EXISTING);
-            SessionAnalysisResult parsed = SessionAnalysis.parse(sessionId, sessionName, tempLog);
+            Path temporaryUploadDirectory = temporaryUploadDirectory();
+            Files.createDirectories(temporaryUploadDirectory);
+            stagedLogFile = Files.createTempFile(temporaryUploadDirectory, "upload-", ".log");
+            Files.copy(logInputStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
+            SessionAnalysisResult analysisResult = SessionAnalysis.parse(sessionId, analysisSessionName, stagedLogFile);
 
-            return persistReport(session, parsed, workspaceId);
+            return saveReportAndUpdateSession(session, analysisResult, workspaceId);
         } catch (IOException ioException) {
             log.error("Failed to stage or read upload [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
+
             sessionRepository.update(session.failed());
-            return new UploadResult.StorageFailed(sessionId);
-        } catch (SessionParseException sessionParseException) {
-            if (causedByIOException(sessionParseException)) {
-                log.error("Failed to read staged log [STORAGE_ERROR]: sessionId={}", sessionId, sessionParseException);
+
+            throw new StorageFailedException(sessionId, ioException);
+        } catch (SessionParseException parseException) {
+            if (hasIOExceptionCause(parseException)) {
+                log.error("Failed to read staged log [STORAGE_ERROR]: sessionId={}", sessionId, parseException);
                 sessionRepository.update(session.failed());
-                return new UploadResult.StorageFailed(sessionId);
+                throw new StorageFailedException(sessionId, parseException);
             }
-            log.warn("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, sessionParseException);
+            log.error("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, parseException);
+
             sessionRepository.update(session.failed());
-            return new UploadResult.InvalidLog(sessionId, sanitizedParseReason(sessionParseException.getMessage(), tempLog, filename));
-        } catch (RuntimeException runtimeException) {
-            log.error("Unexpected failure during upload [STORAGE_ERROR]: sessionId={}", sessionId, runtimeException);
+
+            throw new InvalidLogFileException(sessionId, sanitizeParseErrorMessage(parseException.getMessage(), stagedLogFile, originalFilename));
+        } catch (StorageFailedException | SessionMissingException uploadException) {
+            throw uploadException;
+        } catch (Exception exception) {
+            log.error("Unexpected unpredicted exception during upload: sessionId={}, type={}, message={}",
+                sessionId, exception.getClass().getName(), exception.getMessage(), exception);
+
             deleteSessionFiles(sessionId);
             sessionRepository.update(session.failed());
-            throw runtimeException;
+
+            throw (RuntimeException) exception;
         } finally {
-            deleteSilently(tempLog);
+            deleteTemporaryFile(stagedLogFile);
         }
     }
 
-    private UploadResult persistReport(Session session, SessionAnalysisResult parsed, String workspaceId) {
+    private SessionResponse saveReportAndUpdateSession(Session session, SessionAnalysisResult analysisResult, String workspaceId) {
         String sessionId = session.getId();
 
         Path reportFile;
-        long reportSize;
+        long reportFileSize;
 
         try {
-            reportFile = workspaceFileStore.save(sessionId, FileSlot.REPORT, reportSerializer, parsed.report());
-            reportSize = Files.size(reportFile);
+            reportFile = workspaceFileStore.save(sessionId, FileSlot.REPORT, reportSerializer, analysisResult.report());
+            reportFileSize = Files.size(reportFile);
         } catch (IOException ioException) {
             log.error("Failed to serialise report [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
+
             deleteSessionFiles(sessionId);
             sessionRepository.update(session.failed());
-            return new UploadResult.StorageFailed(sessionId);
+
+            throw new StorageFailedException(sessionId, ioException);
         }
 
-        Session toPersist = parsed.session().toBuilder()
+        Session analyzed = analysisResult.session();
+        Session updatedSession = Session.builder()
+            .id(analyzed.getId())
+            .name(analyzed.getName())
+            .state(analyzed.getState())
+            .status(analyzed.getStatus())
             .workspaceId(workspaceId)
             .createdAt(session.getCreatedAt())
             .reportPath(workspaceFileStore.relativePath(sessionId, FileSlot.REPORT))
-            .reportSize(reportSize)
+            .reportFileSize(reportFileSize)
             .build();
 
-        if (sessionRepository.update(toPersist).isEmpty()) {
+        if (sessionRepository.update(updatedSession).isEmpty()) {
             deleteSessionFiles(sessionId);
-            return new UploadResult.SessionMissing(sessionId);
+            throw new SessionMissingException(sessionId);
         }
 
-        log.info("Session processed: sessionId={}, status={}, reportSize={}", sessionId, toPersist.getStatus(), reportSize);
-        return new UploadResult.Accepted(SessionResponse.of(toPersist, parsed.warning(), null));
+        return new SessionResponse(updatedSession);
     }
 
     private void deleteSessionFiles(String sessionId) {
         try {
             workspaceFileStore.deleteSession(sessionId);
         } catch (RuntimeException exception) {
-            log.warn("Failed to clean up session files: sessionId={}", sessionId, exception);
+            log.error("Failed to clean up session files: sessionId={}", sessionId, exception);
         }
     }
 
-    private static void deleteSilently(Path path) {
-        if (path == null) return;
+    private static void deleteTemporaryFile(Path temporaryFile) {
+        if (temporaryFile == null) return;
 
         try {
-            Files.deleteIfExists(path);
+            Files.deleteIfExists(temporaryFile);
         } catch (IOException exception) {
-            log.error("Failed to delete session [STORAGE_ERROR]: path={}", path, exception);
+            log.error("Failed to delete session [STORAGE_ERROR]: temporaryFile={}", temporaryFile, exception);
         }
     }
 
-    private static boolean causedByIOException(Throwable failure) {
+    private static boolean hasIOExceptionCause(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof IOException) return true;
         }
         return false;
     }
 
-    private static String sanitizedParseReason(String detail, Path tempLog, String filename) {
-        if (detail == null || detail.isBlank()) return "Log could not be parsed";
+    private static String sanitizeParseErrorMessage(String parseErrorMessage, Path stagedLogFile, String originalFilename) {
+        if (parseErrorMessage == null || parseErrorMessage.isBlank()) return "Log could not be analyzed";
 
-        if (tempLog != null) {
-            String displayName = filename == null || filename.isBlank() ? "uploaded log" : filename;
-            detail = detail.replace(tempLog.toString(), displayName);
+        if (stagedLogFile != null) {
+            String displayFilename = originalFilename == null || originalFilename.isBlank() ? "uploaded log" : originalFilename;
+            parseErrorMessage = parseErrorMessage.replace(stagedLogFile.toString(), displayFilename);
 
         }
-        return detail;
+        return parseErrorMessage;
     }
 }

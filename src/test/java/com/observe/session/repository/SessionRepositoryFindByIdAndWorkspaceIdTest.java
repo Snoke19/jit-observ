@@ -55,13 +55,12 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
         workspaceId = workspace.id().toString();
     }
 
-    private Session newPendingSession() {
+    private Session.SessionBuilder newPendingSession() {
         return Session.builder()
             .id(UUID.randomUUID().toString())
             .name("test-session")
             .createdAt(Instant.now())
-            .state(Session.State.PENDING)
-            .build();
+                .state(Session.State.PENDING);
     }
 
     @Test
@@ -73,7 +72,7 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
             .id()
             .toString();
 
-        Session session = newPendingSession();
+        Session session = newPendingSession().build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
         assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId(), otherWorkspaceId)).isEmpty();
@@ -86,7 +85,7 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
 
     @Test
     void test_returns_empty_for_unknown_workspace() {
-        Session session = newPendingSession();
+        Session session = newPendingSession().build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
         assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId(), UUID.randomUUID().toString())).isEmpty();
@@ -108,12 +107,12 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
 
     @Test
     void test_returns_session_with_all_fields() {
-        Session session = newPendingSession().toBuilder()
+        Session session = newPendingSession()
             .name("my-session")
             .createdAt(Instant.parse("2026-01-01T10:00:00Z"))
             .status(Session.Status.WARN)
             .reportPath("/reports/r.pb")
-            .reportSize(1024L)
+                .reportFileSize(1024L)
             .build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
@@ -126,13 +125,13 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
         assertThat(loaded.getStatus()).isEqualTo(Session.Status.WARN);
         assertThat(loaded.getCreatedAt()).isEqualTo(Instant.parse("2026-01-01T10:00:00Z"));
         assertThat(loaded.getReportPath()).isEqualTo("/reports/r.pb");
-        assertThat(loaded.getReportSize()).isEqualTo(1024L);
+        assertThat(loaded.getReportFileSize()).isEqualTo(1024L);
     }
 
     @Test
     void test_returns_only_requested_session_when_multiple_exist() {
-        Session first = newPendingSession();
-        Session second = newPendingSession();
+        Session first = newPendingSession().build();
+        Session second = newPendingSession().build();
         sessionRepository.save(first, workspaceId).orElseThrow();
         sessionRepository.save(second, workspaceId).orElseThrow();
 

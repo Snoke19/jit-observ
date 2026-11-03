@@ -39,7 +39,7 @@ public final class ApiServer {
     }
 
     public ApiServer(Path databasePath, Path storeRoot) throws SQLException, IOException {
-        Files.createDirectories(SessionService.uploadDirectory());
+        Files.createDirectories(SessionService.temporaryUploadDirectory());
         this.context = new ApplicationContext(databasePath, storeRoot);
         this.app = buildApp(context);
     }
@@ -97,7 +97,7 @@ public final class ApiServer {
     private static void configureHttp(JavalinConfig config) {
         // Applies to Context.body() reads, not Jetty multipart parsing.
         config.http.maxRequestSize = MAX_REQUEST_BYTES;
-        config.jetty.multipartConfig.cacheDirectory(SessionService.uploadDirectory().toString());
+        config.jetty.multipartConfig.cacheDirectory(SessionService.temporaryUploadDirectory().toString());
         config.jetty.multipartConfig.maxFileSize(100, SizeUnit.MB);
         config.jetty.multipartConfig.maxInMemoryFileSize(10, SizeUnit.MB);
         config.jetty.multipartConfig.maxTotalRequestSize(100, SizeUnit.MB);

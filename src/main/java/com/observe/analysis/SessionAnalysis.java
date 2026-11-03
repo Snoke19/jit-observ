@@ -91,7 +91,7 @@ public final class SessionAnalysis {
             .status(status)
             .build();
 
-        return new SessionAnalysisResult(session, report, warning);
+        return new SessionAnalysisResult(session, report);
     }
 
     private static String computeWarning(ParserInfo info, List<String> configurationWarnings, List<String> messages) {

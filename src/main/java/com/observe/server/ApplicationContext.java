@@ -2,8 +2,8 @@ package com.observe.server;
 
 import com.observe.session.SessionController;
 import com.observe.session.SessionService;
-import com.observe.session.StartupReconciliation;
 import com.observe.session.repository.SessionRepository;
+import com.observe.shared.StartupReconciliation;
 import com.observe.shared.io.ExclusiveFileLock;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -55,7 +55,11 @@ public final class ApplicationContext {
             reconcile(sessionRepository, store, reportSerializer);
 
             SessionService sessionService = new SessionService(
-                store, reportSerializer, sessionRepository, workspaceRepository);
+                    reportSerializer,
+                    sessionRepository,
+                    store,
+                    workspaceRepository
+            );
             WorkspaceService workspaceService = new WorkspaceService(workspaceRepository, store);
 
             this.sessionController = new SessionController(sessionService);
