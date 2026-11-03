@@ -191,14 +191,14 @@ public class SessionService {
 
         Session analyzed = analysisResult.session();
         Session updatedSession = Session.builder()
-                .id(analyzed.getId())
-                .name(analyzed.getName())
-                .state(analyzed.getState())
-                .status(analyzed.getStatus())
+            .id(analyzed.getId())
+            .name(analyzed.getName())
+            .state(analyzed.getState())
+            .status(analyzed.getStatus())
             .workspaceId(workspaceId)
             .createdAt(session.getCreatedAt())
             .reportPath(workspaceFileStore.relativePath(sessionId, FileSlot.REPORT))
-                .reportFileSize(reportFileSize)
+            .reportFileSize(reportFileSize)
             .build();
 
         if (sessionRepository.update(updatedSession).isEmpty()) {

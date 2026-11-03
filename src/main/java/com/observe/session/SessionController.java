@@ -5,7 +5,6 @@ import com.observe.session.dto.SessionResponse;
 import com.observe.session.model.Session;
 import com.observe.shared.web.ApiError;
 import com.observe.shared.web.ApiErrorCode;
-import com.observe.util.FileUtil;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
 import io.javalin.http.UploadedFile;
@@ -13,6 +12,8 @@ import io.javalin.http.UploadedFile;
 import java.util.Optional;
 
 public final class SessionController {
+
+    private static final int MAX_UPLOAD_FILENAME_LENGTH = 255;
 
     private final SessionService sessionService;
 
@@ -31,7 +32,7 @@ public final class SessionController {
     private void create(Context ctx) {
         sessionService.create(ctx.pathParam("workspaceId"))
             .ifPresentOrElse(
-                    session -> ctx.status(201).json(new SessionResponse(session)),
+                session -> ctx.status(201).json(new SessionResponse(session)),
                 () -> ctx.status(404).json(ApiError.of(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"))
             );
     }
@@ -48,14 +49,14 @@ public final class SessionController {
 
         final String filename;
         try {
-            filename = FileUtil.validateFilename(uploaded.filename());
+            filename = validateFilename(uploaded.filename());
         } catch (IllegalArgumentException e) {
             ctx.status(400).json(ApiError.of(ApiErrorCode.INVALID_REQUEST, e.getMessage()));
             return;
         }
 
         SessionResponse result = uploaded.contentAndClose(in ->
-                sessionService.uploadLog(workspaceId, sessionId, in, filename));
+            sessionService.uploadLog(workspaceId, sessionId, in, filename));
 
         ctx.status(200).json(result);
     }
@@ -89,8 +90,7 @@ public final class SessionController {
     }
 
     private void deleteById(Context ctx) {
-        boolean removed = sessionService.delete(
-            ctx.pathParam("id"), ctx.pathParam("workspaceId"));
+        boolean removed = sessionService.delete(ctx.pathParam("id"), ctx.pathParam("workspaceId"));
 
         if (!removed) {
             ctx.status(404).json(ApiError.of(ApiErrorCode.SESSION_NOT_FOUND, "No such session"));
@@ -100,4 +100,15 @@ public final class SessionController {
         ctx.status(204);
     }
 
+    private static String validateFilename(String filename) {
+        if (filename == null || filename.isBlank()) {
+            return null;
+        }
+
+        if (filename.length() > MAX_UPLOAD_FILENAME_LENGTH) {
+            throw new IllegalArgumentException("log filename must be at most " + MAX_UPLOAD_FILENAME_LENGTH + " characters");
+        }
+
+        return filename;
+    }
 }
