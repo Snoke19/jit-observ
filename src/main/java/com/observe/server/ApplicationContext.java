@@ -55,7 +55,11 @@ public final class ApplicationContext {
             reconcile(sessionRepository, store, reportSerializer);
 
             SessionService sessionService = new SessionService(
-                store, reportSerializer, sessionRepository, workspaceRepository);
+                    reportSerializer,
+                    sessionRepository,
+                    store,
+                    workspaceRepository
+            );
             WorkspaceService workspaceService = new WorkspaceService(workspaceRepository, store);
 
             this.sessionController = new SessionController(sessionService);

@@ -59,13 +59,13 @@ class StartupReconciliationTest {
         }
     }
 
-    private Session newPendingSession() {
+    private Session buildSession() {
         return Session.builder()
-            .id(UUID.randomUUID().toString())
-            .name("session")
-            .createdAt(Instant.now())
-            .state(Session.State.PENDING)
-            .build();
+                .id(UUID.randomUUID().toString())
+                .name("session")
+                .createdAt(Instant.now())
+                .state(Session.State.PENDING)
+                .build();
     }
 
     @BeforeEach
@@ -91,16 +91,23 @@ class StartupReconciliationTest {
     }
 
     private Session savePendingSession() {
-        Session session = newPendingSession();
+        Session session = buildSession();
         sessions.save(session, workspaceId).orElseThrow();
         return session;
     }
 
     private Session saveDoneSession() {
-        Session session = savePendingSession();
-        sessions.update(session.toBuilder().state(Session.State.DONE).status(Session.Status.OK).build())
-            .orElseThrow();
-        return session;
+        Session pending = buildSession();
+        sessions.save(pending, workspaceId).orElseThrow();
+        Session done = Session.builder()
+                .id(pending.getId())
+                .name(pending.getName())
+                .createdAt(pending.getCreatedAt())
+                .state(Session.State.DONE)
+                .status(Session.Status.OK)
+                .build();
+        sessions.update(done).orElseThrow();
+        return done;
     }
 
     private StartupReconciliation reconciliation() {
@@ -135,7 +142,7 @@ class StartupReconciliationTest {
         assertThat(store.find(session.getId(), FileSlot.REPORT)).isPresent();
         assertThat(report.tempFilesRemoved()).isEqualTo(1);
         assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow().getState())
-            .isEqualTo(Session.State.DONE);
+                .isEqualTo(Session.State.DONE);
     }
 
     @Test
@@ -177,7 +184,7 @@ class StartupReconciliationTest {
         StartupReconciliation.Report report = reconciliation().run();
 
         assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow().getState())
-            .isEqualTo(Session.State.DONE);
+                .isEqualTo(Session.State.DONE);
         assertThat(report).isEqualTo(new StartupReconciliation.Report(1, 0, 0, 0));
     }
 
@@ -185,7 +192,12 @@ class StartupReconciliationTest {
     @DisplayName("session left RUNNING by a crash is marked FAILED")
     void test_running_session_is_marked_failed() {
         Session session = savePendingSession();
-        sessions.update(session.toBuilder().state(Session.State.RUNNING).build()).orElseThrow();
+        sessions.update(Session.builder()
+                .id(session.getId())
+                .name(session.getName())
+                .createdAt(session.getCreatedAt())
+                .state(Session.State.RUNNING)
+                .build()).orElseThrow();
 
         StartupReconciliation.Report report = reconciliation().run();
 
@@ -205,7 +217,7 @@ class StartupReconciliationTest {
 
         assertThat(store.find(session.getId(), FileSlot.REPORT)).isEmpty();
         assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow().getState())
-            .isEqualTo(Session.State.PENDING);
+                .isEqualTo(Session.State.PENDING);
         assertThat(report.sessionsMarkedFailed()).isZero();
     }
 }

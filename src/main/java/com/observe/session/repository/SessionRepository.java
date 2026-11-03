@@ -39,7 +39,7 @@ public final class SessionRepository {
             ps.setString(5, enumName(session.getStatus()));
             ps.setLong(6, session.getCreatedAt().toEpochMilli());
             ps.setString(7, session.getReportPath());
-            setLong(ps, 8, session.getReportSize());
+            setLong(ps, 8, session.getReportFileSize());
         });
 
         if (affected != 1) {
@@ -48,7 +48,8 @@ public final class SessionRepository {
         }
 
         log.debug("Session saved: workspaceId={}, sessionId={}", workspaceId, session.getId());
-        return Optional.of(session.toBuilder().workspaceId(workspaceId).build());
+
+        return Optional.of(session);
     }
 
     public Optional<Session> update(Session session) {
@@ -61,7 +62,7 @@ public final class SessionRepository {
             ps.setString(2, session.getState().name());
             ps.setString(3, enumName(session.getStatus()));
             ps.setString(4, session.getReportPath());
-            setLong(ps, 5, session.getReportSize());
+            setLong(ps, 5, session.getReportFileSize());
             ps.setString(6, session.getId());
         });
 
@@ -164,7 +165,7 @@ public final class SessionRepository {
             .status(parseStatus(rs.getString("status")))
             .createdAt(Instant.ofEpochMilli(rs.getLong("created_at")))
             .reportPath(rs.getString("report_path"))
-            .reportSize(getReportSize(rs))
+                .reportFileSize(getReportSize(rs))
             .build();
     }
 

@@ -59,18 +59,17 @@ public class SessionRepositorySaveTest {
         workspaceId = workspace.id().toString();
     }
 
-    private Session newPendingSession() {
+    private Session.SessionBuilder newPendingSession() {
         return Session.builder()
             .id(UUID.randomUUID().toString())
             .name("test-session")
             .createdAt(Instant.now())
-            .state(Session.State.PENDING)
-            .build();
+                .state(Session.State.PENDING);
     }
 
     @Test
     void test_persists_session_with_pending_state() {
-        Session session = newPendingSession();
+        Session session = newPendingSession().build();
 
         Optional<Session> saved = sessionRepository.save(session, workspaceId);
 
@@ -82,7 +81,7 @@ public class SessionRepositorySaveTest {
 
     @Test
     void test_persisted_session_can_be_loaded_back() {
-        Session session = newPendingSession();
+        Session session = newPendingSession().build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
@@ -94,7 +93,7 @@ public class SessionRepositorySaveTest {
 
     @Test
     void test_throws_when_workspace_does_not_exist() {
-        Session session = newPendingSession();
+        Session session = newPendingSession().build();
         assertThatThrownBy(() -> sessionRepository.save(session, UUID.randomUUID().toString()))
             .isInstanceOf(RepositoryException.class)
             .hasMessageContaining("Update failed");
@@ -102,7 +101,7 @@ public class SessionRepositorySaveTest {
 
     @Test
     void test_throws_on_duplicate_id() {
-        Session session = newPendingSession();
+        Session session = newPendingSession().build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
         Session duplicate = Session.builder()
@@ -124,7 +123,7 @@ public class SessionRepositorySaveTest {
 
     @Test
     void test_rejects_null_workspace_id() {
-        Session session = newPendingSession();
+        Session session = newPendingSession().build();
         assertThatThrownBy(() -> sessionRepository.save(session, null))
             .isInstanceOf(NullPointerException.class)
             .hasMessageContaining("workspaceId");
@@ -144,7 +143,7 @@ public class SessionRepositorySaveTest {
 
     @Test
     void test_rejects_null_created_at() {
-        Session session = newPendingSession().toBuilder()
+        Session session = newPendingSession()
             .createdAt(null)
             .build();
 
@@ -156,7 +155,7 @@ public class SessionRepositorySaveTest {
     @Test
     void test_persists_created_at() {
         Instant createdAt = Instant.parse("2026-01-01T10:00:00Z");
-        Session session = newPendingSession().toBuilder()
+        Session session = newPendingSession()
             .createdAt(createdAt)
             .build();
 
@@ -168,10 +167,10 @@ public class SessionRepositorySaveTest {
 
     @Test
     void test_persists_optional_fields() {
-        Session session = newPendingSession().toBuilder()
+        Session session = newPendingSession()
             .status(Session.Status.WARN)
             .reportPath("/reports/test.pb")
-            .reportSize(1024L)
+                .reportFileSize(1024L)
             .build();
 
         sessionRepository.save(session, workspaceId).orElseThrow();
@@ -179,7 +178,7 @@ public class SessionRepositorySaveTest {
 
         assertThat(loaded.getStatus()).isEqualTo(Session.Status.WARN);
         assertThat(loaded.getReportPath()).isEqualTo("/reports/test.pb");
-        assertThat(loaded.getReportSize()).isEqualTo(1024L);
+        assertThat(loaded.getReportFileSize()).isEqualTo(1024L);
     }
 
     @Test
@@ -195,10 +194,10 @@ public class SessionRepositorySaveTest {
 
     @Test
     void test_persists_session_with_null_optional_fields() {
-        Session session = newPendingSession().toBuilder()
+        Session session = newPendingSession()
             .status(null)
             .reportPath(null)
-            .reportSize(null)
+                .reportFileSize(null)
             .build();
 
         sessionRepository.save(session, workspaceId).orElseThrow();
@@ -207,12 +206,12 @@ public class SessionRepositorySaveTest {
 
         assertThat(loaded.getStatus()).isNull();
         assertThat(loaded.getReportPath()).isNull();
-        assertThat(loaded.getReportSize()).isNull();
+        assertThat(loaded.getReportFileSize()).isNull();
     }
 
     @Test
     void test_persists_null_name() {
-        Session session = newPendingSession().toBuilder().name(null).build();
+        Session session = newPendingSession().name(null).build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
@@ -221,7 +220,7 @@ public class SessionRepositorySaveTest {
 
     @Test
     void test_persists_non_null_name() {
-        Session session = newPendingSession().toBuilder().name("smoke-test").build();
+        Session session = newPendingSession().name("smoke-test").build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
@@ -231,11 +230,12 @@ public class SessionRepositorySaveTest {
     @Test
     void test_returned_session_preserves_all_original_fields() {
         Instant createdAt = Instant.parse("2026-03-01T08:00:00Z");
-        Session session = newPendingSession().toBuilder()
+        Session session = newPendingSession()
             .createdAt(createdAt)
             .status(Session.Status.WARN)
             .reportPath("/reports/x.pb")
-            .reportSize(512L)
+                .reportFileSize(512L)
+                .workspaceId(workspaceId)
             .build();
 
         Session saved = sessionRepository.save(session, workspaceId).orElseThrow();
@@ -246,14 +246,23 @@ public class SessionRepositorySaveTest {
         assertThat(saved.getCreatedAt()).isEqualTo(createdAt);
         assertThat(saved.getStatus()).isEqualTo(Session.Status.WARN);
         assertThat(saved.getReportPath()).isEqualTo("/reports/x.pb");
-        assertThat(saved.getReportSize()).isEqualTo(512L);
+        assertThat(saved.getReportFileSize()).isEqualTo(512L);
         assertThat(saved.getWorkspaceId()).isEqualTo(workspaceId);
+    }
+
+    @Test
+    void test_save_does_not_mutate_input_session() {
+        Session session = newPendingSession().build();
+
+        sessionRepository.save(session, workspaceId).orElseThrow();
+
+        assertThat(session.getWorkspaceId()).isNull();
     }
 
     @ParameterizedTest
     @EnumSource(Session.State.class)
     void test_persists_all_states(Session.State state) {
-        Session session = newPendingSession().toBuilder().state(state).build();
+        Session session = newPendingSession().state(state).build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
@@ -263,7 +272,7 @@ public class SessionRepositorySaveTest {
     @ParameterizedTest
     @EnumSource(Session.Status.class)
     void test_persists_all_statuses(Session.Status status) {
-        Session session = newPendingSession().toBuilder().status(status).build();
+        Session session = newPendingSession().status(status).build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
@@ -272,16 +281,16 @@ public class SessionRepositorySaveTest {
 
     @Test
     void test_persists_report_size_zero() {
-        Session session = newPendingSession().toBuilder().reportSize(0L).build();
+        Session session = newPendingSession().reportFileSize(0L).build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
-        assertThat(loaded.getReportSize()).isEqualTo(0L);
+        assertThat(loaded.getReportFileSize()).isEqualTo(0L);
     }
 
     @Test
     void test_throws_when_workspace_id_is_empty_string() {
-        Session session = newPendingSession();
+        Session session = newPendingSession().build();
         assertThatThrownBy(() -> sessionRepository.save(session, ""))
             .isInstanceOf(RepositoryException.class)
             .hasMessageContaining("Update failed");
@@ -292,7 +301,7 @@ public class SessionRepositorySaveTest {
         Instant withNanos = Instant.parse("2026-06-15T12:00:00.123456789Z");
         Instant truncated = Instant.ofEpochMilli(withNanos.toEpochMilli());
 
-        Session session = newPendingSession().toBuilder().createdAt(withNanos).build();
+        Session session = newPendingSession().createdAt(withNanos).build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();

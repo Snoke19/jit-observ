@@ -358,7 +358,7 @@ class ApiIntegrationTest {
     void oversizedMultipartDoesNotClaimOrLeak() throws Exception {
         String workspaceId = createWorkspace("oversize-" + UUID.randomUUID());
         String sessionId = createSession(workspaceId);
-        Path uploads = SessionService.uploadDirectory();
+        Path uploads = SessionService.temporaryUploadDirectory();
         Set<Path> before;
         try (var paths = Files.list(uploads)) {
             before = paths.collect(Collectors.toSet());

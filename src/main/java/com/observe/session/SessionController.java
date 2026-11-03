@@ -31,7 +31,7 @@ public final class SessionController {
     private void create(Context ctx) {
         sessionService.create(ctx.pathParam("workspaceId"))
             .ifPresentOrElse(
-                session -> ctx.status(201).json(SessionResponse.of(session)),
+                    session -> ctx.status(201).json(new SessionResponse(session)),
                 () -> ctx.status(404).json(ApiError.of(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"))
             );
     }
@@ -55,20 +55,20 @@ public final class SessionController {
         }
 
         SessionResponse result = uploaded.contentAndClose(in ->
-            sessionService.upload(workspaceId, sessionId, in, filename));
+                sessionService.uploadLog(workspaceId, sessionId, in, filename));
 
         ctx.status(200).json(result);
     }
 
     private void getAll(Context ctx) {
-        ctx.json(sessionService.findAllByWorkspaceId(ctx.pathParam("workspaceId")));
+        ctx.json(sessionService.findSummariesByWorkspaceId(ctx.pathParam("workspaceId")));
     }
 
     private void getParserInfo(Context ctx) {
         String workspaceId = ctx.pathParam("workspaceId");
         String sessionId = ctx.pathParam("id");
 
-        Optional<Session> session = sessionService.findByIdAndWorkspaceId(sessionId, workspaceId);
+        Optional<Session> session = sessionService.find(sessionId, workspaceId);
         if (session.isEmpty()) {
             ctx.status(404).json(ApiError.of(ApiErrorCode.SESSION_NOT_FOUND, "No such session"));
             return;
@@ -89,7 +89,7 @@ public final class SessionController {
     }
 
     private void deleteById(Context ctx) {
-        boolean removed = sessionService.deleteByIdAndWorkspaceId(
+        boolean removed = sessionService.delete(
             ctx.pathParam("id"), ctx.pathParam("workspaceId"));
 
         if (!removed) {
