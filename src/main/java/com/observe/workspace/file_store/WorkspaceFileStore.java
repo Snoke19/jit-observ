@@ -1,6 +1,7 @@
 package com.observe.workspace.file_store;
 
 import com.observe.analysis.model.AnalysisReport;
+import com.observe.shared.io.ExclusiveFileLock;
 import com.observe.workspace.file_store.serialization.ReportSerializer;
 import lombok.extern.slf4j.Slf4j;
 
@@ -13,11 +14,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Slf4j
 public final class WorkspaceFileStore implements Closeable {
 
+    private static final String LOCK_FILE = ".jit-observ.lock";
+
     private final Path root;
     private final boolean ownsRoot;
     private final Thread shutdownHook;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final Object promotionLock = new Object();
+    private final ExclusiveFileLock lock;
 
     private WorkspaceFileStore(Path root, boolean ownsRoot) throws IOException {
         this.root = root.toAbsolutePath().normalize();
@@ -25,8 +29,11 @@ public final class WorkspaceFileStore implements Closeable {
 
         Files.createDirectories(this.root);
 
+        // One process owns a data directory: reconciliation and uploads assume no concurrent writer.
+        this.lock = ExclusiveFileLock.acquire(this.root.resolve(LOCK_FILE));
+
         if (ownsRoot) {
-            this.shutdownHook = new Thread(this::doCleanup, "workspace-cleanup-" + this.root.getFileName());
+            this.shutdownHook = new Thread(this::close, "workspace-cleanup-" + this.root.getFileName());
             Runtime.getRuntime().addShutdownHook(this.shutdownHook);
         } else {
             this.shutdownHook = null;
@@ -110,6 +117,7 @@ public final class WorkspaceFileStore implements Closeable {
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
+            lock.close();
             doCleanup();
             tryDeregisterShutdownHook();
         }

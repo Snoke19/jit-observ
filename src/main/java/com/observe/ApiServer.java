@@ -16,6 +16,7 @@ import io.javalin.http.HttpStatus;
 import io.javalin.json.JavalinJackson;
 import io.javalin.plugin.bundled.CorsPlugin;
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.jetty.server.handler.GracefulHandler;
 import org.slf4j.bridge.SLF4JBridgeHandler;
 
 import java.io.IOException;
@@ -31,6 +32,7 @@ public final class ApiServer {
     private static final long MAX_REQUEST_BYTES = 256L * 1024 * 1024;
 
     private final Javalin app;
+    private final ApplicationContext context;
 
     public ApiServer() throws SQLException, IOException {
         this(Path.of("data", "jit-observ.db"), Path.of("data", "workspaces"));
@@ -38,8 +40,8 @@ public final class ApiServer {
 
     public ApiServer(Path databasePath, Path storeRoot) throws SQLException, IOException {
         Files.createDirectories(SessionService.uploadDirectory());
-        ApplicationContext ctx = new ApplicationContext(databasePath, storeRoot);
-        this.app = buildApp(ctx);
+        this.context = new ApplicationContext(databasePath, storeRoot);
+        this.app = buildApp(context);
     }
 
     public void start(int port) {
@@ -56,7 +58,11 @@ public final class ApiServer {
     }
 
     public void stop() {
-        app.stop();
+        try {
+            app.stop();
+        } finally {
+            context.close();
+        }
     }
 
     public static void main(String[] args) throws SQLException, IOException {
@@ -95,6 +101,11 @@ public final class ApiServer {
         config.jetty.multipartConfig.maxFileSize(100, SizeUnit.MB);
         config.jetty.multipartConfig.maxInMemoryFileSize(10, SizeUnit.MB);
         config.jetty.multipartConfig.maxTotalRequestSize(100, SizeUnit.MB);
+        // Let in-flight requests (uploads) finish before stop() closes the store and releases the locks.
+        config.jetty.modifyServer(server -> {
+            server.setStopTimeout(30_000);
+            server.setHandler(new GracefulHandler(server.getHandler()));
+        });
     }
 
     private static void configureCors(JavalinConfig config, List<String> origins) {

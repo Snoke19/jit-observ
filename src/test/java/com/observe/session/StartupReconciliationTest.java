@@ -12,6 +12,7 @@ import com.observe.workspace.file_store.WorkspaceFileStore;
 import com.observe.workspace.file_store.serialization.ReportSerializer;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -81,6 +82,11 @@ class StartupReconciliationTest {
 
         Workspace workspace = workspaces.save("test-workspace", null).orElseThrow();
         workspaceId = workspace.id().toString();
+    }
+
+    @AfterEach
+    void tearDown() {
+        store.close();
     }
 
     private Session savePendingSession() {

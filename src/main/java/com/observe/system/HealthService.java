@@ -30,7 +30,8 @@ public final class HealthService {
 
     private boolean checkDatabase() {
         try {
-            jdbc.query("SELECT 1", ps -> {
+            // Schema presence, not just connectivity: SQLite recreates a deleted database file on connect.
+            jdbc.query("SELECT 1 FROM workspaces LIMIT 1", ps -> {
             }, rs -> null);
             return true;
         } catch (RuntimeException e) {

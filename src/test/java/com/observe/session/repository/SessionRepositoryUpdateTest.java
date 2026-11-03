@@ -99,6 +99,26 @@ public class SessionRepositoryUpdateTest {
     }
 
     @Test
+    void test_claimed_session_can_be_completed_with_update() {
+        Session pending = newPendingSession();
+        sessionRepository.save(pending, workspaceId).orElseThrow();
+
+        assertThat(sessionRepository.claimForProcessing(pending.getId(), workspaceId)).isTrue();
+
+        Session done = pending.toBuilder()
+            .state(Session.State.DONE)
+            .status(Session.Status.OK)
+            .reportPath("report.ser")
+            .reportSize(10L)
+            .build();
+
+        assertThat(sessionRepository.update(done)).isPresent();
+        Session reloaded = sessionRepository.findByIdAndWorkspaceId(pending.getId(), workspaceId).orElseThrow();
+        assertThat(reloaded.getState()).isEqualTo(Session.State.DONE);
+        assertThat(reloaded.getReportPath()).isEqualTo("report.ser");
+    }
+
+    @Test
     void test_persists_name_update() {
         Session pending = newPendingSession().toBuilder().name("original").build();
         sessionRepository.save(pending, workspaceId).orElseThrow();

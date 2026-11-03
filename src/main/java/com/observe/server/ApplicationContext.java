@@ -4,6 +4,7 @@ import com.observe.session.SessionController;
 import com.observe.session.SessionService;
 import com.observe.session.StartupReconciliation;
 import com.observe.session.repository.SessionRepository;
+import com.observe.shared.io.ExclusiveFileLock;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
@@ -28,29 +29,53 @@ public final class ApplicationContext {
     private final SessionController sessionController;
     private final WorkspaceController workspaceController;
     private final HealthController healthController;
+    private final WorkspaceFileStore workspaceFileStore;
+    private final ExclusiveFileLock databaseLock;
 
     public ApplicationContext(Path databasePath, Path storeRoot) throws SQLException, IOException {
-        SqliteDataSource dataSource = new SqliteDataSource(databasePath);
-        dataSource.initialize();
-        try (Connection connection = dataSource.openConnection()) {
-            LiquibaseMigrator.migrate(connection);
+        Path database = databasePath.toAbsolutePath().normalize();
+        this.databaseLock = ExclusiveFileLock.acquire(
+            database.resolveSibling(database.getFileName() + ".lock"));
+
+        WorkspaceFileStore store = null;
+        try {
+            SqliteDataSource dataSource = new SqliteDataSource(database);
+            dataSource.initialize();
+            try (Connection connection = dataSource.openConnection()) {
+                LiquibaseMigrator.migrate(connection);
+            }
+
+            JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+            SessionRepository sessionRepository = new SessionRepository(jdbc);
+            WorkspaceRepository workspaceRepository = new WorkspaceRepository(jdbc, sessionRepository);
+            store = WorkspaceFileStore.atPath(storeRoot);
+            this.workspaceFileStore = store;
+            JavaReportSerializer reportSerializer = new JavaReportSerializer();
+
+            reconcile(sessionRepository, store, reportSerializer);
+
+            SessionService sessionService = new SessionService(
+                store, reportSerializer, sessionRepository, workspaceRepository);
+            WorkspaceService workspaceService = new WorkspaceService(workspaceRepository, store);
+
+            this.sessionController = new SessionController(sessionService);
+            this.workspaceController = new WorkspaceController(workspaceService);
+            this.healthController = new HealthController(new HealthService(jdbc, store));
+        } catch (SQLException | IOException | RuntimeException exception) {
+            if (store != null) {
+                store.close();
+            }
+            databaseLock.close();
+            throw exception;
         }
+    }
 
-        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-        SessionRepository sessionRepository = new SessionRepository(jdbc);
-        WorkspaceRepository workspaceRepository = new WorkspaceRepository(jdbc, sessionRepository);
-        WorkspaceFileStore workspaceFileStore = WorkspaceFileStore.atPath(storeRoot);
-        JavaReportSerializer reportSerializer = new JavaReportSerializer();
-
-        reconcile(sessionRepository, workspaceFileStore, reportSerializer);
-
-        SessionService sessionService = new SessionService(
-            workspaceFileStore, reportSerializer, sessionRepository, workspaceRepository);
-        WorkspaceService workspaceService = new WorkspaceService(workspaceRepository, workspaceFileStore);
-
-        this.sessionController = new SessionController(sessionService);
-        this.workspaceController = new WorkspaceController(workspaceService);
-        this.healthController = new HealthController(new HealthService(jdbc, workspaceFileStore));
+    public void close() {
+        try {
+            workspaceFileStore.close();
+        } finally {
+            databaseLock.close();
+        }
     }
 
     public void registerRoutes(RoutesConfig routes) {

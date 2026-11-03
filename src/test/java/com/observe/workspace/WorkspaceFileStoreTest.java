@@ -379,6 +379,36 @@ class WorkspaceFileStoreTest {
     }
 
     @Test
+    void test_second_store_for_same_directory_is_rejected() throws IOException {
+        Path dir = Files.createTempDirectory("lock-test-");
+        extraCleanup.add(dir);
+
+        try (WorkspaceFileStore ignored = WorkspaceFileStore.atPath(dir)) {
+            assertThrows(IOException.class, () -> WorkspaceFileStore.atPath(dir));
+        }
+
+        try (WorkspaceFileStore reopened = WorkspaceFileStore.atPath(dir)) {
+            assertTrue(Files.isDirectory(reopened.root()), "lock must be released on close");
+        }
+    }
+
+    @Test
+    void test_store_lock_is_exclusive_across_processes() throws Exception {
+        Path dir = Files.createTempDirectory("lock-process-test-");
+        extraCleanup.add(dir);
+
+        try (WorkspaceFileStore ignored = WorkspaceFileStore.atPath(dir)) {
+            ProcessResult blocked = runLockProbe(dir);
+            assertNotEquals(0, blocked.exitCode(), "second JVM must not acquire a held lock");
+            assertTrue(blocked.output().contains("LOCKED"), "unexpected probe output: " + blocked.output());
+        }
+
+        ProcessResult acquired = runLockProbe(dir);
+        assertEquals(0, acquired.exitCode(), "second JVM must acquire the released lock: " + acquired.output());
+        assertTrue(acquired.output().contains("ACQUIRED"), "unexpected probe output: " + acquired.output());
+    }
+
+    @Test
     void test_at_path_workspace_does_not_delete_root_on_close() throws IOException {
         Path dir = Files.createTempDirectory("at-path-test-");
         extraCleanup.add(dir);
@@ -546,6 +576,26 @@ class WorkspaceFileStoreTest {
 
     private static boolean isWindows() {
         return System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win");
+    }
+
+    private static ProcessResult runLockProbe(Path dir) throws Exception {
+        String java = Path.of(System.getProperty("java.home"), "bin", isWindows() ? "java.exe" : "java").toString();
+        Process process = new ProcessBuilder(
+            java, "-cp", System.getProperty("java.class.path"), LockProbe.class.getName(), dir.toString())
+            .redirectErrorStream(true)
+            .start();
+
+        boolean finished = process.waitFor(30, TimeUnit.SECONDS);
+        if (!finished) {
+            process.destroyForcibly();
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            fail("lock probe did not finish: " + output);
+        }
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        return new ProcessResult(process.exitValue(), output);
+    }
+
+    private record ProcessResult(int exitCode, String output) {
     }
 
     private static void deleteRecursively(Path dir) {

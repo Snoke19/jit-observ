@@ -1,7 +1,9 @@
 package com.observe.session;
 
+import com.observe.analysis.SessionAnalysis;
 import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.ParserInfo;
+import com.observe.exception.SessionParseException;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
@@ -13,15 +15,18 @@ import com.observe.workspace.file_store.WorkspaceFileStore;
 import com.observe.workspace.file_store.serialization.ReportSerializer;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.MockedStatic;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -31,6 +36,9 @@ import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mockStatic;
 
 @DisplayName("SessionService workspace ownership")
 class SessionServiceOwnershipTest {
@@ -47,16 +55,29 @@ class SessionServiceOwnershipTest {
     private String workspaceA;
     private String workspaceB;
 
+    private static final byte[] MINIMAL_LOG = """
+        <?xml version='1.0' encoding='UTF-8'?>
+        <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+        <vm_version>
+        <name>OpenJDK 64-Bit Server VM</name>
+        </vm_version>
+        </hotspot_log>
+        """.getBytes(StandardCharsets.UTF_8);
+
     private static final class RecordingSerializer implements ReportSerializer {
         int writes;
         int reads;
         boolean failWritesWithRuntimeException;
+        boolean failWritesWithIOException;
 
         @Override
         public void write(AnalysisReport report, OutputStream out) throws IOException {
             writes++;
             if (failWritesWithRuntimeException) {
                 throw new IllegalStateException("simulated serializer failure");
+            }
+            if (failWritesWithIOException) {
+                throw new IOException("simulated storage failure");
             }
             out.write(1);
         }
@@ -93,6 +114,11 @@ class SessionServiceOwnershipTest {
 
         workspaceA = saveWorkspace("workspace-a");
         workspaceB = saveWorkspace("workspace-b");
+    }
+
+    @AfterEach
+    void tearDown() {
+        store.close();
     }
 
     private String saveWorkspace(String name) {
@@ -153,7 +179,7 @@ class SessionServiceOwnershipTest {
 
         UploadResult failed = service.upload(workspaceA, session.getId(), broken, "x.log");
 
-        assertThat(failed).isInstanceOf(UploadResult.Failed.class);
+        assertThat(failed).isInstanceOf(UploadResult.StorageFailed.class);
         Session failedRow = sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow();
         assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
         assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
@@ -180,10 +206,62 @@ class SessionServiceOwnershipTest {
             }
         };
         assertThat(service.upload(workspaceA, session.getId(), broken, "broken.log"))
-            .isInstanceOf(UploadResult.Failed.class);
+            .isInstanceOf(UploadResult.StorageFailed.class);
         try (var paths = Files.list(uploads)) {
             assertThat(paths.collect(java.util.stream.Collectors.toSet())).isEqualTo(before);
         }
+    }
+
+    @Test
+    void reportWriteFailureIsStorageFailureAndCanBeRetried() {
+        Session session = savePendingSession(workspaceA);
+        serializer.failWritesWithIOException = true;
+
+        UploadResult failed = service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log");
+
+        assertThat(failed).isInstanceOf(UploadResult.StorageFailed.class);
+        Session failedRow = sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow();
+        assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
+        assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
+        assertThat(store.root().resolve(session.getId())).doesNotExist();
+
+        serializer.failWritesWithIOException = false;
+        assertThat(service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log"))
+            .isInstanceOf(UploadResult.Accepted.class);
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState())
+            .isEqualTo(Session.State.DONE);
+    }
+
+    @Test
+    void parseFailureRemainsInvalidLogAndCanBeRetried() {
+        Session session = savePendingSession(workspaceA);
+        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+                .thenThrow(new SessionParseException("invalid log"));
+
+            UploadResult result = service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log");
+            assertThat(result).isInstanceOf(UploadResult.InvalidLog.class);
+            assertThat(((UploadResult.InvalidLog) result).reason()).isEqualTo("invalid log");
+        }
+
+        Session failedRow = sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow();
+        assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
+        assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
+        assertThat(service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log"))
+            .isInstanceOf(UploadResult.Accepted.class);
+    }
+
+    @Test
+    void parserReadIOExceptionIsAStorageFailure() {
+        Session session = savePendingSession(workspaceA);
+        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+                .thenThrow(new SessionParseException("parser failed", new IOException("disk error")));
+            assertThat(service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log"))
+                .isInstanceOf(UploadResult.StorageFailed.class);
+        }
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState())
+            .isEqualTo(Session.State.FAILED);
     }
 
     @Test
@@ -202,15 +280,16 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
-    @DisplayName("two concurrent uploads to the same session: only the claim winner parses")
-    void test_concurrent_uploads_only_one_claims_the_session() throws Exception {
+    @DisplayName("a concurrent upload on a RUNNING session is rejected without waiting for the parse")
+    void test_concurrent_upload_is_rejected_while_running() throws Exception {
         Session session = savePendingSession(workspaceA);
 
         CountDownLatch copyStarted = new CountDownLatch(1);
         CountDownLatch releaseCopy = new CountDownLatch(1);
-        ExecutorService executor = Executors.newSingleThreadExecutor();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
 
         try (InputStream blocking = new InputStream() {
+            private final InputStream delegate = new ByteArrayInputStream(MINIMAL_LOG);
             private boolean started;
 
             @Override
@@ -228,7 +307,7 @@ class SessionServiceOwnershipTest {
                         throw new IOException("interrupted", e);
                     }
                 }
-                return -1;
+                return delegate.read();
             }
         }) {
             Future<UploadResult> first = executor.submit(
@@ -237,18 +316,16 @@ class SessionServiceOwnershipTest {
 
             assertThat(copyStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
-            UploadResult second = service.upload(
-                workspaceA, session.getId(),
-                new ByteArrayInputStream(new byte[0]), "second.log"
+            Future<UploadResult> second = executor.submit(
+                () -> service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "second.log")
             );
-
-            assertThat(second).isInstanceOf(UploadResult.NotPending.class);
-            assertThat(((UploadResult.NotPending) second).state())
-                .isEqualTo(Session.State.RUNNING);
 
             releaseCopy.countDown();
 
-            assertThat(first.get(10, TimeUnit.SECONDS)).isNotNull();
+            assertThat(first.get(10, TimeUnit.SECONDS)).isInstanceOf(UploadResult.Accepted.class);
+            UploadResult secondResult = second.get(10, TimeUnit.SECONDS);
+            assertThat(secondResult).isInstanceOf(UploadResult.NotPending.class);
+            assertThat(((UploadResult.NotPending) secondResult).state()).isEqualTo(Session.State.RUNNING);
         } finally {
             releaseCopy.countDown();
             executor.shutdownNow();

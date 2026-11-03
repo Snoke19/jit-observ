@@ -6,9 +6,10 @@
 # dependency jars, and the tracked lib/ JITWatch jar.
 #
 # Data (SQLite + report files) lives under /app/data. Persist it with:
-#   docker run -d -p 8080:8080 -v jit-observ-data:/app/data <image>
-# The server binds 0.0.0.0 inside the container (see ENTRYPOINT); the default
-# 127.0.0.1 loopback bind applies to bare-metal runs only.
+#   docker run -d -p 127.0.0.1:8080:8080 -v jit-observ-data:/app/data <image>
+# The API has no authentication or authorization. Publish only on host loopback
+# for local use. It binds 0.0.0.0 inside the container so Docker can route traffic;
+# that container bind does not restrict which host interfaces publish the port.
 
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /src

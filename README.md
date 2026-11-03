@@ -7,7 +7,7 @@ The current release target is **0.0.1-alpha**.
 
 The current application is a **Javalin REST API**. It accepts HotSpot `-XX:+LogCompilation` logs, parses them with
 **JITWatch 1.7.0**, builds a structured report, stores workspace/session metadata in **SQLite**, and persists the report
-as a **Protocol Buffers** binary file.
+using **Java object serialization** (`ObjectOutputStream`).
 
 The project is an observability tool, not an optimizer: it records JVM/JIT evidence so developers can inspect behavior
 and benchmark changes themselves.
@@ -131,7 +131,7 @@ conditional SQL update, so exactly one concurrent upload can claim a session. `D
 
 ## REST API
 
-The API is implemented with **Javalin 7.2.3**.
+The API is implemented with **Javalin 7.2.4**.
 
 | Method   | Endpoint                                                         | Purpose                                |
 |----------|------------------------------------------------------------------|----------------------------------------|
@@ -142,11 +142,13 @@ The API is implemented with **Javalin 7.2.3**.
 | `DELETE` | `/api/workspaces/{id}`                                           | Delete a workspace and its sessions    |
 | `POST`   | `/api/workspaces/{workspaceId}/sessions`                         | Create a session                       |
 | `GET`    | `/api/workspaces/{workspaceId}/sessions`                         | List sessions                          |
-| `GET`    | `/api/workspaces/{workspaceId}/sessions/{sessionId}`             | Get a session                          |
 | `DELETE` | `/api/workspaces/{workspaceId}/sessions/{sessionId}`             | Delete a session                       |
 | `POST`   | `/api/workspaces/{workspaceId}/sessions/{sessionId}/upload`      | Upload and synchronously parse a log   |
 | `GET`    | `/api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info` | Read the persisted `ParserInfo` report |
 | `GET`    | `/api/health`                                                    | Health/readiness endpoint              |
+
+There is no single-session GET endpoint. Use the session list for stored session summaries;
+session creation and upload return full session details.
 
 The authoritative API contract is [openapi.yaml](openapi.yaml).
 
@@ -165,7 +167,15 @@ Successful processing:
 7. update the session metadata/state;
 8. return the completed session with HTTP `200`.
 
-Failures are represented by the session becoming `FAILED` and an HTTP `422` response.
+Parsing is serialized because JITWatch 1.7 keeps parser state in static fields, and the session claim
+allows only one upload per session. Each concurrent upload still stages its own parser temp copy while
+it waits for its turn, so size temp storage for one copy per concurrent upload; Jetty's multipart cache
+holds one file per concurrent request as well.
+
+A parse failure returns HTTP `422 INVALID_LOG`; a staging or report-write storage failure returns
+HTTP `500 STORAGE_ERROR`. The session is marked `FAILED` and can be retried when its state update
+succeeds. If the session is gone when the report metadata is saved, the upload returns
+`404 SESSION_NOT_FOUND` and attempts to remove its report files.
 
 The session name uses the existing session name when present; otherwise the uploaded filename can become the display
 name. Server-local filesystem paths are not exposed through the API.
@@ -176,7 +186,7 @@ Nested session operations are always scoped to the workspace in the URL.
 
 A session belonging to workspace A cannot be accessed through workspace B's URL. Cross-workspace access returns `404`.
 
-This applies to session lookup, deletion, upload, and parser-info retrieval.
+This applies to session deletion, upload, and parser-info retrieval.
 
 ### Validation
 
@@ -209,6 +219,7 @@ Current error codes:
 - `SESSION_NOT_FOUND`
 - `SESSION_NOT_PENDING`
 - `INVALID_REQUEST`
+- `PAYLOAD_TOO_LARGE`
 - `INVALID_LOG`
 - `REPORT_READ_FAILED`
 - `STORAGE_ERROR`
@@ -231,8 +242,10 @@ streaming; Jetty enforces the multipart limits independently. The 100 MiB
 request limit includes all parts, boundaries and headers; therefore even a
 single file cannot reach its individual 100 MiB limit in a valid request. Logs
 at or above 100 MiB are not supported by this endpoint. Multipart parsing occurs
-before the session is claimed. The 100 MiB limit is retained pending product sizing guidance; allow
-for the multipart cache, a second staged copy, parser memory and concurrent
+before the session is claimed; exceeding a multipart size limit returns HTTP
+413 with code `PAYLOAD_TOO_LARGE`. A malformed multipart body or a missing
+boundary returns HTTP 400 with code `INVALID_REQUEST`. The 100 MiB limit is retained pending product
+sizing guidance; allow for the multipart cache, a second staged copy, parser memory and concurrent
 uploads when sizing temporary disk and heap.
 
 Jetty's multipart cache and staged parser inputs use `jit-observ-uploads` under
@@ -324,6 +337,14 @@ Workspace deletion removes its database data and associated session storage acco
 
 The server runs startup reconciliation against SQLite session metadata and report storage before it starts listening.
 
+Only one server process may use a database/report-root pair at a time. The database file and the report root each hold
+an
+exclusive OS lock for the process lifetime: `<database>.lock` next to the database and `.jit-observ.lock` inside the
+report root. Startup fails if another process already owns either lock, and also when the filesystem cannot take a lock
+at all (some network shares). This keeps reconciliation from marking an active
+process's sessions failed or deleting their reports, and keeps two processes from migrating or writing the same SQLite
+database.
+
 Reconciliation detects inconsistencies such as:
 
 - missing report files;
@@ -395,10 +416,18 @@ Example:
 
 ```bash
 docker build -t jit-observ .
-docker run -d --name jit-observ -p 8080:8080 -v jit-observ-data:/app/data jit-observ
+docker run -d --name jit-observ -p 127.0.0.1:8080:8080 -v jit-observ-data:/app/data jit-observ
 ```
 
-The container entry point intentionally uses `0.0.0.0`; bare-metal execution defaults to loopback.
+The API has **no authentication or authorization**: anyone who can reach it can read and delete
+workspace data or upload logs. CORS controls browser access, not direct HTTP requests, and is not an
+access control. The example publishes port 8080 on host loopback for local use; local processes and
+other clients with network access to the container may still reach it. Do not expose the service on a
+network or use it in a shared environment until authentication and authorization are in place.
+
+The entry point binds `0.0.0.0` inside the container so Docker can route traffic to it. This does not
+limit the host-side published port: use `127.0.0.1:8080:8080`, not `8080:8080`. Bare-metal execution
+defaults to loopback.
 
 ## Building
 
@@ -481,21 +510,21 @@ The project intentionally keeps HTTP DTOs separate from internal analysis, persi
 
 ## Technology stack
 
-| Technology              | Role                            |
-|-------------------------|---------------------------------|
-| Java 17                 | Runtime and language level      |
-| Maven                   | Build and dependency management |
-| Javalin 7.2.3           | REST API / HTTP server          |
-| Jetty                   | Embedded HTTP runtime           |
-| SQLite                  | Local metadata database         |
-| Liquibase 5.0.4         | Database migrations             |
-| Protocol Buffers 3.25.5 | Binary report persistence       |
-| JITWatch 1.7.0          | HotSpot LogCompilation parsing  |
-| Jackson 2.22.3          | JSON serialization              |
-| JUnit 5                 | Testing                         |
-| AssertJ                 | Test assertions                 |
-| SLF4J + Logback         | Logging                         |
-| Lombok                  | Boilerplate reduction           |
+| Technology         | Role                            |
+|--------------------|---------------------------------|
+| Java 17            | Runtime and language level      |
+| Maven              | Build and dependency management |
+| Javalin 7.2.4      | REST API / HTTP server          |
+| Jetty              | Embedded HTTP runtime           |
+| SQLite             | Local metadata database         |
+| Liquibase 5.0.4    | Database migrations             |
+| Java serialization | Report persistence              |
+| JITWatch 1.7.0     | HotSpot LogCompilation parsing  |
+| Jackson 2.22.4     | JSON serialization              |
+| JUnit 5            | Testing                         |
+| AssertJ            | Test assertions                 |
+| SLF4J + Logback    | Logging                         |
+| Lombok             | Boilerplate reduction           |
 
 ## JITWatch dependency
 

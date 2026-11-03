@@ -12,7 +12,8 @@ public sealed interface UploadResult {
         Function<WorkspaceMissing, T> onWorkspaceMissing,
         Function<SessionMissing, T> onSessionMissing,
         Function<NotPending, T> onNotPending,
-        Function<Failed, T> onFailed
+        Function<InvalidLog, T> onInvalidLog,
+        Function<StorageFailed, T> onStorageFailed
     );
 
     record Accepted(SessionResponse session) implements UploadResult {
@@ -21,7 +22,8 @@ public sealed interface UploadResult {
                               Function<WorkspaceMissing, T> onWorkspaceMissing,
                               Function<SessionMissing, T> onSessionMissing,
                               Function<NotPending, T> onNotPending,
-                              Function<Failed, T> onFailed) {
+                              Function<InvalidLog, T> onInvalidLog,
+                              Function<StorageFailed, T> onStorageFailed) {
             onAccepted.apply(this);
         }
     }
@@ -32,7 +34,8 @@ public sealed interface UploadResult {
                               Function<WorkspaceMissing, T> onWorkspaceMissing,
                               Function<SessionMissing, T> onSessionMissing,
                               Function<NotPending, T> onNotPending,
-                              Function<Failed, T> onFailed) {
+                              Function<InvalidLog, T> onInvalidLog,
+                              Function<StorageFailed, T> onStorageFailed) {
             onWorkspaceMissing.apply(this);
         }
     }
@@ -43,7 +46,8 @@ public sealed interface UploadResult {
                               Function<WorkspaceMissing, T> onWorkspaceMissing,
                               Function<SessionMissing, T> onSessionMissing,
                               Function<NotPending, T> onNotPending,
-                              Function<Failed, T> onFailed) {
+                              Function<InvalidLog, T> onInvalidLog,
+                              Function<StorageFailed, T> onStorageFailed) {
             onSessionMissing.apply(this);
         }
     }
@@ -54,19 +58,33 @@ public sealed interface UploadResult {
                               Function<WorkspaceMissing, T> onWorkspaceMissing,
                               Function<SessionMissing, T> onSessionMissing,
                               Function<NotPending, T> onNotPending,
-                              Function<Failed, T> onFailed) {
+                              Function<InvalidLog, T> onInvalidLog,
+                              Function<StorageFailed, T> onStorageFailed) {
             onNotPending.apply(this);
         }
     }
 
-    record Failed(String sessionId, String reason) implements UploadResult {
+    record InvalidLog(String sessionId, String reason) implements UploadResult {
         @Override
         public <T> void match(Function<Accepted, T> onAccepted,
                               Function<WorkspaceMissing, T> onWorkspaceMissing,
                               Function<SessionMissing, T> onSessionMissing,
                               Function<NotPending, T> onNotPending,
-                              Function<Failed, T> onFailed) {
-            onFailed.apply(this);
+                              Function<InvalidLog, T> onInvalidLog,
+                              Function<StorageFailed, T> onStorageFailed) {
+            onInvalidLog.apply(this);
+        }
+    }
+
+    record StorageFailed(String sessionId) implements UploadResult {
+        @Override
+        public <T> void match(Function<Accepted, T> onAccepted,
+                              Function<WorkspaceMissing, T> onWorkspaceMissing,
+                              Function<SessionMissing, T> onSessionMissing,
+                              Function<NotPending, T> onNotPending,
+                              Function<InvalidLog, T> onInvalidLog,
+                              Function<StorageFailed, T> onStorageFailed) {
+            onStorageFailed.apply(this);
         }
     }
 }

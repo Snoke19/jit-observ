@@ -21,15 +21,25 @@ java -cp "target/classes:$(cat target/cp.txt)" com.observe.Main --log hotspot.lo
 
 ```bash
 docker build -t jit-observ .
-docker run -d -p 8080:8080 -v jit-observ-data:/app/data jit-observ
+docker run -d -p 127.0.0.1:8080:8080 -v jit-observ-data:/app/data jit-observ
 ```
 
 The image runs the full `mvn verify` suite while building, then serves the API
-on port 8080 with data persisted in the `jit-observ-data` volume. Smoke-test
-an image by booting it and probing `/api/workspaces`:
+on port 8080 with data persisted in the `jit-observ-data` volume. The example
+publishes the port on host loopback for local use. The server binds `0.0.0.0`
+inside the container so Docker can route traffic; this does not restrict the
+host-side published port.
+
+The API has no authentication or authorization. Anyone who can reach it can
+read or delete workspace data and upload logs; CORS does not protect against
+direct HTTP clients. Local processes and clients with access to the container
+network may still reach it. Do not expose it remotely or use it in a shared
+environment until authentication and authorization are implemented.
+
+Smoke-test an image by booting it and probing `/api/workspaces`:
 
 ```bash
-docker run -d --rm --name jit-observ-test -p 8080:8080 jit-observ
+docker run -d --rm --name jit-observ-test -p 127.0.0.1:8080:8080 jit-observ
 curl -fsS http://localhost:8080/api/workspaces
 docker rm -f jit-observ-test
 ```

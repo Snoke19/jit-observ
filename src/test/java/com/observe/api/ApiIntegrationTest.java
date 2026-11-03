@@ -159,7 +159,19 @@ class ApiIntegrationTest {
     private static String createSession(String workspaceId) throws Exception {
         HttpResponse<String> response = postEmpty("/workspaces/" + workspaceId + "/sessions");
         assertThat(response.statusCode()).isEqualTo(201);
-        return jsonBody(response).get("id").asText();
+        JsonNode session = jsonBody(response);
+        assertThat(session.get("workspaceId").asText()).isEqualTo(workspaceId);
+        assertThat(session.get("state").asText()).isEqualTo("PENDING");
+        assertThat(session.get("done").asBoolean()).isFalse();
+        return session.get("id").asText();
+    }
+
+    private static JsonNode listSessions(String workspaceId) throws Exception {
+        HttpResponse<String> response = get("/workspaces/" + workspaceId + "/sessions");
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode sessions = jsonBody(response);
+        assertThat(sessions.isArray()).isTrue();
+        return sessions;
     }
 
     private static void uploadLog(String workspaceId, String sessionId, byte[] log, String filename)
@@ -179,11 +191,12 @@ class ApiIntegrationTest {
         HttpResponse<String> response = get("/health");
 
         assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
+            value -> assertThat(value).startsWith("application/json"));
         JsonNode body = jsonBody(response);
         assertThat(body.get("status").asText()).isEqualTo("UP");
         assertThat(body.get("database").asText()).isEqualTo("UP");
         assertThat(body.get("storage").asText()).isEqualTo("UP");
-        assertThat(body.size()).isEqualTo(3);
     }
 
     @Test
@@ -249,21 +262,17 @@ class ApiIntegrationTest {
         String workspaceId = createWorkspace("lifecycle-" + UUID.randomUUID());
         String sessionId = createSession(workspaceId);
 
-        HttpResponse<String> listed = get("/workspaces/" + workspaceId + "/sessions");
-        assertThat(listed.statusCode()).isEqualTo(200);
-        assertThat(jsonBody(listed).size()).isEqualTo(1);
-
-        HttpResponse<String> got = get("/workspaces/" + workspaceId + "/sessions/" + sessionId);
-        assertThat(got.statusCode()).isEqualTo(200);
-        JsonNode session = jsonBody(got);
-        assertThat(session.get("state").asText()).isEqualTo("PENDING");
-        assertThat(session.get("workspaceId").asText()).isEqualTo(workspaceId);
-        assertThat(session.get("done").asBoolean()).isFalse();
+        JsonNode listed = listSessions(workspaceId);
+        assertThat(listed.size()).isEqualTo(1);
+        assertThat(listed.get(0).get("id").asText()).isEqualTo(sessionId);
+        assertThat(listed.get(0).get("state").asText()).isEqualTo("PENDING");
 
         HttpResponse<String> deleted = delete("/workspaces/" + workspaceId + "/sessions/" + sessionId);
         assertThat(deleted.statusCode()).isEqualTo(204);
 
-        assertError(get("/workspaces/" + workspaceId + "/sessions/" + sessionId), 404, "SESSION_NOT_FOUND");
+        assertThat(listSessions(workspaceId)).isEmpty();
+        assertError(get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info"),
+            404, "SESSION_NOT_FOUND");
     }
 
     @Test
@@ -273,7 +282,7 @@ class ApiIntegrationTest {
         String workspaceB = createWorkspace("ws-b-" + UUID.randomUUID());
         String sessionId = createSession(workspaceA);
 
-        assertError(get("/workspaces/" + workspaceB + "/sessions/" + sessionId), 404, "SESSION_NOT_FOUND");
+        assertThat(listSessions(workspaceB)).isEmpty();
         assertError(delete("/workspaces/" + workspaceB + "/sessions/" + sessionId), 404,
             "SESSION_NOT_FOUND");
         assertError(get("/workspaces/" + workspaceB + "/sessions/" + sessionId + "/parser-info"), 404,
@@ -285,8 +294,10 @@ class ApiIntegrationTest {
         assertThat(crossUpload.statusCode()).isEqualTo(404);
         assertThat(jsonBody(crossUpload).get("code").asText()).isEqualTo("SESSION_NOT_FOUND");
 
-        HttpResponse<String> own = get("/workspaces/" + workspaceA + "/sessions/" + sessionId);
-        assertThat(own.statusCode()).isEqualTo(200);
+        JsonNode own = listSessions(workspaceA);
+        assertThat(own.size()).isEqualTo(1);
+        assertThat(own.get(0).get("id").asText()).isEqualTo(sessionId);
+        assertThat(own.get(0).get("state").asText()).isEqualTo("PENDING");
     }
 
     @Test
@@ -321,6 +332,28 @@ class ApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("report storage failure returns 500 and the session can be retried")
+    void test_upload_report_storage_failure() throws Exception {
+        String workspaceId = createWorkspace("upload-storage-" + UUID.randomUUID());
+        String sessionId = createSession(workspaceId);
+        // A regular file at the session directory prevents the report directory from being created.
+        Files.createFile(storeRoot.resolve(sessionId));
+
+        HttpResponse<String> response = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/upload",
+            "hotspot.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8));
+        assertError(response, 500, "STORAGE_ERROR");
+        assertThat(jsonBody(response).get("message").asText()).isEqualTo("Storage operation failed");
+        JsonNode sessions = listSessions(workspaceId);
+        assertThat(sessions.size()).isEqualTo(1);
+        assertThat(sessions.get(0).get("state").asText()).isEqualTo("FAILED");
+        assertThat(sessions.get(0).get("status").asText()).isEqualTo("ERROR");
+        assertThat(storeRoot.resolve(sessionId)).doesNotExist();
+
+        uploadLog(workspaceId, sessionId, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "hotspot.log");
+    }
+
+    @Test
     @DisplayName("oversized multipart requests are rejected before claiming the session")
     void oversizedMultipartDoesNotClaimOrLeak() throws Exception {
         String workspaceId = createWorkspace("oversize-" + UUID.randomUUID());
@@ -344,8 +377,12 @@ class ApiIntegrationTest {
                 HttpRequest.BodyPublishers.ofFile(payload), HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n")))
             .build();
         HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-        assertThat(response.statusCode()).isGreaterThanOrEqualTo(400);
-        assertThat(jsonBody(get("/workspaces/" + workspaceId + "/sessions/" + sessionId)).get("state").asText()).isEqualTo("PENDING");
+        assertError(response, 413, "PAYLOAD_TOO_LARGE");
+        assertThat(jsonBody(response).get("message").asText()).isEqualTo("Uploaded file exceeds the allowed size");
+        JsonNode sessions = listSessions(workspaceId);
+        assertThat(sessions.size()).isEqualTo(1);
+        assertThat(sessions.get(0).get("id").asText()).isEqualTo(sessionId);
+        assertThat(sessions.get(0).get("state").asText()).isEqualTo("PENDING");
         try (var paths = Files.list(uploads)) {
             assertThat(paths.collect(Collectors.toSet())).isEqualTo(before);
         }
@@ -407,6 +444,10 @@ class ApiIntegrationTest {
 
         assertThat(Files.exists(storeRoot.resolve(sessionId))).isFalse();
         assertThat(Files.exists(storeRoot.resolve(otherSession).resolve("report.ser"))).isTrue();
-        assertThat(get("/workspaces/" + otherId + "/sessions/" + otherSession).statusCode()).isEqualTo(200);
+        assertThat(listSessions(workspaceId)).isEmpty();
+        JsonNode remaining = listSessions(otherId);
+        assertThat(remaining.size()).isEqualTo(1);
+        assertThat(remaining.get(0).get("id").asText()).isEqualTo(otherSession);
+        assertThat(remaining.get(0).get("state").asText()).isEqualTo("DONE");
     }
 }

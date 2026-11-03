@@ -24,7 +24,6 @@ public final class SessionController {
         routes.post("/api/workspaces/{workspaceId}/sessions", this::create);
         routes.post("/api/workspaces/{workspaceId}/sessions/{sessionId}/upload", this::upload);
         routes.get("/api/workspaces/{workspaceId}/sessions", this::getAll);
-        routes.get("/api/workspaces/{workspaceId}/sessions/{id}", this::getById);
         routes.get("/api/workspaces/{workspaceId}/sessions/{id}/parser-info", this::getParserInfo);
         routes.delete("/api/workspaces/{workspaceId}/sessions/{id}", this::deleteById);
     }
@@ -57,28 +56,11 @@ public final class SessionController {
 
         UploadResult result = uploaded.contentAndClose(in ->
             sessionService.upload(workspaceId, sessionId, in, filename));
-
-        result.match(
-            accepted -> ctx.status(200).json(accepted.session()),
-            workspace -> ctx.status(404).json(ApiError.of(ApiErrorCode.WORKSPACE_NOT_FOUND,
-                "Workspace not found: " + workspace.workspaceId())),
-            missing -> ctx.status(404).json(ApiError.of(ApiErrorCode.SESSION_NOT_FOUND,
-                "Session not found: " + missing.sessionId())),
-            notReady -> rejectNotPending(ctx, notReady.state()),
-            failed -> rejectUploadFailed(ctx, failed.reason())
-        );
+        UploadResponseUtil.respondToUpload(ctx, result);
     }
 
     private void getAll(Context ctx) {
         ctx.json(sessionService.findAllByWorkspaceId(ctx.pathParam("workspaceId")));
-    }
-
-    private void getById(Context ctx) {
-        sessionService.findByIdAndWorkspaceId(ctx.pathParam("id"), ctx.pathParam("workspaceId"))
-            .ifPresentOrElse(
-                session -> ctx.json(SessionResponse.of(session)),
-                () -> ctx.status(404).json(ApiError.of(ApiErrorCode.SESSION_NOT_FOUND, "No such session"))
-            );
     }
 
     private void getParserInfo(Context ctx) {
@@ -117,11 +99,4 @@ public final class SessionController {
         ctx.status(204);
     }
 
-    private static Object rejectNotPending(Context ctx, Session.State state) {
-        return ctx.status(409).json(ApiError.of(ApiErrorCode.SESSION_NOT_PENDING, "Session is not pending: " + state));
-    }
-
-    private static Object rejectUploadFailed(Context ctx, String reason) {
-        return ctx.status(422).json(ApiError.of(ApiErrorCode.INVALID_LOG, "Upload failed: " + reason));
-    }
 }

@@ -16,9 +16,11 @@ info:
     is only a display-name fallback, never a filesystem path). Violations answer
     400 INVALID_REQUEST.
     Malformed ids in paths answer 404, never 400.
-    NOTE: all nested session operations (lookup, deletion, upload,
-    parser-info) are scoped to the owning workspace (P0.8-P0.11); cross-workspace
-    access returns 404. A session keeps its existing name on a retry upload;
+    NOTE: nested session operations (deletion, upload, parser-info) are scoped
+    to the owning workspace (P0.8-P0.11); referencing another workspace's
+    session returns 404. There is no single-session GET endpoint: use the
+    workspace session list for summaries, or the full session responses from
+    creation and upload. A session keeps its existing name on a retry upload;
     the uploaded filename is used only when the name is still null.
     Any endpoint may answer 500 with `STORAGE_ERROR` (persistence failure) or
     `INTERNAL_ERROR` (unexpected failure); the body is always the Error object.
@@ -183,8 +185,6 @@ paths:
                       name: null
                       state: PENDING
                       status: null
-                      warning: null
-                      error: null
         '500':
           $ref: '#/components/responses/ServerError'
     post:
@@ -242,9 +242,11 @@ paths:
         404 when the session does not exist or belongs to another workspace.
         Re-uploading replaces the report file; the session keeps its name when
         one is already set, otherwise the uploaded filename becomes its name.
-        A failure answers 422 INVALID_LOG and leaves the session FAILED, which
-        stays retryable; a storage failure during the write is also reported as
-        422 INVALID_LOG and marks the session FAILED.
+        A parse failure answers 422 INVALID_LOG. A staging or report-write
+        storage failure answers 500 STORAGE_ERROR. In either case, the session
+        is marked FAILED and remains retryable when the state update succeeds.
+        If the session is gone when report metadata is saved, the request
+        answers 404 SESSION_NOT_FOUND and report-file cleanup is attempted.
       requestBody:
         required: true
         content:
@@ -289,10 +291,16 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/ConflictState'
+        '413':
+          description: Multipart file or total request exceeds the configured limit (code PAYLOAD_TOO_LARGE).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           description: >
-            Upload, parse or report-write failed; the session is marked FAILED
-            and remains retryable. The code is INVALID_LOG.
+            The log could not be parsed (code INVALID_LOG). The session is
+            marked FAILED and remains retryable when the state update succeeds.
           content:
             application/json:
               schema:
@@ -306,23 +314,6 @@ paths:
         in: path
         required: true
         schema: { type: string }
-    get:
-      tags: [ Sessions ]
-      summary: Get a session by id
-      description: >
-        Lookup is scoped to the owning workspace (id + workspace_id); 404 when
-        the session does not exist or belongs to another workspace.
-      responses:
-        '200':
-          description: The session
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Session'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/ServerError'
     delete:
       tags: [ Sessions ]
       summary: Delete a session
@@ -368,17 +359,12 @@ paths:
                     jdkMajorVersion: 17
                     baseTimestamp: 0
                     locatedClasses: [ ]
+                    modelParseErrors: [ ]
                     hasParseError: false
-                    hiddenClassWarningAvailable: true
                     hiddenClassWarningNeeded: false
                     hiddenClassWarning: ''
                     classLocations: [ ]
-                    classLocationsSource: UNAVAILABLE
-                    declaredClasspathRaw: null
-                    declaredClasspathSeparator: null
-                    parseErrorsProvided: true
                     parseErrors: [ ]
-                    logMessagesProvided: true
                     logMessages: [ ]
                     headerLines: 0
                     classLoaderLines: 0
@@ -526,10 +512,10 @@ components:
         error:
           type: string
           nullable: true
-          description: Always null in current implementation (failures use HTTP 422 + state FAILED, not this field).
+          description: Always null in current implementation (failures use HTTP error responses, not this field).
     SessionSummary:
       type: object
-      description: "Mirrors SessionSummaryResponse (subset of Session, no workspaceId/createdAt/report fields)."
+      description: "Mirrors SessionSummaryResponse (subset of Session: no workspaceId/createdAt/report fields, and no warning/error)."
       required: [ id, state ]
       properties:
         id: { type: string, format: uuid }
@@ -541,14 +527,6 @@ components:
           allOf:
             - $ref: '#/components/schemas/SessionStatus'
           description: Null while PENDING.
-        warning:
-          type: string
-          nullable: true
-          description: Always null in list responses (of(session) passes nulls).
-        error:
-          type: string
-          nullable: true
-          description: Always null in list responses (of(session) passes nulls).
     SessionState:
       type: string
       enum: [ PENDING, RUNNING, DONE, FAILED ]
@@ -599,10 +577,9 @@ components:
       type: object
       description: Mirrors com.observe.analysis.model.ParserInfo (all fields always present; strings/lists as below).
       required:
-        [ jdkMajorVersion, baseTimestamp, locatedClasses,
-          hasParseError, hiddenClassWarningAvailable, hiddenClassWarningNeeded, hiddenClassWarning,
-          classLocations, classLocationsSource, parseErrorsProvided, parseErrors,
-          logMessagesProvided, logMessages,
+        [ jdkMajorVersion, baseTimestamp, locatedClasses, modelParseErrors,
+          hasParseError, hiddenClassWarningNeeded, hiddenClassWarning,
+          classLocations, parseErrors, logMessages,
           headerLines, classLoaderLines, compilationLines, assemblyLines, header ]
       properties:
         logFile:
@@ -624,54 +601,32 @@ components:
           type: array
           items: { type: string }
           description: >
-            Sorted, unique fully-qualified names of classes JITWatch resolved while parsing,
+            Sorted fully-qualified names of classes JITWatch resolved and loaded while parsing,
             including the default package. These are class names, not file or JAR locations.
+        modelParseErrors:
+          type: array
+          items: { type: string }
+          description: Always empty in JITWatch 1.7.0; its model exposes no parse-error list.
         hasParseError:
           type: boolean
           description: True when the log did not parse cleanly; expect parseErrors entries.
-        hiddenClassWarningAvailable:
-          type: boolean
-          description: True when the optional JITWatch hidden-class warning API could be read.
         hiddenClassWarningNeeded: { type: boolean }
         hiddenClassWarning:
           type: string
           nullable: true
-          description: Warning text when hiddenClassWarningNeeded, else empty string.
+          description: Warning text when hiddenClassWarningNeeded; null when JITWatch does not expose the message.
         classLocations:
           type: array
           items: { type: string }
           description: >
             Producer-side classpath entries (paths are not verified on the analysis server).
-            Taken from parsed class-loader lines, or from the header java.class.path when the
-            log has no class-loader lines. Header fallback entries keep their original order,
-            duplicates and whitespace; an empty entry or '.' is the producer's working directory.
-        classLocationsSource:
-          type: string
-          enum: [ PARSED_CLASSPATH, HEADER_JAVA_CLASS_PATH, UNAVAILABLE ]
-          description: Which source produced classLocations; UNAVAILABLE also means the producer path separator could not be determined.
-          x-enum-descriptions:
-            PARSED_CLASSPATH: Locations parsed from class-loader lines (sorted, unique).
-            HEADER_JAVA_CLASS_PATH: Entries split from the header java.class.path (original order kept).
-            UNAVAILABLE: No classpath found, or the producer separator is unknown.
-        declaredClasspathRaw:
-          type: string
-          nullable: true
-          description: XML-decoded java.class.path value from the log header properties; null when not found.
-        declaredClasspathSeparator:
-          type: string
-          nullable: true
-          enum: [ ':', ';' ]
-          description: Producer path separator from path.separator or os.name; null when it cannot be determined.
-        parseErrorsProvided:
-          type: boolean
-          description: True when the caller supplied a parse-error list; false means diagnostics were not collected, not that the log is clean.
+            Taken from parsed class-loader lines; when the log has none, entries are read from
+            the header java.class.path with surrounding whitespace trimmed, empty entries and
+            '.' dropped, and duplicates skipped.
         parseErrors:
           type: array
           items: { type: string }
           description: 'One "title: body" string per ILogParseErrorListener error; empty when clean.'
-        logMessagesProvided:
-          type: boolean
-          description: True when the caller supplied a parser log-message list; false means they were not collected.
         logMessages:
           type: array
           items: { type: string }
@@ -720,6 +675,7 @@ components:
         - SESSION_NOT_FOUND
         - SESSION_NOT_PENDING
         - INVALID_REQUEST
+        - PAYLOAD_TOO_LARGE
         - INVALID_LOG
         - REPORT_READ_FAILED
         - STORAGE_ERROR
@@ -729,18 +685,20 @@ components:
         WORKSPACE_NOT_FOUND: No workspace with that id.
         SESSION_NOT_FOUND: No session with that id in that workspace.
         SESSION_NOT_PENDING: Upload to a RUNNING or DONE session (only PENDING/FAILED accept uploads).
-        INVALID_REQUEST: Blank or over-long workspace name/description, malformed JSON, missing `log` part, or `log` filename over 255 characters.
-        INVALID_LOG: Upload or parse failed; the session was marked FAILED.
+        INVALID_REQUEST: Blank or over-long workspace name/description, malformed JSON, malformed multipart body or missing boundary, missing `log` part, or `log` filename over 255 characters.
+        PAYLOAD_TOO_LARGE: Multipart file or request exceeds the configured size limit.
+        INVALID_LOG: Log parsing failed; the session was marked FAILED when the state update succeeded.
         REPORT_READ_FAILED: No report for the session, or the report could not be read.
-        STORAGE_ERROR: Persistence failed.
+        STORAGE_ERROR: A storage operation failed, including upload staging or report persistence.
         WORKSPACE_NAME_CONFLICT: Unique-name violation.
         INTERNAL_ERROR: Unexpected server failure (no details disclosed).
   responses:
     BadRequest:
       description: >
         Invalid request (code INVALID_REQUEST): blank name, name over 128
-        characters, description over 1024 characters, malformed JSON, missing
-        `log` part, or `log` filename over 255 characters.
+        characters, description over 1024 characters, malformed JSON, malformed
+        multipart body or missing boundary, missing `log` part, or `log`
+        filename over 255 characters.
       content:
         application/json:
           schema:

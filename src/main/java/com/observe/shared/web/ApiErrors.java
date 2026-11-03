@@ -3,8 +3,13 @@ package com.observe.shared.web;
 import com.observe.shared.persistence.sqlite.statement.RepositoryException;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
+import jakarta.servlet.ServletException;
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.jetty.http.HttpException;
 import org.sqlite.SQLiteException;
+
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 
 @Slf4j
 public final class ApiErrors {
@@ -44,10 +49,41 @@ public final class ApiErrors {
             badRequest(ctx, e.getMessage());
         });
 
+        routes.exception(ServletException.class, ApiErrors::handleServletException);
         routes.exception(Exception.class, (e, ctx) -> {
             log.error("Uncaught exception [INTERNAL_ERROR]", e);
             serverError(ctx, ApiErrorCode.INTERNAL_ERROR, "Internal server error");
         });
+    }
+
+    static void handleServletException(ServletException exception, Context ctx) {
+        if (!(exception.getCause() instanceof HttpException.RuntimeException badMessage)
+            || badMessage.getCode() != 400
+            || !"bad multipart".equals(badMessage.getReason())) {
+            log.error("Uncaught servlet exception [INTERNAL_ERROR]", exception);
+            serverError(ctx, ApiErrorCode.INTERNAL_ERROR, "Internal server error");
+            return;
+        }
+
+        Throwable cause = badMessage.getCause();
+        while (cause instanceof CompletionException || cause instanceof ExecutionException) {
+            cause = cause.getCause();
+        }
+
+        if (isMultipartSizeLimit(cause)) {
+            log.debug("Multipart size limit exceeded [PAYLOAD_TOO_LARGE]");
+            ctx.status(413).json(ApiError.of(ApiErrorCode.PAYLOAD_TOO_LARGE, "Uploaded file exceeds the allowed size"));
+            return;
+        }
+
+        log.debug("Malformed multipart request [INVALID_REQUEST]: {}", cause == null ? "no cause" : cause.getMessage());
+        badRequest(ctx, "Malformed multipart request");
+    }
+
+    private static boolean isMultipartSizeLimit(Throwable cause) {
+        return cause instanceof IllegalStateException && cause.getMessage() != null
+            && cause.getMessage().matches("(?:max length exceeded|max file size exceeded|max memory file size exceeded"
+            + "|headers max length exceeded): [0-9]+|Form is larger than max length [0-9]+");
     }
 
     private static void conflict(Context ctx) {

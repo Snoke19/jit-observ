@@ -50,6 +50,17 @@ class HealthServiceTest {
     }
 
     @Test
+    void test_reports_database_down_when_database_file_is_deleted() throws Exception {
+        JdbcTemplate jdbc = workingJdbc();
+        Files.delete(tempDir.resolve("test.db"));
+        WorkspaceFileStore store = WorkspaceFileStore.atPath(tempDir.resolve("store"));
+
+        HealthResponse response = new HealthService(jdbc, store).check();
+
+        assertThat(response).isEqualTo(new HealthResponse("DOWN", "DOWN", "UP"));
+    }
+
+    @Test
     void test_reports_storage_down_when_root_is_gone() throws Exception {
         Path root = tempDir.resolve("store");
         WorkspaceFileStore store = WorkspaceFileStore.atPath(root);

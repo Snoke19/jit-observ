@@ -124,6 +124,11 @@ public class SessionService {
             return new UploadResult.SessionMissing(sessionId);
         }
 
+        // Fast path: do not queue behind an in-flight parse just to learn the row is not claimable.
+        if (session.getState() != Session.State.PENDING && session.getState() != Session.State.FAILED) {
+            return new UploadResult.NotPending(session.getState());
+        }
+
         if (!sessionRepository.claimForProcessing(sessionId, workspaceId)) {
             return sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId)
                 .<UploadResult>map(current -> new UploadResult.NotPending(current.getState()))
@@ -150,11 +155,16 @@ public class SessionService {
         } catch (IOException ioException) {
             log.error("Failed to stage or read upload [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
             sessionRepository.update(session.failed());
-            return new UploadResult.Failed(sessionId, "Upload read failed");
+            return new UploadResult.StorageFailed(sessionId);
         } catch (SessionParseException sessionParseException) {
+            if (causedByIOException(sessionParseException)) {
+                log.error("Failed to read staged log [STORAGE_ERROR]: sessionId={}", sessionId, sessionParseException);
+                sessionRepository.update(session.failed());
+                return new UploadResult.StorageFailed(sessionId);
+            }
             log.warn("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, sessionParseException);
             sessionRepository.update(session.failed());
-            return new UploadResult.Failed(sessionId, sanitizedParseReason(sessionParseException.getMessage(), tempLog, filename));
+            return new UploadResult.InvalidLog(sessionId, sanitizedParseReason(sessionParseException.getMessage(), tempLog, filename));
         } catch (RuntimeException runtimeException) {
             log.error("Unexpected failure during upload [STORAGE_ERROR]: sessionId={}", sessionId, runtimeException);
             deleteSessionFiles(sessionId);
@@ -178,7 +188,7 @@ public class SessionService {
             log.error("Failed to serialise report [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
             deleteSessionFiles(sessionId);
             sessionRepository.update(session.failed());
-            return new UploadResult.Failed(sessionId, "Report serialisation failed");
+            return new UploadResult.StorageFailed(sessionId);
         }
 
         Session toPersist = parsed.session().toBuilder()
@@ -190,7 +200,7 @@ public class SessionService {
 
         if (sessionRepository.update(toPersist).isEmpty()) {
             deleteSessionFiles(sessionId);
-            return new UploadResult.Failed(sessionId, "Session row vanished during parse");
+            return new UploadResult.SessionMissing(sessionId);
         }
 
         log.info("Session processed: sessionId={}, status={}, reportSize={}", sessionId, toPersist.getStatus(), reportSize);
@@ -213,6 +223,13 @@ public class SessionService {
         } catch (IOException exception) {
             log.error("Failed to delete session [STORAGE_ERROR]: path={}", path, exception);
         }
+    }
+
+    private static boolean causedByIOException(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof IOException) return true;
+        }
+        return false;
     }
 
     private static String sanitizedParseReason(String detail, Path tempLog, String filename) {
