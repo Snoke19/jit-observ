@@ -4,6 +4,7 @@ import com.observe.exception.*;
 import com.observe.session.model.Session;
 import com.observe.shared.persistence.sqlite.statement.RepositoryException;
 import io.javalin.http.Context;
+import io.javalin.http.HandlerType;
 import org.junit.jupiter.api.Test;
 import org.sqlite.SQLiteErrorCode;
 import org.sqlite.SQLiteException;
@@ -101,9 +102,24 @@ class ApiErrorsTest {
     void genericExceptionIsReportedAs500() {
         Context ctx = mock(Context.class);
         when(ctx.status(500)).thenReturn(ctx);
+        when(ctx.method()).thenReturn(HandlerType.GET);
+        when(ctx.path()).thenReturn("/api/test");
 
         ApiErrors.handleGenericException(new RuntimeException("unexpected NPE"), ctx);
 
+        verify(ctx).json(ApiError.of(ApiErrorCode.INTERNAL_ERROR, "Internal server error"));
+    }
+
+    @Test
+    void unpredictedCheckedExceptionIsReportedAs500WithGeneralMessage() {
+        Context ctx = mock(Context.class);
+        when(ctx.status(500)).thenReturn(ctx);
+        when(ctx.method()).thenReturn(HandlerType.POST);
+        when(ctx.path()).thenReturn("/api/workspaces/ws-1/sessions/sess-1/upload");
+
+        ApiErrors.handleGenericException(new Exception("unexpected checked failure"), ctx);
+
+        verify(ctx).status(500);
         verify(ctx).json(ApiError.of(ApiErrorCode.INTERNAL_ERROR, "Internal server error"));
     }
 }

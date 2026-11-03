@@ -73,7 +73,8 @@ public final class ApiErrors {
     }
 
     static void handleGenericException(Exception e, Context ctx) {
-        log.error("Uncaught exception [INTERNAL_ERROR]", e);
+        log.error("Unpredicted exception occurred [INTERNAL_ERROR]: method={}, path={}, type={}, message={}",
+            ctx.method(), ctx.path(), e.getClass().getName(), e.getMessage(), e);
         serverError(ctx, INTERNAL_ERROR, "Internal server error");
     }
 
@@ -81,7 +82,8 @@ public final class ApiErrors {
         if (!(exception.getCause() instanceof HttpException.RuntimeException badMessage)
             || badMessage.getCode() != 400
             || !"bad multipart".equals(badMessage.getReason())) {
-            log.error("Uncaught servlet exception [INTERNAL_ERROR]", exception);
+            log.error("Uncaught servlet exception [INTERNAL_ERROR]: method={}, path={}, type={}, message={}",
+                ctx.method(), ctx.path(), exception.getClass().getName(), exception.getMessage(), exception);
             serverError(ctx, INTERNAL_ERROR, "Internal server error");
             return;
         }

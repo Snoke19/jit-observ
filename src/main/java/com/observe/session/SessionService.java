@@ -153,11 +153,12 @@ public class SessionService {
             throw new InvalidLogFileException(sessionId, sanitizedParseReason(sessionParseException.getMessage(), tempLog, filename));
         } catch (StorageFailedException | SessionMissingException e) {
             throw e;
-        } catch (RuntimeException runtimeException) {
-            log.error("Unexpected failure during upload [STORAGE_ERROR]: sessionId={}", sessionId, runtimeException);
+        } catch (Exception exception) {
+            log.error("Unexpected unpredicted exception during upload: sessionId={}, type={}, message={}",
+                sessionId, exception.getClass().getName(), exception.getMessage(), exception);
             deleteSessionFiles(sessionId);
             sessionRepository.update(session.failed());
-            throw runtimeException;
+            throw (RuntimeException) exception;
         } finally {
             deleteSilently(tempLog);
         }
