@@ -2,8 +2,8 @@ package com.observe.server;
 
 import com.observe.session.SessionController;
 import com.observe.session.SessionService;
-import com.observe.session.StartupReconciliation;
 import com.observe.session.repository.SessionRepository;
+import com.observe.shared.StartupReconciliation;
 import com.observe.shared.io.ExclusiveFileLock;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;

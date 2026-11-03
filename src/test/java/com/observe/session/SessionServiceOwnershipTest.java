@@ -3,7 +3,8 @@ package com.observe.session;
 import com.observe.analysis.SessionAnalysis;
 import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.ParserInfo;
-import com.observe.exception.SessionParseException;
+import com.observe.exception.*;
+import com.observe.session.dto.SessionResponse;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
@@ -31,8 +32,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.*;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -116,20 +119,14 @@ class SessionServiceOwnershipTest {
         workspaceB = saveWorkspace("workspace-b");
     }
 
-    @AfterEach
-    void tearDown() {
-        store.close();
-    }
-
     private String saveWorkspace(String name) {
         Workspace workspace = workspaces.save(name, null).orElseThrow();
         return workspace.id().toString();
     }
 
-    private Session savePendingSession(String workspaceId) {
-        Session session = newPendingSession();
-        sessions.save(session, workspaceId).orElseThrow();
-        return session;
+    @AfterEach
+    void tearDown() {
+        store.close();
     }
 
     @Test
@@ -137,9 +134,11 @@ class SessionServiceOwnershipTest {
     void test_upload_to_foreign_session_is_rejected() {
         Session session = savePendingSession(workspaceA);
 
-        UploadResult result = service.upload(workspaceB, session.getId(), new ByteArrayInputStream(new byte[0]), "evil.log");
+        assertThatThrownBy(() -> service.upload(workspaceB, session.getId(), new ByteArrayInputStream(new byte[0]), "evil.log"))
+            .isInstanceOf(SessionMissingException.class)
+            .extracting(e -> ((SessionMissingException) e).getSessionId())
+            .isEqualTo(session.getId());
 
-        assertThat(result).isInstanceOf(UploadResult.SessionMissing.class);
         assertThat(serializer.reads).isZero();
         assertThat(serializer.writes).isZero();
         assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState()).isEqualTo(Session.State.PENDING);
@@ -151,42 +150,48 @@ class SessionServiceOwnershipTest {
         Session session = savePendingSession(workspaceA);
         sessions.update(session.toBuilder().state(Session.State.DONE).status(Session.Status.OK).build()).orElseThrow();
 
-        UploadResult result = service.upload(workspaceA, session.getId(), new ByteArrayInputStream(new byte[0]), "x.log");
-
-        assertThat(result).isInstanceOf(UploadResult.NotPending.class);
+        assertThatThrownBy(() -> service.upload(workspaceA, session.getId(), new ByteArrayInputStream(new byte[0]), "x.log"))
+            .isInstanceOf(NotPendingException.class)
+            .extracting(e -> ((NotPendingException) e).getState())
+            .isEqualTo(Session.State.DONE);
     }
 
     @Test
     @DisplayName("upload to an unknown workspace returns workspace 404")
     void test_upload_to_unknown_workspace_is_rejected() {
         Session session = savePendingSession(workspaceA);
+        String unknownWorkspace = UUID.randomUUID().toString();
 
-        UploadResult result = service.upload(UUID.randomUUID().toString(), session.getId(), new ByteArrayInputStream(new byte[0]), "x.log");
-
-        assertThat(result).isInstanceOf(UploadResult.WorkspaceMissing.class);
+        assertThatThrownBy(() -> service.upload(unknownWorkspace, session.getId(), new ByteArrayInputStream(new byte[0]), "x.log"))
+            .isInstanceOf(WorkspaceMissingException.class)
+            .extracting(e -> ((WorkspaceMissingException) e).getWorkspaceId())
+            .isEqualTo(unknownWorkspace);
     }
 
     @Test
     @DisplayName("unreadable upload marks the session FAILED and a later upload retries it")
-    void test_failed_upload_can_be_retried() {
+    void test_failed_upload_can_be_retried() throws IOException {
         Session session = savePendingSession(workspaceA);
-        java.io.InputStream broken = new java.io.InputStream() {
+        try (InputStream broken = new InputStream() {
             @Override
-            public int read() throws java.io.IOException {
-                throw new java.io.IOException("broken pipe");
+            public int read() throws IOException {
+                throw new IOException("broken pipe");
             }
-        };
+        }) {
+            assertThatThrownBy(() -> service.upload(workspaceA, session.getId(), broken, "x.log"))
+                .isInstanceOf(StorageFailedException.class)
+                .extracting(e -> ((StorageFailedException) e).getSessionId())
+                .isEqualTo(session.getId());
+        }
 
-        UploadResult failed = service.upload(workspaceA, session.getId(), broken, "x.log");
-
-        assertThat(failed).isInstanceOf(UploadResult.StorageFailed.class);
         Session failedRow = sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow();
         assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
         assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
 
-        UploadResult retried = service.upload(workspaceA, session.getId(), new ByteArrayInputStream(new byte[0]), "y.log");
+        SessionResponse retried = service.upload(workspaceA, session.getId(), new ByteArrayInputStream(new byte[0]), "y.log");
 
-        assertThat(retried).isInstanceOf(UploadResult.Accepted.class);
+        assertThat(retried).isNotNull();
+        assertThat(retried.id).isEqualTo(session.getId());
         assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState()).isEqualTo(Session.State.DONE);
     }
 
@@ -194,21 +199,22 @@ class SessionServiceOwnershipTest {
     void failedStagingRemovesTemporaryInput() throws IOException {
         Path uploads = SessionService.uploadDirectory();
         Files.createDirectories(uploads);
-        java.util.Set<Path> before;
+        Set<Path> before;
         try (var paths = Files.list(uploads)) {
-            before = paths.collect(java.util.stream.Collectors.toSet());
+            before = paths.collect(Collectors.toSet());
         }
         Session session = savePendingSession(workspaceA);
-        InputStream broken = new InputStream() {
+        try (InputStream broken = new InputStream() {
             @Override
             public int read() throws IOException {
                 throw new IOException("broken upload");
             }
-        };
-        assertThat(service.upload(workspaceA, session.getId(), broken, "broken.log"))
-            .isInstanceOf(UploadResult.StorageFailed.class);
+        }) {
+            assertThatThrownBy(() -> service.upload(workspaceA, session.getId(), broken, "broken.log"))
+                .isInstanceOf(StorageFailedException.class);
+        }
         try (var paths = Files.list(uploads)) {
-            assertThat(paths.collect(java.util.stream.Collectors.toSet())).isEqualTo(before);
+            assertThat(paths.collect(Collectors.toSet())).isEqualTo(before);
         }
     }
 
@@ -217,17 +223,20 @@ class SessionServiceOwnershipTest {
         Session session = savePendingSession(workspaceA);
         serializer.failWritesWithIOException = true;
 
-        UploadResult failed = service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log");
+        assertThatThrownBy(() -> service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log"))
+            .isInstanceOf(StorageFailedException.class)
+            .extracting(e -> ((StorageFailedException) e).getSessionId())
+            .isEqualTo(session.getId());
 
-        assertThat(failed).isInstanceOf(UploadResult.StorageFailed.class);
         Session failedRow = sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow();
         assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
         assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
         assertThat(store.root().resolve(session.getId())).doesNotExist();
 
         serializer.failWritesWithIOException = false;
-        assertThat(service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log"))
-            .isInstanceOf(UploadResult.Accepted.class);
+        SessionResponse retried = service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log");
+        assertThat(retried).isNotNull();
+        assertThat(retried.id).isEqualTo(session.getId());
         assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState())
             .isEqualTo(Session.State.DONE);
     }
@@ -239,27 +248,36 @@ class SessionServiceOwnershipTest {
             analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
                 .thenThrow(new SessionParseException("invalid log"));
 
-            UploadResult result = service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log");
-            assertThat(result).isInstanceOf(UploadResult.InvalidLog.class);
-            assertThat(((UploadResult.InvalidLog) result).reason()).isEqualTo("invalid log");
+            assertThatThrownBy(() -> service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log"))
+                .isInstanceOf(InvalidLogFileException.class)
+                .satisfies(e -> {
+                    InvalidLogFileException ex = (InvalidLogFileException) e;
+                    assertThat(ex.getSessionId()).isEqualTo(session.getId());
+                    assertThat(ex.getReason()).isEqualTo("invalid log");
+                });
         }
 
         Session failedRow = sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow();
         assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
         assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
-        assertThat(service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log"))
-            .isInstanceOf(UploadResult.Accepted.class);
+        SessionResponse retried = service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log");
+        assertThat(retried).isNotNull();
+        assertThat(retried.id).isEqualTo(session.getId());
     }
 
     @Test
     void parserReadIOExceptionIsAStorageFailure() {
         Session session = savePendingSession(workspaceA);
+
         try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
             analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
                 .thenThrow(new SessionParseException("parser failed", new IOException("disk error")));
-            assertThat(service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log"))
-                .isInstanceOf(UploadResult.StorageFailed.class);
+            assertThatThrownBy(() -> service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "test.log"))
+                .isInstanceOf(StorageFailedException.class)
+                .extracting(e -> ((StorageFailedException) e).getSessionId())
+                .isEqualTo(session.getId());
         }
+
         assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceA).orElseThrow().getState())
             .isEqualTo(Session.State.FAILED);
     }
@@ -310,22 +328,29 @@ class SessionServiceOwnershipTest {
                 return delegate.read();
             }
         }) {
-            Future<UploadResult> first = executor.submit(
+            Future<SessionResponse> first = executor.submit(
                 () -> service.upload(workspaceA, session.getId(), blocking, "first.log")
             );
 
             assertThat(copyStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
-            Future<UploadResult> second = executor.submit(
+            Future<SessionResponse> second = executor.submit(
                 () -> service.upload(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "second.log")
             );
 
+            assertThatThrownBy(() -> second.get(5, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseInstanceOf(NotPendingException.class)
+                .satisfies(e -> {
+                    NotPendingException cause = (NotPendingException) e.getCause();
+                    assertThat(cause.getState()).isEqualTo(Session.State.RUNNING);
+                });
+
             releaseCopy.countDown();
 
-            assertThat(first.get(10, TimeUnit.SECONDS)).isInstanceOf(UploadResult.Accepted.class);
-            UploadResult secondResult = second.get(10, TimeUnit.SECONDS);
-            assertThat(secondResult).isInstanceOf(UploadResult.NotPending.class);
-            assertThat(((UploadResult.NotPending) secondResult).state()).isEqualTo(Session.State.RUNNING);
+            SessionResponse firstResult = first.get(10, TimeUnit.SECONDS);
+            assertThat(firstResult).isNotNull();
+            assertThat(firstResult.id).isEqualTo(session.getId());
         } finally {
             releaseCopy.countDown();
             executor.shutdownNow();
@@ -438,5 +463,11 @@ class SessionServiceOwnershipTest {
         WorkspaceService workspaceService = new WorkspaceService(workspaces, store);
 
         assertThat(workspaceService.deleteById(UUID.randomUUID().toString())).isFalse();
+    }
+
+    private Session savePendingSession(String workspaceId) {
+        Session session = newPendingSession();
+        sessions.save(session, workspaceId).orElseThrow();
+        return session;
     }
 }

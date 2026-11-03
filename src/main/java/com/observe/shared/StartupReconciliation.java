@@ -1,4 +1,4 @@
-package com.observe.session;
+package com.observe.shared;
 
 import com.observe.analysis.model.AnalysisReport;
 import com.observe.session.model.Session;

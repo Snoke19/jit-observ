@@ -1,5 +1,6 @@
 package com.observe.shared.web;
 
+import com.observe.exception.*;
 import com.observe.shared.persistence.sqlite.statement.RepositoryException;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
@@ -11,49 +12,69 @@ import org.sqlite.SQLiteException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 
+import static com.observe.shared.web.ApiErrorCode.*;
+
 @Slf4j
 public final class ApiErrors {
 
     private ApiErrors() {
     }
 
-    /**
-     * Log-level policy (P2.3), consistent across the API:
-     *
-     * <ul>
-     *   <li>ERROR with a stacktrace for server faults (5xx, uncaught) —
-     *       something is broken and needs attention.</li>
-     *   <li>WARN with a stacktrace for handled degradations worth noticing
-     *       (constraint conflicts surfacing as 409s).</li>
-     *   <li>DEBUG without a stacktrace for routine client-caused failures
-     *       (400s, which the frontend's own validation normally prevents).</li>
-     * </ul>
-     *
-     * <p>All error logs carry the request/session MDC set by
-     * {@link RequestCorrelation}; messages never carry internal details (P1.1).
-     */
     public static void register(RoutesConfig routes) {
-
-        routes.exception(RepositoryException.class, (e, ctx) -> {
-            if (isUniqueViolation(e)) {
-                log.warn("Repository conflict [WORKSPACE_NAME_CONFLICT]: {}", e.getMessage(), e);
-                conflict(ctx);
-            } else {
-                log.error("Repository failure [STORAGE_ERROR]", e);
-                serverError(ctx, ApiErrorCode.STORAGE_ERROR, "Storage operation failed");
-            }
-        });
-
-        routes.exception(IllegalArgumentException.class, (e, ctx) -> {
-            log.debug("Bad request [INVALID_REQUEST]: {}", e.getMessage());
-            badRequest(ctx, e.getMessage());
-        });
-
+        routes.exception(WorkspaceMissingException.class, ApiErrors::handleWorkspaceMissing);
+        routes.exception(SessionMissingException.class, ApiErrors::handleSessionMissing);
+        routes.exception(NotPendingException.class, ApiErrors::handleNotPending);
+        routes.exception(InvalidLogFileException.class, ApiErrors::handleInvalidLog);
+        routes.exception(StorageFailedException.class, ApiErrors::handleStorageFailed);
+        routes.exception(RepositoryException.class, ApiErrors::handleRepositoryException);
+        routes.exception(IllegalArgumentException.class, ApiErrors::handleIllegalArgument);
         routes.exception(ServletException.class, ApiErrors::handleServletException);
-        routes.exception(Exception.class, (e, ctx) -> {
-            log.error("Uncaught exception [INTERNAL_ERROR]", e);
-            serverError(ctx, ApiErrorCode.INTERNAL_ERROR, "Internal server error");
-        });
+        routes.exception(Exception.class, ApiErrors::handleGenericException);
+    }
+
+    static void handleWorkspaceMissing(WorkspaceMissingException e, Context ctx) {
+        log.debug("Workspace not found [WORKSPACE_NOT_FOUND]: {}", e.getMessage());
+        ctx.status(404).json(ApiError.of(WORKSPACE_NOT_FOUND, "Workspace not found"));
+    }
+
+    static void handleSessionMissing(SessionMissingException e, Context ctx) {
+        log.debug("Session not found [SESSION_NOT_FOUND]: {}", e.getMessage());
+        ctx.status(404).json(ApiError.of(SESSION_NOT_FOUND, "Session not found"));
+    }
+
+    static void handleNotPending(NotPendingException e, Context ctx) {
+        log.debug("Session not pending [SESSION_NOT_PENDING]: {}", e.getMessage());
+        ctx.status(409).json(ApiError.of(SESSION_NOT_PENDING, "Session is not pending: " + e.getState()));
+    }
+
+    static void handleInvalidLog(InvalidLogFileException e, Context ctx) {
+        log.warn("Invalid log file [INVALID_LOG]: {}", e.getMessage());
+        ctx.status(422).json(ApiError.of(INVALID_LOG, "Invalid log file: " + e.getReason()));
+    }
+
+    static void handleStorageFailed(StorageFailedException e, Context ctx) {
+        log.error("Storage failed [STORAGE_ERROR]: {}", e.getMessage(), e);
+        serverError(ctx, STORAGE_ERROR, "Storage operation failed");
+    }
+
+    static void handleRepositoryException(RepositoryException e, Context ctx) {
+        if (isUniqueViolation(e)) {
+            log.warn("Repository conflict [WORKSPACE_NAME_CONFLICT]: {}", e.getMessage(), e);
+            conflict(ctx);
+        } else {
+            log.error("Repository failure [STORAGE_ERROR]", e);
+            serverError(ctx, STORAGE_ERROR, "Storage operation failed");
+        }
+    }
+
+    static void handleIllegalArgument(IllegalArgumentException e, Context ctx) {
+        log.debug("Bad request [INVALID_REQUEST]: {}", e.getMessage());
+        badRequest(ctx, e.getMessage());
+    }
+
+    static void handleGenericException(Exception e, Context ctx) {
+        log.error("Uncaught exception [INTERNAL_ERROR]", e);
+        serverError(ctx, INTERNAL_ERROR, "Internal server error");
     }
 
     static void handleServletException(ServletException exception, Context ctx) {
@@ -61,7 +82,7 @@ public final class ApiErrors {
             || badMessage.getCode() != 400
             || !"bad multipart".equals(badMessage.getReason())) {
             log.error("Uncaught servlet exception [INTERNAL_ERROR]", exception);
-            serverError(ctx, ApiErrorCode.INTERNAL_ERROR, "Internal server error");
+            serverError(ctx, INTERNAL_ERROR, "Internal server error");
             return;
         }
 
@@ -72,7 +93,7 @@ public final class ApiErrors {
 
         if (isMultipartSizeLimit(cause)) {
             log.debug("Multipart size limit exceeded [PAYLOAD_TOO_LARGE]");
-            ctx.status(413).json(ApiError.of(ApiErrorCode.PAYLOAD_TOO_LARGE, "Uploaded file exceeds the allowed size"));
+            ctx.status(413).json(ApiError.of(PAYLOAD_TOO_LARGE, "Uploaded file exceeds the allowed size"));
             return;
         }
 
@@ -81,17 +102,20 @@ public final class ApiErrors {
     }
 
     private static boolean isMultipartSizeLimit(Throwable cause) {
-        return cause instanceof IllegalStateException && cause.getMessage() != null
-            && cause.getMessage().matches("(?:max length exceeded|max file size exceeded|max memory file size exceeded"
-            + "|headers max length exceeded): [0-9]+|Form is larger than max length [0-9]+");
+        return cause instanceof IllegalStateException
+            && cause.getMessage() != null
+            && cause.getMessage().matches(
+            "(?:max length exceeded|max file size exceeded|max memory file size exceeded"
+                + "|headers max length exceeded): [0-9]+|Form is larger than max length [0-9]+"
+        );
     }
 
     private static void conflict(Context ctx) {
-        ctx.status(409).json(ApiError.of(ApiErrorCode.WORKSPACE_NAME_CONFLICT, "Resource already exists"));
+        ctx.status(409).json(ApiError.of(WORKSPACE_NAME_CONFLICT, "Resource already exists"));
     }
 
     private static void badRequest(Context ctx, String message) {
-        ctx.status(400).json(ApiError.of(ApiErrorCode.INVALID_REQUEST, message));
+        ctx.status(400).json(ApiError.of(INVALID_REQUEST, message));
     }
 
     private static void serverError(Context ctx, ApiErrorCode code, String message) {
@@ -100,15 +124,13 @@ public final class ApiErrors {
 
     static boolean isUniqueViolation(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
-
-            if (t instanceof SQLiteException sqlite
-                && sqlite.getResultCode() != null
-                && sqlite.getResultCode().name().contains("CONSTRAINT_UNIQUE")) {
+            if (t instanceof SQLiteException sqlite &&
+                sqlite.getResultCode() != null &&
+                sqlite.getResultCode().name().contains("CONSTRAINT_UNIQUE")) {
                 return true;
             }
 
             String message = t.getMessage();
-
             if (message != null && message.contains("SQLITE_CONSTRAINT_UNIQUE")) {
                 return true;
             }

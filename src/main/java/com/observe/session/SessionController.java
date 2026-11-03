@@ -54,9 +54,10 @@ public final class SessionController {
             return;
         }
 
-        UploadResult result = uploaded.contentAndClose(in ->
+        SessionResponse result = uploaded.contentAndClose(in ->
             sessionService.upload(workspaceId, sessionId, in, filename));
-        UploadResponseUtil.respondToUpload(ctx, result);
+
+        ctx.status(200).json(result);
     }
 
     private void getAll(Context ctx) {
