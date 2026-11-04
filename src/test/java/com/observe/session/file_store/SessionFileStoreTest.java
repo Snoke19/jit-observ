@@ -3,7 +3,7 @@ package com.observe.session.file_store;
 import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.HeaderLine;
 import com.observe.analysis.model.ParserInfo;
-import com.observe.session.file_store.serialization.JavaReportSerializer;
+import com.observe.session.serialization.JavaReportSerializer;
 import com.observe.workspace.LockProbe;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;

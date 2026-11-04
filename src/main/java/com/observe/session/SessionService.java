@@ -8,9 +8,9 @@ import com.observe.session.dto.SessionResponse;
 import com.observe.session.dto.SessionSummaryResponse;
 import com.observe.session.file_store.FileSlot;
 import com.observe.session.file_store.SessionFileStore;
-import com.observe.session.file_store.serialization.ReportSerializer;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
+import com.observe.session.serialization.ReportSerializer;
 import com.observe.workspace.repository.WorkspaceRepository;
 import lombok.extern.slf4j.Slf4j;
 

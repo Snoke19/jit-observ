@@ -1,8 +1,14 @@
-package com.observe.session.file_store;
+package com.observe.session.file_store.internal;
+
+import com.observe.session.file_store.FileSlot;
 
 import java.nio.file.Path;
 
-public record SessionPaths(Path root) {
+public record SessionPathResolver(Path root) {
+
+    public SessionPathResolver {
+        root = root.toAbsolutePath().normalize();
+    }
 
     public Path sessionDir(String sessionId) {
         if (sessionId == null || sessionId.isBlank()) {

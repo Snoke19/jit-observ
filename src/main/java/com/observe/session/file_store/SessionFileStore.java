@@ -1,77 +1,77 @@
 package com.observe.session.file_store;
 
+import com.observe.session.file_store.internal.AtomicFileMover;
+import com.observe.session.file_store.internal.RecursiveDeleter;
+import com.observe.session.file_store.internal.SessionPathResolver;
 import com.observe.shared.io.ExclusiveFileLock;
 import lombok.extern.slf4j.Slf4j;
 
-import java.io.*;
-import java.nio.file.*;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
-public final class SessionFileStore implements Closeable {
+public final class SessionFileStore implements SessionStore {
 
     private static final String LOCK_FILE = ".jit-observ.lock";
 
     private final boolean ownsRoot;
-    private final SessionPaths paths;
+    private final SessionPathResolver paths;
     private final Thread shutdownHook;
     private final ExclusiveFileLock lock;
+    private final AtomicFileMover fileMover;
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
-    private SessionFileStore(Path root, boolean ownsRoot) throws IOException {
-        this.paths = new SessionPaths(root.toAbsolutePath().normalize());
+    public SessionFileStore(Path root, boolean ownsRoot, ExclusiveFileLock lock, AtomicFileMover fileMover) {
         this.ownsRoot = ownsRoot;
-
-        Files.createDirectories(paths.root());
-        this.lock = ExclusiveFileLock.acquire(paths.root().resolve(LOCK_FILE));
-
-        if (ownsRoot) {
-            this.shutdownHook = new Thread(this::close, "session-store-cleanup-" + paths.root().getFileName());
-            Runtime.getRuntime().addShutdownHook(this.shutdownHook);
-        } else {
-            this.shutdownHook = null;
-        }
+        this.paths = new SessionPathResolver(root);
+        this.lock = Objects.requireNonNull(lock, "lock");
+        this.fileMover = Objects.requireNonNull(fileMover, "fileMover");
+        this.shutdownHook = ownsRoot ? new Thread(this::closeQuietly, "session-store-cleanup-" + paths.root().getFileName()) : null;
     }
 
     public static SessionFileStore initTempFolder() throws IOException {
-        return new SessionFileStore(Files.createTempDirectory("jit-observ-"), true);
+        return open(Files.createTempDirectory("jit-observ-"), true);
     }
 
     public static SessionFileStore atPath(Path root) throws IOException {
-        return new SessionFileStore(root, false);
+        return open(root, false);
+    }
+
+    private static SessionFileStore open(Path root, boolean ownsRoot) throws IOException {
+        Path normalized = root.toAbsolutePath().normalize();
+        Files.createDirectories(normalized);
+        ExclusiveFileLock lock = ExclusiveFileLock.acquire(normalized.resolve(LOCK_FILE));
+        try {
+            SessionFileStore store = new SessionFileStore(normalized, ownsRoot, lock, new AtomicFileMover());
+            store.registerShutdownHook();
+            return store;
+        } catch (RuntimeException e) {
+            lock.close();
+            throw e;
+        }
     }
 
     public Path root() {
         return paths.root();
     }
 
-    /**
-     * Writes a slot file using a temp-file + move strategy: atomic where the
-     * filesystem supports it, not fsynced. The caller supplies the write logic
-     * via {@link SlotWriter}.
-     */
+    @Override
     public Path write(String sessionId, FileSlot slot, SlotWriter writer) throws IOException {
         Objects.requireNonNull(slot, "slot");
         Objects.requireNonNull(writer, "writer");
         checkOpen();
 
-        Path dir = ensureSessionDir(sessionId);
-        Path dest = dir.resolve(slot.filename());
-        Path tmp = Files.createTempFile(dir, slot.filename() + "-", ".tmp");
-
-        try {
-            try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(tmp))) {
-                writer.writeTo(out);
-            }
-            atomicMove(tmp, dest);
-            return dest;
-        } finally {
-            silentDelete(tmp);
-        }
+        Path dir = paths.sessionDir(sessionId);
+        Files.createDirectories(dir);
+        return fileMover.write(paths.slotFile(sessionId, slot), writer::writeTo);
     }
 
+    @Override
     public Optional<Path> find(String sessionId, FileSlot slot) {
         Objects.requireNonNull(slot, "slot");
         checkOpen();
@@ -80,100 +80,68 @@ public final class SessionFileStore implements Closeable {
         return Files.isRegularFile(file) ? Optional.of(file) : Optional.empty();
     }
 
+    @Override
     public String relativePath(String sessionId, FileSlot slot) {
         return paths.relativePath(sessionId, slot);
     }
 
+    @Override
     public void delete(String sessionId) {
         checkOpen();
-        deleteRecursively(paths.sessionDir(sessionId), true);
+        try {
+            RecursiveDeleter.delete(paths.sessionDir(sessionId), RecursiveDeleter.Mode.STRICT);
+        } catch (UncheckedIOException e) {
+            throw new UncheckedIOException("Failed to delete session: " + sessionId, e.getCause());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to delete session: " + sessionId, e);
+        }
     }
 
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
-            lock.close();
-            if (ownsRoot) {
-                deleteRecursively(paths.root(), false);
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+
+        deregisterShutdownHook();
+        lock.close();
+
+        if (ownsRoot) {
+            try {
+                RecursiveDeleter.delete(paths.root(), RecursiveDeleter.Mode.BEST_EFFORT);
+            } catch (IOException e) {
+                log.error("Failed to clean up store root: {}", paths.root(), e);
             }
-            tryDeregisterShutdownHook();
+        }
+    }
+
+    private void registerShutdownHook() {
+        if (shutdownHook != null) {
+            Runtime.getRuntime().addShutdownHook(shutdownHook);
+        }
+    }
+
+    private void deregisterShutdownHook() {
+        if (shutdownHook == null) return;
+        try {
+            Runtime.getRuntime().removeShutdownHook(shutdownHook);
+            log.debug("Deregistered shutdown hook for store root: {}", paths.root());
+        } catch (IllegalStateException ignored) {
+            log.debug("Shutdown hook deregistration skipped — JVM shutdown already in progress for store root: {}", paths.root());
+        }
+    }
+
+    private void closeQuietly() {
+        try {
+            close();
+        } catch (RuntimeException e) {
+            log.error("Unexpected error during shutdown cleanup", e);
         }
     }
 
     private void checkOpen() {
         if (closed.get()) {
             throw new IllegalStateException("SessionFileStore is closed");
-        }
-    }
-
-    private Path ensureSessionDir(String sessionId) throws IOException {
-        Path dir = paths.sessionDir(sessionId);
-        Files.createDirectories(dir);
-        return dir;
-    }
-
-    /**
-     * Attempts an atomic move with a brief back-off on Windows where
-     * a reader may briefly hold an exclusive handle on the target.
-     */
-    private static void atomicMove(Path from, Path to) throws IOException {
-        IOException last = null;
-
-        for (int attempt = 0; attempt < 3; attempt++) {
-            try {
-                Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                return;
-            } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException e) {
-                // Filesystem cannot replace atomically — fall back to a plain replace.
-                Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
-                return;
-            } catch (AccessDeniedException e) {
-                last = e;
-                try {
-                    Thread.sleep(10L << attempt);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    throw e;
-                }
-            }
-        }
-
-        throw Objects.requireNonNull(last);
-    }
-
-    private static void silentDelete(Path path) {
-        try {
-            Files.deleteIfExists(path);
-        } catch (IOException e) {
-            log.warn("Failed to delete temporary file: {}", path, e);
-        }
-    }
-
-    private void tryDeregisterShutdownHook() {
-        if (shutdownHook == null) return;
-        try {
-            Runtime.getRuntime().removeShutdownHook(shutdownHook);
-        } catch (IllegalStateException ignored) {
-            // JVM shutdown already in progress; hook has run or is running.
-        }
-    }
-
-    private static void deleteRecursively(Path dir, boolean failFast) {
-        if (!Files.exists(dir)) return;
-
-        try (var walk = Files.walk(dir)) {
-            walk.sorted((a, b) -> Integer.compare(b.getNameCount(), a.getNameCount()))
-                .forEach(path -> {
-                    try {
-                        Files.deleteIfExists(path);
-                    } catch (IOException e) {
-                        if (failFast) throw new UncheckedIOException("Failed to delete: " + path, e);
-                        log.error("Failed to delete: {}", path, e);
-                    }
-                });
-        } catch (IOException e) {
-            if (failFast) throw new UncheckedIOException("Failed to walk directory: " + dir, e);
-            log.error("Failed to walk directory: {}", dir, e);
         }
     }
 }
