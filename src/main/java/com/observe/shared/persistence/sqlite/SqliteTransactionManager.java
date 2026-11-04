@@ -11,21 +11,6 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/**
- * JDBC transaction manager for SQLite.
- *
- * <p>Each transaction runs on one connection from {@link SqliteDataSource}. While the work runs, the
- * connection is bound to the calling thread, and {@link ConnectionProvider#withConnection} hands it to
- * any statement issued on that thread. Outside a transaction, the provider opens a new connection for
- * each call, as {@link SqliteDataSource} does.
- *
- * <p>State is kept per instance and per thread. Two instances never share a transaction, and a
- * transaction on one thread is invisible to every other thread.
- *
- * <p>This class is the only place that begins, commits, and rolls back SQLite transactions. Services
- * see it as {@link TransactionManager}. The JDBC template sees it only as a {@link ConnectionProvider}
- * and never learns that a transaction exists.
- */
 @Slf4j
 public final class SqliteTransactionManager implements TransactionManager, ConnectionProvider {
 
@@ -68,32 +53,60 @@ public final class SqliteTransactionManager implements TransactionManager, Conne
     }
 
     private <T> T runInNewTransaction(Supplier<T> work) {
-        try (Connection connection = dataSource.openConnection()) {
-            boolean originalAutoCommit = connection.getAutoCommit();
-            connection.setAutoCommit(false);
-            ActiveTransaction transaction = new ActiveTransaction(connection);
-            active.set(transaction);
-            try {
-                T result = work.get();
-                if (transaction.isRollbackOnly()) {
-                    throw new TransactionException(
-                        "Transaction rolled back: a nested operation failed, so the transaction cannot commit");
-                }
-                connection.commit();
-                return result;
-            } catch (SQLException e) {
-                TransactionException failure = new TransactionException("Failed to commit transaction", e);
-                rollback(connection, failure);
-                throw failure;
-            } catch (RuntimeException | Error e) {
-                rollback(connection, e);
-                throw e;
-            } finally {
-                active.remove();
-                restoreAutoCommit(connection, originalAutoCommit);
-            }
+        Connection connection = openConnection();
+        T result;
+        try {
+            result = runOn(connection, work);
+        } catch (RuntimeException | Error failure) {
+            closeAfterFailure(connection, failure);
+            throw failure;
+        }
+        closeAfterCommit(connection);
+        return result;
+    }
+
+    private Connection openConnection() {
+        try {
+            return dataSource.openConnection();
         } catch (SQLException e) {
             throw new TransactionException("Failed to run transaction", e);
+        }
+    }
+
+    private <T> T runOn(Connection connection, Supplier<T> work) {
+        begin(connection);
+        ActiveTransaction transaction = new ActiveTransaction(connection);
+        active.set(transaction);
+        try {
+            T result = work.get();
+            if (transaction.isRollbackOnly()) {
+                throw new TransactionException(
+                    "Transaction rolled back: a nested operation failed, so the transaction cannot commit");
+            }
+            commit(connection);
+            return result;
+        } catch (RuntimeException | Error failure) {
+            // Covers a failed commit too. The transaction is still open on the connection, so roll it back.
+            rollback(connection, failure);
+            throw failure;
+        } finally {
+            active.remove();
+        }
+    }
+
+    private static void begin(Connection connection) {
+        try {
+            connection.setAutoCommit(false);
+        } catch (SQLException e) {
+            throw new TransactionException("Failed to begin transaction", e);
+        }
+    }
+
+    private static void commit(Connection connection) {
+        try {
+            connection.commit();
+        } catch (SQLException e) {
+            throw new TransactionException("Failed to commit transaction", e);
         }
     }
 
@@ -102,15 +115,24 @@ public final class SqliteTransactionManager implements TransactionManager, Conne
             connection.rollback();
         } catch (SQLException rollbackFailure) {
             original.addSuppressed(rollbackFailure);
-            log.error("Transaction rollback failed", rollbackFailure);
+            log.error("Transaction rollback failed; the connection will be closed to discard it", rollbackFailure);
         }
     }
 
-    private static void restoreAutoCommit(Connection connection, boolean autoCommit) {
+    private static void closeAfterFailure(Connection connection, Throwable original) {
         try {
-            connection.setAutoCommit(autoCommit);
-        } catch (SQLException e) {
-            log.warn("Failed to restore auto-commit before closing connection", e);
+            connection.close();
+        } catch (SQLException closeFailure) {
+            original.addSuppressed(closeFailure);
+            log.error("Failed to close connection after a failed transaction", closeFailure);
+        }
+    }
+
+    private static void closeAfterCommit(Connection connection) {
+        try {
+            connection.close();
+        } catch (SQLException closeFailure) {
+            log.error("Transaction committed, but closing its connection failed", closeFailure);
         }
     }
 
