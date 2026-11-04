@@ -8,124 +8,105 @@ import com.observe.workspace.model.Workspace;
 import com.observe.workspace.validation.WorkspaceValidation;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
 import java.util.Optional;
 
 @Slf4j
+@RequiredArgsConstructor
 public final class WorkspaceController {
 
     private final WorkspaceService workspaceService;
 
-    public WorkspaceController(WorkspaceService workspaceService) {
-        this.workspaceService = workspaceService;
-    }
-
     public void register(RoutesConfig routes) {
         routes.post("/api/workspaces", this::create);
         routes.get("/api/workspaces", this::getAll);
-        routes.get("/api/workspaces/{id}", this::getById);
         routes.put("/api/workspaces/{id}", this::update);
         routes.delete("/api/workspaces/{id}", this::deleteById);
     }
 
     private void create(Context ctx) {
-        WorkspaceRequest body = readBody(ctx);
-        if (body == null) {
-            return;
-        }
-        String name;
-        try {
-            name = WorkspaceValidation.requireName(body.name());
-            WorkspaceValidation.checkDescription(body.description());
-        } catch (IllegalArgumentException e) {
-            log.debug("workspace not created: invalid name/description: {}", e.getMessage());
-            ctx.status(400).json(error(ApiErrorCode.INVALID_REQUEST, e.getMessage()));
-            return;
-        }
+        Optional<ValidatedBody> body = readAndValidate(ctx);
+        if (body.isEmpty()) return;
 
-        Optional<Workspace> created = workspaceService.create(name, body.description());
+        Optional<Workspace> created = workspaceService.create(body.get().name(), body.get().description());
         if (created.isEmpty()) {
-            log.error("workspace not created [STORAGE_ERROR]");
-            ctx.status(500).json(error(ApiErrorCode.STORAGE_ERROR, "Failed to create workspace"));
+            log.error("Workspace create failed [STORAGE_ERROR]");
+            ctx.status(500).json(ApiError.of(ApiErrorCode.STORAGE_ERROR, "Failed to create workspace"));
             return;
         }
 
-        log.info("workspace created: workspaceId={}", created.get().id());
+        log.info("Workspace created: id={}", created.get().id());
         ctx.status(201).json(created.get());
     }
 
-    private void getById(Context ctx) {
-        Optional<Workspace> workspace = workspaceService.findById(ctx.pathParam("id"));
-
-        if (workspace.isEmpty()) {
-            log.debug("workspace not found");
-            ctx.status(404).json(error(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
-            return;
-        }
-
-        ctx.json(workspace.get());
-    }
-
     private void getAll(Context ctx) {
-        List<WorkspaceDto> workspace = workspaceService.findAll();
-
-        ctx.json(workspace);
+        List<WorkspaceDto> workspaces = workspaceService.findAll();
+        ctx.json(workspaces);
     }
 
     private void update(Context ctx) {
-        WorkspaceRequest body = readBody(ctx);
-        if (body == null) {
-            return;
-        }
-        String name;
-        try {
-            name = WorkspaceValidation.requireName(body.name());
-            WorkspaceValidation.checkDescription(body.description());
-        } catch (IllegalArgumentException e) {
-            log.debug("workspace not updated: invalid name/description: {}", e.getMessage());
-            ctx.status(400).json(error(ApiErrorCode.INVALID_REQUEST, e.getMessage()));
-            return;
-        }
+        String id = ctx.pathParam("id");
 
-        Optional<Workspace> updated = workspaceService.update(ctx.pathParam("id"), name, body.description());
+        Optional<ValidatedBody> body = readAndValidate(ctx);
+        if (body.isEmpty()) return;
 
+        Optional<Workspace> updated = workspaceService.update(id, body.get().name(), body.get().description());
         if (updated.isEmpty()) {
-            log.debug("workspace not updated: not found");
-            ctx.status(404).json(error(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
+            log.debug("Workspace not found for update: id={}", id);
+            ctx.status(404).json(ApiError.of(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
             return;
         }
 
-        log.info("workspace updated");
+        log.info("Workspace updated: id={}", id);
         ctx.json(updated.get());
     }
 
     private void deleteById(Context ctx) {
-        boolean removed = workspaceService.deleteById(ctx.pathParam("id"));
+        String id = ctx.pathParam("id");
 
-        if (!removed) {
-            log.debug("workspace not deleted: not found");
-            ctx.status(404).json(error(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
+        if (!workspaceService.deleteById(id)) {
+            log.debug("Workspace not found for delete: id={}", id);
+            ctx.status(404).json(ApiError.of(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
             return;
         }
 
-        log.info("workspace deleted");
+        log.info("Workspace deleted: id={}", id);
         ctx.status(204);
     }
 
-    private static WorkspaceRequest readBody(Context ctx) {
+    private Optional<ValidatedBody> readAndValidate(Context ctx) {
+        WorkspaceRequest body;
+
         try {
-            return ctx.bodyAsClass(WorkspaceRequest.class);
+            body = ctx.bodyAsClass(WorkspaceRequest.class);
         } catch (Exception e) {
             log.debug("Invalid workspace request body", e);
-            ctx.status(400).json(error(ApiErrorCode.INVALID_REQUEST,
+
+            ctx.status(400).json(ApiError.of(ApiErrorCode.INVALID_REQUEST,
                 "Invalid JSON body: expecting {\"name\": \"...\", \"description\": \"...\"}"));
-            return null;
+            return Optional.empty();
+        }
+
+        if (body == null) {
+            ctx.status(400).json(ApiError.of(ApiErrorCode.INVALID_REQUEST, "Invalid JSON body: expecting an object, got null"));
+            return Optional.empty();
+        }
+
+        try {
+            String name = WorkspaceValidation.requireName(body.name());
+            WorkspaceValidation.checkDescription(body.description());
+            return Optional.of(new ValidatedBody(name, body.description()));
+        } catch (IllegalArgumentException e) {
+            log.debug("Invalid workspace fields: {}", e.getMessage());
+
+            ctx.status(400).json(ApiError.of(ApiErrorCode.INVALID_REQUEST, e.getMessage()));
+            return Optional.empty();
         }
     }
 
-    private static ApiError error(ApiErrorCode code, String message) {
-        return ApiError.of(code, message);
+    private record ValidatedBody(String name, String description) {
     }
 }

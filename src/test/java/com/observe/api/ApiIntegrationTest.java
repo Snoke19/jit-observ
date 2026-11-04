@@ -222,13 +222,16 @@ class ApiIntegrationTest {
     void test_workspace_crud() throws Exception {
         String id = createWorkspace("crud-ws-" + UUID.randomUUID());
 
-        HttpResponse<String> got = get("/workspaces/" + id);
-        assertThat(got.statusCode()).isEqualTo(200);
-        assertThat(jsonBody(got).get("name").asText()).startsWith("crud-ws-");
-
         HttpResponse<String> listed = get("/workspaces");
         assertThat(listed.statusCode()).isEqualTo(200);
         assertThat(jsonBody(listed).isArray()).isTrue();
+
+        JsonNode found = null;
+        for (JsonNode workspace : jsonBody(listed)) {
+            if (workspace.get("id").asText().equals(id)) found = workspace;
+        }
+        assertThat(found).isNotNull();
+        assertThat(found.get("sessionCount").asInt()).isZero();
 
         HttpResponse<String> put = putJson("/workspaces/" + id);
         assertThat(put.statusCode()).isEqualTo(200);
@@ -236,24 +239,21 @@ class ApiIntegrationTest {
 
         HttpResponse<String> deleted = delete("/workspaces/" + id);
         assertThat(deleted.statusCode()).isEqualTo(204);
-
-        assertError(get("/workspaces/" + id), 404, "WORKSPACE_NOT_FOUND");
     }
 
     @Test
     @DisplayName("workspace validation failures carry INVALID_REQUEST")
     void test_workspace_validation() throws Exception {
         assertError(postJson("{\"name\": \"   \"}"), 400, "INVALID_REQUEST");
-        assertError(postJson("{\"name\": \"" + "n".repeat(129) + "\"}"), 400,
-            "INVALID_REQUEST");
-        assertError(postJson(
-            "{\"name\": \"ok\", \"description\": \"" + "d".repeat(1025) + "\"}"), 400, "INVALID_REQUEST");
+        assertError(postJson("{\"name\": \"" + "n".repeat(129) + "\"}"), 400, "INVALID_REQUEST");
+        assertError(postJson("{\"name\": \"ok\", \"description\": \"" + "d".repeat(1025) + "\"}"), 400, "INVALID_REQUEST");
     }
 
     @Test
     @DisplayName("malformed JSON carries INVALID_REQUEST")
     void test_malformed_json() throws Exception {
         assertError(postJson("{not json"), 400, "INVALID_REQUEST");
+        assertError(postJson("null"), 400, "INVALID_REQUEST");
     }
 
     @Test
@@ -271,8 +271,7 @@ class ApiIntegrationTest {
         assertThat(deleted.statusCode()).isEqualTo(204);
 
         assertThat(listSessions(workspaceId)).isEmpty();
-        assertError(get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info"),
-            404, "SESSION_NOT_FOUND");
+        assertError(get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info"), 404, "SESSION_NOT_FOUND");
     }
 
     @Test
@@ -283,10 +282,8 @@ class ApiIntegrationTest {
         String sessionId = createSession(workspaceA);
 
         assertThat(listSessions(workspaceB)).isEmpty();
-        assertError(delete("/workspaces/" + workspaceB + "/sessions/" + sessionId), 404,
-            "SESSION_NOT_FOUND");
-        assertError(get("/workspaces/" + workspaceB + "/sessions/" + sessionId + "/parser-info"), 404,
-            "SESSION_NOT_FOUND");
+        assertError(delete("/workspaces/" + workspaceB + "/sessions/" + sessionId), 404, "SESSION_NOT_FOUND");
+        assertError(get("/workspaces/" + workspaceB + "/sessions/" + sessionId + "/parser-info"), 404, "SESSION_NOT_FOUND");
 
         HttpResponse<String> crossUpload = postMultipart(
             "/workspaces/" + workspaceB + "/sessions/" + sessionId + "/upload",

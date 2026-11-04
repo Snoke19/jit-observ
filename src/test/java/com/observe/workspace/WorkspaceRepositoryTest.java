@@ -16,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -118,6 +119,28 @@ class WorkspaceRepositoryTest {
         void test_rejects_null_id() {
             assertThatThrownBy(() -> workspaces.findById(null))
                 .isInstanceOf(NullPointerException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("findAll")
+    class FindAll {
+
+        @Test
+        void test_groups_sessions_by_workspace_and_keeps_documented_order() {
+            Workspace first = workspaces.save("first", "d").orElseThrow();
+            Workspace second = workspaces.save("second", "d").orElseThrow();
+            workspaces.addSession(second.id().toString()).orElseThrow();
+            workspaces.addSession(second.id().toString()).orElseThrow();
+
+            List<Workspace> all = workspaces.findAll();
+
+            assertThat(all).hasSize(2);
+            assertThat(all).extracting(Workspace::id).containsExactlyInAnyOrder(first.id(), second.id());
+            assertThat(all.stream().filter(w -> w.id().equals(first.id())).findFirst().orElseThrow().sessions()).isEmpty();
+            assertThat(all.stream().filter(w -> w.id().equals(second.id())).findFirst().orElseThrow().sessions()).hasSize(2);
+            assertThat(all).isSortedAccordingTo(
+                Comparator.comparing(Workspace::createdAt).thenComparing(Workspace::id));
         }
     }
 

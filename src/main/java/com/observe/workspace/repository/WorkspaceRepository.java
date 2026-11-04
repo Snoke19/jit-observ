@@ -4,6 +4,7 @@ import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.statement.RepositoryException;
+import com.observe.shared.persistence.sqlite.statement.StatementBinder;
 import com.observe.workspace.model.Workspace;
 import lombok.extern.slf4j.Slf4j;
 import org.sqlite.SQLiteErrorCode;
@@ -18,6 +19,9 @@ import static com.observe.workspace.repository.WorkspaceSQL.*;
 
 @Slf4j
 public final class WorkspaceRepository {
+
+    private static final StatementBinder NO_PARAMS = ps -> {
+    };
 
     private final JdbcTemplate jdbcTemplate;
     private final SessionRepository sessionRepository;
@@ -41,11 +45,11 @@ public final class WorkspaceRepository {
         });
 
         if (affected != 1) {
-            log.error("Failed to save workspace: expected 1 affected row, got {}", affected);
+            log.error("Workspace save failed — unexpected row count: expected=1, actual={}, name='{}'", affected, name);
             return Optional.empty();
         }
 
-        log.debug("Workspace saved: id={}", id);
+        log.debug("Workspace saved: id={}, name='{}'", id, name);
         return Optional.of(new Workspace(id, name, description, now, List.of()));
     }
 
@@ -68,17 +72,19 @@ public final class WorkspaceRepository {
 
         try {
             if (sessionRepository.save(session, workspaceId).isEmpty()) {
+                log.warn("Session save returned empty without exception: workspaceId={}, sessionId={}", workspaceId, session.getId());
                 return Optional.empty();
             }
         } catch (RepositoryException e) {
             if (isForeignKeyViolation(e)) {
-                log.debug("Cannot add session — workspace not found: workspaceId={}, sessionId={}", workspaceId, session.getId());
+                log.debug("Cannot create session — workspace not found: workspaceId={}", workspaceId);
             } else {
-                log.error("Failed to add session: workspaceId={}, sessionId={}", workspaceId, session.getId(), e);
+                log.error("Failed to create session: workspaceId={}, sessionId={}", workspaceId, session.getId(), e);
             }
             return Optional.empty();
         }
 
+        log.debug("Session created: workspaceId={}, sessionId={}", workspaceId, session.getId());
         return Optional.of(session);
     }
 
@@ -97,7 +103,7 @@ public final class WorkspaceRepository {
             return Optional.empty();
         }
 
-        log.debug("Workspace updated: id={}", id);
+        log.debug("Workspace updated: id={}, name='{}'", id, name);
         return findById(id);
     }
 
@@ -117,26 +123,23 @@ public final class WorkspaceRepository {
 
     public Optional<Workspace> findById(String id) {
         Objects.requireNonNull(id, "id");
-        log.debug("Finding workspace by id: {}", id);
 
         Optional<Workspace> result = jdbcTemplate.query(
             GET_BY_ID,
             ps -> ps.setString(1, id),
-            this::mapWorkspace);
+            this::mapWorkspace
+        );
 
         result.ifPresentOrElse(
-            w -> log.debug("Workspace loaded: id={}, sessions={}", w.id(), w.sessions().size()),
+            w -> log.debug("Workspace found: id={}, sessions={}", w.id(), w.sessions().size()),
             () -> log.debug("Workspace not found: id={}", id)
         );
+
         return result;
     }
 
     public List<Workspace> findAll() {
-        return jdbcTemplate.query(
-            GET_ALL,
-            ps -> {
-            },
-            this::mapAllWorkspaces).orElse(List.of());
+        return jdbcTemplate.query(GET_ALL, NO_PARAMS, this::mapAllWorkspaces).orElse(List.of());
     }
 
     private Workspace mapWorkspace(ResultSet rs) throws SQLException {
@@ -159,57 +162,31 @@ public final class WorkspaceRepository {
     }
 
     private List<Workspace> mapAllWorkspaces(ResultSet rs) throws SQLException {
-        List<Workspace> workspaces = new ArrayList<>();
-
-        UUID currentId = null;
-        String currentName = null;
-        String currentDescription = null;
-        Instant currentCreatedAt = null;
-        List<Workspace.SessionInfo> currentSessions = new ArrayList<>();
+        Map<UUID, WorkspaceAccumulator> index = new LinkedHashMap<>();
 
         while (rs.next()) {
             UUID id = UUID.fromString(rs.getString("id"));
 
-            if (!id.equals(currentId)) {
-                if (currentId != null) {
-                    workspaces.add(
-                        Workspace.builder()
-                            .id(currentId)
-                            .name(currentName)
-                            .description(currentDescription)
-                            .createdAt(currentCreatedAt)
-                            .sessions(List.copyOf(currentSessions))
-                            .build()
-                    );
-                }
-
-                currentId = id;
-                currentName = rs.getString("name");
-                currentDescription = rs.getString("description");
-                currentCreatedAt = Instant.parse(rs.getString("created_at"));
-                currentSessions = new ArrayList<>();
+            WorkspaceAccumulator acc = index.get(id);
+            if (acc == null) {
+                acc = new WorkspaceAccumulator(
+                    id,
+                    rs.getString("name"),
+                    rs.getString("description"),
+                    Instant.parse(rs.getString("created_at"))
+                );
+                index.put(id, acc);
             }
 
             String sessionId = rs.getString("session_id");
-
             if (sessionId != null) {
-                currentSessions.add(new Workspace.SessionInfo(UUID.fromString(sessionId)));
+                acc.addSession(new Workspace.SessionInfo(UUID.fromString(sessionId)));
             }
         }
 
-        if (currentId != null) {
-            workspaces.add(
-                Workspace.builder()
-                    .id(currentId)
-                    .name(currentName)
-                    .description(currentDescription)
-                    .createdAt(currentCreatedAt)
-                    .sessions(List.copyOf(currentSessions))
-                    .build()
-            );
-        }
-
-        return workspaces;
+        return index.values().stream()
+            .map(WorkspaceAccumulator::build)
+            .toList();
     }
 
     private static boolean isForeignKeyViolation(Throwable t) {
@@ -220,5 +197,35 @@ public final class WorkspaceRepository {
             }
         }
         return false;
+    }
+
+    private static final class WorkspaceAccumulator {
+
+        private final UUID id;
+        private final String name;
+        private final String description;
+        private final Instant createdAt;
+        private final List<Workspace.SessionInfo> sessions = new ArrayList<>();
+
+        WorkspaceAccumulator(UUID id, String name, String description, Instant createdAt) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+            this.createdAt = createdAt;
+        }
+
+        void addSession(Workspace.SessionInfo session) {
+            sessions.add(session);
+        }
+
+        Workspace build() {
+            return Workspace.builder()
+                .id(id)
+                .name(name)
+                .description(description)
+                .createdAt(createdAt)
+                .sessions(List.copyOf(sessions))
+                .build();
+        }
     }
 }

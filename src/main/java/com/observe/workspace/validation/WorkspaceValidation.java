@@ -1,12 +1,13 @@
 package com.observe.workspace.validation;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class WorkspaceValidation {
 
     public static final int MAX_NAME_LENGTH = 128;
     public static final int MAX_DESCRIPTION_LENGTH = 1024;
-
-    private WorkspaceValidation() {
-    }
 
     public static String requireName(String raw) {
         if (raw == null || raw.isBlank()) throw new IllegalArgumentException("Workspace 'name' is required");
