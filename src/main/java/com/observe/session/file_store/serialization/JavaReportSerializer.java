@@ -1,13 +1,9 @@
-package com.observe.workspace.file_store.serialization;
+package com.observe.session.file_store.serialization;
 
 import com.observe.analysis.model.AnalysisReport;
 
 import java.io.*;
 
-/**
- * Persists the report as the Java object graph itself using the JDK's
- * {@link ObjectOutputStream} format.
- */
 public final class JavaReportSerializer implements ReportSerializer {
 
     /**

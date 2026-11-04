@@ -78,9 +78,8 @@ mvn -q -DskipTests compile
 - `ApiServer` = Javalin setup only (JSON, limits, CORS, routes).
   `server/ApplicationContext` = locks, Liquibase migration, startup
   reconciliation, object wiring. `server/ServerArgs` = positional args.
-- `workspace/file_store/WorkspaceFileStore` owns all report filesystem paths;
-  `workspace/file_store/serialization` holds the report serializer. (README still lists `session/serialization` —
-  stale.)
+- `session/file_store/SessionFileStore` owns all report filesystem paths;
+  `session/file_store/serialization` holds the report serializer.
 - `com.observe.exception` = domain failures; `shared/web` = HTTP mapping;
   `system` = health; `com.observe.demo` = sample classes for generating logs,
   not used by the server.

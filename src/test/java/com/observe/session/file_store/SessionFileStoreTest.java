@@ -1,19 +1,20 @@
-package com.observe.workspace;
+package com.observe.session.file_store;
 
 import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.HeaderLine;
 import com.observe.analysis.model.ParserInfo;
-import com.observe.workspace.file_store.FileSlot;
-import com.observe.workspace.file_store.WorkspaceFileStore;
-import com.observe.workspace.file_store.serialization.JavaReportSerializer;
-import com.observe.workspace.file_store.serialization.ReportSerializer;
+import com.observe.session.file_store.serialization.JavaReportSerializer;
+import com.observe.workspace.LockProbe;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.io.*;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -23,37 +24,35 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @Slf4j
-class WorkspaceFileStoreTest {
+class SessionFileStoreTest {
 
-    private WorkspaceFileStore workspaceFileStore;
+    private SessionFileStore sessionFileStore;
     private final List<Path> extraCleanup = new ArrayList<>();
 
     @BeforeEach
     void setUp() throws IOException {
-        workspaceFileStore = WorkspaceFileStore.initTempFolder();
+        sessionFileStore = SessionFileStore.initTempFolder();
     }
 
     @AfterEach
     void tearDown() {
         try {
-            workspaceFileStore.close();
-        } catch (Exception exp) {
-            log.error(exp.getMessage(), exp);
+            sessionFileStore.close();
+        } catch (Exception e) {
+            log.error("Failed to close SessionFileStore in teardown", e);
         }
-
-        extraCleanup.forEach(WorkspaceFileStoreTest::deleteRecursively);
+        extraCleanup.forEach(SessionFileStoreTest::deleteRecursively);
     }
 
     @Test
     void test_saves_report_inside_session_directory() throws IOException {
         Path result = saveReport("session-1", "hello hotspot");
 
-        assertEquals(workspaceFileStore.root().resolve("session-1").resolve(FileSlot.REPORT.filename()), result);
+        assertEquals(sessionFileStore.root().resolve("session-1").resolve(FileSlot.REPORT.filename()), result);
         assertEquals("hello hotspot", Files.readString(result));
     }
 
@@ -84,9 +83,10 @@ class WorkspaceFileStoreTest {
         AnalysisReport report = new AnalysisReport(info);
 
         JavaReportSerializer serializer = new JavaReportSerializer();
-        Path file = workspaceFileStore.save("session-ser", FileSlot.REPORT, serializer, report);
+        Path file = sessionFileStore.write("session-ser", FileSlot.REPORT,
+            out -> serializer.write(report, out));
 
-        assertEquals(workspaceFileStore.root().resolve("session-ser").resolve("report.ser"), file);
+        assertEquals(sessionFileStore.root().resolve("session-ser").resolve("report.ser"), file);
         try (InputStream in = Files.newInputStream(file)) {
             assertEquals(report, serializer.read(in));
         }
@@ -96,15 +96,15 @@ class WorkspaceFileStoreTest {
     void test_failed_report_save_does_not_corrupt_previous_file() throws IOException {
         Path reportFile = saveReport("session-1", "old content");
 
-        assertThrows(IOException.class, this::failingReportSave);
+        assertThrows(IOException.class, this::failingWrite);
         assertEquals("old content", Files.readString(reportFile));
     }
 
     @Test
     void test_failed_report_save_does_not_leave_temp_file() throws IOException {
-        Path sessionDir = workspaceFileStore.root().resolve("session-1");
+        Path sessionDir = sessionFileStore.root().resolve("session-1");
 
-        assertThrows(IOException.class, this::failingReportSave);
+        assertThrows(IOException.class, this::failingWrite);
 
         assertTrue(Files.isDirectory(sessionDir), "session directory must exist after the failed save");
         try (var files = Files.list(sessionDir)) {
@@ -117,7 +117,7 @@ class WorkspaceFileStoreTest {
     void test_runtime_failure_during_report_save_preserves_previous_report_and_cleans_temp() throws IOException {
         Path reportFile = saveReport("session-1", "old content");
 
-        assertThrows(IllegalStateException.class, this::runtimeFailingReportSave);
+        assertThrows(IllegalStateException.class, this::runtimeFailingWrite);
 
         assertEquals("old content", Files.readString(reportFile));
         Path sessionDir = reportFile.getParent();
@@ -148,33 +148,33 @@ class WorkspaceFileStoreTest {
     void test_find_returns_path_when_file_exists() throws IOException {
         saveReport("session-1", "data");
 
-        assertTrue(workspaceFileStore.find("session-1", FileSlot.REPORT).isPresent());
+        assertTrue(sessionFileStore.find("session-1", FileSlot.REPORT).isPresent());
     }
 
     @Test
     void test_find_returns_empty_when_file_does_not_exist() {
-        assertTrue(workspaceFileStore.find("session-1", FileSlot.REPORT).isEmpty());
+        assertTrue(sessionFileStore.find("session-1", FileSlot.REPORT).isEmpty());
     }
 
     @Test
     void test_find_does_not_return_a_directory() throws IOException {
-        Path directory = workspaceFileStore.root().resolve("session-1").resolve(FileSlot.REPORT.filename());
+        Path directory = sessionFileStore.root().resolve("session-1").resolve(FileSlot.REPORT.filename());
         Files.createDirectories(directory);
 
-        assertTrue(workspaceFileStore.find("session-1", FileSlot.REPORT).isEmpty());
+        assertTrue(sessionFileStore.find("session-1", FileSlot.REPORT).isEmpty());
     }
 
     @Test
     void test_find_returns_empty_after_session_deleted() throws IOException {
         saveReport("session-1", "data");
-        workspaceFileStore.deleteSession("session-1");
+        sessionFileStore.delete("session-1");
 
-        assertTrue(workspaceFileStore.find("session-1", FileSlot.REPORT).isEmpty());
+        assertTrue(sessionFileStore.find("session-1", FileSlot.REPORT).isEmpty());
     }
 
     @Test
     void test_delete_nonexistent_session_is_a_safe_no_op() {
-        assertDoesNotThrow(() -> workspaceFileStore.deleteSession("does-not-exist"));
+        assertDoesNotThrow(() -> sessionFileStore.delete("does-not-exist"));
     }
 
     @Test
@@ -183,7 +183,7 @@ class WorkspaceFileStoreTest {
         Files.createDirectories(outside);
         Files.writeString(outside.resolve("sentinel.txt"), "do not delete");
 
-        assertThrows(IllegalArgumentException.class, () -> workspaceFileStore.deleteSession(outside.toString()));
+        assertThrows(IllegalArgumentException.class, () -> sessionFileStore.delete(outside.toString()));
         assertTrue(Files.exists(outside.resolve("sentinel.txt")));
     }
 
@@ -193,92 +193,8 @@ class WorkspaceFileStoreTest {
         Files.createDirectories(outside);
         Files.writeString(outside.resolve("sentinel.txt"), "do not delete");
 
-        assertThrows(IllegalArgumentException.class, () -> workspaceFileStore.deleteSession("../" + outside.getFileName()));
+        assertThrows(IllegalArgumentException.class, () -> sessionFileStore.delete("../" + outside.getFileName()));
         assertTrue(Files.exists(outside.resolve("sentinel.txt")));
-    }
-
-    @Test
-    void test_promotes_staged_directory() throws IOException {
-        Path staged = saveReport("staging-id", "staged report");
-
-        Path promoted = workspaceFileStore.promoteStagedDir("staging-id", "final-id");
-
-        assertEquals(workspaceFileStore.root().resolve("final-id"), promoted);
-        assertEquals("staged report", Files.readString(promoted.resolve(FileSlot.REPORT.filename())));
-        assertFalse(Files.exists(staged));
-    }
-
-    @Test
-    void test_promote_rejects_existing_target_and_preserves_both_directories() throws IOException {
-        Path staged = saveReport("staging-id", "staged report");
-        Path target = saveReport("final-id", "existing report");
-
-        assertThrows(IOException.class, () -> workspaceFileStore.promoteStagedDir("staging-id", "final-id"));
-
-        assertTrue(Files.isRegularFile(staged));
-        assertEquals("staged report", Files.readString(staged));
-        assertTrue(Files.isRegularFile(target));
-        assertEquals("existing report", Files.readString(target));
-    }
-
-    @Test
-    void test_failed_promotion_of_missing_staging_dir_does_not_create_final_directory() {
-        assertThrows(IOException.class, () -> workspaceFileStore.promoteStagedDir("missing-staging", "final-id"));
-        assertFalse(Files.exists(workspaceFileStore.root().resolve("final-id")));
-    }
-
-    @Test
-    void test_self_promotion_does_not_destroy_staged_data() throws IOException {
-        saveReport("same-id", "important data");
-
-        assertThrows(IOException.class, () -> workspaceFileStore.promoteStagedDir("same-id", "same-id"));
-
-        Path dir = workspaceFileStore.root().resolve("same-id");
-        assertTrue(Files.isDirectory(dir));
-        assertEquals("important data", Files.readString(dir.resolve(FileSlot.REPORT.filename())));
-    }
-
-    @Test
-    void test_concurrent_promotions_to_same_target_do_not_overwrite() throws Exception {
-        saveReport("staging-a", "A");
-        saveReport("staging-b", "B");
-
-        CountDownLatch start = new CountDownLatch(1);
-        AtomicInteger successes = new AtomicInteger();
-        AtomicInteger failures = new AtomicInteger();
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-
-        try {
-            List<Future<?>> futures = new ArrayList<>();
-            for (String staging : List.of("staging-a", "staging-b")) {
-                futures.add(executor.submit(() -> {
-                    try {
-                        start.await();
-                        workspaceFileStore.promoteStagedDir(staging, "final");
-                        successes.incrementAndGet();
-                    } catch (IOException e) {
-                        failures.incrementAndGet();
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        failures.incrementAndGet();
-                    }
-                }));
-            }
-
-            start.countDown();
-            for (Future<?> future : futures) {
-                future.get(10, TimeUnit.SECONDS);
-            }
-        } finally {
-            executor.shutdownNow();
-        }
-
-        assertEquals(1, successes.get(), "exactly one promotion should win");
-        assertEquals(1, failures.get(), "exactly one promotion should fail");
-
-        Path promoted = workspaceFileStore.root().resolve("final").resolve(FileSlot.REPORT.filename());
-        String content = Files.readString(promoted);
-        assertTrue(content.equals("A") || content.equals("B"), "unexpected promoted content: " + content);
     }
 
     @Test
@@ -307,7 +223,7 @@ class WorkspaceFileStoreTest {
     @Test
     void test_parent_traversal_session_id_is_rejected() {
         String escapedId = "../workspace-escape-" + UUID.randomUUID();
-        Path outside = workspaceFileStore.root().getParent().resolve(escapedId.substring("../".length()));
+        Path outside = sessionFileStore.root().getParent().resolve(escapedId.substring("../".length()));
         extraCleanup.add(outside);
 
         assertThrows(IllegalArgumentException.class, () -> saveReportUnchecked(escapedId));
@@ -316,10 +232,10 @@ class WorkspaceFileStoreTest {
 
     @Test
     void test_close_deletes_temp_folder_and_all_contents() throws IOException {
-        Path root = workspaceFileStore.root();
+        Path root = sessionFileStore.root();
         saveReport("s", "data");
 
-        workspaceFileStore.close();
+        sessionFileStore.close();
 
         assertFalse(Files.exists(root));
     }
@@ -327,45 +243,36 @@ class WorkspaceFileStoreTest {
     @Test
     void test_close_is_idempotent() {
         assertDoesNotThrow(() -> {
-            workspaceFileStore.close();
-            workspaceFileStore.close();
-            workspaceFileStore.close();
+            sessionFileStore.close();
+            sessionFileStore.close();
+            sessionFileStore.close();
         });
     }
 
     @Test
     void test_save_report_after_close_throws() {
-        workspaceFileStore.close();
+        sessionFileStore.close();
 
         assertThrows(IllegalStateException.class, () -> saveReportUnchecked("s"));
     }
 
     @Test
     void test_find_after_close_throws() {
-        workspaceFileStore.close();
+        sessionFileStore.close();
 
-        assertThrows(IllegalStateException.class,
-            () -> workspaceFileStore.find("s", FileSlot.REPORT));
+        assertThrows(IllegalStateException.class, () -> sessionFileStore.find("s", FileSlot.REPORT));
     }
 
     @Test
     void test_delete_session_after_close_throws() {
-        workspaceFileStore.close();
+        sessionFileStore.close();
 
-        assertThrows(IllegalStateException.class, () -> workspaceFileStore.deleteSession("s"));
-    }
-
-    @Test
-    void test_promote_after_close_throws() throws IOException {
-        saveReport("staging", "data");
-        workspaceFileStore.close();
-
-        assertThrows(IllegalStateException.class, () -> workspaceFileStore.promoteStagedDir("staging", "final"));
+        assertThrows(IllegalStateException.class, () -> sessionFileStore.delete("s"));
     }
 
     @Test
     void test_owned_temp_folder_registers_shutdown_hook() throws Exception {
-        assertNotNull(shutdownHook(workspaceFileStore));
+        assertNotNull(shutdownHook(sessionFileStore));
     }
 
     @Test
@@ -373,7 +280,7 @@ class WorkspaceFileStoreTest {
         Path dir = Files.createTempDirectory("at-path-hook-");
         extraCleanup.add(dir);
 
-        try (WorkspaceFileStore atPath = WorkspaceFileStore.atPath(dir)) {
+        try (SessionFileStore atPath = SessionFileStore.atPath(dir)) {
             assertNull(shutdownHook(atPath));
         }
     }
@@ -383,11 +290,15 @@ class WorkspaceFileStoreTest {
         Path dir = Files.createTempDirectory("lock-test-");
         extraCleanup.add(dir);
 
-        try (WorkspaceFileStore ignored = WorkspaceFileStore.atPath(dir)) {
-            assertThrows(IOException.class, () -> WorkspaceFileStore.atPath(dir));
+        try (SessionFileStore ignored = SessionFileStore.atPath(dir)) {
+            assertThrows(IOException.class, () -> {
+                try (SessionFileStore ignored1 = SessionFileStore.atPath(dir)) {
+                    fail("Expected IOException — second store acquired the lock");
+                }
+            });
         }
 
-        try (WorkspaceFileStore reopened = WorkspaceFileStore.atPath(dir)) {
+        try (SessionFileStore reopened = SessionFileStore.atPath(dir)) {
             assertTrue(Files.isDirectory(reopened.root()), "lock must be released on close");
         }
     }
@@ -397,7 +308,7 @@ class WorkspaceFileStoreTest {
         Path dir = Files.createTempDirectory("lock-process-test-");
         extraCleanup.add(dir);
 
-        try (WorkspaceFileStore ignored = WorkspaceFileStore.atPath(dir)) {
+        try (SessionFileStore ignored = SessionFileStore.atPath(dir)) {
             ProcessResult blocked = runLockProbe(dir);
             assertNotEquals(0, blocked.exitCode(), "second JVM must not acquire a held lock");
             assertTrue(blocked.output().contains("LOCKED"), "unexpected probe output: " + blocked.output());
@@ -414,8 +325,9 @@ class WorkspaceFileStoreTest {
         extraCleanup.add(dir);
 
         Path reportFile;
-        try (WorkspaceFileStore atPath = WorkspaceFileStore.atPath(dir)) {
-            reportFile = atPath.save("session-1", FileSlot.REPORT, stubSerializer("data"), new AnalysisReport(new ParserInfo()));
+        try (SessionFileStore atPath = SessionFileStore.atPath(dir)) {
+            reportFile = atPath.write("session-1", FileSlot.REPORT,
+                out -> out.write("data".getBytes(StandardCharsets.UTF_8)));
         }
 
         assertTrue(Files.exists(dir), "atPath root must not be deleted on close");
@@ -429,7 +341,7 @@ class WorkspaceFileStoreTest {
         Path file = saveReport("locked", "data");
 
         try (RandomAccessFile ignored = new RandomAccessFile(file.toFile(), "r")) {
-            assertThrows(UncheckedIOException.class, () -> workspaceFileStore.deleteSession("locked"));
+            assertThrows(UncheckedIOException.class, () -> sessionFileStore.delete("locked"));
         }
     }
 
@@ -463,7 +375,7 @@ class WorkspaceFileStoreTest {
         }
 
         for (int i = 0; i < count; i++) {
-            Path reportFile = workspaceFileStore.root().resolve("session-" + i).resolve(FileSlot.REPORT.filename());
+            Path reportFile = sessionFileStore.root().resolve("session-" + i).resolve(FileSlot.REPORT.filename());
             assertEquals("content-" + i, Files.readString(reportFile), "session-" + i + " content was corrupted");
         }
     }
@@ -492,7 +404,7 @@ class WorkspaceFileStoreTest {
                 }
 
                 String result = Files.readString(
-                    workspaceFileStore.root().resolve("race-session").resolve(FileSlot.REPORT.filename()));
+                    sessionFileStore.root().resolve("race-session").resolve(FileSlot.REPORT.filename()));
                 assertTrue(result.equals("AAAAA") || result.equals("BBBBB"),
                     "round " + round + ": torn write: [" + result + "]");
             }
@@ -501,8 +413,11 @@ class WorkspaceFileStoreTest {
         }
     }
 
+    // --- Helpers ---
+
     private Path saveReport(String sessionId, String payload) throws IOException {
-        return workspaceFileStore.save(sessionId, FileSlot.REPORT, stubSerializer(payload), new AnalysisReport(new ParserInfo()));
+        byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
+        return sessionFileStore.write(sessionId, FileSlot.REPORT, out -> out.write(bytes));
     }
 
     private void saveReportUnchecked(String sessionId) {
@@ -513,63 +428,31 @@ class WorkspaceFileStoreTest {
         }
     }
 
-    private void failingReportSave() throws IOException {
-        ReportSerializer failing = new ReportSerializer() {
-            @Override
-            public void write(AnalysisReport report, OutputStream out) throws IOException {
-                out.write("part".getBytes(StandardCharsets.UTF_8));
-                out.flush();
-                throw new IOException("simulated mid-stream failure");
-            }
-
-            @Override
-            public AnalysisReport read(InputStream in) throws IOException {
-                throw new IOException("not supported in test");
-            }
-        };
-        workspaceFileStore.save("session-1", FileSlot.REPORT, failing, new AnalysisReport(new ParserInfo()));
+    private void failingWrite() throws IOException {
+        sessionFileStore.write("session-1", FileSlot.REPORT, out -> {
+            out.write("part".getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            throw new IOException("simulated mid-stream failure");
+        });
     }
 
-    private void runtimeFailingReportSave() throws IOException {
-        ReportSerializer failing = new ReportSerializer() {
-            @Override
-            public void write(AnalysisReport report, OutputStream out) throws IOException {
-                out.write("part".getBytes(StandardCharsets.UTF_8));
-                out.flush();
-                throw new IllegalStateException("simulated serializer failure");
-            }
-
-            @Override
-            public AnalysisReport read(InputStream in) throws IOException {
-                throw new IOException("not supported in test");
-            }
-        };
-        workspaceFileStore.save("session-1", FileSlot.REPORT, failing, new AnalysisReport(new ParserInfo()));
-    }
-
-    private static ReportSerializer stubSerializer(String payload) {
-        byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
-        return new ReportSerializer() {
-            @Override
-            public void write(AnalysisReport report, OutputStream out) throws IOException {
-                out.write(bytes);
-            }
-
-            @Override
-            public AnalysisReport read(InputStream in) throws IOException {
-                throw new IOException("not supported in test");
-            }
-        };
+    private void runtimeFailingWrite() throws IOException {
+        sessionFileStore.write("session-1", FileSlot.REPORT, out -> {
+            out.write("part".getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            throw new IllegalStateException("simulated serializer failure");
+        });
     }
 
     private Path externalPath(String label) {
-        Path path = workspaceFileStore.root().getParent().resolve("workspace-test-" + label + "-" + UUID.randomUUID());
+        Path path = sessionFileStore.root().getParent().resolve("workspace-test-" + label + "-" + UUID.randomUUID());
         extraCleanup.add(path);
         return path;
     }
 
-    private static Thread shutdownHook(WorkspaceFileStore store) throws Exception {
-        Field field = WorkspaceFileStore.class.getDeclaredField("shutdownHook");
+    // Reflection is the only way to verify the hook without triggering it.
+    private static Thread shutdownHook(SessionFileStore store) throws Exception {
+        Field field = SessionFileStore.class.getDeclaredField("shutdownHook");
         field.setAccessible(true);
         return (Thread) field.get(store);
     }
@@ -605,12 +488,12 @@ class WorkspaceFileStoreTest {
                 .forEach(path -> {
                     try {
                         Files.deleteIfExists(path);
-                    } catch (IOException exp) {
-                        log.error("Failed to delete workspace path: {}", path, exp);
+                    } catch (IOException e) {
+                        log.error("Failed to delete: {}", path, e);
                     }
                 });
-        } catch (IOException exp) {
-            log.error("Failed to traverse workspace path for deletion: {}", dir, exp);
+        } catch (IOException e) {
+            log.error("Failed to traverse for deletion: {}", dir, e);
         }
     }
 }

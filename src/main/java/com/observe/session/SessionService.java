@@ -6,11 +6,11 @@ import com.observe.analysis.model.ParserInfo;
 import com.observe.exception.*;
 import com.observe.session.dto.SessionResponse;
 import com.observe.session.dto.SessionSummaryResponse;
+import com.observe.session.file_store.FileSlot;
+import com.observe.session.file_store.SessionFileStore;
+import com.observe.session.file_store.serialization.ReportSerializer;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
-import com.observe.workspace.file_store.FileSlot;
-import com.observe.workspace.file_store.WorkspaceFileStore;
-import com.observe.workspace.file_store.serialization.ReportSerializer;
 import com.observe.workspace.repository.WorkspaceRepository;
 import lombok.extern.slf4j.Slf4j;
 
@@ -29,16 +29,16 @@ import java.util.stream.Collectors;
 public class SessionService {
 
     private final ReportSerializer reportSerializer;
-    private final WorkspaceFileStore workspaceFileStore;
+    private final SessionFileStore sessionFileStore;
     private final SessionRepository sessionRepository;
     private final WorkspaceRepository workspaceRepository;
 
     public SessionService(ReportSerializer reportSerializer,
                           SessionRepository sessionRepository,
-                          WorkspaceFileStore workspaceFileStore,
+                          SessionFileStore sessionFileStore,
                           WorkspaceRepository workspaceRepository) {
         this.reportSerializer = Objects.requireNonNull(reportSerializer, "reportSerializer");
-        this.workspaceFileStore = Objects.requireNonNull(workspaceFileStore, "workspaceFileStore");
+        this.sessionFileStore = Objects.requireNonNull(sessionFileStore, "sessionFileStore");
         this.sessionRepository = Objects.requireNonNull(sessionRepository, "sessionRepository");
         this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
     }
@@ -65,7 +65,7 @@ public class SessionService {
         if (!sessionRepository.deleteByIdAndWorkspaceId(sessionId, workspaceId)) return false;
 
         try {
-            workspaceFileStore.deleteSession(sessionId);
+            sessionFileStore.delete(sessionId);
         } catch (RuntimeException exception) {
             log.error("Session record deleted but filesystem cleanup failed: sessionId={}", sessionId, exception);
         }
@@ -86,7 +86,7 @@ public class SessionService {
         if (!session.isDone()) return Optional.empty();
 
         String sessionId = session.getId();
-        Optional<Path> reportFile = workspaceFileStore.find(sessionId, FileSlot.REPORT);
+        Optional<Path> reportFile = sessionFileStore.find(sessionId, FileSlot.REPORT);
         if (reportFile.isEmpty()) {
             return Optional.empty();
         }
@@ -178,7 +178,11 @@ public class SessionService {
         long reportFileSize;
 
         try {
-            reportFile = workspaceFileStore.save(sessionId, FileSlot.REPORT, reportSerializer, analysisResult.report());
+            reportFile = sessionFileStore.write(
+                sessionId,
+                FileSlot.REPORT,
+                out -> reportSerializer.write(analysisResult.report(), out)
+            );
             reportFileSize = Files.size(reportFile);
         } catch (IOException ioException) {
             log.error("Failed to serialise report [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
@@ -197,7 +201,7 @@ public class SessionService {
             .status(analyzed.getStatus())
             .workspaceId(workspaceId)
             .createdAt(session.getCreatedAt())
-            .reportPath(workspaceFileStore.relativePath(sessionId, FileSlot.REPORT))
+            .reportPath(sessionFileStore.relativePath(sessionId, FileSlot.REPORT))
             .reportFileSize(reportFileSize)
             .build();
 
@@ -211,7 +215,7 @@ public class SessionService {
 
     private void deleteSessionFiles(String sessionId) {
         try {
-            workspaceFileStore.deleteSession(sessionId);
+            sessionFileStore.delete(sessionId);
         } catch (RuntimeException exception) {
             log.error("Failed to clean up session files: sessionId={}", sessionId, exception);
         }

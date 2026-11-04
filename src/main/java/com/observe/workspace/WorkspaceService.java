@@ -1,7 +1,7 @@
 package com.observe.workspace;
 
+import com.observe.session.file_store.SessionFileStore;
 import com.observe.workspace.dto.WorkspaceDto;
-import com.observe.workspace.file_store.WorkspaceFileStore;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -13,12 +13,12 @@ import java.util.Optional;
 @Slf4j
 public class WorkspaceService {
 
-    private final WorkspaceFileStore workspaceFileStore;
+    private final SessionFileStore sessionFileStore;
     private final WorkspaceRepository workspaceRepository;
 
-    public WorkspaceService(WorkspaceRepository workspaceRepository, WorkspaceFileStore workspaceFileStore) {
+    public WorkspaceService(WorkspaceRepository workspaceRepository, SessionFileStore sessionFileStore) {
         this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
-        this.workspaceFileStore = Objects.requireNonNull(workspaceFileStore, "workspaceFileStore");
+        this.sessionFileStore = Objects.requireNonNull(sessionFileStore, "sessionFileStore");
     }
 
     public Optional<Workspace> create(String name, String description) {
@@ -60,7 +60,7 @@ public class WorkspaceService {
     private void cleanupSessionFiles(String workspaceId, List<Workspace.SessionInfo> sessions) {
         for (Workspace.SessionInfo session : sessions) {
             try {
-                workspaceFileStore.deleteSession(session.id().toString());
+                sessionFileStore.delete(session.id().toString());
             } catch (RuntimeException e) {
                 log.warn("Workspace deleted but session file cleanup failed: workspaceId={}, sessionId={}", workspaceId, session.id(), e);
             }

@@ -1,6 +1,6 @@
 package com.observe.workspace;
 
-import com.observe.workspace.file_store.WorkspaceFileStore;
+import com.observe.session.file_store.SessionFileStore;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -14,7 +14,7 @@ public final class LockProbe {
     }
 
     public static void main(String[] args) {
-        try (WorkspaceFileStore ignored = WorkspaceFileStore.atPath(Path.of(args[0]))) {
+        try (SessionFileStore ignored = SessionFileStore.atPath(Path.of(args[0]))) {
             System.out.println("ACQUIRED");
         } catch (IOException e) {
             System.out.println("LOCKED");

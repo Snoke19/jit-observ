@@ -1,4 +1,4 @@
-package com.observe.workspace.file_store;
+package com.observe.session.file_store;
 
 public enum FileSlot {
 
