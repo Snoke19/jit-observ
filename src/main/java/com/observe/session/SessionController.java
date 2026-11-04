@@ -8,18 +8,16 @@ import com.observe.shared.web.ApiErrorCode;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
 import io.javalin.http.UploadedFile;
+import lombok.RequiredArgsConstructor;
 
 import java.util.Optional;
 
+@RequiredArgsConstructor
 public final class SessionController {
 
     private static final int MAX_UPLOAD_FILENAME_LENGTH = 255;
 
     private final SessionService sessionService;
-
-    public SessionController(SessionService sessionService) {
-        this.sessionService = sessionService;
-    }
 
     public void register(RoutesConfig routes) {
         routes.post("/api/workspaces/{workspaceId}/sessions", this::create);

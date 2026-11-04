@@ -95,13 +95,11 @@ public final class ApiServer {
     }
 
     private static void configureHttp(JavalinConfig config) {
-        // Applies to Context.body() reads, not Jetty multipart parsing.
         config.http.maxRequestSize = MAX_REQUEST_BYTES;
         config.jetty.multipartConfig.cacheDirectory(SessionService.temporaryUploadDirectory().toString());
         config.jetty.multipartConfig.maxFileSize(100, SizeUnit.MB);
         config.jetty.multipartConfig.maxInMemoryFileSize(10, SizeUnit.MB);
         config.jetty.multipartConfig.maxTotalRequestSize(100, SizeUnit.MB);
-        // Let in-flight requests (uploads) finish before stop() closes the store and releases the locks.
         config.jetty.modifyServer(server -> {
             server.setStopTimeout(30_000);
             server.setHandler(new GracefulHandler(server.getHandler()));

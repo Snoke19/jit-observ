@@ -137,7 +137,6 @@ The API is implemented with **Javalin 7.2.4**.
 |----------|------------------------------------------------------------------|----------------------------------------|
 | `GET`    | `/api/workspaces`                                                | List workspaces                        |
 | `POST`   | `/api/workspaces`                                                | Create a workspace                     |
-| `GET`    | `/api/workspaces/{id}`                                           | Get a workspace                        |
 | `PUT`    | `/api/workspaces/{id}`                                           | Update a workspace                     |
 | `DELETE` | `/api/workspaces/{id}`                                           | Delete a workspace and its sessions    |
 | `POST`   | `/api/workspaces/{workspaceId}/sessions`                         | Create a session                       |

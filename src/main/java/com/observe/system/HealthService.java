@@ -1,7 +1,7 @@
 package com.observe.system;
 
+import com.observe.session.file_store.SessionFileStore;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
-import com.observe.workspace.file_store.WorkspaceFileStore;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Files;
@@ -14,9 +14,9 @@ import java.util.Objects;
 public final class HealthService {
 
     private final JdbcTemplate jdbc;
-    private final WorkspaceFileStore store;
+    private final SessionFileStore store;
 
-    public HealthService(JdbcTemplate jdbc, WorkspaceFileStore store) {
+    public HealthService(JdbcTemplate jdbc, SessionFileStore store) {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
         this.store = Objects.requireNonNull(store, "store");
     }

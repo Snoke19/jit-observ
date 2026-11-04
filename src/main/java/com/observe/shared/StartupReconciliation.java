@@ -1,11 +1,11 @@
 package com.observe.shared;
 
 import com.observe.analysis.model.AnalysisReport;
+import com.observe.session.file_store.FileSlot;
+import com.observe.session.file_store.SessionFileStore;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
-import com.observe.workspace.file_store.FileSlot;
-import com.observe.workspace.file_store.WorkspaceFileStore;
-import com.observe.workspace.file_store.serialization.ReportSerializer;
+import com.observe.session.serialization.ReportSerializer;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.BufferedInputStream;
@@ -48,10 +48,10 @@ public final class StartupReconciliation {
     }
 
     private final SessionRepository sessions;
-    private final WorkspaceFileStore store;
+    private final SessionFileStore store;
     private final ReportSerializer serializer;
 
-    public StartupReconciliation(SessionRepository sessions, WorkspaceFileStore store, ReportSerializer serializer) {
+    public StartupReconciliation(SessionRepository sessions, SessionFileStore store, ReportSerializer serializer) {
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.store = Objects.requireNonNull(store, "store");
         this.serializer = Objects.requireNonNull(serializer, "serializer");
@@ -100,7 +100,7 @@ public final class StartupReconciliation {
                 }
                 log.info("Removing orphaned session directory (no database row): {}", name);
                 try {
-                    store.deleteSession(name);
+                    store.delete(name);
                     removed++;
                 } catch (RuntimeException e) {
                     log.warn("Failed to remove orphaned session directory: {}", name, e);

@@ -5,15 +5,15 @@ import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.ParserInfo;
 import com.observe.exception.*;
 import com.observe.session.dto.SessionResponse;
+import com.observe.session.file_store.FileSlot;
+import com.observe.session.file_store.SessionFileStore;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
+import com.observe.session.serialization.ReportSerializer;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.workspace.WorkspaceService;
-import com.observe.workspace.file_store.FileSlot;
-import com.observe.workspace.file_store.WorkspaceFileStore;
-import com.observe.workspace.file_store.serialization.ReportSerializer;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -51,7 +51,7 @@ class SessionServiceOwnershipTest {
 
     private SessionRepository sessions;
     private WorkspaceRepository workspaces;
-    private WorkspaceFileStore store;
+    private SessionFileStore store;
     private RecordingSerializer serializer;
     private SessionService service;
 
@@ -111,7 +111,7 @@ class SessionServiceOwnershipTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessions = new SessionRepository(jdbc);
         workspaces = new WorkspaceRepository(jdbc, sessions);
-        store = WorkspaceFileStore.atPath(tempDir.resolve("store"));
+        store = SessionFileStore.atPath(tempDir.resolve("store"));
         serializer = new RecordingSerializer();
         service = new SessionService(serializer, sessions, store, workspaces);
 
@@ -149,12 +149,12 @@ class SessionServiceOwnershipTest {
     void test_upload_to_own_session_passes_ownership() {
         Session session = savePendingSession(workspaceA);
         sessions.update(Session.builder()
-                .id(session.getId())
-                .name(session.getName())
-                .createdAt(session.getCreatedAt())
-                .state(Session.State.DONE)
-                .status(Session.Status.OK)
-                .build()).orElseThrow();
+            .id(session.getId())
+            .name(session.getName())
+            .createdAt(session.getCreatedAt())
+            .state(Session.State.DONE)
+            .status(Session.Status.OK)
+            .build()).orElseThrow();
 
         assertThatThrownBy(() -> service.uploadLog(workspaceA, session.getId(), new ByteArrayInputStream(new byte[0]), "x.log"))
             .isInstanceOf(NotPendingException.class)
@@ -335,13 +335,13 @@ class SessionServiceOwnershipTest {
             }
         }) {
             Future<SessionResponse> first = executor.submit(
-                    () -> service.uploadLog(workspaceA, session.getId(), blocking, "first.log")
+                () -> service.uploadLog(workspaceA, session.getId(), blocking, "first.log")
             );
 
             assertThat(copyStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
             Future<SessionResponse> second = executor.submit(
-                    () -> service.uploadLog(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "second.log")
+                () -> service.uploadLog(workspaceA, session.getId(), new ByteArrayInputStream(MINIMAL_LOG), "second.log")
             );
 
             assertThatThrownBy(() -> second.get(5, TimeUnit.SECONDS))
@@ -368,15 +368,19 @@ class SessionServiceOwnershipTest {
     @DisplayName("parser-info of another workspace returns empty without reading the report")
     void test_parser_info_of_foreign_session_is_rejected() throws IOException {
         Session session = savePendingSession(workspaceA);
-        store.save(session.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
+        store.write(
+            session.getId(),
+            FileSlot.REPORT,
+            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+        );
 
         Session done = sessions.update(Session.builder()
-                .id(session.getId())
-                .name(session.getName())
-                .createdAt(session.getCreatedAt())
-                .state(Session.State.DONE)
-                .status(Session.Status.OK)
-                .build()).orElseThrow();
+            .id(session.getId())
+            .name(session.getName())
+            .createdAt(session.getCreatedAt())
+            .state(Session.State.DONE)
+            .status(Session.Status.OK)
+            .build()).orElseThrow();
         assertThat(service.findReportParserInfo(done)).isPresent();
         int readsAfterOwnedAccess = serializer.reads;
 
@@ -387,14 +391,18 @@ class SessionServiceOwnershipTest {
     @Test
     void nonDoneSessionsNeverReadStaleReports() throws IOException {
         Session session = savePendingSession(workspaceA);
-        store.save(session.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
+        store.write(
+            session.getId(),
+            FileSlot.REPORT,
+            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+        );
         for (Session.State state : new Session.State[]{Session.State.PENDING, Session.State.RUNNING, Session.State.FAILED}) {
             Session current = sessions.update(Session.builder()
-                    .id(session.getId())
-                    .name(session.getName())
-                    .createdAt(session.getCreatedAt())
-                    .state(state)
-                    .build()).orElseThrow();
+                .id(session.getId())
+                .name(session.getName())
+                .createdAt(session.getCreatedAt())
+                .state(state)
+                .build()).orElseThrow();
             assertThat(service.findReportParserInfo(current)).isEmpty();
         }
         assertThat(serializer.reads).isZero();
@@ -404,7 +412,11 @@ class SessionServiceOwnershipTest {
     @DisplayName("deleting a session removes its database row and its filesystem data")
     void test_delete_removes_row_and_files() throws IOException {
         Session session = savePendingSession(workspaceA);
-        store.save(session.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
+        store.write(
+            session.getId(),
+            FileSlot.REPORT,
+            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+        );
         assertThat(store.find(session.getId(), FileSlot.REPORT)).isPresent();
 
         service.delete(session.getId(), workspaceA);
@@ -428,7 +440,11 @@ class SessionServiceOwnershipTest {
     @DisplayName("deleting a session of another workspace touches neither row nor files")
     void test_delete_of_foreign_session_touches_nothing() throws IOException {
         Session session = savePendingSession(workspaceA);
-        store.save(session.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
+        store.write(
+            session.getId(),
+            FileSlot.REPORT,
+            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+        );
 
         service.delete(session.getId(), workspaceB);
 
@@ -444,9 +460,9 @@ class SessionServiceOwnershipTest {
         Session first = savePendingSession(workspaceA);
         Session second = savePendingSession(workspaceA);
         Session other = savePendingSession(workspaceB);
-        store.save(first.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
-        store.save(second.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
-        store.save(other.getId(), FileSlot.REPORT, serializer, new AnalysisReport(new ParserInfo()));
+        store.write(first.getId(), FileSlot.REPORT, out -> serializer.write(new AnalysisReport(new ParserInfo()), out));
+        store.write(second.getId(), FileSlot.REPORT, out -> serializer.write(new AnalysisReport(new ParserInfo()), out));
+        store.write(other.getId(), FileSlot.REPORT, out -> serializer.write(new AnalysisReport(new ParserInfo()), out));
 
         assertThat(workspaceService.deleteById(workspaceA)).isTrue();
 

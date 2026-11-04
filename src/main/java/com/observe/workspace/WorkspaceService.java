@@ -1,7 +1,7 @@
 package com.observe.workspace;
 
+import com.observe.session.file_store.SessionFileStore;
 import com.observe.workspace.dto.WorkspaceDto;
-import com.observe.workspace.file_store.WorkspaceFileStore;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -9,17 +9,16 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 @Slf4j
 public class WorkspaceService {
 
-    private final WorkspaceFileStore workspaceFileStore;
+    private final SessionFileStore sessionFileStore;
     private final WorkspaceRepository workspaceRepository;
 
-    public WorkspaceService(WorkspaceRepository workspaceRepository, WorkspaceFileStore workspaceFileStore) {
+    public WorkspaceService(WorkspaceRepository workspaceRepository, SessionFileStore sessionFileStore) {
         this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
-        this.workspaceFileStore = Objects.requireNonNull(workspaceFileStore, "workspaceFileStore");
+        this.sessionFileStore = Objects.requireNonNull(sessionFileStore, "sessionFileStore");
     }
 
     public Optional<Workspace> create(String name, String description) {
@@ -28,50 +27,53 @@ public class WorkspaceService {
     }
 
     public List<WorkspaceDto> findAll() {
-        return workspaceRepository.findAll().stream()
-            .map(data -> WorkspaceDto.builder()
-                .id(data.id())
-                .name(data.name())
-                .description(data.description())
-                .createdAt(data.createdAt())
-                .sessionsCount(data.sessions().size())
-                .build())
-            .collect(Collectors.toList());
+        List<WorkspaceDto> result = workspaceRepository.findAll().stream()
+            .map(this::toDto)
+            .toList();
+
+        log.debug("Workspaces listed: count={}", result.size());
+        return result;
     }
 
-    public Optional<Workspace> findById(String id) {
-        Objects.requireNonNull(id, "id");
-        return workspaceRepository.findById(id);
-    }
-
-    public Optional<Workspace> update(String id, String name, String description) {
-        Objects.requireNonNull(id, "id");
+    public Optional<Workspace> update(String workspaceId, String name, String description) {
+        Objects.requireNonNull(workspaceId, "workspaceId");
         Objects.requireNonNull(name, "name");
-        return workspaceRepository.update(id, name, description);
+
+        return workspaceRepository.update(workspaceId, name, description);
     }
 
-    public boolean deleteById(String id) {
-        Objects.requireNonNull(id, "id");
+    public boolean deleteById(String workspaceId) {
+        Objects.requireNonNull(workspaceId, "workspaceId");
 
-        Optional<Workspace> workspace = workspaceRepository.findById(id);
-        if (workspace.isEmpty()) {
+        Optional<Workspace> workspace = workspaceRepository.findById(workspaceId);
+        if (workspace.isEmpty()) return false;
+
+        if (!workspaceRepository.delete(workspaceId)) {
+            log.error("Workspace delete failed despite record existing: id={}", workspaceId);
             return false;
         }
 
-        if (!workspaceRepository.delete(id)) {
-            return false;
-        }
+        cleanupSessionFiles(workspaceId, workspace.get().sessions());
+        return true;
+    }
 
-        for (Workspace.SessionInfo session : workspace.get().sessions()) {
+    private void cleanupSessionFiles(String workspaceId, List<Workspace.SessionInfo> sessions) {
+        for (Workspace.SessionInfo session : sessions) {
             try {
-                workspaceFileStore.deleteSession(session.id().toString());
+                sessionFileStore.delete(session.id().toString());
             } catch (RuntimeException e) {
-                log.warn("Workspace record deleted but filesystem cleanup failed: workspaceId={}, sessionId={}",
-                    id, session.id(), e);
+                log.warn("Workspace deleted but session file cleanup failed: workspaceId={}, sessionId={}", workspaceId, session.id(), e);
             }
         }
+    }
 
-        log.debug("Workspace deleted: id={}", id);
-        return true;
+    private WorkspaceDto toDto(Workspace workspace) {
+        return new WorkspaceDto(
+            workspace.id(),
+            workspace.name(),
+            workspace.description(),
+            workspace.createdAt(),
+            workspace.sessions().size()
+        );
     }
 }

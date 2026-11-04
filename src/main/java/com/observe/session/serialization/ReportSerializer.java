@@ -1,4 +1,4 @@
-package com.observe.workspace.file_store.serialization;
+package com.observe.session.serialization;
 
 import com.observe.analysis.model.AnalysisReport;
 

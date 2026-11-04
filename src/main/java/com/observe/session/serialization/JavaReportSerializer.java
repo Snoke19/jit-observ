@@ -1,13 +1,9 @@
-package com.observe.workspace.file_store.serialization;
+package com.observe.session.serialization;
 
 import com.observe.analysis.model.AnalysisReport;
 
 import java.io.*;
 
-/**
- * Persists the report as the Java object graph itself using the JDK's
- * {@link ObjectOutputStream} format.
- */
 public final class JavaReportSerializer implements ReportSerializer {
 
     /**
@@ -16,7 +12,10 @@ public final class JavaReportSerializer implements ReportSerializer {
      * only report classes and the collections they contain may be instantiated.
      */
     private static final ObjectInputFilter FILTER = ObjectInputFilter.Config.createFilter(
-        "maxdepth=64;maxrefs=10000000;maxarray=1000000;com.observe.**;java.lang.**;java.util.**;**[**;!*");
+        "maxdepth=64;maxrefs=10000000;maxarray=1000000;"
+            + "com.observe.**;java.lang.*;java.util.*;"
+            + "java.lang.Object[];java.util.*[*;"
+            + "!*");
 
     @Override
     public void write(AnalysisReport report, OutputStream out) throws IOException {
