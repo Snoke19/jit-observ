@@ -6,7 +6,29 @@
             http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
 
     <changeSet id="005-sessions-fix-created-at-type" author="jit-observ">
-        <comment>Fix created_at column type from TEXT to INTEGER — stores Instant as epoch millis</comment>
+        <!-- Halts before any change when a legacy created_at is not a value the previous writer could have produced. -->
+        <preConditions onFail="HALT">
+            <sqlCheck expectedResult="0">SELECT COUNT(*)
+                                         FROM sessions
+                                         WHERE typeof(created_at) != 'integer'
+                                           AND (
+                                               typeof(created_at) = 'text'
+                                               AND (length(created_at) = 20 OR (length(created_at) BETWEEN 22 AND 30
+                                                   AND substr(created_at, 20, 1) = '.'
+                                                   AND substr(created_at, 21, length(created_at) - 21) NOT GLOB '*[^0-9]*'))
+                                               AND substr(created_at, length(created_at), 1) = 'Z'
+                                               AND substr(created_at, 1, 19) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]'
+                                               AND strftime('%Y-%m-%d', julianday(substr(created_at, 1, 10))) = substr(created_at, 1, 10)
+                                               AND CAST(substr(created_at, 12, 2) AS INTEGER) BETWEEN 0 AND 23
+                                               AND CAST(substr(created_at, 15, 2) AS INTEGER) BETWEEN 0 AND 59
+                                               AND CAST(substr(created_at, 18, 2) AS INTEGER) BETWEEN 0 AND 59
+                                           ) IS NOT 1</sqlCheck>
+        </preConditions>
+
+        <comment>Fix created_at column type from TEXT to INTEGER — stores Instant as epoch millis. Legacy rows hold
+            Instant.toString() text (ISO-8601, UTC, 0-9 fractional digits) and are converted to epoch millis, truncating
+            sub-millisecond digits as Instant.toEpochMilli() does on write. Values already INTEGER are kept as-is.
+        </comment>
 
         <sql>CREATE TABLE sessions_new
              (
@@ -24,13 +46,38 @@
                      ON DELETE CASCADE
              )</sql>
 
+        <!-- Conversion of legacy text. strftime('%s') yields whole seconds, so the milliseconds come from the first three
+             fractional digits (zero-padded). strftime() echoes out-of-range fields such as 2026-02-30, so calendar and
+             clock fields are range-checked explicitly. ELSE NULL is backed by the NOT NULL on created_at, so a value
+             that slipped past the precondition aborts the rebuild instead of becoming 0. -->
         <sql>INSERT INTO sessions_new (id, name, workspace_id, state, status, created_at, report_path, report_size)
              SELECT id,
                     name,
                     workspace_id,
                     state,
                     status,
-                    created_at,
+                    CASE
+                        WHEN typeof(created_at) = 'integer' THEN created_at
+                        WHEN (
+                                 typeof(created_at) = 'text'
+                                     AND (length(created_at) = 20 OR (length(created_at) BETWEEN 22 AND 30
+                                     AND substr(created_at, 20, 1) = '.'
+                                     AND substr(created_at, 21, length(created_at) - 21) NOT GLOB '*[^0-9]*'))
+                                     AND substr(created_at, length(created_at), 1) = 'Z'
+                                     AND substr(created_at, 1, 19) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]'
+                            AND strftime('%Y-%m-%d', julianday(substr(created_at, 1, 10))) = substr(created_at, 1, 10)
+                            AND CAST(substr(created_at, 12, 2) AS INTEGER) BETWEEN 0 AND 23
+                            AND CAST(substr(created_at, 15, 2) AS INTEGER) BETWEEN 0 AND 59
+                            AND CAST(substr(created_at, 18, 2) AS INTEGER) BETWEEN 0 AND 59
+                                 ) IS 1
+                            THEN CAST(strftime('%s', substr(created_at, 1, 19)) AS INTEGER) * 1000
+                            + CASE
+                                  WHEN length(created_at) = 20 THEN 0
+                                  ELSE CAST(substr(substr(created_at, 21, length(created_at) - 21) || '00', 1,
+                                                   3) AS INTEGER)
+                                     END
+                        ELSE NULL
+                        END,
                     report_path,
                     report_size
              FROM sessions</sql>
