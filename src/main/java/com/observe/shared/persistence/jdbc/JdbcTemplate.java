@@ -1,6 +1,5 @@
 package com.observe.shared.persistence.jdbc;
 
-import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import lombok.extern.slf4j.Slf4j;
 
 import java.sql.Connection;
@@ -15,15 +14,15 @@ import java.util.Optional;
 @Slf4j
 public final class JdbcTemplate {
 
-    private final SqliteDataSource dataSource;
+    private final ConnectionProvider connections;
 
-    public JdbcTemplate(SqliteDataSource dataSource) {
-        this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+    public JdbcTemplate(ConnectionProvider connections) {
+        this.connections = Objects.requireNonNull(connections, "connections");
     }
 
     public int update(String sql, StatementBinder binder) {
-        try (Connection connection = dataSource.openConnection()) {
-            return update(connection, sql, binder);
+        try {
+            return connections.withConnection(connection -> update(connection, sql, binder));
         } catch (SQLException e) {
             throw failure("Failed to execute SQL update", sql, e);
         }
@@ -50,8 +49,8 @@ public final class JdbcTemplate {
     }
 
     public <T> T query(String sql, StatementBinder binder, ResultSetExtractor<T> extractor) {
-        try (Connection connection = dataSource.openConnection()) {
-            return query(connection, sql, binder, extractor);
+        try {
+            return connections.withConnection(connection -> query(connection, sql, binder, extractor));
         } catch (SQLException e) {
             throw failure("Failed to execute SQL query", sql, e);
         }

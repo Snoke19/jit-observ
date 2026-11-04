@@ -1,5 +1,6 @@
 package com.observe.shared.persistence.sqlite;
 
+import com.observe.shared.persistence.jdbc.ConnectionProvider;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Files;
@@ -9,11 +10,14 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Objects;
+import java.util.Properties;
+import java.util.function.Function;
 
 @Slf4j
-public final class SqliteDataSource {
+public final class SqliteDataSource implements ConnectionProvider {
 
     private static final int BUSY_TIMEOUT_MILLIS = 5_000;
+    private static final String TRANSACTION_MODE_PROPERTY = "transaction_mode";
 
     private final Path databasePath;
     private final String jdbcUrl;
@@ -43,9 +47,20 @@ public final class SqliteDataSource {
         }
     }
 
+    /**
+     * Runs {@code work} on a new connection that is closed afterwards.
+     */
+    @Override
+    public <T> T withConnection(Function<Connection, T> work) throws SQLException {
+        Objects.requireNonNull(work, "work");
+        try (Connection connection = openConnection()) {
+            return work.apply(connection);
+        }
+    }
+
     public Connection openConnection() throws SQLException {
         long startNanos = System.nanoTime();
-        Connection connection = DriverManager.getConnection(jdbcUrl);
+        Connection connection = DriverManager.getConnection(jdbcUrl, connectionProperties());
         try {
             configureConnection(connection);
             log.debug("SQLite connection acquired in {} μs", (System.nanoTime() - startNanos) / 1_000);
@@ -59,6 +74,12 @@ public final class SqliteDataSource {
             }
             throw e;
         }
+    }
+
+    private static Properties connectionProperties() {
+        Properties properties = new Properties();
+        properties.setProperty(TRANSACTION_MODE_PROPERTY, "IMMEDIATE");
+        return properties;
     }
 
     private static void configureConnection(Connection connection) throws SQLException {

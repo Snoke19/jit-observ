@@ -9,6 +9,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,7 +21,19 @@ class JdbcTemplateTest {
     private final SqliteDataSource dataSource = mock(SqliteDataSource.class);
     private final Connection connection = mock(Connection.class);
     private final PreparedStatement statement = mock(PreparedStatement.class);
-    private final JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+    private final ResultSet resultSet = mock(ResultSet.class);
+    private final JdbcTemplate jdbc = new JdbcTemplate(providerFor(dataSource));
+
+    private static ConnectionProvider providerFor(SqliteDataSource source) {
+        return new ConnectionProvider() {
+            @Override
+            public <T> T withConnection(Function<Connection, T> work) throws SQLException {
+                try (Connection connection = source.openConnection()) {
+                    return work.apply(connection);
+                }
+            }
+        };
+    }
 
     @Test
     void update_executes_binds_and_closes_all_resources() throws Exception {
@@ -38,7 +51,7 @@ class JdbcTemplateTest {
 
     @Test
     void queryForList_returns_empty_list_when_result_set_is_empty() throws Exception {
-        ResultSet resultSet = stubQuery("SELECT id FROM t");
+        stubQuery();
 
         List<String> result = jdbc.queryForList("SELECT id FROM t", ps -> {
         }, rs -> rs.getString("id"));
@@ -52,7 +65,7 @@ class JdbcTemplateTest {
 
     @Test
     void queryForOptional_returns_empty_when_result_set_is_empty() throws Exception {
-        stubQuery("SELECT id FROM t");
+        stubQuery();
 
         Optional<String> result = jdbc.queryForOptional("SELECT id FROM t", ps -> {
         }, rs -> rs.getString("id"));
@@ -63,7 +76,7 @@ class JdbcTemplateTest {
 
     @Test
     void query_extractor_controls_iteration() throws Exception {
-        ResultSet resultSet = stubQuery("SELECT id FROM t");
+        stubQuery();
         when(resultSet.next()).thenReturn(true, true, false);
         when(resultSet.getString("id")).thenReturn("a", "b");
 
@@ -136,12 +149,13 @@ class JdbcTemplateTest {
         verify(connection).close();
     }
 
-    private ResultSet stubQuery(String sql) throws SQLException {
-        ResultSet resultSet = mock(ResultSet.class);
+    /**
+     * Stubs a query that returns the shared {@link #resultSet} field, with no rows by default.
+     */
+    private void stubQuery() throws SQLException {
         when(dataSource.openConnection()).thenReturn(connection);
-        when(connection.prepareStatement(sql)).thenReturn(statement);
+        when(connection.prepareStatement("SELECT id FROM t")).thenReturn(statement);
         when(statement.executeQuery()).thenReturn(resultSet);
         when(resultSet.next()).thenReturn(false);
-        return resultSet;
     }
 }

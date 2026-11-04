@@ -1,0 +1,139 @@
+package com.observe.workspace;
+
+import com.observe.session.file_store.SessionFileStore;
+import com.observe.session.model.Session;
+import com.observe.session.repository.SessionRepository;
+import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
+import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
+import com.observe.shared.persistence.sqlite.SqliteDataSource;
+import com.observe.shared.persistence.sqlite.SqliteTransactionManager;
+import com.observe.workspace.model.Workspace;
+import com.observe.workspace.repository.WorkspaceRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
+
+@DisplayName("WorkspaceService.deleteById")
+class WorkspaceServiceDeleteTest {
+
+    @TempDir
+    private Path tempDir;
+
+    private SqliteDataSource dataSource;
+    private WorkspaceRepository workspaces;
+    private SessionRepository sessions;
+    private SessionFileStore store;
+    private WorkspaceService service;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
+        try (Connection connection = dataSource.openConnection()) {
+            LiquibaseMigrator.migrate(connection);
+        }
+
+        SqliteTransactionManager transactions = new SqliteTransactionManager(dataSource);
+        JdbcTemplate jdbc = new JdbcTemplate(transactions);
+        workspaces = new WorkspaceRepository(jdbc);
+        sessions = new SessionRepository(jdbc);
+        store = mock(SessionFileStore.class);
+        service = new WorkspaceService(store, transactions, workspaces);
+    }
+
+    @Test
+    @DisplayName("removes the workspace and its sessions, then deletes each session's files")
+    void deletes_rows_then_files() {
+        Workspace workspace = workspaces.save("ws", null);
+        String workspaceId = workspace.id().toString();
+        String first = saveSession(workspaceId);
+        String second = saveSession(workspaceId);
+
+        assertThat(service.deleteById(workspaceId)).isTrue();
+
+        assertThat(workspaces.findById(workspaceId)).isEmpty();
+        assertThat(sessions.findByIdAndWorkspaceId(first, workspaceId)).isEmpty();
+        assertThat(sessions.findByIdAndWorkspaceId(second, workspaceId)).isEmpty();
+        verify(store).delete(first);
+        verify(store).delete(second);
+        verifyNoMoreInteractions(store);
+    }
+
+    @Test
+    @DisplayName("session files are removed only after the workspace delete has committed")
+    void files_are_removed_only_after_commit() {
+        Workspace workspace = workspaces.save("ws", null);
+        String workspaceId = workspace.id().toString();
+        saveSession(workspaceId);
+        saveSession(workspaceId);
+
+        // A connection outside the transaction sees the workspace row until the delete commits.
+        JdbcTemplate otherConnection = new JdbcTemplate(dataSource);
+        List<Boolean> workspaceVisibleDuringCleanup = new ArrayList<>();
+        doAnswer(invocation -> {
+            workspaceVisibleDuringCleanup.add(
+                otherConnection.queryForOptional(
+                    "SELECT id FROM workspaces WHERE id = ?",
+                    ps -> ps.setString(1, workspaceId),
+                    rs -> rs.getString("id")
+                ).isPresent());
+            return null;
+        }).when(store).delete(anyString());
+
+        assertThat(service.deleteById(workspaceId)).isTrue();
+
+        assertThat(workspaceVisibleDuringCleanup).containsExactly(false, false);
+    }
+
+    @Test
+    @DisplayName("a rolled-back delete leaves the workspace, its sessions and their files untouched")
+    void rollback_does_not_touch_files() throws Exception {
+        Workspace workspace = workspaces.save("ws", null);
+        String workspaceId = workspace.id().toString();
+        String sessionId = saveSession(workspaceId);
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_workspace_delete BEFORE DELETE ON workspaces "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated delete failure'); END");
+        }
+
+        assertThatThrownBy(() -> service.deleteById(workspaceId)).isInstanceOf(JdbcException.class);
+
+        verifyNoInteractions(store);
+        assertThat(workspaces.findById(workspaceId)).isPresent();
+        assertThat(sessions.findByIdAndWorkspaceId(sessionId, workspaceId)).isPresent();
+    }
+
+    @Test
+    @DisplayName("an unknown workspace returns false and touches no files")
+    void unknown_workspace_returns_false() {
+        assertThat(service.deleteById(UUID.randomUUID().toString())).isFalse();
+
+        verifyNoInteractions(store);
+    }
+
+    private String saveSession(String workspaceId) {
+        Session session = Session.builder()
+            .id(UUID.randomUUID().toString())
+            .name("session")
+            .createdAt(Instant.now())
+            .state(Session.State.PENDING)
+            .build();
+        sessions.save(session, workspaceId).orElseThrow();
+        return session.getId();
+    }
+}

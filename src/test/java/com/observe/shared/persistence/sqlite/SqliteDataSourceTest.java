@@ -6,9 +6,11 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SqliteDataSourceTest {
 
@@ -37,6 +39,26 @@ class SqliteDataSourceTest {
             assertThat(pragma(statement, "foreign_keys")).isEqualTo("1");
             assertThat(pragma(statement, "busy_timeout")).isEqualTo("5000");
             assertThat(pragma(statement, "synchronous")).isEqualTo("1");
+        }
+    }
+
+    @Test
+    void explicit_transactions_take_the_write_lock_when_they_start() throws Exception {
+        SqliteDataSource dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
+        dataSource.initialize();
+
+        try (Connection owner = dataSource.openConnection(); Statement statement = owner.createStatement()) {
+            statement.execute("CREATE TABLE items (id TEXT PRIMARY KEY)");
+            owner.setAutoCommit(false);
+
+            // No reads or writes have happened yet; BEGIN IMMEDIATE alone must hold the lock.
+            try (Connection other = dataSource.openConnection(); Statement otherStatement = other.createStatement()) {
+                otherStatement.execute("PRAGMA busy_timeout = 0");
+                assertThatThrownBy(() -> otherStatement.executeUpdate("INSERT INTO items (id) VALUES ('other')"))
+                    .isInstanceOf(SQLException.class);
+            }
+
+            owner.rollback();
         }
     }
 

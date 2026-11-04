@@ -2,6 +2,7 @@ package com.observe.workspace;
 
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
+import com.observe.shared.persistence.jdbc.ConnectionProvider;
 import com.observe.shared.persistence.jdbc.JdbcException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
@@ -21,11 +22,10 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 class WorkspaceRepositoryTest {
 
@@ -177,10 +177,14 @@ class WorkspaceRepositoryTest {
 
     @Test
     void findById_propagates_database_failures_instead_of_returning_empty() throws Exception {
-        SqliteDataSource broken = mock(SqliteDataSource.class);
-        when(broken.openConnection()).thenThrow(new SQLException("database is gone"));
+        ConnectionProvider unavailable = new ConnectionProvider() {
+            @Override
+            public <T> T withConnection(Function<Connection, T> work) throws SQLException {
+                throw new SQLException("database is gone");
+            }
+        };
 
-        WorkspaceRepository repository = new WorkspaceRepository(new JdbcTemplate(broken));
+        WorkspaceRepository repository = new WorkspaceRepository(new JdbcTemplate(unavailable));
 
         assertThatThrownBy(() -> repository.findById(UUID.randomUUID().toString()))
             .isInstanceOf(JdbcException.class)

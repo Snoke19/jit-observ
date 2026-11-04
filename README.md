@@ -278,6 +278,25 @@ data/jit-observ.db
 
 The schema is managed with **Liquibase 5.0.4**.
 
+### Transactions
+
+Services mark transaction boundaries explicitly through `com.observe.shared.transaction.TransactionManager`:
+
+```java
+transactionManager.executeWithoutResult(() ->workspaceRepository.
+
+delete(workspaceId));
+```
+
+- Work runs on one SQLite connection. Commit happens when the work returns normally, and rollback when it throws.
+- Repositories and services never open or commit connections. The JDBC template uses the connection of the current
+  transaction automatically.
+- Propagation is `REQUIRED` only. Nested work joins the active transaction. If nested work fails, the transaction is
+  marked rollback-only, so it cannot commit even if the caller catches the failure.
+- Transactions use `BEGIN IMMEDIATE`, so a transaction takes the write lock when it starts and avoids `SQLITE_BUSY`
+  when it upgrades from a read to a write.
+- Filesystem work never runs inside a transaction.
+
 ### Filesystem
 
 Large report payloads are stored outside SQLite.
@@ -330,7 +349,9 @@ report data.
 
 Session deletion removes the database row first and then performs best-effort filesystem cleanup.
 
-Workspace deletion removes its database data and associated session storage according to the workspace store lifecycle.
+Workspace deletion reads the workspace's session IDs and deletes the workspace row in one SQLite transaction. Session
+files are removed only after that transaction commits, using best-effort filesystem cleanup. A failed delete rolls back
+and leaves the files in place.
 
 ### Startup reconciliation
 

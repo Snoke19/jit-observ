@@ -1,6 +1,7 @@
 package com.observe.workspace;
 
 import com.observe.session.file_store.SessionFileStore;
+import com.observe.shared.transaction.TransactionManager;
 import com.observe.workspace.dto.WorkspaceDto;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
@@ -14,11 +15,15 @@ import java.util.Optional;
 public class WorkspaceService {
 
     private final SessionFileStore sessionFileStore;
+    private final TransactionManager transactionManager;
     private final WorkspaceRepository workspaceRepository;
 
-    public WorkspaceService(WorkspaceRepository workspaceRepository, SessionFileStore sessionFileStore) {
-        this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
+    public WorkspaceService(SessionFileStore sessionFileStore,
+                            TransactionManager transactionManager,
+                            WorkspaceRepository workspaceRepository) {
         this.sessionFileStore = Objects.requireNonNull(sessionFileStore, "sessionFileStore");
+        this.transactionManager = Objects.requireNonNull(transactionManager, "transactionManager");
+        this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
     }
 
     public Optional<Workspace> create(String name, String description) {
@@ -42,16 +47,23 @@ public class WorkspaceService {
     public boolean deleteById(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
 
+        List<Workspace.SessionInfo> deletedSessions = transactionManager.execute(() -> deleteWorkspaceRow(workspaceId));
+        if (deletedSessions.isEmpty()) return false;
+
+        cleanupSessionFiles(workspaceId, deletedSessions);
+        return true;
+    }
+
+    private List<Workspace.SessionInfo> deleteWorkspaceRow(String workspaceId) {
         Optional<Workspace> workspace = workspaceRepository.findById(workspaceId);
-        if (workspace.isEmpty()) return false;
+        if (workspace.isEmpty()) return List.of();
 
         if (!workspaceRepository.delete(workspaceId)) {
             log.error("Workspace delete failed despite record existing: id={}", workspaceId);
-            return false;
+            return List.of();
         }
 
-        cleanupSessionFiles(workspaceId, workspace.get().sessions());
-        return true;
+        return workspace.get().sessions();
     }
 
     private void cleanupSessionFiles(String workspaceId, List<Workspace.SessionInfo> sessions) {

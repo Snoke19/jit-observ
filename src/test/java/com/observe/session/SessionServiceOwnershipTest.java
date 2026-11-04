@@ -13,6 +13,7 @@ import com.observe.session.serialization.ReportSerializer;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
+import com.observe.shared.persistence.sqlite.SqliteTransactionManager;
 import com.observe.workspace.WorkspaceService;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
@@ -51,6 +52,7 @@ class SessionServiceOwnershipTest {
 
     private SessionRepository sessions;
     private WorkspaceRepository workspaces;
+    private SqliteTransactionManager transactions;
     private SessionFileStore store;
     private RecordingSerializer serializer;
     private SessionService service;
@@ -108,7 +110,8 @@ class SessionServiceOwnershipTest {
             LiquibaseMigrator.migrate(connection);
         }
 
-        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        transactions = new SqliteTransactionManager(dataSource);
+        JdbcTemplate jdbc = new JdbcTemplate(transactions);
         sessions = new SessionRepository(jdbc);
         workspaces = new WorkspaceRepository(jdbc);
         store = SessionFileStore.atPath(tempDir.resolve("store"));
@@ -478,7 +481,7 @@ class SessionServiceOwnershipTest {
     @Test
     @DisplayName("deleting a workspace removes its sessions rows and all their files")
     void test_workspace_delete_removes_rows_and_files() throws IOException {
-        WorkspaceService workspaceService = new WorkspaceService(workspaces, store);
+        WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaces);
 
         Session first = savePendingSession(workspaceA);
         Session second = savePendingSession(workspaceA);
@@ -505,7 +508,7 @@ class SessionServiceOwnershipTest {
     @Test
     @DisplayName("deleting a workspace without sessions succeeds")
     void test_workspace_delete_without_sessions_succeeds() {
-        WorkspaceService workspaceService = new WorkspaceService(workspaces, store);
+        WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaces);
 
         assertThat(workspaceService.deleteById(workspaceA)).isTrue();
 
@@ -516,7 +519,7 @@ class SessionServiceOwnershipTest {
     @Test
     @DisplayName("deleting an unknown workspace returns false")
     void test_workspace_delete_unknown_returns_false() {
-        WorkspaceService workspaceService = new WorkspaceService(workspaces, store);
+        WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaces);
 
         assertThat(workspaceService.deleteById(UUID.randomUUID().toString())).isFalse();
     }
