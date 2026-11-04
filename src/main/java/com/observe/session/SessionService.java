@@ -11,8 +11,11 @@ import com.observe.session.file_store.SessionFileStore;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
 import com.observe.session.serialization.ReportSerializer;
+import com.observe.shared.persistence.jdbc.JdbcException;
 import com.observe.workspace.repository.WorkspaceRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.sqlite.SQLiteErrorCode;
+import org.sqlite.SQLiteException;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
@@ -20,9 +23,11 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -49,7 +54,25 @@ public class SessionService {
 
     public Optional<Session> create(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
-        return workspaceRepository.createSession(workspaceId);
+
+        Session session = Session.builder()
+            .id(UUID.randomUUID().toString())
+            .workspaceId(workspaceId)
+            .state(Session.State.PENDING)
+            .createdAt(Instant.now())
+            .build();
+
+        try {
+            return sessionRepository.save(session, workspaceId);
+        } catch (JdbcException exception) {
+            // The foreign key is the only authority on whether the workspace still exists.
+            if (isForeignKeyViolation(exception)) {
+                log.debug("Cannot create session — workspace not found: workspaceId={}", workspaceId);
+                return Optional.empty();
+            }
+
+            throw exception;
+        }
     }
 
     public Optional<Session> find(String sessionId, String workspaceId) {
@@ -105,7 +128,7 @@ public class SessionService {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(logInputStream, "logInputStream");
 
-        if (workspaceRepository.findById(workspaceId).isEmpty()) {
+        if (!workspaceRepository.exists(workspaceId)) {
             throw new WorkspaceMissingException(workspaceId);
         }
 
@@ -234,6 +257,16 @@ public class SessionService {
     private static boolean hasIOExceptionCause(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof IOException) return true;
+        }
+        return false;
+    }
+
+    private static boolean isForeignKeyViolation(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLiteException sqlite
+                && sqlite.getResultCode() == SQLiteErrorCode.SQLITE_CONSTRAINT_FOREIGNKEY) {
+                return true;
+            }
         }
         return false;
     }

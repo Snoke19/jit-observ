@@ -10,9 +10,9 @@ import com.observe.session.file_store.SessionFileStore;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
 import com.observe.session.serialization.ReportSerializer;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.workspace.WorkspaceService;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
@@ -110,23 +110,46 @@ class SessionServiceOwnershipTest {
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessions = new SessionRepository(jdbc);
-        workspaces = new WorkspaceRepository(jdbc, sessions);
+        workspaces = new WorkspaceRepository(jdbc);
         store = SessionFileStore.atPath(tempDir.resolve("store"));
         serializer = new RecordingSerializer();
-        service = new SessionService(serializer, sessions, store, workspaces);
+        service = new SessionService(
+            serializer,
+            sessions,
+            store,
+            workspaces
+        );
 
         workspaceA = saveWorkspace("workspace-a");
         workspaceB = saveWorkspace("workspace-b");
     }
 
     private String saveWorkspace(String name) {
-        Workspace workspace = workspaces.save(name, null).orElseThrow();
+        Workspace workspace = workspaces.save(name, null);
         return workspace.id().toString();
     }
 
     @AfterEach
     void tearDown() {
         store.close();
+    }
+
+    @Test
+    @DisplayName("creating a session validates the workspace and persists it in one transaction")
+    void test_create_session_for_existing_workspace() {
+        Session created = service.create(workspaceA).orElseThrow();
+
+        assertThat(created.getWorkspaceId()).isEqualTo(workspaceA);
+        assertThat(created.getState()).isEqualTo(Session.State.PENDING);
+
+        Session loaded = sessions.findByIdAndWorkspaceId(created.getId(), workspaceA).orElseThrow();
+        assertThat(loaded.getState()).isEqualTo(Session.State.PENDING);
+    }
+
+    @Test
+    @DisplayName("creating a session for an unknown workspace returns empty")
+    void test_create_session_for_unknown_workspace_returns_empty() {
+        assertThat(service.create(UUID.randomUUID().toString())).isEmpty();
     }
 
     @Test

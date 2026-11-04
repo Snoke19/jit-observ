@@ -1,0 +1,147 @@
+package com.observe.shared.persistence.jdbc;
+
+import com.observe.shared.persistence.sqlite.SqliteDataSource;
+import org.junit.jupiter.api.Test;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
+
+class JdbcTemplateTest {
+
+    private final SqliteDataSource dataSource = mock(SqliteDataSource.class);
+    private final Connection connection = mock(Connection.class);
+    private final PreparedStatement statement = mock(PreparedStatement.class);
+    private final JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+
+    @Test
+    void update_executes_binds_and_closes_all_resources() throws Exception {
+        when(dataSource.openConnection()).thenReturn(connection);
+        when(connection.prepareStatement("UPDATE t SET v = ?")).thenReturn(statement);
+        when(statement.executeUpdate()).thenReturn(1);
+
+        int affected = jdbc.update("UPDATE t SET v = ?", ps -> ps.setString(1, "value"));
+
+        assertThat(affected).isEqualTo(1);
+        verify(statement).setString(1, "value");
+        verify(statement).close();
+        verify(connection).close();
+    }
+
+    @Test
+    void queryForList_returns_empty_list_when_result_set_is_empty() throws Exception {
+        ResultSet resultSet = stubQuery("SELECT id FROM t");
+
+        List<String> result = jdbc.queryForList("SELECT id FROM t", ps -> {
+        }, rs -> rs.getString("id"));
+
+        assertThat(result).isEmpty();
+        verify(resultSet).close();
+        verify(statement).close();
+        verify(connection).close();
+        verify(resultSet, never()).getString("id");
+    }
+
+    @Test
+    void queryForOptional_returns_empty_when_result_set_is_empty() throws Exception {
+        stubQuery("SELECT id FROM t");
+
+        Optional<String> result = jdbc.queryForOptional("SELECT id FROM t", ps -> {
+        }, rs -> rs.getString("id"));
+
+        assertThat(result).isEmpty();
+        verify(connection).close();
+    }
+
+    @Test
+    void query_extractor_controls_iteration() throws Exception {
+        ResultSet resultSet = stubQuery("SELECT id FROM t");
+        when(resultSet.next()).thenReturn(true, true, false);
+        when(resultSet.getString("id")).thenReturn("a", "b");
+
+        StringBuilder extracted = jdbc.query("SELECT id FROM t", ps -> {
+        }, rs -> {
+            StringBuilder values = new StringBuilder();
+
+            while (rs.next()) {
+                values.append(rs.getString("id"));
+            }
+
+            return values;
+        });
+
+        assertThat(extracted.toString()).isEqualTo("ab");
+    }
+
+    @Test
+    void sql_failure_is_translated_and_connection_is_still_closed() throws Exception {
+        when(dataSource.openConnection()).thenReturn(connection);
+        when(connection.prepareStatement(anyString())).thenThrow(new SQLException("database is gone"));
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE t SET v = 1", ps -> {
+        }))
+            .isInstanceOf(JdbcException.class)
+            .hasMessageContaining("SQL update failed")
+            .hasCauseInstanceOf(SQLException.class);
+
+        verify(connection).close();
+    }
+
+    @Test
+    void connection_acquisition_failure_is_translated_to_jdbc_exception() throws Exception {
+        when(dataSource.openConnection()).thenThrow(new SQLException("cannot connect"));
+
+        assertThatThrownBy(() -> jdbc.queryForList("SELECT 1", ps -> {
+        }, rs -> rs.getInt(1)))
+            .isInstanceOf(JdbcException.class)
+            .hasMessageContaining("Failed to execute SQL query")
+            .hasCauseInstanceOf(SQLException.class);
+    }
+
+    @Test
+    void binding_failure_closes_the_statement_and_preserves_the_original_cause() throws Exception {
+        when(dataSource.openConnection()).thenReturn(connection);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        SQLException bindFailure = new SQLException("bad parameter");
+        doThrow(bindFailure).when(statement).setString(1, "bad");
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE t SET v = ?", ps -> ps.setString(1, "bad")))
+            .isInstanceOf(JdbcException.class)
+            .hasCause(bindFailure);
+
+        verify(statement).close();
+        verify(connection).close();
+    }
+
+    @Test
+    void runtime_binding_failure_is_not_hidden_and_statement_is_closed() throws Exception {
+        when(dataSource.openConnection()).thenReturn(connection);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE t SET v = ?", ps -> {
+            throw new IllegalStateException("binder bug");
+        }))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("binder bug");
+
+        verify(statement).close();
+        verify(connection).close();
+    }
+
+    private ResultSet stubQuery(String sql) throws SQLException {
+        ResultSet resultSet = mock(ResultSet.class);
+        when(dataSource.openConnection()).thenReturn(connection);
+        when(connection.prepareStatement(sql)).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(resultSet);
+        when(resultSet.next()).thenReturn(false);
+        return resultSet;
+    }
+}

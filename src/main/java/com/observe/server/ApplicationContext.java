@@ -7,9 +7,9 @@ import com.observe.session.repository.SessionRepository;
 import com.observe.session.serialization.JavaReportSerializer;
 import com.observe.shared.StartupReconciliation;
 import com.observe.shared.io.ExclusiveFileLock;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.system.HealthController;
 import com.observe.system.HealthService;
 import com.observe.workspace.WorkspaceController;
@@ -47,7 +47,7 @@ public final class ApplicationContext {
 
             JdbcTemplate jdbc = new JdbcTemplate(dataSource);
             SessionRepository sessionRepository = new SessionRepository(jdbc);
-            WorkspaceRepository workspaceRepository = new WorkspaceRepository(jdbc, sessionRepository);
+            WorkspaceRepository workspaceRepository = new WorkspaceRepository(jdbc);
             store = SessionFileStore.atPath(storeRoot);
             this.sessionFileStore = store;
             JavaReportSerializer reportSerializer = new JavaReportSerializer();

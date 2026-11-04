@@ -1,9 +1,9 @@
-package com.observe.shared.persistence.sqlite.statement;
+package com.observe.shared.persistence.jdbc;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 
 @FunctionalInterface
 public interface StatementBinder {
-    void bind(PreparedStatement ps) throws SQLException;
+    void bind(PreparedStatement statement) throws SQLException;
 }

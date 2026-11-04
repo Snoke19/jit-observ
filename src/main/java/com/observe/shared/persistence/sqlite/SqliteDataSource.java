@@ -19,24 +19,27 @@ public final class SqliteDataSource {
     private final String jdbcUrl;
 
     public SqliteDataSource(Path databasePath) {
-        this.databasePath = Objects.requireNonNull(databasePath, "databasePath")
+        this.databasePath = Objects.requireNonNull(databasePath)
             .toAbsolutePath()
             .normalize();
         this.jdbcUrl = "jdbc:sqlite:" + this.databasePath;
     }
 
     public void initialize() throws SQLException {
-        log.info("SQLite DataSource — initializing: path={}", databasePath);
         try {
             Path parent = databasePath.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            log.info("SQLite DataSource — ready: path={}, exists={}",
-                databasePath, Files.exists(databasePath));
+
+            try (Connection connection = DriverManager.getConnection(jdbcUrl); Statement statement = connection.createStatement()) {
+                statement.execute("PRAGMA journal_mode = WAL");
+            }
+
+            log.info("SQLite database initialized: {}", databasePath);
+
         } catch (Exception e) {
-            log.error("SQLite DataSource — initialization failed: path={}", databasePath, e);
-            throw new SQLException("Unable to create SQLite database directory: " + databasePath, e);
+            throw new SQLException("Failed to initialize SQLite database: " + databasePath, e);
         }
     }
 
@@ -62,10 +65,7 @@ public final class SqliteDataSource {
         try (Statement statement = connection.createStatement()) {
             statement.execute("PRAGMA foreign_keys = ON");
             statement.execute("PRAGMA busy_timeout = " + BUSY_TIMEOUT_MILLIS);
-            statement.execute("PRAGMA journal_mode = WAL");
             statement.execute("PRAGMA synchronous = NORMAL");
         }
-        log.trace("PRAGMAs applied: foreign_keys=ON, busy_timeout={}ms, journal_mode=WAL, synchronous=NORMAL",
-            BUSY_TIMEOUT_MILLIS);
     }
 }

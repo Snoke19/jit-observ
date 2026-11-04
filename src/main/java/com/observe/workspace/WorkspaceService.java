@@ -23,16 +23,13 @@ public class WorkspaceService {
 
     public Optional<Workspace> create(String name, String description) {
         Objects.requireNonNull(name, "name");
-        return workspaceRepository.save(name, description);
+        return Optional.of(workspaceRepository.save(name, description));
     }
 
     public List<WorkspaceDto> findAll() {
-        List<WorkspaceDto> result = workspaceRepository.findAll().stream()
+        return workspaceRepository.findAll().stream()
             .map(this::toDto)
             .toList();
-
-        log.debug("Workspaces listed: count={}", result.size());
-        return result;
     }
 
     public Optional<Workspace> update(String workspaceId, String name, String description) {

@@ -8,9 +8,9 @@ import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
 import com.observe.session.serialization.ReportSerializer;
 import com.observe.shared.StartupReconciliation;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -77,11 +77,11 @@ class StartupReconciliationTest {
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessions = new SessionRepository(jdbc);
-        WorkspaceRepository workspaces = new WorkspaceRepository(jdbc, sessions);
+        WorkspaceRepository workspaces = new WorkspaceRepository(jdbc);
         store = SessionFileStore.atPath(tempDir.resolve("store"));
         serializer = new StubSerializer();
 
-        Workspace workspace = workspaces.save("test-workspace", null).orElseThrow();
+        Workspace workspace = workspaces.save("test-workspace", null);
         workspaceId = workspace.id().toString();
     }
 

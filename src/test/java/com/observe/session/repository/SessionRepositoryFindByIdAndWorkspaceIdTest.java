@@ -1,9 +1,9 @@
 package com.observe.session.repository;
 
 import com.observe.session.model.Session;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeAll;
@@ -49,9 +49,8 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessionRepository = new SessionRepository(jdbc);
 
-        Workspace workspace = new WorkspaceRepository(jdbc, sessionRepository)
-            .save("test-workspace", "desc")
-            .orElseThrow();
+        Workspace workspace = new WorkspaceRepository(jdbc)
+            .save("test-workspace", "desc");
         workspaceId = workspace.id().toString();
     }
 
@@ -65,10 +64,8 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
 
     @Test
     void test_returns_empty_for_session_of_other_workspace() {
-        String otherWorkspaceId = new WorkspaceRepository(
-            new JdbcTemplate(dataSource), sessionRepository)
+        String otherWorkspaceId = new WorkspaceRepository(new JdbcTemplate(dataSource))
             .save("other", "desc")
-            .orElseThrow()
             .id()
             .toString();
 

@@ -2,7 +2,7 @@ package com.observe.shared.web;
 
 import com.observe.exception.*;
 import com.observe.session.model.Session;
-import com.observe.shared.persistence.sqlite.statement.RepositoryException;
+import com.observe.shared.persistence.jdbc.JdbcException;
 import io.javalin.http.Context;
 import io.javalin.http.HandlerType;
 import org.junit.jupiter.api.Test;
@@ -69,9 +69,9 @@ class ApiErrorsTest {
         when(ctx.status(409)).thenReturn(ctx);
 
         SQLiteException sqlite = new SQLiteException("SQLITE_CONSTRAINT_UNIQUE: duplicate name", SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE);
-        RepositoryException repoEx = new RepositoryException("failed insert", sqlite);
+        JdbcException repoEx = new JdbcException("failed insert", sqlite);
 
-        ApiErrors.handleRepositoryException(repoEx, ctx);
+        ApiErrors.handleJdbcException(repoEx, ctx);
 
         verify(ctx).json(ApiError.of(ApiErrorCode.WORKSPACE_NAME_CONFLICT, "Resource already exists"));
     }
@@ -81,9 +81,9 @@ class ApiErrorsTest {
         Context ctx = mock(Context.class);
         when(ctx.status(500)).thenReturn(ctx);
 
-        RepositoryException repoEx = new RepositoryException("failed query", new RuntimeException("db down"));
+        JdbcException repoEx = new JdbcException("failed query", new RuntimeException("db down"));
 
-        ApiErrors.handleRepositoryException(repoEx, ctx);
+        ApiErrors.handleJdbcException(repoEx, ctx);
 
         verify(ctx).json(ApiError.of(ApiErrorCode.STORAGE_ERROR, "Storage operation failed"));
     }

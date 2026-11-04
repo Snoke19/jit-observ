@@ -1,10 +1,10 @@
 package com.observe.session.repository;
 
 import com.observe.session.model.Session;
+import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
-import com.observe.shared.persistence.sqlite.statement.RepositoryException;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeAll;
@@ -53,9 +53,8 @@ public class SessionRepositorySaveTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessionRepository = new SessionRepository(jdbc);
 
-        Workspace workspace = new WorkspaceRepository(jdbc, sessionRepository)
-            .save("test-workspace", "desc")
-            .orElseThrow();
+        Workspace workspace = new WorkspaceRepository(jdbc)
+            .save("test-workspace", "desc");
         workspaceId = workspace.id().toString();
     }
 
@@ -95,8 +94,8 @@ public class SessionRepositorySaveTest {
     void test_throws_when_workspace_does_not_exist() {
         Session session = newPendingSession().build();
         assertThatThrownBy(() -> sessionRepository.save(session, UUID.randomUUID().toString()))
-            .isInstanceOf(RepositoryException.class)
-            .hasMessageContaining("Update failed");
+            .isInstanceOf(JdbcException.class)
+            .hasMessageContaining("SQL update failed");
     }
 
     @Test
@@ -111,7 +110,7 @@ public class SessionRepositorySaveTest {
             .build();
 
         assertThatThrownBy(() -> sessionRepository.save(duplicate, workspaceId))
-            .isInstanceOf(RepositoryException.class);
+            .isInstanceOf(JdbcException.class);
     }
 
     @Test
@@ -292,8 +291,8 @@ public class SessionRepositorySaveTest {
     void test_throws_when_workspace_id_is_empty_string() {
         Session session = newPendingSession().build();
         assertThatThrownBy(() -> sessionRepository.save(session, ""))
-            .isInstanceOf(RepositoryException.class)
-            .hasMessageContaining("Update failed");
+            .isInstanceOf(JdbcException.class)
+            .hasMessageContaining("SQL update failed");
     }
 
     @Test

@@ -1,7 +1,7 @@
 package com.observe.system;
 
 import com.observe.session.file_store.SessionFileStore;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Files;

@@ -16,7 +16,11 @@ public final class WorkspaceSQL {
         FROM workspaces w
         LEFT JOIN sessions s ON s.workspace_id = w.id
         WHERE w.id = ?
-        ORDER BY s.created_at DESC
+        ORDER BY s.created_at DESC, s.id
+        """;
+
+    public static final String EXISTS_BY_ID = """
+        SELECT 1 FROM workspaces WHERE id = ?
         """;
 
     public static final String SAVE = """
@@ -49,6 +53,6 @@ public final class WorkspaceSQL {
             s.id AS session_id
         FROM workspaces w
         LEFT JOIN sessions s ON s.workspace_id = w.id
-        ORDER BY w.created_at, w.id, s.created_at DESC
+        ORDER BY w.created_at, w.id, s.created_at DESC, s.id
         """;
 }
