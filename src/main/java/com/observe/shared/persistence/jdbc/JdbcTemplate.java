@@ -24,7 +24,7 @@ public final class JdbcTemplate {
         try {
             return connections.withConnection(connection -> update(connection, sql, binder));
         } catch (SQLException e) {
-            throw failure("Failed to execute SQL update", sql, e);
+            throw connectionFailure("SQL update", sql, e);
         }
     }
 
@@ -52,7 +52,7 @@ public final class JdbcTemplate {
         try {
             return connections.withConnection(connection -> query(connection, sql, binder, extractor));
         } catch (SQLException e) {
-            throw failure("Failed to execute SQL query", sql, e);
+            throw connectionFailure("SQL query", sql, e);
         }
     }
 
@@ -110,6 +110,13 @@ public final class JdbcTemplate {
 
     private static JdbcException failure(String message, String sql, SQLException cause) {
         return new JdbcException(message + ": " + inline(sql), cause);
+    }
+
+    private static JdbcException connectionFailure(String operation, String sql, SQLException cause) {
+        String message = cause instanceof ConnectionCloseException
+            ? "Failed to close connection after " + operation
+            : "Failed to acquire connection for " + operation;
+        return failure(message, sql, cause);
     }
 
     private static String inline(String sql) {

@@ -15,12 +15,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -373,15 +373,38 @@ class ApiIntegrationTest {
             .POST(HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofString(header),
                 HttpRequest.BodyPublishers.ofFile(payload), HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n")))
             .build();
-        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-        assertError(response, 413, "PAYLOAD_TOO_LARGE");
-        assertThat(jsonBody(response).get("message").asText()).isEqualTo("Uploaded file exceeds the allowed size");
-        JsonNode sessions = listSessions(workspaceId);
-        assertThat(sessions.size()).isEqualTo(1);
-        assertThat(sessions.get(0).get("id").asText()).isEqualTo(sessionId);
-        assertThat(sessions.get(0).get("state").asText()).isEqualTo("PENDING");
-        try (var paths = Files.list(uploads)) {
-            assertThat(paths.collect(Collectors.toSet())).isEqualTo(before);
+        try (WatchService watcher = FileSystems.getDefault().newWatchService()) {
+            uploads.register(watcher, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_DELETE);
+
+            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            assertError(response, 413, "PAYLOAD_TOO_LARGE");
+            assertThat(jsonBody(response).get("message").asText()).isEqualTo("Uploaded file exceeds the allowed size");
+            JsonNode sessions = listSessions(workspaceId);
+            assertThat(sessions.size()).isEqualTo(1);
+            assertThat(sessions.get(0).get("id").asText()).isEqualTo(sessionId);
+            assertThat(sessions.get(0).get("state").asText()).isEqualTo("PENDING");
+            awaitDirectoryContents(uploads, before, watcher);
+        }
+    }
+
+    private static void awaitDirectoryContents(Path directory, Set<Path> expected, WatchService watcher) throws Exception {
+        Set<Path> actual = filesIn(directory);
+        long remainingNanos = TimeUnit.SECONDS.toNanos(5);
+        long deadline = System.nanoTime() + remainingNanos;
+        while (!actual.equals(expected) && remainingNanos > 0) {
+            WatchKey key = watcher.poll(remainingNanos, TimeUnit.NANOSECONDS);
+            if (key == null) break;
+            key.pollEvents();
+            key.reset();
+            actual = filesIn(directory);
+            remainingNanos = deadline - System.nanoTime();
+        }
+        assertThat(actual).isEqualTo(expected);
+    }
+
+    private static Set<Path> filesIn(Path directory) throws Exception {
+        try (var paths = Files.list(directory)) {
+            return paths.collect(Collectors.toSet());
         }
     }
 

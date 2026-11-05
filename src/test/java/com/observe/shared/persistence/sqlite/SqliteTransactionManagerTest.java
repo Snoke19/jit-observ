@@ -2,6 +2,8 @@ package com.observe.shared.persistence.sqlite;
 
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.transaction.TransactionException;
+import com.observe.workspace.model.Workspace;
+import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -11,8 +13,10 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -96,6 +100,26 @@ class SqliteTransactionManagerTest {
         });
 
         assertThat(ids(otherConnection)).containsExactly("a");
+    }
+
+    @Test
+    @DisplayName("repository work uses the transaction connection and rolls back with it")
+    void repository_work_participates_in_the_transaction() throws SQLException {
+        SqliteDataSource dataSource = newDatabase();
+        try (Connection connection = dataSource.openConnection()) {
+            LiquibaseMigrator.migrate(connection);
+        }
+        SqliteTransactionManager transactions = new SqliteTransactionManager(dataSource);
+        WorkspaceRepository workspaces = new WorkspaceRepository(new JdbcTemplate(transactions));
+        Workspace workspace = Workspace.of(UUID.randomUUID(), "transactional", null, Instant.now());
+        RuntimeException failure = new IllegalStateException("rollback repository save");
+
+        assertThat(catchThrowable(() -> transactions.execute(() -> {
+            workspaces.save(workspace);
+            throw failure;
+        }))).isSameAs(failure);
+
+        assertThat(new WorkspaceRepository(new JdbcTemplate(dataSource)).findById(workspace.id().toString())).isEmpty();
     }
 
     @Test
@@ -367,9 +391,9 @@ class SqliteTransactionManagerTest {
         doThrow(new SQLException("rollback failed")).when(connection).rollback();
         SqliteTransactionManager transactions = new SqliteTransactionManager(mockDataSource(connection));
 
-        catchThrowable(() -> transactions.execute(() -> {
+        assertThatThrownBy(() -> transactions.execute(() -> {
             throw new IllegalStateException("boom");
-        }));
+        })).isInstanceOf(IllegalStateException.class).hasMessage("boom");
 
         verify(connection, never()).commit();
         verify(connection, never()).setAutoCommit(true);
@@ -386,7 +410,7 @@ class SqliteTransactionManagerTest {
 
         assertThatThrownBy(() -> transactions.execute(() -> "ok"))
             .isInstanceOf(TransactionException.class)
-            .hasMessage("Failed to commit transaction")
+            .hasMessage("Failed to commit transaction; outcome may be uncertain")
             .hasCause(commitFailure);
 
         InOrder order = inOrder(connection);
@@ -394,6 +418,62 @@ class SqliteTransactionManagerTest {
         order.verify(connection).rollback();
         order.verify(connection).close();
         verify(connection, never()).setAutoCommit(true);
+    }
+
+    @Test
+    @DisplayName("rollback failure during commit cleanup is suppressed and cannot commit")
+    void rollback_failure_during_commit_cleanup_is_suppressed() throws SQLException {
+        Connection connection = mock(Connection.class);
+        SQLException commitFailure = new SQLException("commit failed");
+        SQLException rollbackFailure = new SQLException("rollback failed");
+        doThrow(commitFailure).when(connection).commit();
+        doThrow(rollbackFailure).when(connection).rollback();
+        SqliteTransactionManager transactions = new SqliteTransactionManager(mockDataSource(connection));
+
+        Throwable thrown = catchThrowable(() -> transactions.execute(() -> "result"));
+
+        assertThat(thrown)
+            .isInstanceOf(TransactionException.class)
+            .hasMessage("Failed to commit transaction; outcome may be uncertain")
+            .hasCause(commitFailure)
+            .satisfies(failure -> assertThat(failure.getSuppressed()).containsExactly(rollbackFailure));
+        verify(connection, never()).setAutoCommit(true);
+        verify(connection).close();
+    }
+
+    @Test
+    @DisplayName("an Error from the callback is rethrown unchanged after rollback")
+    void callback_error_is_rethrown_unchanged() throws SQLException {
+        Connection connection = mock(Connection.class);
+        SqliteTransactionManager transactions = new SqliteTransactionManager(mockDataSource(connection));
+        AssertionError failure = new AssertionError("fatal callback failure");
+
+        assertThatThrownBy(() -> transactions.execute(() -> {
+            throw failure;
+        })).isSameAs(failure);
+
+        verify(connection).rollback();
+        verify(connection, never()).commit();
+        verify(connection).close();
+    }
+
+    @Test
+    @DisplayName("a failed rollback during Error cleanup is suppressed without replacing the Error")
+    void rollback_failure_does_not_replace_callback_error() throws SQLException {
+        Connection connection = mock(Connection.class);
+        SQLException rollbackFailure = new SQLException("rollback failed");
+        doThrow(rollbackFailure).when(connection).rollback();
+        SqliteTransactionManager transactions = new SqliteTransactionManager(mockDataSource(connection));
+        AssertionError failure = new AssertionError("fatal callback failure");
+
+        assertThatThrownBy(() -> transactions.execute(() -> {
+            throw failure;
+        })).isSameAs(failure);
+
+        assertThat(failure.getSuppressed()).containsExactly(rollbackFailure);
+        verify(connection, never()).commit();
+        verify(connection, never()).setAutoCommit(true);
+        verify(connection).close();
     }
 
     @Test
@@ -414,15 +494,17 @@ class SqliteTransactionManagerTest {
     }
 
     @Test
-    @DisplayName("a close failure after a successful commit is logged, not reported, because the work did commit")
-    void close_failure_after_commit_is_not_reported_as_failure() throws SQLException {
+    @DisplayName("a close failure after a successful commit is reported without attempting rollback")
+    void close_failure_after_commit_is_reported() throws SQLException {
         Connection connection = mock(Connection.class);
-        doThrow(new SQLException("close failed")).when(connection).close();
+        SQLException closeFailure = new SQLException("close failed");
+        doThrow(closeFailure).when(connection).close();
         SqliteTransactionManager transactions = new SqliteTransactionManager(mockDataSource(connection));
 
-        String result = transactions.execute(() -> "committed");
-
-        assertThat(result).isEqualTo("committed");
+        assertThatThrownBy(() -> transactions.execute(() -> "committed"))
+            .isInstanceOf(TransactionException.class)
+            .hasMessage("Transaction completed but failed to close its connection")
+            .hasCause(closeFailure);
         verify(connection).commit();
         verify(connection, never()).rollback();
     }
@@ -486,7 +568,10 @@ class SqliteTransactionManagerTest {
             // Some scenarios fail on purpose. The check below is what this test asserts.
         }
 
-        transactions.withConnection(open -> open);
+        transactions.withConnection(open -> {
+            assertThat(open).isNotNull();
+            return null;
+        });
 
         verify(dataSource).withConnection(any());
     }

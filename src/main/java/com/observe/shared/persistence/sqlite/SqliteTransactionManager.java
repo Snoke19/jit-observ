@@ -53,16 +53,11 @@ public final class SqliteTransactionManager implements TransactionManager, Conne
     }
 
     private <T> T runInNewTransaction(Supplier<T> work) {
-        Connection connection = openConnection();
-        T result;
-        try {
-            result = runOn(connection, work);
-        } catch (RuntimeException | Error failure) {
-            closeAfterFailure(connection, failure);
-            throw failure;
+        try (Connection connection = openConnection()) {
+            return runOn(connection, work);
+        } catch (SQLException closeFailure) {
+            throw new TransactionException("Transaction completed but failed to close its connection", closeFailure);
         }
-        closeAfterCommit(connection);
-        return result;
     }
 
     private Connection openConnection() {
@@ -105,7 +100,7 @@ public final class SqliteTransactionManager implements TransactionManager, Conne
         try {
             connection.commit();
         } catch (SQLException e) {
-            throw new TransactionException("Failed to commit transaction", e);
+            throw new TransactionException("Failed to commit transaction; outcome may be uncertain", e);
         }
     }
 
@@ -115,23 +110,6 @@ public final class SqliteTransactionManager implements TransactionManager, Conne
         } catch (SQLException rollbackFailure) {
             original.addSuppressed(rollbackFailure);
             log.error("Transaction rollback failed; the connection will be closed to discard it", rollbackFailure);
-        }
-    }
-
-    private static void closeAfterFailure(Connection connection, Throwable original) {
-        try {
-            connection.close();
-        } catch (SQLException closeFailure) {
-            original.addSuppressed(closeFailure);
-            log.error("Failed to close connection after a failed transaction", closeFailure);
-        }
-    }
-
-    private static void closeAfterCommit(Connection connection) {
-        try {
-            connection.close();
-        } catch (SQLException closeFailure) {
-            log.error("Transaction committed, but closing its connection failed", closeFailure);
         }
     }
 

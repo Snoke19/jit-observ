@@ -1,5 +1,6 @@
 package com.observe.shared.persistence.sqlite;
 
+import com.observe.shared.persistence.jdbc.ConnectionCloseException;
 import com.observe.shared.persistence.jdbc.ConnectionProvider;
 import lombok.extern.slf4j.Slf4j;
 
@@ -54,8 +55,11 @@ public final class SqliteDataSource implements ConnectionProvider {
     @Override
     public <T> T withConnection(Function<Connection, T> work) throws SQLException {
         Objects.requireNonNull(work, "work");
-        try (Connection connection = openConnection()) {
+        Connection connection = openConnection();
+        try (connection) {
             return work.apply(connection);
+        } catch (SQLException closeFailure) {
+            throw new ConnectionCloseException("Failed to close SQLite connection", closeFailure);
         }
     }
 

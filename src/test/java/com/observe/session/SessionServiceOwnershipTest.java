@@ -10,6 +10,7 @@ import com.observe.session.file_store.SessionFileStore;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
 import com.observe.session.serialization.ReportSerializer;
+import com.observe.shared.persistence.jdbc.JdbcException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -32,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.Statement;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -53,6 +55,7 @@ class SessionServiceOwnershipTest {
     private SessionRepository sessions;
     private WorkspaceRepository workspaces;
     private SqliteTransactionManager transactions;
+    private SqliteDataSource dataSource;
     private SessionFileStore store;
     private RecordingSerializer serializer;
     private SessionService service;
@@ -105,7 +108,7 @@ class SessionServiceOwnershipTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        SqliteDataSource dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
+        dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
         try (Connection connection = dataSource.openConnection()) {
             LiquibaseMigrator.migrate(connection);
         }
@@ -155,6 +158,20 @@ class SessionServiceOwnershipTest {
     @DisplayName("creating a session for an unknown workspace returns empty")
     void test_create_session_for_unknown_workspace_returns_empty() {
         assertThat(service.create(UUID.randomUUID().toString())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("creating a session rethrows database failures that are not foreign-key violations")
+    void test_create_session_rethrows_unexpected_database_failure() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_session_insert BEFORE INSERT ON sessions "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated database failure'); END");
+        }
+
+        assertThatThrownBy(() -> service.create(workspaceA))
+            .isInstanceOf(JdbcException.class)
+            .hasMessageContaining("SQL update failed");
     }
 
     @Test
@@ -385,6 +402,13 @@ class SessionServiceOwnershipTest {
             SessionResponse firstResult = first.get(10, TimeUnit.SECONDS);
             assertThat(firstResult).isNotNull();
             assertThat(firstResult.id).isEqualTo(session.getId().toString());
+
+            Session completed = sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceA).orElseThrow();
+            Path reportFile = store.find(session.getId().toString(), FileSlot.REPORT).orElseThrow();
+            assertThat(completed.getState()).isEqualTo(Session.State.DONE);
+            assertThat(completed.getReportPath()).isEqualTo(store.relativePath(session.getId().toString(), FileSlot.REPORT));
+            assertThat(completed.getReportFileSize()).isEqualTo(Files.size(reportFile));
+            assertThat(serializer.writes).isEqualTo(1);
         } finally {
             releaseCopy.countDown();
             executor.shutdownNow();

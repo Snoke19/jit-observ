@@ -1,9 +1,11 @@
 package com.observe.workspace;
 
 import com.observe.exception.WorkspaceMissingException;
+import com.observe.session.SessionService;
 import com.observe.session.file_store.SessionFileStore;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
+import com.observe.session.serialization.ReportSerializer;
 import com.observe.shared.persistence.jdbc.JdbcException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
@@ -22,7 +24,9 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -133,6 +137,48 @@ class WorkspaceServiceDeleteTest {
             .hasMessageContaining("Workspace not found:");
 
         verifyNoInteractions(store);
+    }
+
+    @Test
+    @DisplayName("a racing session creation is either deleted with the workspace or rejected")
+    void concurrent_session_creation_does_not_leave_an_orphan() throws Exception {
+        Workspace workspace = workspaces.save(Workspace.of(UUID.randomUUID(), "racing", null, Instant.now()));
+        String workspaceId = workspace.id().toString();
+        SessionService sessionService = new SessionService(
+            mock(ReportSerializer.class),
+            sessions,
+            store,
+            workspaces
+        );
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Optional<Session>> creation = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timed out waiting to race");
+                return sessionService.create(workspaceId);
+            });
+            Future<?> deletion = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timed out waiting to race");
+                service.deleteById(workspaceId);
+                return null;
+            });
+
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            Optional<Session> created = creation.get(10, TimeUnit.SECONDS);
+            deletion.get(10, TimeUnit.SECONDS);
+
+            assertThat(workspaces.findById(workspaceId)).isEmpty();
+            assertThat(sessions.findByWorkspaceId(workspaceId)).isEmpty();
+            created.ifPresent(session -> verify(store).delete(session.getId().toString()));
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
     }
 
     private String saveSession(String workspaceId) {

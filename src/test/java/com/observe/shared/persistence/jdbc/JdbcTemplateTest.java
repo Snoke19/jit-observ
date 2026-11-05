@@ -115,8 +115,37 @@ class JdbcTemplateTest {
         assertThatThrownBy(() -> jdbc.queryForList("SELECT 1", ps -> {
         }, rs -> rs.getInt(1)))
             .isInstanceOf(JdbcException.class)
-            .hasMessageContaining("Failed to execute SQL query")
+            .hasMessageContaining("Failed to acquire connection for SQL query")
             .hasCauseInstanceOf(SQLException.class);
+    }
+
+    @Test
+    void connection_close_failure_is_distinguished_from_acquisition_failure() throws Exception {
+        when(dataSource.openConnection()).thenReturn(connection);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeUpdate()).thenReturn(1);
+        doThrow(new SQLException("close failed")).when(connection).close();
+        ConnectionProvider closeFailingProvider = new ConnectionProvider() {
+            @Override
+            public <T> T withConnection(Function<Connection, T> work) throws SQLException {
+                T result = work.apply(connection);
+                try {
+                    connection.close();
+                } catch (SQLException closeFailure) {
+                    throw new ConnectionCloseException("Failed to close connection", closeFailure);
+                }
+                return result;
+            }
+        };
+        JdbcTemplate closeFailingJdbc = new JdbcTemplate(closeFailingProvider);
+
+        assertThatThrownBy(() -> closeFailingJdbc.update("UPDATE t SET v = 1", ps -> {
+        }))
+            .isInstanceOf(JdbcException.class)
+            .hasMessageContaining("Failed to close connection after SQL update")
+            .hasCauseInstanceOf(SQLException.class);
+
+        verify(statement).executeUpdate();
     }
 
     @Test
@@ -145,6 +174,39 @@ class JdbcTemplateTest {
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("binder bug");
 
+        verify(statement).close();
+        verify(connection).close();
+    }
+
+    @Test
+    void checked_mapper_failure_is_translated_and_closes_jdbc_resources() throws Exception {
+        stubQuery();
+        SQLException mapperFailure = new SQLException("mapper failed");
+
+        assertThatThrownBy(() -> jdbc.query("SELECT id FROM t", ps -> {
+        }, rs -> {
+            throw mapperFailure;
+        }))
+            .isInstanceOf(JdbcException.class)
+            .hasMessageContaining("SQL query failed")
+            .hasCause(mapperFailure);
+
+        verify(resultSet).close();
+        verify(statement).close();
+        verify(connection).close();
+    }
+
+    @Test
+    void runtime_mapper_failure_is_preserved_and_closes_jdbc_resources() throws Exception {
+        stubQuery();
+        IllegalStateException mapperFailure = new IllegalStateException("mapper failed");
+
+        assertThatThrownBy(() -> jdbc.query("SELECT id FROM t", ps -> {
+        }, rs -> {
+            throw mapperFailure;
+        })).isSameAs(mapperFailure);
+
+        verify(resultSet).close();
         verify(statement).close();
         verify(connection).close();
     }

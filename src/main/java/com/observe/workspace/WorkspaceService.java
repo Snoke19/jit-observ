@@ -44,10 +44,15 @@ public class WorkspaceService {
     public void deleteById(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
 
-        Workspace workspace = workspaceRepository.findById(workspaceId)
-            .orElseThrow(() -> new WorkspaceMissingException(workspaceId));
+        Workspace workspace = transactionManager.execute(() -> {
+            Workspace existing = workspaceRepository.findById(workspaceId)
+                .orElseThrow(() -> new WorkspaceMissingException(workspaceId));
 
-        transactionManager.executeWithoutResult(() -> workspaceRepository.deleteById(workspaceId));
+            if (!workspaceRepository.deleteById(workspaceId)) {
+                throw new WorkspaceMissingException(workspaceId);
+            }
+            return existing;
+        });
 
         cleanupSessionFiles(workspaceId, workspace.sessions());
     }
