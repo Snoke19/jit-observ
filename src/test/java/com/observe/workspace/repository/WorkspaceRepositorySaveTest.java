@@ -41,8 +41,8 @@ public class WorkspaceRepositorySaveTest {
     @BeforeEach
     void setUp() throws SQLException {
         try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
-            statement.executeUpdate("DELETE FROM sessions WHERE id IS NOT NULL");
-            statement.executeUpdate("DELETE FROM workspaces WHERE id IS NOT NULL");
+            statement.executeUpdate("DELETE FROM sessions");
+            statement.executeUpdate("DELETE FROM workspaces");
         }
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
@@ -56,10 +56,10 @@ public class WorkspaceRepositorySaveTest {
         Workspace saved = workspaceRepository.save(Workspace.of(id, "test", "description_test", now));
 
         assertThat(saved).isNotNull();
-        assertThat(saved.id()).isInstanceOf(UUID.class).isNotNull();
+        assertThat(saved.id()).isEqualTo(id);
         assertThat(saved.name()).isEqualTo("test");
         assertThat(saved.description()).isEqualTo("description_test");
-        assertThat(saved.createdAt()).isInstanceOf(Instant.class).isNotNull();
+        assertThat(saved.createdAt()).isEqualTo(now);
     }
 
     @Test
@@ -89,7 +89,7 @@ public class WorkspaceRepositorySaveTest {
 
         assertThatThrownBy(() -> workspaceRepository.save(workspace2))
             .isInstanceOf(JdbcException.class)
-            .hasMessage("SQL update failed: INSERT INTO workspaces ( id, name, description, created_at ) VALUES (?, ?, ?, ?)");
+            .hasCauseInstanceOf(SQLException.class);
     }
 
     @Test
@@ -128,5 +128,23 @@ public class WorkspaceRepositorySaveTest {
         assertThatThrownBy(() -> workspaceRepository.save(workspace))
             .isInstanceOf(NullPointerException.class)
             .hasMessageContaining("id cannot be null");
+    }
+
+    @Test
+    void rejects_empty_name() {
+        Workspace workspace = Workspace.of(UUID.randomUUID(), "", "description", Instant.now());
+
+        assertThatThrownBy(() -> workspaceRepository.save(workspace))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("name cannot be empty or null");
+    }
+
+    @Test
+    void rejects_blank_name() {
+        Workspace workspace = Workspace.of(UUID.randomUUID(), "   ", "description", Instant.now());
+
+        assertThatThrownBy(() -> workspaceRepository.save(workspace))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("name cannot be empty or null");
     }
 }

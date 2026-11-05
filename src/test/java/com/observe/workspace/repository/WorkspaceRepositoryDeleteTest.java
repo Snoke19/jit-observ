@@ -1,5 +1,7 @@
 package com.observe.workspace.repository;
 
+import com.observe.session.model.Session;
+import com.observe.session.repository.SessionRepository;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -26,6 +28,7 @@ class WorkspaceRepositoryDeleteTest {
 
     private static SqliteDataSource dataSource;
     private WorkspaceRepository workspaceRepository;
+    private SessionRepository sessionRepository;
 
     @BeforeAll
     static void setUpSchema() throws SQLException {
@@ -39,16 +42,17 @@ class WorkspaceRepositoryDeleteTest {
     @BeforeEach
     void setUp() throws SQLException {
         try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
-            statement.executeUpdate("DELETE FROM sessions WHERE id IS NOT NULL");
-            statement.executeUpdate("DELETE FROM workspaces WHERE id IS NOT NULL");
+            statement.executeUpdate("DELETE FROM sessions");
+            statement.executeUpdate("DELETE FROM workspaces");
         }
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         workspaceRepository = new WorkspaceRepository(jdbc);
+        sessionRepository = new SessionRepository(jdbc);
     }
 
     @Test
-    void test_deletes_workspace() {
+    void deletes_workspace() {
         UUID id = UUID.randomUUID();
         workspaceRepository.save(Workspace.of(id, "test", "description_test", Instant.now()));
 
@@ -59,27 +63,53 @@ class WorkspaceRepositoryDeleteTest {
     }
 
     @Test
-    void test_returns_false_when_workspace_does_not_exist() {
+    void returns_false_when_workspace_does_not_exist() {
         boolean deleted = workspaceRepository.deleteById(UUID.randomUUID().toString());
 
         assertThat(deleted).isFalse();
     }
 
     @Test
-    void test_rejects_null_id() {
+    void rejects_null_id() {
         assertThatThrownBy(() -> workspaceRepository.deleteById(null))
             .isInstanceOf(NullPointerException.class)
             .hasMessage("id");
     }
 
     @Test
-    void test_deletes_workspace_and_cascades_sessions() {
+    void deletes_workspace_and_cascades_sessions() {
+        UUID workspaceId = UUID.randomUUID();
+        Workspace workspace = workspaceRepository.save(Workspace.of(workspaceId, "test", "description_test", Instant.now()));
+        saveSession(workspace.id().toString(), Instant.now());
+        saveSession(workspace.id().toString(), Instant.now());
+
+        assertThat(sessionRepository.findAll()).hasSize(2);
+
+        boolean result = workspaceRepository.deleteById(workspaceId.toString());
+
+        assertThat(result).isTrue();
+        assertThat(workspaceRepository.findById(workspaceId.toString())).isEmpty();
+        assertThat(sessionRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void deletes_workspace_without_sessions() {
         UUID workspaceId = UUID.randomUUID();
         workspaceRepository.save(Workspace.of(workspaceId, "test", "description_test", Instant.now()));
 
-        boolean deleted = workspaceRepository.deleteById(workspaceId.toString());
-
-        assertThat(deleted).isTrue();
+        assertThat(workspaceRepository.deleteById(workspaceId.toString())).isTrue();
         assertThat(workspaceRepository.findById(workspaceId.toString())).isEmpty();
+    }
+
+    private void saveSession(String workspaceId, Instant createdAt) {
+        Session session = Session.builder()
+            .id(UUID.randomUUID().toString())
+            .name("session")
+            .workspaceId(workspaceId)
+            .state(Session.State.PENDING)
+            .createdAt(createdAt)
+            .build();
+
+        sessionRepository.save(session, workspaceId).orElseThrow();
     }
 }

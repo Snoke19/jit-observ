@@ -3,6 +3,7 @@ package com.observe.shared.persistence.sqlite;
 import com.observe.shared.persistence.jdbc.ConnectionProvider;
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -42,7 +43,7 @@ public final class SqliteDataSource implements ConnectionProvider {
 
             log.info("SQLite database initialized: {}", databasePath);
 
-        } catch (Exception e) {
+        } catch (IOException | SQLException e) {
             throw new SQLException("Failed to initialize SQLite database: " + databasePath, e);
         }
     }

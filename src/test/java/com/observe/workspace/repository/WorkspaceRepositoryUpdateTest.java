@@ -39,10 +39,9 @@ class WorkspaceRepositoryUpdateTest {
 
     @BeforeEach
     void setUp() throws SQLException {
-        try (Connection connection = dataSource.openConnection();
-             Statement statement = connection.createStatement()) {
-            statement.executeUpdate("DELETE FROM sessions WHERE id IS NOT NULL");
-            statement.executeUpdate("DELETE FROM workspaces WHERE id IS NOT NULL");
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("DELETE FROM sessions");
+            statement.executeUpdate("DELETE FROM workspaces");
         }
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
@@ -94,12 +93,12 @@ class WorkspaceRepositoryUpdateTest {
     }
 
     @Test
-    void test_rejects_workspace_with_null_name() {
+    void rejects_null_name() {
         Workspace workspace = Workspace.of(UUID.randomUUID(), null, "description_test", Instant.now());
 
         assertThatThrownBy(() -> workspaceRepository.update(workspace))
-            .isInstanceOf(NullPointerException.class)
-            .hasMessage("name");
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("name cannot be empty or null");
     }
 
     @Test
@@ -115,5 +114,23 @@ class WorkspaceRepositoryUpdateTest {
         assertThat(result).isPresent();
         assertThat(result.get().name()).isEqualTo("updated");
         assertThat(result.get().description()).isNull();
+    }
+
+    @Test
+    void rejects_empty_name() {
+        Workspace workspace = Workspace.of(UUID.randomUUID(), "", "description", Instant.now());
+
+        assertThatThrownBy(() -> workspaceRepository.update(workspace))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("name cannot be empty or null");
+    }
+
+    @Test
+    void rejects_blank_name() {
+        Workspace workspace = Workspace.of(UUID.randomUUID(), "   ", "description", Instant.now());
+
+        assertThatThrownBy(() -> workspaceRepository.update(workspace))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("name cannot be empty or null");
     }
 }

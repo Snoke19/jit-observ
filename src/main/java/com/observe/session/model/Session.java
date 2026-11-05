@@ -26,14 +26,14 @@ public class Session {
 
     public Session failed() {
         return Session.builder()
-                .id(id)
-                .name(name)
-                .createdAt(createdAt)
+            .id(id)
+            .name(name)
+            .createdAt(createdAt)
             .state(State.FAILED)
             .status(Status.ERROR)
-                .workspaceId(workspaceId)
-                .reportPath(reportPath)
-                .reportFileSize(reportFileSize)
+            .workspaceId(workspaceId)
+            .reportPath(reportPath)
+            .reportFileSize(reportFileSize)
             .build();
     }
 

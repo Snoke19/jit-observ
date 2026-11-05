@@ -43,8 +43,8 @@ public class WorkspaceRepositoryFindAllTest {
     @BeforeEach
     void setUp() throws SQLException {
         try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
-            statement.executeUpdate("DELETE FROM sessions WHERE id IS NOT NULL");
-            statement.executeUpdate("DELETE FROM workspaces WHERE id IS NOT NULL");
+            statement.executeUpdate("DELETE FROM sessions");
+            statement.executeUpdate("DELETE FROM workspaces");
         }
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);

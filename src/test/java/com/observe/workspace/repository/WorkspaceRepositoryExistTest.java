@@ -18,7 +18,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-public class WorkspaceRepositoryExistTest {
+class WorkspaceRepositoryExistTest {
 
     @TempDir
     static Path tempDir;
@@ -38,8 +38,8 @@ public class WorkspaceRepositoryExistTest {
     @BeforeEach
     void setUp() throws SQLException {
         try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
-            statement.executeUpdate("DELETE FROM sessions WHERE id IS NOT NULL");
-            statement.executeUpdate("DELETE FROM workspaces WHERE id IS NOT NULL");
+            statement.executeUpdate("DELETE FROM sessions");
+            statement.executeUpdate("DELETE FROM workspaces");
         }
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);

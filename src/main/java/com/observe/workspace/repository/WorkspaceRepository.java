@@ -1,9 +1,9 @@
+
 package com.observe.workspace.repository;
 
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.jdbc.StatementBinder;
 import com.observe.workspace.model.Workspace;
-import lombok.extern.slf4j.Slf4j;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -12,7 +12,6 @@ import java.util.*;
 
 import static com.observe.workspace.repository.WorkspaceSQL.*;
 
-@Slf4j
 public final class WorkspaceRepository {
 
     private static final StatementBinder NO_PARAMS = ps -> {
@@ -27,7 +26,7 @@ public final class WorkspaceRepository {
     public Workspace save(Workspace workspace) {
         Objects.requireNonNull(workspace, "workspace cannot be null");
         Objects.requireNonNull(workspace.id(), "id cannot be null");
-        requireNonEmpty(workspace.name(), "name cannot be empty or null");
+        nameRequireNonBlank(workspace.name());
         Objects.requireNonNull(workspace.createdAt(), "createdAt cannot be null");
 
         int affected = jdbcTemplate.update(SAVE, insertBinder(workspace));
@@ -42,20 +41,18 @@ public final class WorkspaceRepository {
 
     public Optional<Workspace> findById(String id) {
         Objects.requireNonNull(id, "id");
-
         return jdbcTemplate.query(GET_BY_ID, bindId(id), this::extractFirstWorkspace);
     }
 
     public boolean exists(String id) {
         Objects.requireNonNull(id, "id");
-
         return jdbcTemplate.query(EXISTS_BY_ID, bindId(id), ResultSet::next);
     }
 
     public Optional<Workspace> update(Workspace workspace) {
         Objects.requireNonNull(workspace, "workspace cannot be null");
         Objects.requireNonNull(workspace.id(), "id");
-        Objects.requireNonNull(workspace.name(), "name");
+        nameRequireNonBlank(workspace.name());
 
         int affected = jdbcTemplate.update(UPDATE, updateBinder(workspace));
         if (affected == 0) return Optional.empty();
@@ -65,9 +62,7 @@ public final class WorkspaceRepository {
 
     public boolean deleteById(String id) {
         Objects.requireNonNull(id, "id");
-
-        int affected = jdbcTemplate.update(DELETE_BY_ID, bindId(id));
-        return deleted(affected);
+        return deleted(jdbcTemplate.update(DELETE_BY_ID, bindId(id)));
     }
 
     private Optional<Workspace> extractFirstWorkspace(ResultSet rs) throws SQLException {
@@ -96,9 +91,7 @@ public final class WorkspaceRepository {
             String sessionId = rs.getString("session_id");
 
             if (sessionId != null) {
-                workspace.addSession(
-                    new Workspace.SessionInfo(UUID.fromString(sessionId))
-                );
+                workspace.sessions.add(new Workspace.SessionInfo(UUID.fromString(sessionId)));
             }
         }
 
@@ -142,6 +135,10 @@ public final class WorkspaceRepository {
         return affected != 0;
     }
 
+    private void nameRequireNonBlank(String value) {
+        if (value == null || value.isBlank()) throw new IllegalArgumentException("name cannot be empty or null");
+    }
+
     private static final class WorkspaceAccumulator {
 
         private final UUID id;
@@ -157,16 +154,8 @@ public final class WorkspaceRepository {
             this.createdAt = createdAt;
         }
 
-        private void addSession(Workspace.SessionInfo session) {
-            sessions.add(session);
-        }
-
         private Workspace build() {
             return new Workspace(id, name, description, createdAt, List.copyOf(sessions));
         }
-    }
-
-    public void requireNonEmpty(String str, String message) {
-        if (str == null || str.isEmpty()) throw new IllegalArgumentException(message);
     }
 }
