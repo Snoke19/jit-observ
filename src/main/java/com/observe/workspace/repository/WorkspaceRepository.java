@@ -24,51 +24,50 @@ public final class WorkspaceRepository {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate");
     }
 
-    public Workspace save(String name, String description) {
-        Objects.requireNonNull(name, "name");
+    public Workspace save(Workspace workspace) {
+        Objects.requireNonNull(workspace, "workspace cannot be null");
+        Objects.requireNonNull(workspace.id(), "id cannot be null");
+        requireNonEmpty(workspace.name(), "name cannot be empty or null");
+        Objects.requireNonNull(workspace.createdAt(), "createdAt cannot be null");
 
-        UUID id = UUID.randomUUID();
-        Instant now = Instant.now();
-
-        int affected = jdbcTemplate.update(SAVE, insertBinder(id, name, description, now));
+        int affected = jdbcTemplate.update(SAVE, insertBinder(workspace));
 
         requireInserted(affected);
-        return new Workspace(id, name, description, now, List.of());
+        return workspace;
     }
 
-    public boolean exists(String id) {
-        Objects.requireNonNull(id, "id");
-
-        return jdbcTemplate.query(EXISTS_BY_ID, ps -> ps.setString(1, id), ResultSet::next);
-    }
-
-    public Optional<Workspace> update(String id, String name, String description) {
-        Objects.requireNonNull(id, "id");
-        Objects.requireNonNull(name, "name");
-
-        int affected = jdbcTemplate.update(UPDATE, updateBinder(id, name, description));
-        if (affected == 0) return Optional.empty();
-
-        return findById(id);
-    }
-
-    public boolean delete(String id) {
-        Objects.requireNonNull(id, "id");
-
-        int affected = jdbcTemplate.update(DELETE_BY_ID, ps -> ps.setString(1, id));
-        return deleted(affected);
+    public List<Workspace> findAll() {
+        return jdbcTemplate.query(GET_ALL, NO_PARAMS, this::extractWorkspaces);
     }
 
     public Optional<Workspace> findById(String id) {
         Objects.requireNonNull(id, "id");
 
-        return jdbcTemplate.query(
-            GET_BY_ID, ps -> ps.setString(1, id), this::extractFirstWorkspace
-        );
+        return jdbcTemplate.query(GET_BY_ID, bindId(id), this::extractFirstWorkspace);
     }
 
-    public List<Workspace> findAll() {
-        return jdbcTemplate.query(GET_ALL, NO_PARAMS, this::extractWorkspaces);
+    public boolean exists(String id) {
+        Objects.requireNonNull(id, "id");
+
+        return jdbcTemplate.query(EXISTS_BY_ID, bindId(id), ResultSet::next);
+    }
+
+    public Optional<Workspace> update(Workspace workspace) {
+        Objects.requireNonNull(workspace, "workspace cannot be null");
+        Objects.requireNonNull(workspace.id(), "id");
+        Objects.requireNonNull(workspace.name(), "name");
+
+        int affected = jdbcTemplate.update(UPDATE, updateBinder(workspace));
+        if (affected == 0) return Optional.empty();
+
+        return findById(workspace.id().toString());
+    }
+
+    public boolean deleteById(String id) {
+        Objects.requireNonNull(id, "id");
+
+        int affected = jdbcTemplate.update(DELETE_BY_ID, bindId(id));
+        return deleted(affected);
     }
 
     private Optional<Workspace> extractFirstWorkspace(ResultSet rs) throws SQLException {
@@ -108,21 +107,25 @@ public final class WorkspaceRepository {
             .toList();
     }
 
-    private static StatementBinder insertBinder(UUID id, String name, String description, Instant createdAt) {
+    private static StatementBinder insertBinder(Workspace workspace) {
         return ps -> {
-            ps.setString(1, id.toString());
-            ps.setString(2, name);
-            ps.setString(3, description);
-            ps.setString(4, createdAt.toString());
+            ps.setString(1, workspace.id().toString());
+            ps.setString(2, workspace.name());
+            ps.setString(3, workspace.description());
+            ps.setString(4, workspace.createdAt().toString());
         };
     }
 
-    private static StatementBinder updateBinder(String id, String name, String description) {
+    private static StatementBinder updateBinder(Workspace workspace) {
         return ps -> {
-            ps.setString(1, name);
-            ps.setString(2, description);
-            ps.setString(3, id);
+            ps.setString(1, workspace.name());
+            ps.setString(2, workspace.description());
+            ps.setString(3, workspace.id().toString());
         };
+    }
+
+    private static StatementBinder bindId(String id) {
+        return ps -> ps.setString(1, id);
     }
 
     private static void requireInserted(int affected) {
@@ -161,5 +164,9 @@ public final class WorkspaceRepository {
         private Workspace build() {
             return new Workspace(id, name, description, createdAt, List.copyOf(sessions));
         }
+    }
+
+    public void requireNonEmpty(String str, String message) {
+        if (str == null || str.isEmpty()) throw new IllegalArgumentException(message);
     }
 }

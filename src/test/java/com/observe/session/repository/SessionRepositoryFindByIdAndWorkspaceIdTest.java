@@ -49,8 +49,9 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessionRepository = new SessionRepository(jdbc);
 
-        Workspace workspace = new WorkspaceRepository(jdbc)
-            .save("test-workspace", "desc");
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = new WorkspaceRepository(jdbc).save(Workspace.of(id, "test-workspace", "desc", now));
         workspaceId = workspace.id().toString();
     }
 
@@ -59,13 +60,16 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
             .id(UUID.randomUUID().toString())
             .name("test-session")
             .createdAt(Instant.now())
-                .state(Session.State.PENDING);
+            .state(Session.State.PENDING);
     }
 
     @Test
     void test_returns_empty_for_session_of_other_workspace() {
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+
         String otherWorkspaceId = new WorkspaceRepository(new JdbcTemplate(dataSource))
-            .save("other", "desc")
+            .save(Workspace.of(id, "other", "desc", now))
             .id()
             .toString();
 
@@ -109,7 +113,7 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
             .createdAt(Instant.parse("2026-01-01T10:00:00Z"))
             .status(Session.Status.WARN)
             .reportPath("/reports/r.pb")
-                .reportFileSize(1024L)
+            .reportFileSize(1024L)
             .build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 

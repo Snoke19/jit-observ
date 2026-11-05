@@ -1,69 +1,55 @@
 package com.observe.workspace;
 
+import com.observe.exception.WorkspaceMissingException;
 import com.observe.session.file_store.SessionFileStore;
 import com.observe.shared.transaction.TransactionManager;
 import com.observe.workspace.dto.WorkspaceDto;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 @Slf4j
+@RequiredArgsConstructor
 public class WorkspaceService {
 
+    @NonNull
     private final SessionFileStore sessionFileStore;
+    @NonNull
     private final TransactionManager transactionManager;
+    @NonNull
     private final WorkspaceRepository workspaceRepository;
 
-    public WorkspaceService(SessionFileStore sessionFileStore,
-                            TransactionManager transactionManager,
-                            WorkspaceRepository workspaceRepository) {
-        this.sessionFileStore = Objects.requireNonNull(sessionFileStore, "sessionFileStore");
-        this.transactionManager = Objects.requireNonNull(transactionManager, "transactionManager");
-        this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
-    }
-
-    public Optional<Workspace> create(String name, String description) {
-        Objects.requireNonNull(name, "name");
-        return Optional.of(workspaceRepository.save(name, description));
+    public Workspace create(String name, String description) {
+        return workspaceRepository.save(Workspace.of(UUID.randomUUID(), name, description, Instant.now()));
     }
 
     public List<WorkspaceDto> findAll() {
-        return workspaceRepository.findAll().stream()
-            .map(this::toDto)
-            .toList();
+        return workspaceRepository.findAll().stream().map(this::toDto).toList();
     }
 
     public Optional<Workspace> update(String workspaceId, String name, String description) {
         Objects.requireNonNull(workspaceId, "workspaceId");
-        Objects.requireNonNull(name, "name");
 
-        return workspaceRepository.update(workspaceId, name, description);
+        return workspaceRepository.update(Workspace.of(UUID.fromString(workspaceId), name, description));
     }
 
-    public boolean deleteById(String workspaceId) {
+    public void deleteById(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
 
-        List<Workspace.SessionInfo> deletedSessions = transactionManager.execute(() -> deleteWorkspaceRow(workspaceId));
-        if (deletedSessions.isEmpty()) return false;
+        Workspace workspace = workspaceRepository.findById(workspaceId)
+            .orElseThrow(() -> new WorkspaceMissingException(workspaceId));
 
-        cleanupSessionFiles(workspaceId, deletedSessions);
-        return true;
-    }
+        transactionManager.executeWithoutResult(() -> workspaceRepository.deleteById(workspaceId));
 
-    private List<Workspace.SessionInfo> deleteWorkspaceRow(String workspaceId) {
-        Optional<Workspace> workspace = workspaceRepository.findById(workspaceId);
-        if (workspace.isEmpty()) return List.of();
-
-        if (!workspaceRepository.delete(workspaceId)) {
-            log.error("Workspace delete failed despite record existing: id={}", workspaceId);
-            return List.of();
-        }
-
-        return workspace.get().sessions();
+        cleanupSessionFiles(workspaceId, workspace.sessions());
     }
 
     private void cleanupSessionFiles(String workspaceId, List<Workspace.SessionInfo> sessions) {
@@ -76,13 +62,7 @@ public class WorkspaceService {
         }
     }
 
-    private WorkspaceDto toDto(Workspace workspace) {
-        return new WorkspaceDto(
-            workspace.id(),
-            workspace.name(),
-            workspace.description(),
-            workspace.createdAt(),
-            workspace.sessions().size()
-        );
+    private WorkspaceDto toDto(Workspace w) {
+        return new WorkspaceDto(w.id(), w.name(), w.description(), w.createdAt(), w.sessions().size());
     }
 }

@@ -128,7 +128,9 @@ class SessionServiceOwnershipTest {
     }
 
     private String saveWorkspace(String name) {
-        Workspace workspace = workspaces.save(name, null);
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = workspaces.save(Workspace.of(id, name, null, now));
         return workspace.id().toString();
     }
 
@@ -490,7 +492,7 @@ class SessionServiceOwnershipTest {
         store.write(second.getId(), FileSlot.REPORT, out -> serializer.write(new AnalysisReport(new ParserInfo()), out));
         store.write(other.getId(), FileSlot.REPORT, out -> serializer.write(new AnalysisReport(new ParserInfo()), out));
 
-        assertThat(workspaceService.deleteById(workspaceA)).isTrue();
+        workspaceService.deleteById(workspaceA);
 
         assertThat(workspaces.findById(workspaceA)).isEmpty();
         assertThat(sessions.findByIdAndWorkspaceId(first.getId(), workspaceA)).isEmpty();
@@ -510,7 +512,7 @@ class SessionServiceOwnershipTest {
     void test_workspace_delete_without_sessions_succeeds() {
         WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaces);
 
-        assertThat(workspaceService.deleteById(workspaceA)).isTrue();
+        workspaceService.deleteById(workspaceA);
 
         assertThat(workspaces.findById(workspaceA)).isEmpty();
         assertThat(workspaces.findById(workspaceB)).isPresent();
@@ -521,7 +523,9 @@ class SessionServiceOwnershipTest {
     void test_workspace_delete_unknown_returns_false() {
         WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaces);
 
-        assertThat(workspaceService.deleteById(UUID.randomUUID().toString())).isFalse();
+        assertThatThrownBy(() -> workspaceService.deleteById(UUID.randomUUID().toString()))
+            .isInstanceOf(WorkspaceMissingException.class)
+            .hasMessageContaining("Workspace not found:");
     }
 
     private Session savePendingSession(String workspaceId) {

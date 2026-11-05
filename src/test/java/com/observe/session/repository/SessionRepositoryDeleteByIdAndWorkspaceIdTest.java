@@ -49,8 +49,9 @@ public class SessionRepositoryDeleteByIdAndWorkspaceIdTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessionRepository = new SessionRepository(jdbc);
 
-        Workspace workspace = new WorkspaceRepository(jdbc)
-            .save("test-workspace", "desc");
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = new WorkspaceRepository(jdbc).save(Workspace.of(id, "test-workspace", "desc", now));
         workspaceId = workspace.id().toString();
     }
 
@@ -74,8 +75,11 @@ public class SessionRepositoryDeleteByIdAndWorkspaceIdTest {
 
     @Test
     void test_does_not_remove_session_of_other_workspace() {
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+
         String otherWorkspaceId = new WorkspaceRepository(new JdbcTemplate(dataSource))
-            .save("other", "desc")
+            .save(Workspace.of(id, "other", "desc", now))
             .id()
             .toString();
 

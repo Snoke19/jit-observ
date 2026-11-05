@@ -86,7 +86,6 @@ public final class SqliteTransactionManager implements TransactionManager, Conne
             commit(connection);
             return result;
         } catch (RuntimeException | Error failure) {
-            // Covers a failed commit too. The transaction is still open on the connection, so roll it back.
             rollback(connection, failure);
             throw failure;
         } finally {

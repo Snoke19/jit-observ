@@ -11,4 +11,12 @@ public record Workspace(UUID id, String name, String description, Instant create
 
     public record SessionInfo(UUID id) {
     }
+
+    public static Workspace of(UUID id, String name, String description, Instant createdAt) {
+        return new Workspace(id, name, description, createdAt, List.of());
+    }
+
+    public static Workspace of(UUID id, String name, String description) {
+        return new Workspace(id, name, description, null, List.of());
+    }
 }

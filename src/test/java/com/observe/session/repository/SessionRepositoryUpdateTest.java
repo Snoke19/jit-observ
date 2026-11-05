@@ -49,8 +49,9 @@ public class SessionRepositoryUpdateTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessionRepository = new SessionRepository(jdbc);
 
-        Workspace workspace = new WorkspaceRepository(jdbc)
-            .save("test-workspace", "desc");
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = new WorkspaceRepository(jdbc).save(Workspace.of(id, "test-workspace", "desc", now));
         workspaceId = workspace.id().toString();
     }
 

@@ -81,7 +81,9 @@ class StartupReconciliationTest {
         store = SessionFileStore.atPath(tempDir.resolve("store"));
         serializer = new StubSerializer();
 
-        Workspace workspace = workspaces.save("test-workspace", null);
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = workspaces.save(Workspace.of(id, "test-workspace", null, now));
         workspaceId = workspace.id().toString();
     }
 

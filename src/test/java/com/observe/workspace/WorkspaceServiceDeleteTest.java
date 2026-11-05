@@ -1,5 +1,6 @@
 package com.observe.workspace;
 
+import com.observe.exception.WorkspaceMissingException;
 import com.observe.session.file_store.SessionFileStore;
 import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
@@ -58,12 +59,15 @@ class WorkspaceServiceDeleteTest {
     @Test
     @DisplayName("removes the workspace and its sessions, then deletes each session's files")
     void deletes_rows_then_files() {
-        Workspace workspace = workspaces.save("ws", null);
+
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = workspaces.save(Workspace.of(id, "ws", null, now));
         String workspaceId = workspace.id().toString();
         String first = saveSession(workspaceId);
         String second = saveSession(workspaceId);
 
-        assertThat(service.deleteById(workspaceId)).isTrue();
+        service.deleteById(workspaceId);
 
         assertThat(workspaces.findById(workspaceId)).isEmpty();
         assertThat(sessions.findByIdAndWorkspaceId(first, workspaceId)).isEmpty();
@@ -76,12 +80,13 @@ class WorkspaceServiceDeleteTest {
     @Test
     @DisplayName("session files are removed only after the workspace delete has committed")
     void files_are_removed_only_after_commit() {
-        Workspace workspace = workspaces.save("ws", null);
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = workspaces.save(Workspace.of(id, "ws", null, now));
         String workspaceId = workspace.id().toString();
         saveSession(workspaceId);
         saveSession(workspaceId);
 
-        // A connection outside the transaction sees the workspace row until the delete commits.
         JdbcTemplate otherConnection = new JdbcTemplate(dataSource);
         List<Boolean> workspaceVisibleDuringCleanup = new ArrayList<>();
         doAnswer(invocation -> {
@@ -94,7 +99,7 @@ class WorkspaceServiceDeleteTest {
             return null;
         }).when(store).delete(anyString());
 
-        assertThat(service.deleteById(workspaceId)).isTrue();
+        service.deleteById(workspaceId);
 
         assertThat(workspaceVisibleDuringCleanup).containsExactly(false, false);
     }
@@ -102,7 +107,9 @@ class WorkspaceServiceDeleteTest {
     @Test
     @DisplayName("a rolled-back delete leaves the workspace, its sessions and their files untouched")
     void rollback_does_not_touch_files() throws Exception {
-        Workspace workspace = workspaces.save("ws", null);
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = workspaces.save(Workspace.of(id, "ws", null, now));
         String workspaceId = workspace.id().toString();
         String sessionId = saveSession(workspaceId);
         try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
@@ -121,7 +128,9 @@ class WorkspaceServiceDeleteTest {
     @Test
     @DisplayName("an unknown workspace returns false and touches no files")
     void unknown_workspace_returns_false() {
-        assertThat(service.deleteById(UUID.randomUUID().toString())).isFalse();
+        assertThatThrownBy(() -> service.deleteById(UUID.randomUUID().toString()))
+            .isInstanceOf(WorkspaceMissingException.class)
+            .hasMessageContaining("Workspace not found:");
 
         verifyNoInteractions(store);
     }

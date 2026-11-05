@@ -19,6 +19,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -53,9 +54,11 @@ public class SessionRepositorySaveTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessionRepository = new SessionRepository(jdbc);
 
-        Workspace workspace = new WorkspaceRepository(jdbc)
-            .save("test-workspace", "desc");
-        workspaceId = workspace.id().toString();
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = new Workspace(id, "test-workspace", "desc", now, List.of());
+        Workspace savedWorkspace = new WorkspaceRepository(jdbc).save(workspace);
+        workspaceId = savedWorkspace.id().toString();
     }
 
     private Session.SessionBuilder newPendingSession() {
@@ -63,13 +66,12 @@ public class SessionRepositorySaveTest {
             .id(UUID.randomUUID().toString())
             .name("test-session")
             .createdAt(Instant.now())
-                .state(Session.State.PENDING);
+            .state(Session.State.PENDING);
     }
 
     @Test
     void test_persists_session_with_pending_state() {
         Session session = newPendingSession().build();
-
         Optional<Session> saved = sessionRepository.save(session, workspaceId);
 
         assertThat(saved).isPresent();
@@ -169,7 +171,7 @@ public class SessionRepositorySaveTest {
         Session session = newPendingSession()
             .status(Session.Status.WARN)
             .reportPath("/reports/test.pb")
-                .reportFileSize(1024L)
+            .reportFileSize(1024L)
             .build();
 
         sessionRepository.save(session, workspaceId).orElseThrow();
@@ -196,7 +198,7 @@ public class SessionRepositorySaveTest {
         Session session = newPendingSession()
             .status(null)
             .reportPath(null)
-                .reportFileSize(null)
+            .reportFileSize(null)
             .build();
 
         sessionRepository.save(session, workspaceId).orElseThrow();
@@ -233,8 +235,8 @@ public class SessionRepositorySaveTest {
             .createdAt(createdAt)
             .status(Session.Status.WARN)
             .reportPath("/reports/x.pb")
-                .reportFileSize(512L)
-                .workspaceId(workspaceId)
+            .reportFileSize(512L)
+            .workspaceId(workspaceId)
             .build();
 
         Session saved = sessionRepository.save(session, workspaceId).orElseThrow();
