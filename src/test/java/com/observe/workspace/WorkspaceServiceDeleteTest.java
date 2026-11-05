@@ -137,12 +137,12 @@ class WorkspaceServiceDeleteTest {
 
     private String saveSession(String workspaceId) {
         Session session = Session.builder()
-            .id(UUID.randomUUID().toString())
+            .id(UUID.randomUUID())
             .name("session")
             .createdAt(Instant.now())
             .state(Session.State.PENDING)
             .build();
         sessions.save(session, workspaceId).orElseThrow();
-        return session.getId();
+        return session.getId().toString();
     }
 }

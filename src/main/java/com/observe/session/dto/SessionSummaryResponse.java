@@ -10,7 +10,7 @@ public final class SessionSummaryResponse {
     public final String status;
 
     private SessionSummaryResponse(Session session) {
-        this.id = session.getId();
+        this.id = session.getId().toString();
         this.name = session.getName();
         this.state = session.getState() == null ? null : session.getState().name();
         this.status = session.getStatus() == null ? null : session.getStatus().name();

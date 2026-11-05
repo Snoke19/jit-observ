@@ -63,7 +63,7 @@ public class SessionRepositorySaveTest {
 
     private Session.SessionBuilder newPendingSession() {
         return Session.builder()
-            .id(UUID.randomUUID().toString())
+            .id(UUID.randomUUID())
             .name("test-session")
             .createdAt(Instant.now())
             .state(Session.State.PENDING);
@@ -85,7 +85,7 @@ public class SessionRepositorySaveTest {
         Session session = newPendingSession().build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
 
         assertThat(loaded.getId()).isEqualTo(session.getId());
         assertThat(loaded.getState()).isEqualTo(Session.State.PENDING);
@@ -106,7 +106,7 @@ public class SessionRepositorySaveTest {
         sessionRepository.save(session, workspaceId).orElseThrow();
 
         Session duplicate = Session.builder()
-            .id(session.getId())
+            .id(UUID.fromString(session.getId().toString()))
             .createdAt(Instant.now())
             .state(Session.State.PENDING)
             .build();
@@ -133,7 +133,7 @@ public class SessionRepositorySaveTest {
     @Test
     void test_rejects_null_state() {
         Session session = Session.builder()
-            .id(UUID.randomUUID().toString())
+            .id(UUID.randomUUID())
             .state(null)
             .build();
 
@@ -161,7 +161,7 @@ public class SessionRepositorySaveTest {
             .build();
 
         sessionRepository.save(session, workspaceId).orElseThrow();
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
 
         assertThat(loaded.getCreatedAt()).isEqualTo(createdAt);
     }
@@ -175,7 +175,7 @@ public class SessionRepositorySaveTest {
             .build();
 
         sessionRepository.save(session, workspaceId).orElseThrow();
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
 
         assertThat(loaded.getStatus()).isEqualTo(Session.Status.WARN);
         assertThat(loaded.getReportPath()).isEqualTo("/reports/test.pb");
@@ -203,7 +203,7 @@ public class SessionRepositorySaveTest {
 
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
 
         assertThat(loaded.getStatus()).isNull();
         assertThat(loaded.getReportPath()).isNull();
@@ -215,7 +215,7 @@ public class SessionRepositorySaveTest {
         Session session = newPendingSession().name(null).build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(loaded.getName()).isNull();
     }
 
@@ -224,7 +224,7 @@ public class SessionRepositorySaveTest {
         Session session = newPendingSession().name("smoke-test").build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(loaded.getName()).isEqualTo("smoke-test");
     }
 
@@ -266,7 +266,7 @@ public class SessionRepositorySaveTest {
         Session session = newPendingSession().state(state).build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(loaded.getState()).isEqualTo(state);
     }
 
@@ -276,7 +276,7 @@ public class SessionRepositorySaveTest {
         Session session = newPendingSession().status(status).build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(loaded.getStatus()).isEqualTo(status);
     }
 
@@ -285,7 +285,7 @@ public class SessionRepositorySaveTest {
         Session session = newPendingSession().reportFileSize(0L).build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(loaded.getReportFileSize()).isEqualTo(0L);
     }
 
@@ -305,7 +305,7 @@ public class SessionRepositorySaveTest {
         Session session = newPendingSession().createdAt(withNanos).build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(loaded.getCreatedAt()).isEqualTo(truncated);
     }
 }

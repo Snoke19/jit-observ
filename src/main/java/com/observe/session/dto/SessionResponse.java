@@ -14,7 +14,7 @@ public final class SessionResponse {
     public final boolean done;
 
     public SessionResponse(Session session) {
-        this.id = session.getId();
+        this.id = session.getId().toString();
         this.name = session.getName();
         this.workspaceId = session.getWorkspaceId();
         this.state = session.getState() == null ? null : session.getState().name();

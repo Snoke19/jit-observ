@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class WorkspaceRepositoryExistTest {
 
@@ -55,5 +56,12 @@ class WorkspaceRepositoryExistTest {
         assertThat(workspaceRepository.exists(saved.id().toString())).isTrue();
         assertThat(workspaceRepository.exists(UUID.randomUUID().toString())).isFalse();
         assertThat(workspaceRepository.exists("not-a-uuid")).isFalse();
+    }
+
+    @Test
+    void rejects_null_id() {
+        assertThatThrownBy(() -> workspaceRepository.exists(null))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessage("id");
     }
 }

@@ -123,7 +123,7 @@ public class WorkspaceRepositoryFindByIdTest {
 
     private UUID saveSession(String workspaceId, Instant createdAt) {
         Session session = Session.builder()
-            .id(UUID.randomUUID().toString())
+            .id(UUID.randomUUID())
             .name("session")
             .workspaceId(workspaceId)
             .state(Session.State.PENDING)
@@ -131,6 +131,6 @@ public class WorkspaceRepositoryFindByIdTest {
             .build();
 
         sessionRepository.save(session, workspaceId).orElseThrow();
-        return UUID.fromString(session.getId());
+        return session.getId();
     }
 }

@@ -1,5 +1,7 @@
 package com.observe.workspace.repository;
 
+import com.observe.session.model.Session;
+import com.observe.session.repository.SessionRepository;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -26,6 +28,7 @@ class WorkspaceRepositoryUpdateTest {
     static Path tempDir;
 
     private static SqliteDataSource dataSource;
+    private SessionRepository sessionRepository;
     private WorkspaceRepository workspaceRepository;
 
     @BeforeAll
@@ -46,6 +49,7 @@ class WorkspaceRepositoryUpdateTest {
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         workspaceRepository = new WorkspaceRepository(jdbc);
+        sessionRepository = new SessionRepository(jdbc);
     }
 
     @Test
@@ -132,5 +136,44 @@ class WorkspaceRepositoryUpdateTest {
         assertThatThrownBy(() -> workspaceRepository.update(workspace))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("name cannot be empty or null");
+    }
+
+    @Test
+    void update_preserves_existing_sessions() {
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        Workspace workspace = Workspace.of(id, "original", "description", now);
+        workspaceRepository.save(workspace);
+
+        UUID firstSessionId = saveSession(id.toString(), now);
+        UUID secondSessionId = saveSession(id.toString(), now.plusSeconds(1));
+
+        Workspace updated = Workspace.of(id, "Updated name", "Updated description", now);
+
+        Optional<Workspace> result = workspaceRepository.update(updated);
+        assertThat(result).isPresent();
+
+        Workspace actual = result.orElseThrow();
+
+        assertThat(workspaceRepository.findAll()).hasSize(1);
+        assertThat(actual.name()).isEqualTo("Updated name");
+        assertThat(actual.description()).isEqualTo("Updated description");
+        assertThat(actual.sessions())
+            .extracting(Workspace.SessionInfo::id)
+            .containsExactly(secondSessionId, firstSessionId);
+    }
+
+    private UUID saveSession(String workspaceId, Instant createdAt) {
+        Session session = Session.builder()
+            .id(UUID.randomUUID())
+            .name("session")
+            .workspaceId(workspaceId)
+            .state(Session.State.PENDING)
+            .createdAt(createdAt)
+            .build();
+
+        sessionRepository.save(session, workspaceId).orElseThrow();
+        return session.getId();
     }
 }

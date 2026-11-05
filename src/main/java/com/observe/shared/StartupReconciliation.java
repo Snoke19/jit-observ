@@ -68,7 +68,7 @@ public final class StartupReconciliation {
 
         Set<String> knownIds = new HashSet<>();
         for (Session session : all) {
-            knownIds.add(session.getId());
+            knownIds.add(session.getId().toString());
         }
 
         int orphans = removeOrphanSessionDirs(knownIds);
@@ -137,7 +137,7 @@ public final class StartupReconciliation {
      * @return true when the session was moved to FAILED
      */
     private boolean repairSession(Session session) {
-        String sessionId = session.getId();
+        String sessionId = session.getId().toString();
 
         if (session.getState() == Session.State.RUNNING) {
             // No upload survives a restart, so the claim is stale.

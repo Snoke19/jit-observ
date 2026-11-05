@@ -56,7 +56,7 @@ public class SessionService {
         Objects.requireNonNull(workspaceId, "workspaceId");
 
         Session session = Session.builder()
-            .id(UUID.randomUUID().toString())
+            .id(UUID.randomUUID())
             .workspaceId(workspaceId)
             .state(Session.State.PENDING)
             .createdAt(Instant.now())
@@ -108,7 +108,7 @@ public class SessionService {
         Objects.requireNonNull(session, "session");
         if (!session.isDone()) return Optional.empty();
 
-        String sessionId = session.getId();
+        String sessionId = session.getId().toString();
         Optional<Path> reportFile = sessionFileStore.find(sessionId, FileSlot.REPORT);
         if (reportFile.isEmpty()) {
             return Optional.empty();
@@ -150,7 +150,7 @@ public class SessionService {
     }
 
     private SessionResponse processUpload(Session session, InputStream logInputStream, String originalFilename, String workspaceId) {
-        String sessionId = session.getId();
+        String sessionId = session.getId().toString();
         String analysisSessionName = session.getName() != null ? session.getName() : originalFilename;
         Path stagedLogFile = null;
 
@@ -195,7 +195,7 @@ public class SessionService {
     }
 
     private SessionResponse saveReportAndUpdateSession(Session session, SessionAnalysisResult analysisResult, String workspaceId) {
-        String sessionId = session.getId();
+        String sessionId = session.getId().toString();
 
         Path reportFile;
         long reportFileSize;
@@ -218,7 +218,7 @@ public class SessionService {
 
         Session analyzed = analysisResult.session();
         Session updatedSession = Session.builder()
-            .id(analyzed.getId())
+            .id(UUID.fromString(analyzed.getId().toString()))
             .name(analyzed.getName())
             .state(analyzed.getState())
             .status(analyzed.getStatus())

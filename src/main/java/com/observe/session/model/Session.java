@@ -4,6 +4,7 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.time.Instant;
+import java.util.UUID;
 
 @Data
 @Builder
@@ -13,7 +14,7 @@ public class Session {
 
     public enum Status {OK, WARN, ERROR}
 
-    private final String id;
+    private final UUID id;
     private final String name;
     private final State state;
     private final Status status;

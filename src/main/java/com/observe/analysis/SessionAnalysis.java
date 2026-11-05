@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 @Slf4j
 public final class SessionAnalysis {
@@ -85,7 +86,7 @@ public final class SessionAnalysis {
         );
 
         Session session = Session.builder()
-            .id(id)
+            .id(UUID.fromString(id))
             .name(name)
             .state(Session.State.DONE)
             .status(status)

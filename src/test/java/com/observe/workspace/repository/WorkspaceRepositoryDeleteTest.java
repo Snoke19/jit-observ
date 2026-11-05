@@ -103,7 +103,7 @@ class WorkspaceRepositoryDeleteTest {
 
     private void saveSession(String workspaceId, Instant createdAt) {
         Session session = Session.builder()
-            .id(UUID.randomUUID().toString())
+            .id(UUID.randomUUID())
             .name("session")
             .workspaceId(workspaceId)
             .state(Session.State.PENDING)

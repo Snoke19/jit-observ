@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 import static com.observe.session.repository.SessionSQL.*;
 
@@ -160,7 +161,7 @@ public final class SessionRepository {
 
     private static StatementBinder insertBinder(Session session, String workspaceId) {
         return ps -> {
-            ps.setString(1, session.getId());
+            ps.setString(1, session.getId().toString());
             ps.setString(2, session.getName());
             ps.setString(3, workspaceId);
             ps.setString(4, session.getState().name());
@@ -178,7 +179,7 @@ public final class SessionRepository {
             ps.setString(3, enumName(session.getStatus()));
             ps.setString(4, session.getReportPath());
             setLong(ps, 5, session.getReportFileSize());
-            ps.setString(6, session.getId());
+            ps.setString(6, session.getId().toString());
         };
     }
 
@@ -191,7 +192,7 @@ public final class SessionRepository {
 
     private Session map(ResultSet rs) throws SQLException {
         return Session.builder()
-            .id(rs.getString("id"))
+            .id(UUID.fromString(rs.getString("id")))
             .name(rs.getString("name"))
             .workspaceId(rs.getString("workspace_id"))
             .state(Session.State.valueOf(rs.getString("state")))

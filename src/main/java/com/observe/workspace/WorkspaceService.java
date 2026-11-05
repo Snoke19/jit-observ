@@ -63,6 +63,6 @@ public class WorkspaceService {
     }
 
     private WorkspaceDto toDto(Workspace w) {
-        return new WorkspaceDto(w.id(), w.name(), w.description(), w.createdAt(), w.sessions().size());
+        return new WorkspaceDto(UUID.fromString(w.id().toString()), w.name(), w.description(), w.createdAt(), w.sessions().size());
     }
 }

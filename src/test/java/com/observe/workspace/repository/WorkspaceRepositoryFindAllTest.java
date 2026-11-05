@@ -59,35 +59,42 @@ public class WorkspaceRepositoryFindAllTest {
 
     @Test
     void test_groups_sessions_by_workspace_and_keeps_documented_order() {
-        UUID id = UUID.randomUUID();
         Instant now = Instant.now();
-        Workspace first = workspaceRepository.save(Workspace.of(id, "first", "d", now));
 
-        id = UUID.randomUUID();
-        now = Instant.now();
-        Workspace second = workspaceRepository.save(Workspace.of(id, "second", "d", now));
-        saveSession(second.id().toString(), Instant.parse("2026-01-01T00:00:00Z"));
-        saveSession(second.id().toString(), Instant.parse("2026-01-02T00:00:00Z"));
+        Workspace first = workspaceRepository.save(
+            Workspace.of(UUID.randomUUID(), "first", "d", now)
+        );
+
+        Workspace second = workspaceRepository.save(
+            Workspace.of(UUID.randomUUID(), "second", "d", now.plusSeconds(1))
+        );
+
+        Instant earlier = Instant.parse("2026-01-01T00:00:00Z");
+        Instant later = Instant.parse("2026-01-02T00:00:00Z");
+
+        UUID earlierSessionId = saveSession(second.id().toString(), earlier);
+        UUID laterSessionId = saveSession(second.id().toString(), later);
 
         List<Workspace> all = workspaceRepository.findAll();
 
         assertThat(all).hasSize(2);
         assertThat(all).extracting(Workspace::id).containsExactlyInAnyOrder(first.id(), second.id());
-        assertThat(all.stream().filter(w -> w.id().equals(first.id())).findFirst().orElseThrow().sessions()).isEmpty();
-        assertThat(all.stream().filter(w -> w.id().equals(second.id())).findFirst().orElseThrow().sessions()).hasSize(2);
-        assertThat(all).isSortedAccordingTo(
-            Comparator.comparing(Workspace::createdAt).thenComparing(Workspace::id));
+        Workspace firstWorkspace = all.stream().filter(w -> w.id().equals(first.id())).findFirst().orElseThrow();
+        Workspace secondWorkspace = all.stream().filter(w -> w.id().equals(second.id())).findFirst().orElseThrow();
+        assertThat(firstWorkspace.sessions()).isEmpty();
+        assertThat(secondWorkspace.sessions()).extracting(Workspace.SessionInfo::id).containsExactly(laterSessionId, earlierSessionId);
+        assertThat(all).isSortedAccordingTo(Comparator.comparing(Workspace::createdAt).thenComparing(Workspace::id));
     }
 
-    private void saveSession(String workspaceId, Instant createdAt) {
+    private UUID saveSession(String workspaceId, Instant createdAt) {
         Session session = Session.builder()
-            .id(UUID.randomUUID().toString())
+            .id(UUID.randomUUID())
             .name("session")
             .workspaceId(workspaceId)
             .state(Session.State.PENDING)
             .createdAt(createdAt)
             .build();
 
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        return sessionRepository.save(session, workspaceId).orElseThrow().getId();
     }
 }
