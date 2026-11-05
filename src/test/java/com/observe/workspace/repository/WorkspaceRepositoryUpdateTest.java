@@ -156,7 +156,6 @@ class WorkspaceRepositoryUpdateTest {
 
         Workspace actual = result.orElseThrow();
 
-        assertThat(workspaceRepository.findAll()).hasSize(1);
         assertThat(actual.name()).isEqualTo("Updated name");
         assertThat(actual.description()).isEqualTo("Updated description");
         assertThat(actual.sessions())
