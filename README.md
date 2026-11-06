@@ -134,18 +134,18 @@ conditional SQL update, so exactly one concurrent upload can claim a session. `D
 
 The API is implemented with **Javalin 7.2.4**.
 
-| Method   | Endpoint                                                         | Purpose                                |
-|----------|------------------------------------------------------------------|----------------------------------------|
-| `GET`    | `/api/workspaces`                                                | List workspaces                        |
-| `POST`   | `/api/workspaces`                                                | Create a workspace                     |
-| `PUT`    | `/api/workspaces/{id}`                                           | Update a workspace                     |
-| `DELETE` | `/api/workspaces/{id}`                                           | Delete a workspace and its sessions    |
-| `POST`   | `/api/workspaces/{workspaceId}/sessions`                         | Create a session                       |
-| `GET`    | `/api/workspaces/{workspaceId}/sessions`                         | List sessions                          |
-| `DELETE` | `/api/workspaces/{workspaceId}/sessions/{sessionId}`             | Delete a session                       |
-| `POST`   | `/api/workspaces/{workspaceId}/sessions/{sessionId}/upload`      | Upload and synchronously parse a log   |
-| `GET`    | `/api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info` | Read the persisted `ParserInfo` report |
-| `GET`    | `/api/health`                                                    | Health/readiness endpoint              |
+| Method   | Endpoint                                                         | Purpose                                            |
+|----------|------------------------------------------------------------------|----------------------------------------------------|
+| `GET`    | `/api/workspaces`                                                | List workspaces (sorted by `createdAt`, then `id`) |
+| `POST`   | `/api/workspaces`                                                | Create a workspace                                 |
+| `PUT`    | `/api/workspaces/{id}`                                           | Update a workspace                                 |
+| `DELETE` | `/api/workspaces/{id}`                                           | Delete a workspace and its sessions                |
+| `POST`   | `/api/workspaces/{workspaceId}/sessions`                         | Create a session                                   |
+| `GET`    | `/api/workspaces/{workspaceId}/sessions`                         | List sessions (sorted by `createdAt`)              |
+| `DELETE` | `/api/workspaces/{workspaceId}/sessions/{sessionId}`             | Delete a session                                   |
+| `POST`   | `/api/workspaces/{workspaceId}/sessions/{sessionId}/upload`      | Upload and synchronously parse a log               |
+| `GET`    | `/api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info` | Read the persisted `ParserInfo` report             |
+| `GET`    | `/api/health`                                                    | Health/readiness endpoint                          |
 
 There is no single-session GET endpoint. Use the session list for stored session summaries;
 session creation and upload return full session details.
@@ -281,6 +281,23 @@ CORS headers are only sent for an allowed origin. Allowed origins come from the
 `JIT_OBSERV_CORS_ALLOWED_ORIGINS` environment variable (comma-separated,
 default `http://localhost:5173` and `http://127.0.0.1:5173`).
 
+### Request correlation
+
+Every request carries a correlation identifier in the `X-Request-ID` response header.
+If the client sends `X-Request-ID` in the request, that value is honored and echoed
+back; otherwise the server generates a UUID.
+
+The identifier, along with `workspaceId` and `sessionId` (when present in the URL),
+is attached to the SLF4J MDC so every log line for the request includes them.
+A completion line is logged at `DEBUG` for 2xx/3xx, `WARN` for 4xx, and `ERROR` for 5xx.
+
+### Graceful shutdown
+
+On shutdown, the server delegates to Jetty's `GracefulHandler`: in-flight requests
+are allowed to complete within a 30-second window before the server stops accepting
+new connections. A JVM shutdown hook stops the Javalin app and releases the database
+and filesystem locks.
+
 ### Error contract
 
 Errors use a stable machine-readable body:
@@ -360,6 +377,21 @@ data/jit-observ.db
 
 The schema is managed with **Liquibase 5.0.4**.
 
+### SQLite configuration
+
+Every connection is configured with the following PRAGMAs:
+
+| PRAGMA         | Value     | Purpose                                                          |
+|----------------|-----------|------------------------------------------------------------------|
+| `journal_mode` | `WAL`     | Write-ahead logging for better concurrent read/write performance |
+| `foreign_keys` | `ON`      | Enforce referential integrity (e.g., cascade delete)             |
+| `busy_timeout` | `5000` ms | Wait up to 5 seconds before returning `SQLITE_BUSY`              |
+| `synchronous`  | `NORMAL`  | Balance between safety and performance                           |
+
+Transactions use `BEGIN IMMEDIATE` (configured via the JDBC driver property
+`transaction_mode=IMMEDIATE`), so a transaction takes the write lock when it
+starts and avoids `SQLITE_BUSY` when it upgrades from a read to a write.
+
 ### Transactions
 
 Services mark transaction boundaries explicitly through `com.observe.shared.transaction.TransactionManager`:
@@ -373,8 +405,6 @@ transactionManager.executeWithoutResult(() -> workspaceRepository.deleteById(wor
   transaction automatically.
 - Propagation is `REQUIRED` only. Nested work joins the active transaction. If nested work fails, the transaction is
   marked rollback-only, so it cannot commit even if the caller catches the failure.
-- Transactions use `BEGIN IMMEDIATE`, so a transaction takes the write lock when it starts and avoids `SQLITE_BUSY`
-  when it upgrades from a read to a write.
 - Filesystem work never runs inside a transaction.
 
 ### Filesystem
@@ -546,6 +576,25 @@ The entry point binds `0.0.0.0` inside the container so Docker can route traffic
 limit the host-side published port: use `127.0.0.1:8080:8080`, not `8080:8080`. Bare-metal execution
 defaults to loopback.
 
+## Configuration
+
+`src/main/resources/application.properties` is read on every upload by
+`SessionAnalysis.loadDefaults()` to configure JITWatch class and source resolution.
+It ships blank, meaning no project/artifact/JDK paths and no class/source resolution (sessions parse with a WARN).
+
+| Property             | Description                                        | Default                   |
+|----------------------|----------------------------------------------------|---------------------------|
+| `projectDirectory`   | Project root for artifact resolution               | blank                     |
+| `classLocations`     | Comma-separated list of compiled class directories | blank                     |
+| `sourceLocations`    | Comma-separated list of source directories         | blank                     |
+| `artifactsDirectory` | Directory for JITWatch artifacts (e.g., `.hprof`)  | blank                     |
+| `includeJdkSources`  | Include JDK sources in resolution                  | `true`                    |
+| `jdkHome`            | JDK installation path for source resolution        | running JVM's `java.home` |
+
+A configured path that does not exist makes every upload fail as `422 INVALID_LOG`.
+Run `mvn compile`, set `projectDirectory` to the repository root, and then set
+`classLocations=target/classes` to enable class resolution.
+
 ## Building
 
 Requirements:
@@ -585,24 +634,41 @@ The current source tree is organized around the following responsibilities:
 src/main/java/com/observe/
 
 ├── analysis/
-│   ├── model/          Parsed report/domain models
-│   ├── parser/         Log-format selection and parse listeners
-│   └── report/         Report construction
+│   ├── model/          Parsed report/domain models (AnalysisReport, ParserInfo)
+│   ├── parser/         Log-format selection, parse listeners, configuration loading
+│   └── report/         Report construction (AnalysisReportFactory, ParserInfoExtractor)
 │
 ├── session/
 │   ├── dto/            HTTP session response DTOs
+│   ├── file_store/     Session report filesystem storage (atomic writes, deletion)
 │   ├── model/          Session domain model
+│   ├── repository/     Session persistence (SQL, JDBC)
 │   └── serialization/  Report serialization abstraction + Java object implementation
 │
-├── workspace/           Workspace domain, service, repository and filesystem store
+├── workspace/
+│   ├── dto/            HTTP workspace response DTOs
+│   ├── model/          Workspace domain model
+│   ├── repository/     Workspace persistence (SQL, JDBC)
+│   └── validation/     Workspace name/description validation rules
+│
+├── server/             ApplicationContext (wiring, locks, reconciliation),
+│                       CorsOrigins, ServerArgs (positional CLI arguments)
 │
 ├── shared/
-│   ├── persistence/    Shared transaction/SQLite infrastructure
-│   └── web/            Error handling and request correlation
+│   ├── io/             ExclusiveFileLock (OS-level advisory locks)
+│   ├── persistence/    SQLite data source, Liquibase migration, JDBC template,
+│   │                   transaction manager
+│   ├── transaction/    TransactionManager interface
+│   └── web/            Error handling (ApiErrors, ApiErrorCode), request correlation
 │
-├── system/              Health/readiness
+├── system/             Health/readiness (HealthController, HealthService)
 │
-└── ApiServer.java       Application composition root / HTTP server
+├── exception/          Domain exceptions (InvalidLogFile, NotPending, SessionMissing,
+│                       StorageFailed, WorkspaceMissing)
+│
+├── demo/               Sample classes for generating HotSpot JIT logs (not used by server)
+│
+└── ApiServer.java      Application composition root / HTTP server
 ```
 
 Persistence resources:
@@ -610,38 +676,45 @@ Persistence resources:
 ```
 src/main/resources/db/
 src/main/resources/logback.xml
+src/main/resources/application.properties
 ```
 
 Tests are organized by application area:
 
 ```
 src/test/java/com/observe/
-├── api/
-├── session/
-├── shared/
-├── system/
-└── workspace/
+├── api/                Full API integration tests (real server, temp DB/store)
+├── analysis/           Parser info extraction
+├── server/             ApplicationContext wiring
+├── session/            Session service, repository, file store, serialization,
+│                       startup reconciliation, JITWatch class locations
+├── shared/             JDBC template, SQLite data source, transaction manager,
+│                       API error handling, multipart validation
+├── system/             Health service
+└── workspace/          Workspace service, repository, validation
 ```
 
 The project intentionally keeps HTTP DTOs separate from internal analysis, persistence, and domain models.
 
 ## Technology stack
 
-| Technology         | Role                            |
-|--------------------|---------------------------------|
-| Java 17            | Runtime and language level      |
-| Maven              | Build and dependency management |
-| Javalin 7.2.4      | REST API / HTTP server          |
-| Jetty              | Embedded HTTP runtime           |
-| SQLite             | Local metadata database         |
-| Liquibase 5.0.4    | Database migrations             |
-| Java serialization | Report persistence              |
-| JITWatch 1.7.0     | HotSpot LogCompilation parsing  |
-| Jackson 2.22.4     | JSON serialization              |
-| JUnit 5            | Testing                         |
-| AssertJ            | Test assertions                 |
-| SLF4J + Logback    | Logging                         |
-| Lombok             | Boilerplate reduction           |
+| Technology                   | Role                            |
+|------------------------------|---------------------------------|
+| Java 17                      | Runtime and language level      |
+| Maven                        | Build and dependency management |
+| Javalin 7.2.4                | REST API / HTTP server          |
+| Jetty                        | Embedded HTTP runtime           |
+| SQLite JDBC 3.46.1.0         | Local metadata database         |
+| Liquibase 5.0.4              | Database migrations             |
+| Java serialization           | Report persistence              |
+| JITWatch 1.7.0               | HotSpot LogCompilation parsing  |
+| Jackson 2.22.4               | JSON serialization              |
+| Commons Configuration 2.15.1 | Configuration file loading      |
+| JUnit 5.13.4                 | Testing                         |
+| AssertJ 3.27.7               | Test assertions                 |
+| Mockito 5.24.0               | Test mocking                    |
+| SLF4J 2.0.20 + Logback 1.6.4 | Logging                         |
+| Lombok 1.18.48               | Boilerplate reduction           |
 
 ## JITWatch dependency
 
