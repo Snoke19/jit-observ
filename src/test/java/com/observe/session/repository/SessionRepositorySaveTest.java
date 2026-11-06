@@ -19,7 +19,6 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -56,7 +55,7 @@ public class SessionRepositorySaveTest {
 
         UUID id = UUID.randomUUID();
         Instant now = Instant.now();
-        Workspace workspace = new Workspace(id, "test-workspace", "desc", now, List.of());
+        Workspace workspace = new Workspace(id, "test-workspace", "desc", now);
         Workspace savedWorkspace = new WorkspaceRepository(jdbc).save(workspace);
         workspaceId = savedWorkspace.id().toString();
     }
@@ -170,7 +169,6 @@ public class SessionRepositorySaveTest {
     void test_persists_optional_fields() {
         Session session = newPendingSession()
             .status(Session.Status.WARN)
-            .reportPath("/reports/test.pb")
             .reportFileSize(1024L)
             .build();
 
@@ -178,7 +176,6 @@ public class SessionRepositorySaveTest {
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
 
         assertThat(loaded.getStatus()).isEqualTo(Session.Status.WARN);
-        assertThat(loaded.getReportPath()).isEqualTo("/reports/test.pb");
         assertThat(loaded.getReportFileSize()).isEqualTo(1024L);
     }
 
@@ -197,7 +194,6 @@ public class SessionRepositorySaveTest {
     void test_persists_session_with_null_optional_fields() {
         Session session = newPendingSession()
             .status(null)
-            .reportPath(null)
             .reportFileSize(null)
             .build();
 
@@ -206,7 +202,6 @@ public class SessionRepositorySaveTest {
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
 
         assertThat(loaded.getStatus()).isNull();
-        assertThat(loaded.getReportPath()).isNull();
         assertThat(loaded.getReportFileSize()).isNull();
     }
 
@@ -234,7 +229,6 @@ public class SessionRepositorySaveTest {
         Session session = newPendingSession()
             .createdAt(createdAt)
             .status(Session.Status.WARN)
-            .reportPath("/reports/x.pb")
             .reportFileSize(512L)
             .workspaceId(workspaceId)
             .build();
@@ -246,7 +240,6 @@ public class SessionRepositorySaveTest {
         assertThat(saved.getState()).isEqualTo(Session.State.PENDING);
         assertThat(saved.getCreatedAt()).isEqualTo(createdAt);
         assertThat(saved.getStatus()).isEqualTo(Session.Status.WARN);
-        assertThat(saved.getReportPath()).isEqualTo("/reports/x.pb");
         assertThat(saved.getReportFileSize()).isEqualTo(512L);
         assertThat(saved.getWorkspaceId()).isEqualTo(workspaceId);
     }

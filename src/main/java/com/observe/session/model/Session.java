@@ -20,20 +20,22 @@ public class Session {
     private final Status status;
     private final Instant createdAt;
 
-    private final String reportPath;
     private final Long reportFileSize;
 
     private final String workspaceId;
 
     public Session failed() {
+        return copy(name, State.FAILED, Status.ERROR, reportFileSize);
+    }
+
+    public Session copy(String name, State state, Status status, Long reportFileSize) {
         return Session.builder()
             .id(id)
             .name(name)
             .createdAt(createdAt)
-            .state(State.FAILED)
-            .status(Status.ERROR)
+            .state(state)
+            .status(status)
             .workspaceId(workspaceId)
-            .reportPath(reportPath)
             .reportFileSize(reportFileSize)
             .build();
     }

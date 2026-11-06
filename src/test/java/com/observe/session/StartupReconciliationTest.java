@@ -44,6 +44,7 @@ class StartupReconciliationTest {
 
     private static final class StubSerializer implements ReportSerializer {
         boolean failReads;
+        int reads;
 
         @Override
         public void write(AnalysisReport report, OutputStream out) throws IOException {
@@ -52,6 +53,7 @@ class StartupReconciliationTest {
 
         @Override
         public AnalysisReport read(InputStream in) throws IOException {
+            reads++;
             if (failReads) {
                 throw new IOException("corrupt report");
             }
@@ -116,6 +118,17 @@ class StartupReconciliationTest {
         return new StartupReconciliation(sessions, store, serializer);
     }
 
+    private void markDoneWithReportSize(Session session) {
+        sessions.update(Session.builder()
+            .id(session.getId())
+            .name(session.getName())
+            .createdAt(session.getCreatedAt())
+            .state(Session.State.DONE)
+            .status(Session.Status.OK)
+            .reportFileSize((long) 3)
+            .build()).orElseThrow();
+    }
+
     @Test
     @DisplayName("orphaned session directory without a database row is removed")
     void test_orphan_dir_is_removed() throws IOException {
@@ -165,16 +178,18 @@ class StartupReconciliationTest {
     }
 
     @Test
-    @DisplayName("DONE session with a corrupt report file is marked FAILED")
+    @DisplayName("DONE session with a corrupt report file of matching stored size is marked FAILED")
     void test_done_with_corrupt_file_is_marked_failed() throws IOException {
         serializer.failReads = true;
         Session session = saveDoneSession();
         Path dir = store.root().resolve(session.getId().toString());
         Files.createDirectories(dir);
         Files.write(dir.resolve("report.ser"), new byte[]{9, 9, 9});
+        markDoneWithReportSize(session);
 
         StartupReconciliation.Report report = reconciliation().run();
 
+        assertThat(serializer.reads).isEqualTo(1);
         Session repaired = sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(repaired.getState()).isEqualTo(Session.State.FAILED);
         assertThat(repaired.getStatus()).isEqualTo(Session.Status.ERROR);

@@ -5,6 +5,7 @@ import com.observe.analysis.model.AnalysisReport;
 import com.observe.analysis.model.ParserInfo;
 import com.observe.exception.*;
 import com.observe.session.dto.SessionResponse;
+import com.observe.session.dto.SessionSummaryResponse;
 import com.observe.session.file_store.FileSlot;
 import com.observe.session.file_store.SessionFileStore;
 import com.observe.session.model.Session;
@@ -155,6 +156,23 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
+    @DisplayName("session operations accept uppercase workspace and session UUIDs")
+    void accepts_uppercase_uuids() {
+        String upperWorkspaceId = workspaceA.toUpperCase();
+        Session created = service.create(upperWorkspaceId).orElseThrow();
+        String sessionId = created.getId().toString();
+        String upperSessionId = sessionId.toUpperCase();
+
+        assertThat(created.getWorkspaceId()).isEqualTo(workspaceA);
+        assertThat(service.find(upperSessionId, upperWorkspaceId)).isPresent();
+        assertThat(service.findSummariesByWorkspaceId(upperWorkspaceId))
+            .extracting(SessionSummaryResponse::id)
+            .contains(sessionId);
+        assertThat(service.delete(upperSessionId, upperWorkspaceId)).isTrue();
+        assertThat(sessions.findByIdAndWorkspaceId(sessionId, workspaceA)).isEmpty();
+    }
+
+    @Test
     @DisplayName("creating a session for an unknown workspace returns empty")
     void test_create_session_for_unknown_workspace_returns_empty() {
         assertThat(service.create(UUID.randomUUID().toString())).isEmpty();
@@ -242,7 +260,7 @@ class SessionServiceOwnershipTest {
         SessionResponse retried = service.uploadLog(workspaceA, session.getId().toString(), new ByteArrayInputStream(new byte[0]), "y.log");
 
         assertThat(retried).isNotNull();
-        assertThat(retried.id).isEqualTo(session.getId().toString());
+        assertThat(retried.id()).isEqualTo(session.getId().toString());
         assertThat(sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceA).orElseThrow().getState()).isEqualTo(Session.State.DONE);
     }
 
@@ -285,11 +303,19 @@ class SessionServiceOwnershipTest {
         assertThat(store.root().resolve(session.getId().toString())).doesNotExist();
 
         serializer.failWritesWithIOException = false;
+        Session persistedSession = sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceA).orElseThrow();
         SessionResponse retried = service.uploadLog(workspaceA, session.getId().toString(), new ByteArrayInputStream(MINIMAL_LOG), "test.log");
         assertThat(retried).isNotNull();
-        assertThat(retried.id).isEqualTo(session.getId().toString());
-        assertThat(sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceA).orElseThrow().getState())
-            .isEqualTo(Session.State.DONE);
+        assertThat(retried.id()).isEqualTo(session.getId().toString());
+        assertThat(retried.workspaceId()).isEqualTo(workspaceA);
+        assertThat(retried.createdAt()).isEqualTo(persistedSession.getCreatedAt().toString());
+        assertThat(retried.reportSize()).isEqualTo(1L);
+
+        Session completed = sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceA).orElseThrow();
+        assertThat(completed.getState()).isEqualTo(Session.State.DONE);
+        assertThat(completed.getWorkspaceId()).isEqualTo(workspaceA);
+        assertThat(completed.getCreatedAt()).isEqualTo(persistedSession.getCreatedAt());
+        assertThat(completed.getReportFileSize()).isEqualTo(1L);
     }
 
     @Test
@@ -313,7 +339,7 @@ class SessionServiceOwnershipTest {
         assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
         SessionResponse retried = service.uploadLog(workspaceA, session.getId().toString(), new ByteArrayInputStream(MINIMAL_LOG), "test.log");
         assertThat(retried).isNotNull();
-        assertThat(retried.id).isEqualTo(session.getId().toString());
+        assertThat(retried.id()).isEqualTo(session.getId().toString());
     }
 
     @Test
@@ -401,12 +427,11 @@ class SessionServiceOwnershipTest {
 
             SessionResponse firstResult = first.get(10, TimeUnit.SECONDS);
             assertThat(firstResult).isNotNull();
-            assertThat(firstResult.id).isEqualTo(session.getId().toString());
+            assertThat(firstResult.id()).isEqualTo(session.getId().toString());
 
             Session completed = sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceA).orElseThrow();
             Path reportFile = store.find(session.getId().toString(), FileSlot.REPORT).orElseThrow();
             assertThat(completed.getState()).isEqualTo(Session.State.DONE);
-            assertThat(completed.getReportPath()).isEqualTo(store.relativePath(session.getId().toString(), FileSlot.REPORT));
             assertThat(completed.getReportFileSize()).isEqualTo(Files.size(reportFile));
             assertThat(serializer.writes).isEqualTo(1);
         } finally {
@@ -432,6 +457,7 @@ class SessionServiceOwnershipTest {
             .createdAt(session.getCreatedAt())
             .state(Session.State.DONE)
             .status(Session.Status.OK)
+            .workspaceId(workspaceA)
             .build()).orElseThrow();
         assertThat(service.findReportParserInfo(done)).isPresent();
         int readsAfterOwnedAccess = serializer.reads;

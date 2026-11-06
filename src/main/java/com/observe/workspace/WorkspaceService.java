@@ -11,10 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -27,47 +24,50 @@ public class WorkspaceService {
     @NonNull
     private final WorkspaceRepository workspaceRepository;
 
-    public Workspace create(String name, String description) {
-        return workspaceRepository.save(Workspace.of(UUID.randomUUID(), name, description, Instant.now()));
+    public WorkspaceDto create(String name, String description) {
+        Workspace created = workspaceRepository.save(Workspace.of(UUID.randomUUID(), name, description, Instant.now()));
+        return toDto(created, 0);
     }
 
     public List<WorkspaceDto> findAll() {
-        return workspaceRepository.findAll().stream().map(this::toDto).toList();
+        return workspaceRepository.findAll();
     }
 
-    public Optional<Workspace> update(String workspaceId, String name, String description) {
+    public Optional<WorkspaceDto> update(String workspaceId, String name, String description) {
         Objects.requireNonNull(workspaceId, "workspaceId");
+        String id = workspaceId.toLowerCase(Locale.ROOT);
 
-        return workspaceRepository.update(Workspace.of(UUID.fromString(workspaceId), name, description));
+        return workspaceRepository.findById(id)
+            .flatMap(existing -> workspaceRepository.update(Workspace.of(existing.id(), name, description)))
+            .map(updated -> toDto(updated, workspaceRepository.countSessionsByWorkspaceId(id)));
     }
 
     public void deleteById(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
+        String id = workspaceId.toLowerCase(Locale.ROOT);
 
-        Workspace workspace = transactionManager.execute(() -> {
-            Workspace existing = workspaceRepository.findById(workspaceId)
-                .orElseThrow(() -> new WorkspaceMissingException(workspaceId));
-
-            if (!workspaceRepository.deleteById(workspaceId)) {
-                throw new WorkspaceMissingException(workspaceId);
+        List<UUID> sessionIds = transactionManager.execute(() -> {
+            List<UUID> ids = workspaceRepository.findSessionIdsByWorkspaceId(id);
+            if (!workspaceRepository.deleteById(id)) {
+                throw new WorkspaceMissingException(id);
             }
-            return existing;
+            return ids;
         });
 
-        cleanupSessionFiles(workspaceId, workspace.sessions());
+        cleanupSessionFiles(id, sessionIds);
     }
 
-    private void cleanupSessionFiles(String workspaceId, List<Workspace.SessionInfo> sessions) {
-        for (Workspace.SessionInfo session : sessions) {
+    private void cleanupSessionFiles(String workspaceId, List<UUID> sessionIds) {
+        for (UUID sessionId : sessionIds) {
             try {
-                sessionFileStore.delete(session.id().toString());
+                sessionFileStore.delete(sessionId.toString());
             } catch (RuntimeException e) {
-                log.warn("Workspace deleted but session file cleanup failed: workspaceId={}, sessionId={}", workspaceId, session.id(), e);
+                log.warn("Workspace deleted but session file cleanup failed: workspaceId={}, sessionId={}", workspaceId, sessionId, e);
             }
         }
     }
 
-    private WorkspaceDto toDto(Workspace w) {
-        return new WorkspaceDto(UUID.fromString(w.id().toString()), w.name(), w.description(), w.createdAt(), w.sessions().size());
+    private WorkspaceDto toDto(Workspace workspace, int sessionCount) {
+        return new WorkspaceDto(workspace.id(), workspace.name(), workspace.description(), workspace.createdAt(), sessionCount);
     }
 }

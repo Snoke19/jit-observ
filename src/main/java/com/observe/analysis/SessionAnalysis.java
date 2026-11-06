@@ -15,7 +15,6 @@ import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 
 @Slf4j
 public final class SessionAnalysis {
@@ -85,14 +84,7 @@ public final class SessionAnalysis {
             locations.sourceLocations().size()
         );
 
-        Session session = Session.builder()
-            .id(UUID.fromString(id))
-            .name(name)
-            .state(Session.State.DONE)
-            .status(status)
-            .build();
-
-        return new SessionAnalysisResult(session, report);
+        return new SessionAnalysisResult(status, report);
     }
 
     private static String computeWarning(ParserInfo info, List<String> configurationWarnings, List<String> messages) {

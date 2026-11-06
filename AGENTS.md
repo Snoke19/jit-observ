@@ -32,12 +32,12 @@ mvn -q -DskipTests compile
 ## Environment and config gotchas
 
 - `src/main/resources/application.properties` is **runtime** config, read on
-  every upload by `SessionAnalysis.loadDefaults()`. It holds absolute
-  machine-specific paths (`projectDirectory`, `jdkHome`) and
-  `classLocations=target/classes`. If those paths don't exist, every upload
-  fails as `422 INVALID_LOG`. Run `mvn compile` before uploading so
-  `target/classes` exists. Don't delete the file to "fix" it — uploads then
-  silently lose class resolution.
+  every upload by `SessionAnalysis.loadDefaults()`. It ships blank, meaning
+  no project/artifact/JDK paths and no class/source resolution (sessions parse
+  with a WARN). Operators set real paths there; a configured path that does not
+  exist makes every upload fail as `422 INVALID_LOG`. Run `mvn compile`, set
+  `projectDirectory` to the repository root, and then set
+  `classLocations=target/classes`.
 - JITWatch 1.7 keeps parser state in static fields, so
   `SessionAnalysis.parse` is `synchronized`: parsing is serialized
   process-wide. Do not parallelize upload parsing.

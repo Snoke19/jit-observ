@@ -75,7 +75,7 @@ public class WorkspaceRepositorySaveTest {
         assertThat(loaded.get().name()).isEqualTo(saved.name());
         assertThat(loaded.get().description()).isEqualTo(saved.description());
         assertThat(loaded.get().createdAt()).isInstanceOf(Instant.class).isEqualTo(now);
-        assertThat(loaded.get().sessions()).isEmpty();
+        assertThat(workspaceRepository.findSessionIdsByWorkspaceId(id.toString())).isEmpty();
     }
 
     @Test

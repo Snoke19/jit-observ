@@ -1,8 +1,8 @@
 package com.observe.workspace;
 
 import com.observe.shared.web.ApiError;
+import com.observe.workspace.dto.WorkspaceDto;
 import com.observe.workspace.dto.WorkspaceRequest;
-import com.observe.workspace.model.Workspace;
 import com.observe.workspace.validation.WorkspaceValidation;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
@@ -31,7 +31,7 @@ public final class WorkspaceController {
         Optional<ValidatedBody> body = readAndValidate(ctx);
         if (body.isEmpty()) return;
 
-        Workspace created = workspaceService.create(body.get().name(), body.get().description());
+        WorkspaceDto created = workspaceService.create(body.get().name(), body.get().description());
         ctx.status(201).json(created);
     }
 
@@ -45,7 +45,7 @@ public final class WorkspaceController {
         Optional<ValidatedBody> body = readAndValidate(ctx);
         if (body.isEmpty()) return;
 
-        Optional<Workspace> updated = workspaceService.update(id, body.get().name(), body.get().description());
+        Optional<WorkspaceDto> updated = workspaceService.update(id, body.get().name(), body.get().description());
         if (updated.isEmpty()) {
             ctx.status(404).json(ApiError.of(WORKSPACE_NOT_FOUND, "No such workspace"));
             return;

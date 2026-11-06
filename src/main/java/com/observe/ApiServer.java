@@ -50,7 +50,7 @@ public final class ApiServer {
 
     public void start(String host, int port) {
         app.start(host, port);
-        log.info("JIT Observatory API listening on https://{}:{}", host, port);
+        log.info("JIT Observatory API listening on http://{}:{}", host, port);
     }
 
     public int port() {

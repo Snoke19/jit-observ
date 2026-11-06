@@ -5,6 +5,7 @@ import com.observe.session.repository.SessionRepository;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
+import com.observe.workspace.dto.WorkspaceDto;
 import com.observe.workspace.model.Workspace;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +59,7 @@ public class WorkspaceRepositoryFindAllTest {
     }
 
     @Test
-    void test_groups_sessions_by_workspace_and_keeps_documented_order() {
+    void test_counts_sessions_per_workspace_and_keeps_documented_order() {
         Instant now = Instant.now();
 
         Workspace first = workspaceRepository.save(
@@ -69,24 +70,32 @@ public class WorkspaceRepositoryFindAllTest {
             Workspace.of(UUID.randomUUID(), "second", "d", now.plusSeconds(1))
         );
 
-        Instant earlier = Instant.parse("2026-01-01T00:00:00Z");
-        Instant later = Instant.parse("2026-01-02T00:00:00Z");
+        saveSession(second.id().toString(), Instant.parse("2026-01-01T00:00:00Z"));
+        saveSession(second.id().toString(), Instant.parse("2026-01-02T00:00:00Z"));
 
-        UUID earlierSessionId = saveSession(second.id().toString(), earlier);
-        UUID laterSessionId = saveSession(second.id().toString(), later);
+        List<WorkspaceDto> all = workspaceRepository.findAll();
 
-        List<Workspace> all = workspaceRepository.findAll();
-
-        assertThat(all).hasSize(2);
-        assertThat(all).extracting(Workspace::id).containsExactlyInAnyOrder(first.id(), second.id());
-        Workspace firstWorkspace = all.stream().filter(w -> w.id().equals(first.id())).findFirst().orElseThrow();
-        Workspace secondWorkspace = all.stream().filter(w -> w.id().equals(second.id())).findFirst().orElseThrow();
-        assertThat(firstWorkspace.sessions()).isEmpty();
-        assertThat(secondWorkspace.sessions()).extracting(Workspace.SessionInfo::id).containsExactly(laterSessionId, earlierSessionId);
-        assertThat(all).isSortedAccordingTo(Comparator.comparing(Workspace::createdAt).thenComparing(Workspace::id));
+        assertThat(all).extracting(WorkspaceDto::id).containsExactly(first.id(), second.id());
+        assertThat(all).extracting(WorkspaceDto::sessionCount).containsExactly(0, 2);
+        assertThat(all).isSortedAccordingTo(Comparator.comparing(WorkspaceDto::createdAt).thenComparing(WorkspaceDto::id));
     }
 
-    private UUID saveSession(String workspaceId, Instant createdAt) {
+    @Test
+    void test_orders_whole_second_before_later_fractional_second() {
+        Workspace wholeSecond = workspaceRepository.save(
+            Workspace.of(UUID.randomUUID(), "whole", "d", Instant.parse("2026-11-05T10:00:00Z"))
+        );
+
+        Workspace fractional = workspaceRepository.save(
+            Workspace.of(UUID.randomUUID(), "fractional", "d", Instant.parse("2026-11-05T10:00:00.100Z"))
+        );
+
+        assertThat(workspaceRepository.findAll())
+            .extracting(WorkspaceDto::id)
+            .containsExactly(wholeSecond.id(), fractional.id());
+    }
+
+    private void saveSession(String workspaceId, Instant createdAt) {
         Session session = Session.builder()
             .id(UUID.randomUUID())
             .name("session")
@@ -95,6 +104,6 @@ public class WorkspaceRepositoryFindAllTest {
             .createdAt(createdAt)
             .build();
 
-        return sessionRepository.save(session, workspaceId).orElseThrow().getId();
+        sessionRepository.save(session, workspaceId).orElseThrow();
     }
 }

@@ -115,14 +115,12 @@ public class SessionRepositoryUpdateTest {
             .createdAt(pending.getCreatedAt())
             .state(Session.State.DONE)
             .status(Session.Status.OK)
-            .reportPath("report.ser")
             .reportFileSize(10L)
             .build();
 
         assertThat(sessionRepository.update(done)).isPresent();
         Session reloaded = sessionRepository.findByIdAndWorkspaceId(pending.getId().toString(), workspaceId).orElseThrow();
         assertThat(reloaded.getState()).isEqualTo(Session.State.DONE);
-        assertThat(reloaded.getReportPath()).isEqualTo("report.ser");
     }
 
     @Test
@@ -147,7 +145,7 @@ public class SessionRepositoryUpdateTest {
     }
 
     @Test
-    void test_persists_report_fields_update() {
+    void test_persists_report_size_update() {
         Session pending = newPendingSession();
         sessionRepository.save(pending, workspaceId).orElseThrow();
 
@@ -156,12 +154,10 @@ public class SessionRepositoryUpdateTest {
             .name(pending.getName())
             .createdAt(pending.getCreatedAt())
             .state(Session.State.DONE)
-            .reportPath("/reports/final.pb")
             .reportFileSize(2048L)
             .build()).orElseThrow();
 
         Session reloaded = sessionRepository.findByIdAndWorkspaceId(pending.getId().toString(), workspaceId).orElseThrow();
-        assertThat(reloaded.getReportPath()).isEqualTo("/reports/final.pb");
         assertThat(reloaded.getReportFileSize()).isEqualTo(2048L);
     }
 
@@ -279,7 +275,6 @@ public class SessionRepositoryUpdateTest {
             .createdAt(pending.getCreatedAt())
             .state(Session.State.DONE)
             .status(Session.Status.WARN)
-            .reportPath("/reports/r.pb")
             .reportFileSize(512L)
             .build()).orElseThrow();
 
@@ -287,7 +282,6 @@ public class SessionRepositoryUpdateTest {
         assertThat(returned.getName()).isEqualTo("my-session");
         assertThat(returned.getState()).isEqualTo(Session.State.DONE);
         assertThat(returned.getStatus()).isEqualTo(Session.Status.WARN);
-        assertThat(returned.getReportPath()).isEqualTo("/reports/r.pb");
         assertThat(returned.getReportFileSize()).isEqualTo(512L);
         assertThat(returned.getWorkspaceId()).isNull();
     }

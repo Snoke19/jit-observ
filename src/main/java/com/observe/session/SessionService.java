@@ -24,11 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.stream.Collectors;
+import java.util.*;
 
 @Slf4j
 public class SessionService {
@@ -54,20 +50,21 @@ public class SessionService {
 
     public Optional<Session> create(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
+        String id = workspaceId.toLowerCase(Locale.ROOT);
 
         Session session = Session.builder()
             .id(UUID.randomUUID())
-            .workspaceId(workspaceId)
+            .workspaceId(id)
             .state(Session.State.PENDING)
             .createdAt(Instant.now())
             .build();
 
         try {
-            return sessionRepository.save(session, workspaceId);
+            return sessionRepository.save(session, id);
         } catch (JdbcException exception) {
             // The foreign key is the only authority on whether the workspace still exists.
             if (isForeignKeyViolation(exception)) {
-                log.debug("Cannot create session — workspace not found: workspaceId={}", workspaceId);
+                log.debug("Cannot create session — workspace not found: workspaceId={}", id);
                 return Optional.empty();
             }
 
@@ -78,19 +75,23 @@ public class SessionService {
     public Optional<Session> find(String sessionId, String workspaceId) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(workspaceId, "workspaceId");
-        return sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId);
+        String id = sessionId.toLowerCase(Locale.ROOT);
+        String workspace = workspaceId.toLowerCase(Locale.ROOT);
+        return sessionRepository.findByIdAndWorkspaceId(id, workspace);
     }
 
     public boolean delete(String sessionId, String workspaceId) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(workspaceId, "workspaceId");
+        String id = sessionId.toLowerCase(Locale.ROOT);
+        String workspace = workspaceId.toLowerCase(Locale.ROOT);
 
-        if (!sessionRepository.deleteByIdAndWorkspaceId(sessionId, workspaceId)) return false;
+        if (!sessionRepository.deleteByIdAndWorkspaceId(id, workspace)) return false;
 
         try {
-            sessionFileStore.delete(sessionId);
+            sessionFileStore.delete(id);
         } catch (RuntimeException exception) {
-            log.error("Session record deleted but filesystem cleanup failed: sessionId={}", sessionId, exception);
+            log.error("Session record deleted but filesystem cleanup failed: sessionId={}", id, exception);
         }
 
         return true;
@@ -98,16 +99,18 @@ public class SessionService {
 
     public List<SessionSummaryResponse> findSummariesByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
+        String id = workspaceId.toLowerCase(Locale.ROOT);
 
-        return sessionRepository.findByWorkspaceId(workspaceId).stream()
-            .map(SessionSummaryResponse::of)
-            .collect(Collectors.toList());
+        return sessionRepository.findByWorkspaceId(id).stream()
+            .map(SessionSummaryResponse::new)
+            .toList();
     }
 
     public Optional<ParserInfo> findReportParserInfo(Session session) throws IOException {
         Objects.requireNonNull(session, "session");
         if (!session.isDone()) return Optional.empty();
 
+        // shortcut: the whole report is deserialized per request; cache parserInfo in the row (or a sidecar) if the report model grows.
         String sessionId = session.getId().toString();
         Optional<Path> reportFile = sessionFileStore.find(sessionId, FileSlot.REPORT);
         if (reportFile.isEmpty()) {
@@ -127,29 +130,31 @@ public class SessionService {
         Objects.requireNonNull(workspaceId, "workspaceId");
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(logInputStream, "logInputStream");
+        String workspace = workspaceId.toLowerCase(Locale.ROOT);
+        String id = sessionId.toLowerCase(Locale.ROOT);
 
-        if (!workspaceRepository.exists(workspaceId)) {
-            throw new WorkspaceMissingException(workspaceId);
+        if (!workspaceRepository.exists(workspace)) {
+            throw new WorkspaceMissingException(workspace);
         }
 
-        Session session = sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId)
-            .orElseThrow(() -> new SessionMissingException(sessionId));
+        Session session = sessionRepository.findByIdAndWorkspaceId(id, workspace)
+            .orElseThrow(() -> new SessionMissingException(id));
 
         if (session.getState() != Session.State.PENDING && session.getState() != Session.State.FAILED) {
             throw new NotPendingException(session.getState());
         }
 
-        if (!sessionRepository.claimForProcessing(sessionId, workspaceId)) {
-            Session currentSession = sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId)
-                .orElseThrow(() -> new SessionMissingException(sessionId));
+        if (!sessionRepository.claimForProcessing(id, workspace)) {
+            Session currentSession = sessionRepository.findByIdAndWorkspaceId(id, workspace)
+                .orElseThrow(() -> new SessionMissingException(id));
 
             throw new NotPendingException(currentSession.getState());
         }
 
-        return processUpload(session, logInputStream, originalFilename, workspaceId);
+        return processUpload(session, logInputStream, originalFilename);
     }
 
-    private SessionResponse processUpload(Session session, InputStream logInputStream, String originalFilename, String workspaceId) {
+    private SessionResponse processUpload(Session session, InputStream logInputStream, String originalFilename) {
         String sessionId = session.getId().toString();
         String analysisSessionName = session.getName() != null ? session.getName() : originalFilename;
         Path stagedLogFile = null;
@@ -161,7 +166,7 @@ public class SessionService {
             Files.copy(logInputStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
             SessionAnalysisResult analysisResult = SessionAnalysis.parse(sessionId, analysisSessionName, stagedLogFile);
 
-            return saveReportAndUpdateSession(session, analysisResult, workspaceId);
+            return saveReportAndUpdateSession(session, analysisSessionName, analysisResult);
         } catch (IOException ioException) {
             log.error("Failed to stage or read upload [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
 
@@ -181,20 +186,20 @@ public class SessionService {
             throw new InvalidLogFileException(sessionId, sanitizeParseErrorMessage(parseException.getMessage(), stagedLogFile, originalFilename));
         } catch (StorageFailedException | SessionMissingException uploadException) {
             throw uploadException;
-        } catch (Exception exception) {
+        } catch (RuntimeException exception) {
             log.error("Unexpected unpredicted exception during upload: sessionId={}, type={}, message={}",
                 sessionId, exception.getClass().getName(), exception.getMessage(), exception);
 
             deleteSessionFiles(sessionId);
             sessionRepository.update(session.failed());
 
-            throw (RuntimeException) exception;
+            throw exception;
         } finally {
             deleteTemporaryFile(stagedLogFile);
         }
     }
 
-    private SessionResponse saveReportAndUpdateSession(Session session, SessionAnalysisResult analysisResult, String workspaceId) {
+    private SessionResponse saveReportAndUpdateSession(Session session, String name, SessionAnalysisResult analysisResult) {
         String sessionId = session.getId().toString();
 
         Path reportFile;
@@ -216,17 +221,12 @@ public class SessionService {
             throw new StorageFailedException(sessionId, ioException);
         }
 
-        Session analyzed = analysisResult.session();
-        Session updatedSession = Session.builder()
-            .id(UUID.fromString(analyzed.getId().toString()))
-            .name(analyzed.getName())
-            .state(analyzed.getState())
-            .status(analyzed.getStatus())
-            .workspaceId(workspaceId)
-            .createdAt(session.getCreatedAt())
-            .reportPath(sessionFileStore.relativePath(sessionId, FileSlot.REPORT))
-            .reportFileSize(reportFileSize)
-            .build();
+        Session updatedSession = session.copy(
+            name,
+            Session.State.DONE,
+            analysisResult.status(),
+            reportFileSize
+        );
 
         if (sessionRepository.update(updatedSession).isEmpty()) {
             deleteSessionFiles(sessionId);

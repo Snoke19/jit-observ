@@ -7,16 +7,19 @@ import lombok.NoArgsConstructor;
 public final class WorkspaceSQL {
 
     public static final String GET_BY_ID = """
-        SELECT
-            w.id,
-            w.name,
-            w.description,
-            w.created_at,
-            s.id AS session_id
-        FROM workspaces w
-        LEFT JOIN sessions s ON s.workspace_id = w.id
-        WHERE w.id = ?
-        ORDER BY s.created_at DESC, s.id
+        SELECT id, name, description, created_at
+        FROM workspaces
+        WHERE id = ?
+        """;
+
+    public static final String GET_SESSION_IDS_BY_WORKSPACE_ID = """
+        SELECT id FROM sessions
+        WHERE workspace_id = ?
+        """;
+
+    public static final String GET_SESSION_COUNT_BY_WORKSPACE_ID = """
+        SELECT COUNT(*) FROM sessions
+        WHERE workspace_id = ?
         """;
 
     public static final String EXISTS_BY_ID = """
@@ -50,9 +53,7 @@ public final class WorkspaceSQL {
             w.name,
             w.description,
             w.created_at,
-            s.id AS session_id
+            (SELECT COUNT(*) FROM sessions s WHERE s.workspace_id = w.id) AS session_count
         FROM workspaces w
-        LEFT JOIN sessions s ON s.workspace_id = w.id
-        ORDER BY w.created_at, w.id, s.created_at DESC, s.id
         """;
 }

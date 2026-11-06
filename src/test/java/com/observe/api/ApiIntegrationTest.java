@@ -16,10 +16,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -98,9 +95,13 @@ class ApiIntegrationTest {
     }
 
     private static HttpResponse<String> putJson(String path) throws Exception {
+        return putJson(path, "renamed");
+    }
+
+    private static HttpResponse<String> putJson(String path, String name) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(base + path))
             .header("Content-Type", "application/json")
-            .PUT(HttpRequest.BodyPublishers.ofString("{\"name\": \"renamed\"}"))
+            .PUT(HttpRequest.BodyPublishers.ofString("{\"name\": \"" + name + "\"}"))
             .build();
         return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
@@ -220,7 +221,12 @@ class ApiIntegrationTest {
     @Test
     @DisplayName("workspace CRUD over HTTP")
     void test_workspace_crud() throws Exception {
-        String id = createWorkspace("crud-ws-" + UUID.randomUUID());
+        HttpResponse<String> create = postJson("{\"name\":\"crud-ws-" + UUID.randomUUID() + "\"}");
+        assertThat(create.statusCode()).isEqualTo(201);
+        JsonNode createBody = jsonBody(create);
+        String id = createBody.get("id").asText();
+        assertThat(createBody.has("sessions")).isFalse();
+        assertThat(createBody.get("sessionCount").asInt()).isZero();
 
         HttpResponse<String> listed = get("/workspaces");
         assertThat(listed.statusCode()).isEqualTo(200);
@@ -233,12 +239,41 @@ class ApiIntegrationTest {
         assertThat(found).isNotNull();
         assertThat(found.get("sessionCount").asInt()).isZero();
 
+        createSession(id);
+
         HttpResponse<String> put = putJson("/workspaces/" + id);
         assertThat(put.statusCode()).isEqualTo(200);
-        assertThat(jsonBody(put).get("name").asText()).isEqualTo("renamed");
+        JsonNode updateBody = jsonBody(put);
+        assertThat(updateBody.get("name").asText()).isEqualTo("renamed");
+        assertThat(updateBody.has("sessions")).isFalse();
+        assertThat(updateBody.get("sessionCount").asInt()).isEqualTo(1);
 
         HttpResponse<String> deleted = delete("/workspaces/" + id);
         assertThat(deleted.statusCode()).isEqualTo(204);
+
+        assertError(putJson("/workspaces/not-a-uuid"), 404, "WORKSPACE_NOT_FOUND");
+    }
+
+    @Test
+    @DisplayName("workspace and session UUID path ids are case-insensitive")
+    void test_uuid_path_ids_are_case_insensitive() throws Exception {
+        String workspaceId = createWorkspace("case-insensitive-" + UUID.randomUUID());
+        String upperWorkspaceId = workspaceId.toUpperCase(Locale.ROOT);
+
+        assertThat(putJson("/workspaces/" + upperWorkspaceId).statusCode()).isEqualTo(200);
+
+        HttpResponse<String> createdSession = postEmpty("/workspaces/" + upperWorkspaceId + "/sessions");
+        assertThat(createdSession.statusCode()).isEqualTo(201);
+        String sessionId = jsonBody(createdSession).get("id").asText();
+        String upperSessionId = sessionId.toUpperCase(Locale.ROOT);
+
+        assertThat(listSessions(upperWorkspaceId).size()).isEqualTo(1);
+        uploadLog(upperWorkspaceId, upperSessionId, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "a.log");
+        assertThat(get("/workspaces/" + upperWorkspaceId + "/sessions/" + upperSessionId + "/parser-info").statusCode())
+            .isEqualTo(200);
+        assertThat(delete("/workspaces/" + upperWorkspaceId + "/sessions/" + upperSessionId).statusCode())
+            .isEqualTo(204);
+        assertThat(delete("/workspaces/" + upperWorkspaceId).statusCode()).isEqualTo(204);
     }
 
     @Test
@@ -247,6 +282,18 @@ class ApiIntegrationTest {
         assertError(postJson("{\"name\": \"   \"}"), 400, "INVALID_REQUEST");
         assertError(postJson("{\"name\": \"" + "n".repeat(129) + "\"}"), 400, "INVALID_REQUEST");
         assertError(postJson("{\"name\": \"ok\", \"description\": \"" + "d".repeat(1025) + "\"}"), 400, "INVALID_REQUEST");
+    }
+
+    @Test
+    @DisplayName("duplicate workspace name returns WORKSPACE_NAME_CONFLICT")
+    void test_workspace_name_conflict() throws Exception {
+        String name = "conflict-" + UUID.randomUUID();
+        createWorkspace(name);
+
+        assertError(postJson("{\"name\": \"" + name + "\", \"description\": \"duplicate\"}"), 409, "WORKSPACE_NAME_CONFLICT");
+
+        String otherId = createWorkspace("other-" + UUID.randomUUID());
+        assertError(putJson("/workspaces/" + otherId, name), 409, "WORKSPACE_NAME_CONFLICT");
     }
 
     @Test

@@ -195,7 +195,8 @@ Current API validation includes:
 - workspace names are limited to 128 characters;
 - workspace names are unique by exact trimmed value;
 - workspace descriptions are optional and limited to 1024 characters;
-- upload filenames are limited to 255 characters;
+- upload filenames are limited to 255 characters and must not contain control characters;
+- UUID path ids are matched case-insensitively;
 - malformed path identifiers result in `404`;
 - the multipart upload must contain the `log` part.
 
@@ -268,7 +269,7 @@ SQLite stores application metadata, including:
 - workspace/session ownership;
 - session state and status;
 - timestamps;
-- persisted report metadata such as report path and size.
+- persisted report size.
 
 The default database path is:
 

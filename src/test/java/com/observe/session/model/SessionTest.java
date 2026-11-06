@@ -19,7 +19,6 @@ class SessionTest {
             .state(Session.State.PENDING)
             .status(Session.Status.OK)
             .createdAt(createdAt)
-            .reportPath("report.ser")
             .reportFileSize(42L)
             .workspaceId("workspace-id")
             .build();
@@ -30,7 +29,6 @@ class SessionTest {
         assertThat(failed.getName()).isEqualTo("session-name");
         assertThat(failed.getCreatedAt()).isEqualTo(createdAt);
         assertThat(failed.getWorkspaceId()).isEqualTo("workspace-id");
-        assertThat(failed.getReportPath()).isEqualTo("report.ser");
         assertThat(failed.getReportFileSize()).isEqualTo(42L);
         assertThat(failed.getState()).isEqualTo(Session.State.FAILED);
         assertThat(failed.getStatus()).isEqualTo(Session.Status.ERROR);

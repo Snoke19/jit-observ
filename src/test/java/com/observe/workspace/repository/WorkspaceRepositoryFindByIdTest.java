@@ -69,7 +69,7 @@ public class WorkspaceRepositoryFindByIdTest {
     }
 
     @Test
-    void test_returns_workspace_with_all_fields_and_no_sessions() {
+    void test_returns_workspace_with_all_fields() {
         UUID id = UUID.randomUUID();
         Instant now = Instant.now();
         Workspace saved = workspaceRepository.save(Workspace.of(id, "name", "description", now));
@@ -80,11 +80,11 @@ public class WorkspaceRepositoryFindByIdTest {
         assertThat(loaded.name()).isEqualTo("name");
         assertThat(loaded.description()).isEqualTo("description");
         assertThat(loaded.createdAt()).isEqualTo(saved.createdAt());
-        assertThat(loaded.sessions()).isEmpty();
+        assertThat(workspaceRepository.findSessionIdsByWorkspaceId(saved.id().toString())).isEmpty();
     }
 
     @Test
-    void test_aggregates_all_session_rows_into_one_workspace() {
+    void test_findSessionIdsByWorkspaceId_returns_session_ids() {
         UUID id = UUID.randomUUID();
         Instant now = Instant.now();
         Workspace saved = workspaceRepository.save(Workspace.of(id, "name", "description", now));
@@ -93,11 +93,8 @@ public class WorkspaceRepositoryFindByIdTest {
         UUID earlier = saveSession(workspaceId, Instant.parse("2026-01-01T00:00:00Z"));
         UUID later = saveSession(workspaceId, Instant.parse("2026-01-02T00:00:00Z"));
 
-        Workspace loaded = workspaceRepository.findById(workspaceId).orElseThrow();
-
-        assertThat(loaded.sessions())
-            .extracting(Workspace.SessionInfo::id)
-            .containsExactly(later, earlier);
+        assertThat(workspaceRepository.findSessionIdsByWorkspaceId(workspaceId))
+            .containsExactlyInAnyOrder(earlier, later);
     }
 
     @Test

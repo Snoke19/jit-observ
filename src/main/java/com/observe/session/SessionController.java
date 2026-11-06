@@ -98,13 +98,16 @@ public final class SessionController {
         ctx.status(204);
     }
 
-    private static String validateFilename(String filename) {
+    public static String validateFilename(String filename) {
         if (filename == null || filename.isBlank()) {
             return null;
         }
 
         if (filename.length() > MAX_UPLOAD_FILENAME_LENGTH) {
             throw new IllegalArgumentException("log filename must be at most " + MAX_UPLOAD_FILENAME_LENGTH + " characters");
+        }
+        if (filename.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("log filename must not contain control characters");
         }
 
         return filename;

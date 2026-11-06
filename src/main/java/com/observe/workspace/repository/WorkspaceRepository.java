@@ -3,6 +3,7 @@ package com.observe.workspace.repository;
 
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.jdbc.StatementBinder;
+import com.observe.workspace.dto.WorkspaceDto;
 import com.observe.workspace.model.Workspace;
 
 import java.sql.ResultSet;
@@ -35,13 +36,31 @@ public final class WorkspaceRepository {
         return workspace;
     }
 
-    public List<Workspace> findAll() {
-        return jdbcTemplate.query(GET_ALL, NO_PARAMS, this::extractWorkspaces);
+    public List<WorkspaceDto> findAll() {
+        return jdbcTemplate.query(GET_ALL, NO_PARAMS, this::extractWorkspaceDtos);
     }
 
     public Optional<Workspace> findById(String id) {
         Objects.requireNonNull(id, "id");
-        return jdbcTemplate.query(GET_BY_ID, bindId(id), this::extractFirstWorkspace);
+        return jdbcTemplate.queryForOptional(GET_BY_ID, bindId(id), this::mapWorkspace);
+    }
+
+    public List<UUID> findSessionIdsByWorkspaceId(String workspaceId) {
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        return jdbcTemplate.queryForList(
+            GET_SESSION_IDS_BY_WORKSPACE_ID,
+            ps -> ps.setString(1, workspaceId),
+            rs -> UUID.fromString(rs.getString("id"))
+        );
+    }
+
+    public int countSessionsByWorkspaceId(String workspaceId) {
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        return jdbcTemplate.queryForOptional(
+            GET_SESSION_COUNT_BY_WORKSPACE_ID,
+            ps -> ps.setString(1, workspaceId),
+            rs -> rs.getInt(1)
+        ).orElseThrow(() -> new IllegalStateException("Session count query returned no result"));
     }
 
     public boolean exists(String id) {
@@ -65,39 +84,32 @@ public final class WorkspaceRepository {
         return deleted(jdbcTemplate.update(DELETE_BY_ID, bindId(id)));
     }
 
-    private Optional<Workspace> extractFirstWorkspace(ResultSet rs) throws SQLException {
-        return extractWorkspaces(rs).stream().findFirst();
-    }
-
-    private List<Workspace> extractWorkspaces(ResultSet rs) throws SQLException {
-        Map<UUID, WorkspaceAccumulator> workspaces = new LinkedHashMap<>();
+    private List<WorkspaceDto> extractWorkspaceDtos(ResultSet rs) throws SQLException {
+        List<WorkspaceDto> workspaces = new ArrayList<>();
 
         while (rs.next()) {
-            UUID id = UUID.fromString(rs.getString("id"));
-
-            WorkspaceAccumulator workspace = workspaces.get(id);
-
-            if (workspace == null) {
-                workspace = new WorkspaceAccumulator(
-                    id,
-                    rs.getString("name"),
-                    rs.getString("description"),
-                    Instant.parse(rs.getString("created_at"))
-                );
-
-                workspaces.put(id, workspace);
-            }
-
-            String sessionId = rs.getString("session_id");
-
-            if (sessionId != null) {
-                workspace.sessions.add(new Workspace.SessionInfo(UUID.fromString(sessionId)));
-            }
+            workspaces.add(new WorkspaceDto(
+                UUID.fromString(rs.getString("id")),
+                rs.getString("name"),
+                rs.getString("description"),
+                Instant.parse(rs.getString("created_at")),
+                rs.getInt("session_count")
+            ));
         }
 
-        return workspaces.values().stream()
-            .map(WorkspaceAccumulator::build)
+        // created_at is TEXT, so sort parsed timestamps rather than their serialized strings.
+        return workspaces.stream()
+            .sorted(Comparator.comparing(WorkspaceDto::createdAt).thenComparing(WorkspaceDto::id))
             .toList();
+    }
+
+    private Workspace mapWorkspace(ResultSet rs) throws SQLException {
+        return new Workspace(
+            UUID.fromString(rs.getString("id")),
+            rs.getString("name"),
+            rs.getString("description"),
+            Instant.parse(rs.getString("created_at"))
+        );
     }
 
     private static StatementBinder insertBinder(Workspace workspace) {
@@ -139,23 +151,4 @@ public final class WorkspaceRepository {
         if (value == null || value.isBlank()) throw new IllegalArgumentException("name cannot be empty or null");
     }
 
-    private static final class WorkspaceAccumulator {
-
-        private final UUID id;
-        private final String name;
-        private final String description;
-        private final Instant createdAt;
-        private final List<Workspace.SessionInfo> sessions = new ArrayList<>();
-
-        private WorkspaceAccumulator(UUID id, String name, String description, Instant createdAt) {
-            this.id = id;
-            this.name = name;
-            this.description = description;
-            this.createdAt = createdAt;
-        }
-
-        private Workspace build() {
-            return new Workspace(id, name, description, createdAt, List.copyOf(sessions));
-        }
-    }
 }

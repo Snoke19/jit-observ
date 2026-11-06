@@ -11,11 +11,13 @@ info:
     Input validation (P1.2, deterministic on both endpoints that apply it):
     workspace `name` is trimmed, must be non-blank, at most 128 characters;
     `description` is optional, stored verbatim, at most 1024 characters;
-    upload `log` filenames longer than 255 characters are rejected, while a
-    missing or blank filename simply leaves the session name null (the filename
-    is only a display-name fallback, never a filesystem path). Violations answer
+    upload `log` filenames longer than 255 characters or containing control
+    characters are rejected; a missing or blank filename simply leaves the
+    session name null (the filename is only a display-name fallback, never a
+    filesystem path). Violations answer
     400 INVALID_REQUEST.
     Malformed ids in paths answer 404, never 400.
+    UUID path ids are matched case-insensitively.
     NOTE: nested session operations (deletion, upload, parser-info) are scoped
     to the owning workspace (P0.8-P0.11); referencing another workspace's
     session returns 404. There is no single-session GET endpoint: use the
@@ -92,7 +94,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Workspace'
+                $ref: '#/components/schemas/WorkspaceSummary'
               examples:
                 basic:
                   value:
@@ -100,7 +102,7 @@ paths:
                     name: my-workspace
                     description: JIT run 2026-10-06
                     createdAt: '2026-10-06T10:00:00Z'
-                    sessions: [ ]
+                    sessionCount: 0
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -129,7 +131,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Workspace'
+                $ref: '#/components/schemas/WorkspaceSummary'
               examples:
                 basic:
                   value:
@@ -137,8 +139,7 @@ paths:
                     name: renamed-workspace
                     description: updated
                     createdAt: '2026-10-06T10:00:00Z'
-                    sessions:
-                      - id: 22222222-2222-2222-2222-222222222222
+                    sessionCount: 1
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -267,7 +268,7 @@ paths:
                     HotSpot compilation log file. Each file is limited to 100 MiB,
                     but the whole request is also limited to 100 MiB including
                     all parts, boundaries, and headers, so the log must be smaller.
-                    The client filename (at most 255 characters) is only a display-name fallback when the
+                    The client filename (at most 255 characters and containing no control characters) is only a display-name fallback when the
                     session has no name yet; a missing or blank filename leaves
                     the session name null.
       responses:
@@ -449,30 +450,9 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
-    Workspace:
-      type: object
-      required: [ id, name, description, createdAt, sessions ]
-      properties:
-        id: { type: string, format: uuid }
-        name: { type: string, description: Unique across workspaces }
-        description:
-          type: string
-          nullable: true
-          description: Optional; null when not provided.
-        createdAt: { type: string, format: date-time, description: Instant.toString ISO-8601. }
-        sessions:
-          type: array
-          description: Sessions belonging to the workspace (id only).
-          items:
-            type: object
-            required: [ id ]
-            properties:
-              id: { type: string, format: uuid }
     WorkspaceSummary:
       type: object
-      description: >
-        Actual element returned by GET /api/workspaces
-        (WorkspaceService.findAll maps Workspace to WorkspaceDto).
+      description: Workspace response returned by create, list, and update.
       required: [ id, name, description, createdAt, sessionCount ]
       properties:
         id: { type: string, format: uuid }
@@ -704,7 +684,7 @@ components:
         WORKSPACE_NOT_FOUND: No workspace with that id.
         SESSION_NOT_FOUND: No session with that id in that workspace.
         SESSION_NOT_PENDING: Upload to a RUNNING or DONE session (only PENDING/FAILED accept uploads).
-        INVALID_REQUEST: Blank or over-long workspace name/description, malformed JSON, malformed multipart body or missing boundary, missing `log` part, or `log` filename over 255 characters.
+        INVALID_REQUEST: Blank or over-long workspace name/description, malformed JSON, malformed multipart body or missing boundary, missing `log` part, or `log` filename over 255 characters or containing control characters.
         PAYLOAD_TOO_LARGE: Multipart file or request exceeds the configured size limit.
         INVALID_LOG: Log parsing failed; the session was marked FAILED when the state update succeeded.
         REPORT_READ_FAILED: No report for the session, or the report could not be read.
@@ -717,7 +697,7 @@ components:
         Invalid request (code INVALID_REQUEST): blank name, name over 128
         characters, description over 1024 characters, malformed JSON, malformed
         multipart body or missing boundary, missing `log` part, or `log`
-        filename over 255 characters.
+        filename over 255 characters or containing control characters.
       content:
         application/json:
           schema:

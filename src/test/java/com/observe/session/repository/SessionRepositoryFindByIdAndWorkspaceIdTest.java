@@ -111,7 +111,6 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
             .name("my-session")
             .createdAt(Instant.parse("2026-01-01T10:00:00Z"))
             .status(Session.Status.WARN)
-            .reportPath("/reports/r.pb")
             .reportFileSize(1024L)
             .build();
         sessionRepository.save(session, workspaceId).orElseThrow();
@@ -124,7 +123,6 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
         assertThat(loaded.getState()).isEqualTo(Session.State.PENDING);
         assertThat(loaded.getStatus()).isEqualTo(Session.Status.WARN);
         assertThat(loaded.getCreatedAt()).isEqualTo(Instant.parse("2026-01-01T10:00:00Z"));
-        assertThat(loaded.getReportPath()).isEqualTo("/reports/r.pb");
         assertThat(loaded.getReportFileSize()).isEqualTo(1024L);
     }
 

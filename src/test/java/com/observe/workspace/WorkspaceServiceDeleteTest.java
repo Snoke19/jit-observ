@@ -11,6 +11,7 @@ import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.SqliteTransactionManager;
+import com.observe.workspace.dto.WorkspaceDto;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -79,6 +80,28 @@ class WorkspaceServiceDeleteTest {
         verify(store).delete(first);
         verify(store).delete(second);
         verifyNoMoreInteractions(store);
+    }
+
+    @Test
+    @DisplayName("updates a workspace when its UUID path parameter is uppercase")
+    void updates_workspace_with_uppercase_uuid() {
+        Workspace saved = workspaces.save(Workspace.of(UUID.randomUUID(), "ws", null, Instant.now()));
+
+        Optional<WorkspaceDto> result = service.update(saved.id().toString().toUpperCase(), "renamed", null);
+
+        assertThat(result).isPresent();
+        assertThat(result.orElseThrow().id()).isEqualTo(saved.id());
+        assertThat(result.orElseThrow().name()).isEqualTo("renamed");
+    }
+
+    @Test
+    @DisplayName("deletes a workspace when its UUID path parameter is uppercase")
+    void deletes_workspace_with_uppercase_uuid() {
+        Workspace saved = workspaces.save(Workspace.of(UUID.randomUUID(), "ws", null, Instant.now()));
+
+        service.deleteById(saved.id().toString().toUpperCase());
+
+        assertThat(workspaces.findById(saved.id().toString())).isEmpty();
     }
 
     @Test

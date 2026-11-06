@@ -66,7 +66,6 @@ class WorkspaceRepositoryUpdateTest {
         assertThat(result.get().name()).isEqualTo("updated");
         assertThat(result.get().description()).isEqualTo("updated_description");
         assertThat(result.get().createdAt()).isEqualTo(now);
-        assertThat(result.get().sessions()).isEmpty();
     }
 
     @Test
@@ -158,9 +157,8 @@ class WorkspaceRepositoryUpdateTest {
 
         assertThat(actual.name()).isEqualTo("Updated name");
         assertThat(actual.description()).isEqualTo("Updated description");
-        assertThat(actual.sessions())
-            .extracting(Workspace.SessionInfo::id)
-            .containsExactly(secondSessionId, firstSessionId);
+        assertThat(workspaceRepository.findSessionIdsByWorkspaceId(id.toString()))
+            .containsExactlyInAnyOrder(firstSessionId, secondSessionId);
     }
 
     private UUID saveSession(String workspaceId, Instant createdAt) {
