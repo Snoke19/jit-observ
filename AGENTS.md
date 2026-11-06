@@ -88,9 +88,8 @@ mvn -q -DskipTests compile
   compiles a probe class at test time and asserts real JITWatch model
   differences — don't replace it with mocks.
 
-## Stale docs — don't trust blindly
+## Documentation
 
-- `DOCKER.md` describes a removed CLI (`com.observe.Main`, picocli, report
-  sections). The current app is the REST API only.
-- README's run command uses `target/cp.txt`, which the build never generates.
 - Trust `pom.xml`, `ApiServer`/`ApplicationContext`, and tests over prose.
+- The repository has no Maven wrapper, and the build never produces
+  `target/cp.txt`; derive run commands from the current `pom.xml`/`AGENTS.md`.

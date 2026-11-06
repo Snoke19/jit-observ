@@ -1,21 +1,61 @@
 # Building and running
 
-services:
-parser:
-environment:
-JITWATCH_ARTIFACTS_DIR: /data/run
-JITWATCH_CLASS_LOCATIONS: "/data/run/target/classes:/data/run/lib/app.jar"
-volumes:
-
-- ./artifacts:/data/run:ro
-
-## The normal way
+## Build
 
 ```bash
+mvn -q verify
 mvn -q package
-mvn -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt
-java -cp "target/classes:$(cat target/cp.txt)" com.observe.Main --log hotspot.log
 ```
+
+`mvn verify` compiles and runs the full test suite. `mvn package` produces a jar **without** a `Main-Class` manifest
+entry, so `java -jar` will not start the
+server. Use the classpath below instead.
+
+## Run from the classpath
+
+```bash
+mvn -q compile dependency:copy-dependencies -DoutputDirectory=target/deps
+java -cp "target/classes:target/deps/*" com.observe.ApiServer
+```
+
+On Windows use `;` instead of `:`:
+
+```powershell
+java -cp "target/classes;target/deps/*" com.observe.ApiServer
+```
+
+The optional positional arguments are `[port] [host]`; the defaults are `8080`
+and `127.0.0.1`. The server creates `data/jit-observ.db` and
+`data/workspaces/` under the working directory.
+
+Only one process may use a database/report-root pair at a time. The application
+takes exclusive locks on `<database>.lock` and `<report-root>/.jit-observ.lock`
+and fails startup if another instance owns either one.
+
+## Analysis configuration
+
+`src/main/resources/application.properties` is read on every upload. The path
+settings ship blank: no project class locations are configured, so application
+classes may not resolve and the upload records a warning. JDK sources are still
+added when `includeJdkSources=true` and `src.zip` is found. The supported keys
+are:
+
+| Key                  | Meaning                                                     |
+|----------------------|-------------------------------------------------------------|
+| `projectDirectory`   | Base directory for relative paths; defaults to the log dir  |
+| `classLocations`     | Compiled classes/JARs JITWatch may load (comma-separated)   |
+| `sourceLocations`    | Source directories/JARs for source lookup (comma-separated) |
+| `artifactsDirectory` | Base directory for lambda/class dump directories            |
+| `includeJdkSources`  | Add the JDK's `src.zip` when it can be found                |
+| `jdkHome`            | JDK used to locate `src.zip`; defaults to `java.home`       |
+
+For local development, compile first and then set `projectDirectory` to the
+repository root and `classLocations=target/classes`. A configured path that
+does not exist makes every upload fail with `422 INVALID_LOG`.
+
+When `<artifactsDirectory>/DUMP_LAMBDA_PROXY_CLASS_FILES` or
+`/DUMP_CLASS_FILES` exists and is readable, it is added to the class locations
+automatically.
 
 ## Docker
 
@@ -50,19 +90,16 @@ Pick the version, make sure `pom.xml` and `openapi.yaml` carry it, tag, and
 push:
 
 ```bash
-git tag 0.0.2-alpha
-git push origin 0.0.2-alpha
+git tag 0.0.1-alpha
+git push origin 0.0.1-alpha
 ```
 
-The classpath is not just the JITWatch jar: the CLI is picocli, and diagnostics go
-through slf4j to logback. `dependency:build-classpath` writes the `:`-separated (Linux)
-or `;`-separated (Windows) list that `java -cp` expects, so the classpath cannot drift
-out of step with the pom.
+## JITWatch dependency
 
-`lib/jitwatch-ui-1.7.0-shaded-win-x64.jar` is a local binary dependency, declared
-with `system` scope. `system` scope is deprecated, but it is the only way to point at
-a plain file in the repository. To avoid the warning, install the jar into your local
-repository once and swap in a normal dependency:
+`lib/jitwatch-ui-1.7.0-shaded-win-x64.jar` is a local binary dependency,
+declared with `system` scope. `system` scope is deprecated, but it is the only
+way to point at a plain file in the repository. To avoid the warning, install
+the jar into your local repository once and swap in a normal dependency:
 
 ```bash
 mvn install:install-file \
@@ -70,54 +107,17 @@ mvn install:install-file \
     -DgroupId=com.chrisnewland -DartifactId=jitwatch -Dversion=1.7.0 -Dpackaging=jar
 ```
 
-The upstream project also publishes `com.chrisnewland:jitwatch:1.7` to Maven Central,
-but that artifact is not shaded: it pulls in `jitwatch-core` and JavaFX separately and
-resolves `hsdis` for your platform rather than bundling the Windows build in this jar.
-
-## Without Maven
-
-You would have to supply picocli, slf4j and logback yourself, and Lombok is not
-optional either - it is an annotation processor, so `javac` needs it on the processor
-path. Maven is the supported route; treat this only as a debugging aid:
-
-```bash
-javac -cp "<picocli>:<slf4j>:<logback>:lib/jitwatch-ui-1.7.0-shaded-win-x64.jar" \
-       -processorpath lombok.jar \
-       -d target/classes $(find src/main/java/com/observe -name "*.java")
-```
+The jar is Windows-specific, so cross-platform builds are not supported yet.
+The other runtime dependencies (Javalin/Jetty, SQLite, Liquibase, Jackson,
+SLF4J/Logback, Lombok) are declared in `pom.xml`; there is no CLI framework.
 
 ## Diagnostics
 
-`src/main/resources/logback.xml` sends log output to stderr, undecorated, so stdout
-carries the report and nothing else. Without it, logback's default would write
-timestamped, levelled lines to stdout and interleave them with the report. To discard
-them: `java -cp ... com.observe.Main 2>/dev/null`.
+`src/main/resources/logback.xml` writes timestamped log lines to stdout.
+Container output is available through `docker logs`; when running from a
+classpath, redirect stdout if the log volume is a problem.
 
-## Put the application classes on the classpath
-
-JITWatch can only report on a class if it can load that class's bytecode. Without
-this, application classes are missing from the model and the member list looks
-incomplete. Section 1.3 of the report prints the classpath JITWatch actually sees.
-
-```bash
-java -cp "target/classes:your-app.jar:$(cat target/cp.txt)" \
-     com.observe.Main --log hotspot.log --filter com.yourpackage
-```
-
-## Assembly
-
-Machine code is only produced when the `hsdis` disassembler library is present.
-Section 1.4 reports whether it was found. Without it the report is still complete
-apart from disassembly.
-
-## Known limits of the source data
-
-Some `JITStats` counters (`compiledByC1`, `compiledByC2`, `totalCompiledMethods`)
-can read `0` even though the log clearly contains those compilations. JITWatch
-only increments them for members it could resolve; classes that fail to load
-leave the counters at zero. Section 6 and the tag census in section 7 are derived
-from the log itself and are unaffected.
-
-On stderr you will see many `ClassNotFoundException` lines from
-`com.chrisnewland.jitwatch.util.ParseUtil`. That is JITWatch's bytecode loader
-reporting classes it cannot find, not a failure of this tool.
+During parsing, JITWatch's bytecode loader may log `ClassNotFoundException`
+lines from `com.chrisnewland.jitwatch.util.ParseUtil`. Those are classes it
+could not resolve, not a failure of the server. Configure `classLocations` (and
+optionally `sourceLocations`) to improve resolution.

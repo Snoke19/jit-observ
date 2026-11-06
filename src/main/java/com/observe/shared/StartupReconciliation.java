@@ -140,9 +140,8 @@ public final class StartupReconciliation {
         String sessionId = session.getId().toString();
 
         if (session.getState() == Session.State.RUNNING) {
-            // No upload survives a restart, so the claim is stale.
             boolean marked = markFailed(session, "upload was interrupted by restart");
-            store.find(sessionId, FileSlot.REPORT).ifPresent(path -> removeStrayReport(session, path));
+            store.find(sessionId, FileSlot.REPORT).ifPresent(path -> removeReportFile(session, path));
             return marked;
         }
 
@@ -152,25 +151,33 @@ public final class StartupReconciliation {
             if (reportFile == null) {
                 return markFailed(session, "DONE session has no report file");
             }
+
+            String reason;
             try (InputStream in = new BufferedInputStream(Files.newInputStream(reportFile))) {
                 AnalysisReport report = serializer.read(in);
-                if (report == null || report.parserInfo() == null) {
-                    return markFailed(session, "report has no parser info");
+                if (report != null && report.parserInfo() != null) {
+                    return false;
                 }
-                return false;
+                reason = report == null ? "report is null" : "report has no parser info";
             } catch (Exception e) {
-                return markFailed(session, "report could not be read: " + e);
+                reason = "report could not be read: " + e;
             }
+
+            boolean marked = markFailed(session, reason);
+            if (marked) {
+                removeReportFile(session, reportFile);
+            }
+            return marked;
         }
 
         if (reportFile != null) {
-            removeStrayReport(session, reportFile);
+            removeReportFile(session, reportFile);
         }
         return false;
     }
 
-    private static void removeStrayReport(Session session, Path reportFile) {
-        log.info("Removing stray report file of non-DONE session: sessionId={}, state={}", session.getId(), session.getState());
+    private static void removeReportFile(Session session, Path reportFile) {
+        log.info("Removing report file: sessionId={}, state={}", session.getId(), session.getState());
 
         try {
             Files.deleteIfExists(reportFile);

@@ -25,7 +25,6 @@ currently contains `ParserInfo`, including:
 - parsed classpath locations;
 - parse errors and parser messages;
 - hidden-class warnings;
-- hsdis/disassembler availability;
 - HotSpot split-log header information;
 - header, class-loader, compilation, and assembly line counts.
 
@@ -81,7 +80,7 @@ SessionService
         |
         +---- parse with JITWatch
         |
-        +---- build ReportRunner / ParserInfo
+        +---- build AnalysisReport / ParserInfo
         |
         +---- serialize report to Java object file
         |
@@ -284,9 +283,7 @@ The schema is managed with **Liquibase 5.0.4**.
 Services mark transaction boundaries explicitly through `com.observe.shared.transaction.TransactionManager`:
 
 ```java
-transactionManager.executeWithoutResult(() ->workspaceRepository.
-
-delete(workspaceId));
+transactionManager.executeWithoutResult(() -> workspaceRepository.deleteById(workspaceId));
 ```
 
 - Work runs on one SQLite connection. Commit happens when the work returns normally, and rollback when it throws.
@@ -413,11 +410,15 @@ Default bare-metal configuration:
 - database: `data/jit-observ.db`;
 - report root: `data/workspaces/`.
 
-The host and port can be supplied as positional arguments:
+The host and port can be supplied as positional arguments. Build the dependency
+classpath first, then start the server:
 
 ```bash
-java -cp "target/classes:$(cat target/cp.txt)" com.observe.ApiServer 8080 127.0.0.1
+mvn -q compile dependency:copy-dependencies -DoutputDirectory=target/deps
+java -cp "target/classes:target/deps/*" com.observe.ApiServer 8080 127.0.0.1
 ```
+
+On Windows, use `;` as the classpath separator instead of `:`.
 
 Javalin uses embedded Jetty; no external application server is required.
 

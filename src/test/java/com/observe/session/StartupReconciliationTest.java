@@ -194,6 +194,7 @@ class StartupReconciliationTest {
         assertThat(repaired.getState()).isEqualTo(Session.State.FAILED);
         assertThat(repaired.getStatus()).isEqualTo(Session.Status.ERROR);
         assertThat(report.sessionsMarkedFailed()).isEqualTo(1);
+        assertThat(store.find(session.getId().toString(), FileSlot.REPORT)).isEmpty();
     }
 
     @Test

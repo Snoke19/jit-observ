@@ -16,8 +16,8 @@ import java.util.Objects;
  * ILogParser parser = new HotSpotLogParser(collected);
  * parser.processLogFile(tempFile, collected);
  *
- * ReportRunner runner = new ReportRunnerFactory(
- *         new JitReportBuilder(parser), "hotspot.log", collected).build();
+ * AnalysisReport report = new AnalysisReportFactory(
+ *         new ParserInfoExtractor(parser), "hotspot.log", collected).build();
  * </pre>
  *
  * <p>The {@code logFile} is a display name only (currently the uploaded

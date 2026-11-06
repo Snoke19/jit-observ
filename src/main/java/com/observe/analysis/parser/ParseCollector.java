@@ -14,8 +14,7 @@ import java.util.List;
  * parser constructor ({@code new HotSpotLogParser(collector)}, an {@link IJITListener})
  * and to {@code processLogFile(file, collector)} (an {@link ILogParseErrorListener}).
  * After parsing, {@link #errors()} and {@link #messages()} feed
- * {@code JitReportBuilder.buildParserInfo(path, parseErrors, logMessages)} or
- * {@code ReportRunnerFactory}.</p>
+ * {@code ParserInfoExtractor.buildParserInfo(path, parseErrors, logMessages)}.</p>
  */
 public class ParseCollector implements IJITListener, ILogParseErrorListener {
 

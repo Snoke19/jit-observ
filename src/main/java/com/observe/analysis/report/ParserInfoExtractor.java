@@ -6,11 +6,10 @@ import com.observe.analysis.model.HeaderLine;
 import com.observe.analysis.model.ParserInfo;
 import lombok.Getter;
 
-import java.io.File;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 /**
  * Builds the ParserInfo piece of the report: everything about the parse itself
@@ -52,10 +51,9 @@ public class ParserInfoExtractor {
         try {
             info.setHiddenClassWarningNeeded(parser.isHiddenClassWarningNeeded());
             info.setHiddenClassWarning(parser.getHiddenClassWarningMessage());
-        } catch (Throwable ignored) {
-            // Optional information. Throwable (not Exception) on purpose: these are
-            // default interface methods, so against an older JITWatch jar the call
-            // fails with NoSuchMethodError, which is an Error.
+        } catch (LinkageError ignored) {
+            // Optional information. These are default interface methods, so against
+            // an older JITWatch jar the call fails with NoSuchMethodError.
         }
 
         ParsedClasspath classpath = parser.getParsedClasspath();
@@ -155,9 +153,8 @@ public class ParserInfoExtractor {
 
             if (trimmed.startsWith(prefix)) {
                 String raw = trimmed.substring(prefix.length()).trim();
-                String sep = raw.contains(";") ? ";" : File.pathSeparator;
 
-                for (String part : raw.split(Pattern.quote(sep))) {
+                for (String part : splitClasspathEntries(raw)) {
                     String entry = part.trim();
 
                     if (!entry.isEmpty() && !".".equals(entry) && !target.contains(entry)) {
@@ -166,6 +163,47 @@ public class ParserInfoExtractor {
                 }
             }
         }
+    }
+
+    /**
+     * Splits a {@code java.class.path} value without relying on the separator of
+     * the machine doing the parsing: logs are often produced on another OS.
+     * A semicolon means a Windows list; otherwise colons separate entries, except
+     * for a Windows drive-letter prefix such as {@code C:\app\application.jar}.
+     */
+    static List<String> splitClasspathEntries(String raw) {
+        List<String> entries = new ArrayList<>();
+        if (raw == null || raw.isBlank()) {
+            return entries;
+        }
+
+        char separator = raw.indexOf(';') >= 0 ? ';' : ':';
+        int start = 0;
+
+        for (int i = 0; i < raw.length(); i++) {
+            if (raw.charAt(i) == separator && !isWindowsDriveColon(raw, i)) {
+                entries.add(raw.substring(start, i));
+                start = i + 1;
+            }
+        }
+        entries.add(raw.substring(start));
+        return entries;
+    }
+
+    private static boolean isWindowsDriveColon(String value, int index) {
+        if (value.charAt(index) != ':' || index + 1 >= value.length()) {
+            return false;
+        }
+        char next = value.charAt(index + 1);
+        if (next != '\\' && next != '/') {
+            return false;
+        }
+        if (index == 1) {
+            return Character.isLetter(value.charAt(0));
+        }
+        return index >= 2
+            && Character.isLetter(value.charAt(index - 1))
+            && (value.charAt(index - 2) == ';' || value.charAt(index - 2) == ':');
     }
 
     private int size(List<?> list) {
