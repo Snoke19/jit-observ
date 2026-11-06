@@ -7,18 +7,35 @@ import java.io.*;
 public final class JavaReportSerializer implements ReportSerializer {
 
     /**
-     * Upper bound for a report file. Reports from the current 100 MiB upload
-     * limit contain parser metadata only, so this leaves ample headroom while
-     * still rejecting a corrupted or hostile stream before it exhausts memory.
+     * Upper bound for a report file, enforced on write and on read. Reports from
+     * the current 100 MiB upload limit contain parser metadata only, so this
+     * leaves ample headroom while still rejecting a corrupted or hostile stream
+     * before it exhausts memory. Writing and reading share the limit so a report
+     * accepted by an upload can always be read back.
      */
     private static final long MAX_REPORT_BYTES = 64L * 1024 * 1024;
+
+    private final long maxReportBytes;
 
     /**
      * Report files are server-written, but they live in a data directory that
      * may be writable by other local processes or restored from a backup, so
      * only the report model and the JDK types it actually uses may be read.
      */
-    private static final ObjectInputFilter FILTER = createFilter(MAX_REPORT_BYTES);
+    private final ObjectInputFilter filter;
+
+    public JavaReportSerializer() {
+        this(MAX_REPORT_BYTES);
+    }
+
+    /**
+     * Visible for tests, which exercise the limit with a small report instead of
+     * allocating a 64 MiB one.
+     */
+    public JavaReportSerializer(long maxReportBytes) {
+        this.maxReportBytes = maxReportBytes;
+        this.filter = createFilter(maxReportBytes);
+    }
 
     public static ObjectInputFilter createFilter(long maxBytes) {
         // Keep this list in sync with the report model: it currently uses only
@@ -34,7 +51,7 @@ public final class JavaReportSerializer implements ReportSerializer {
 
     @Override
     public void write(AnalysisReport report, OutputStream out) throws IOException {
-        ObjectOutputStream objectOut = new ObjectOutputStream(out);
+        ObjectOutputStream objectOut = new ObjectOutputStream(new SizeLimitedOutputStream(out, maxReportBytes));
         objectOut.writeObject(report);
         objectOut.flush();
     }
@@ -42,7 +59,7 @@ public final class JavaReportSerializer implements ReportSerializer {
     @Override
     public AnalysisReport read(InputStream in) throws IOException {
         ObjectInputStream objectIn = new ObjectInputStream(in);
-        objectIn.setObjectInputFilter(FILTER);
+        objectIn.setObjectInputFilter(filter);
         Object value;
 
         try {
@@ -56,5 +73,36 @@ public final class JavaReportSerializer implements ReportSerializer {
         }
 
         return report;
+    }
+
+    private static final class SizeLimitedOutputStream extends FilterOutputStream {
+
+        private final long maxBytes;
+        private long written;
+
+        SizeLimitedOutputStream(OutputStream out, long maxBytes) {
+            super(out);
+            this.maxBytes = maxBytes;
+        }
+
+        @Override
+        public void write(int b) throws IOException {
+            count(1);
+            out.write(b);
+        }
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) throws IOException {
+            count(length);
+            out.write(bytes, offset, length);
+        }
+
+        private void count(int bytes) throws IOException {
+            written += bytes;
+
+            if (written > maxBytes) {
+                throw new IOException("Report exceeds maximum size of " + maxBytes + " bytes");
+            }
+        }
     }
 }

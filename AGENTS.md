@@ -20,7 +20,8 @@ mvn -q -DskipTests compile
 - `mvn package` produces a jar **without** `Main-Class`; `java -jar` will not
   start it. Run from a classpath instead:
   `mvn -q compile dependency:copy-dependencies -DoutputDirectory=target/deps`
-  then `java -cp "target/classes;target/deps/*" com.observe.ApiServer [port] [host]`. (Dockerfile shows the same layout;
+  then `java -cp "target/classes;target/deps/*;lib/*" com.observe.ApiServer [port] [host]`. (Dockerfile shows the same
+  layout;
   `:` instead of `;` on non-Windows.)
 - The repo has no `mvnw` and `mvn` may not be on PATH. If Maven reports
   `JAVA_HOME ... not defined correctly`, set `JAVA_HOME` to a JDK 17 (e.g. `C:\Users\Alex\.jdks\corretto-17.0.21`) and

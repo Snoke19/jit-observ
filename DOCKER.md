@@ -15,14 +15,18 @@ server. Use the classpath below instead.
 
 ```bash
 mvn -q compile dependency:copy-dependencies -DoutputDirectory=target/deps
-java -cp "target/classes:target/deps/*" com.observe.ApiServer
+java -cp "target/classes:target/deps/*:lib/*" com.observe.ApiServer
 ```
 
 On Windows use `;` instead of `:`:
 
 ```powershell
-java -cp "target/classes;target/deps/*" com.observe.ApiServer
+java -cp "target/classes;target/deps/*;lib/*" com.observe.ApiServer
 ```
+
+`lib/*` is required. JITWatch is declared with `system` scope, and
+`dependency:copy-dependencies` does not copy system-scope jars into
+`target/deps`, so leaving it out fails at runtime with `NoClassDefFoundError`.
 
 The optional positional arguments are `[port] [host]`; the defaults are `8080`
 and `127.0.0.1`. The server creates `data/jit-observ.db` and
@@ -40,14 +44,23 @@ classes may not resolve and the upload records a warning. JDK sources are still
 added when `includeJdkSources=true` and `src.zip` is found. The supported keys
 are:
 
-| Key                  | Meaning                                                     |
-|----------------------|-------------------------------------------------------------|
-| `projectDirectory`   | Base directory for relative paths; defaults to the log dir  |
-| `classLocations`     | Compiled classes/JARs JITWatch may load (comma-separated)   |
-| `sourceLocations`    | Source directories/JARs for source lookup (comma-separated) |
-| `artifactsDirectory` | Base directory for lambda/class dump directories            |
-| `includeJdkSources`  | Add the JDK's `src.zip` when it can be found                |
-| `jdkHome`            | JDK used to locate `src.zip`; defaults to `java.home`       |
+| Key                  | Meaning                                                                                  |
+|----------------------|------------------------------------------------------------------------------------------|
+| `projectDirectory`   | Base directory for relative paths; defaults to the staged log's directory                |
+| `classLocations`     | Compiled classes/JARs JITWatch may load (comma-separated)                                |
+| `sourceLocations`    | Source directories/JARs for source lookup (comma-separated)                              |
+| `artifactsDirectory` | Base directory for lambda/class dump directories; defaults to the staged log's directory |
+| `includeJdkSources`  | Add the JDK's `src.zip` when it can be found                                             |
+| `jdkHome`            | JDK used to locate `src.zip`; defaults to `java.home`                                    |
+
+Uploaded logs are staged under `java.io.tmpdir/jit-observ-uploads`, and the
+parser derives its default project and artifacts directory from the directory
+of the log it parses. For uploads that is the server's temporary upload
+directory, not the directory the log was produced in, so relative class,
+source and artifact paths do not resolve against the uploading machine.
+Production deployments should set `projectDirectory` to an absolute existing
+path, and set `artifactsDirectory` as well when using the
+`DUMP_LAMBDA_PROXY_CLASS_FILES` / `DUMP_CLASS_FILES` lookup.
 
 For local development, compile first and then set `projectDirectory` to the
 repository root and `classLocations=target/classes`. A configured path that

@@ -415,10 +415,17 @@ classpath first, then start the server:
 
 ```bash
 mvn -q compile dependency:copy-dependencies -DoutputDirectory=target/deps
-java -cp "target/classes:target/deps/*" com.observe.ApiServer 8080 127.0.0.1
+java -cp "target/classes:target/deps/*:lib/*" com.observe.ApiServer 8080 127.0.0.1
 ```
 
-On Windows, use `;` as the classpath separator instead of `:`.
+On Windows, use `;` as the classpath separator instead of `:`:
+
+```powershell
+java -cp "target/classes;target/deps/*;lib/*" com.observe.ApiServer 8080 127.0.0.1
+```
+
+`lib/*` is required: JITWatch is a `system`-scope dependency, and
+`dependency:copy-dependencies` does not copy system-scope jars into `target/deps`.
 
 Javalin uses embedded Jetty; no external application server is required.
 
