@@ -7,9 +7,10 @@ import com.observe.session.repository.SessionRepository;
 import com.observe.session.serialization.JavaReportSerializer;
 import com.observe.shared.StartupReconciliation;
 import com.observe.shared.io.ExclusiveFileLock;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
+import com.observe.shared.persistence.sqlite.SqliteTransactionManager;
 import com.observe.system.HealthController;
 import com.observe.system.HealthService;
 import com.observe.workspace.WorkspaceController;
@@ -45,9 +46,10 @@ public final class ApplicationContext {
                 LiquibaseMigrator.migrate(connection);
             }
 
-            JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+            SqliteTransactionManager transactions = new SqliteTransactionManager(dataSource);
+            JdbcTemplate jdbc = new JdbcTemplate(transactions);
             SessionRepository sessionRepository = new SessionRepository(jdbc);
-            WorkspaceRepository workspaceRepository = new WorkspaceRepository(jdbc, sessionRepository);
+            WorkspaceRepository workspaceRepository = new WorkspaceRepository(jdbc);
             store = SessionFileStore.atPath(storeRoot);
             this.sessionFileStore = store;
             JavaReportSerializer reportSerializer = new JavaReportSerializer();
@@ -55,12 +57,12 @@ public final class ApplicationContext {
             reconcile(sessionRepository, store, reportSerializer);
 
             SessionService sessionService = new SessionService(
-                    reportSerializer,
-                    sessionRepository,
-                    store,
-                    workspaceRepository
+                reportSerializer,
+                sessionRepository,
+                store,
+                workspaceRepository
             );
-            WorkspaceService workspaceService = new WorkspaceService(workspaceRepository, store);
+            WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
 
             this.sessionController = new SessionController(sessionService);
             this.workspaceController = new WorkspaceController(workspaceService);

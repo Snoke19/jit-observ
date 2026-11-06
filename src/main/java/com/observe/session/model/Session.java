@@ -4,6 +4,7 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.time.Instant;
+import java.util.UUID;
 
 @Data
 @Builder
@@ -13,27 +14,29 @@ public class Session {
 
     public enum Status {OK, WARN, ERROR}
 
-    private final String id;
+    private final UUID id;
     private final String name;
     private final State state;
     private final Status status;
     private final Instant createdAt;
 
-    private final String reportPath;
     private final Long reportFileSize;
 
     private final String workspaceId;
 
     public Session failed() {
+        return copy(name, State.FAILED, Status.ERROR, reportFileSize);
+    }
+
+    public Session copy(String name, State state, Status status, Long reportFileSize) {
         return Session.builder()
-                .id(id)
-                .name(name)
-                .createdAt(createdAt)
-            .state(State.FAILED)
-            .status(Status.ERROR)
-                .workspaceId(workspaceId)
-                .reportPath(reportPath)
-                .reportFileSize(reportFileSize)
+            .id(id)
+            .name(name)
+            .createdAt(createdAt)
+            .state(state)
+            .status(status)
+            .workspaceId(workspaceId)
+            .reportFileSize(reportFileSize)
             .build();
     }
 

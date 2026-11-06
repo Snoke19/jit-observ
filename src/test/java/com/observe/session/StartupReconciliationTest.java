@@ -8,9 +8,9 @@ import com.observe.session.model.Session;
 import com.observe.session.repository.SessionRepository;
 import com.observe.session.serialization.ReportSerializer;
 import com.observe.shared.StartupReconciliation;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -44,6 +44,7 @@ class StartupReconciliationTest {
 
     private static final class StubSerializer implements ReportSerializer {
         boolean failReads;
+        int reads;
 
         @Override
         public void write(AnalysisReport report, OutputStream out) throws IOException {
@@ -52,6 +53,7 @@ class StartupReconciliationTest {
 
         @Override
         public AnalysisReport read(InputStream in) throws IOException {
+            reads++;
             if (failReads) {
                 throw new IOException("corrupt report");
             }
@@ -61,7 +63,7 @@ class StartupReconciliationTest {
 
     private Session buildSession() {
         return Session.builder()
-            .id(UUID.randomUUID().toString())
+            .id(UUID.randomUUID())
             .name("session")
             .createdAt(Instant.now())
             .state(Session.State.PENDING)
@@ -77,11 +79,13 @@ class StartupReconciliationTest {
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessions = new SessionRepository(jdbc);
-        WorkspaceRepository workspaces = new WorkspaceRepository(jdbc, sessions);
+        WorkspaceRepository workspaces = new WorkspaceRepository(jdbc);
         store = SessionFileStore.atPath(tempDir.resolve("store"));
         serializer = new StubSerializer();
 
-        Workspace workspace = workspaces.save("test-workspace", null).orElseThrow();
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = workspaces.save(Workspace.of(id, "test-workspace", null, now));
         workspaceId = workspace.id().toString();
     }
 
@@ -100,7 +104,7 @@ class StartupReconciliationTest {
         Session pending = buildSession();
         sessions.save(pending, workspaceId).orElseThrow();
         Session done = Session.builder()
-            .id(pending.getId())
+            .id(UUID.fromString(pending.getId().toString()))
             .name(pending.getName())
             .createdAt(pending.getCreatedAt())
             .state(Session.State.DONE)
@@ -112,6 +116,17 @@ class StartupReconciliationTest {
 
     private StartupReconciliation reconciliation() {
         return new StartupReconciliation(sessions, store, serializer);
+    }
+
+    private void markDoneWithReportSize(Session session) {
+        sessions.update(Session.builder()
+            .id(session.getId())
+            .name(session.getName())
+            .createdAt(session.getCreatedAt())
+            .state(Session.State.DONE)
+            .status(Session.Status.OK)
+            .reportFileSize((long) 3)
+            .build()).orElseThrow();
     }
 
     @Test
@@ -133,19 +148,19 @@ class StartupReconciliationTest {
     void test_temp_files_are_removed() throws IOException {
         Session session = saveDoneSession();
         store.write(
-            session.getId(),
+            session.getId().toString(),
             FileSlot.REPORT,
             out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
         );
-        Path tmp = store.root().resolve(session.getId()).resolve("report-12345.tmp");
+        Path tmp = store.root().resolve(session.getId().toString()).resolve("report-12345.tmp");
         Files.createFile(tmp);
 
         StartupReconciliation.Report report = reconciliation().run();
 
         assertThat(Files.exists(tmp)).isFalse();
-        assertThat(store.find(session.getId(), FileSlot.REPORT)).isPresent();
+        assertThat(store.find(session.getId().toString(), FileSlot.REPORT)).isPresent();
         assertThat(report.tempFilesRemoved()).isEqualTo(1);
-        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow().getState())
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow().getState())
             .isEqualTo(Session.State.DONE);
     }
 
@@ -156,27 +171,30 @@ class StartupReconciliationTest {
 
         StartupReconciliation.Report report = reconciliation().run();
 
-        Session repaired = sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session repaired = sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(repaired.getState()).isEqualTo(Session.State.FAILED);
         assertThat(repaired.getStatus()).isEqualTo(Session.Status.ERROR);
         assertThat(report.sessionsMarkedFailed()).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("DONE session with a corrupt report file is marked FAILED")
+    @DisplayName("DONE session with a corrupt report file of matching stored size is marked FAILED")
     void test_done_with_corrupt_file_is_marked_failed() throws IOException {
         serializer.failReads = true;
         Session session = saveDoneSession();
-        Path dir = store.root().resolve(session.getId());
+        Path dir = store.root().resolve(session.getId().toString());
         Files.createDirectories(dir);
         Files.write(dir.resolve("report.ser"), new byte[]{9, 9, 9});
+        markDoneWithReportSize(session);
 
         StartupReconciliation.Report report = reconciliation().run();
 
-        Session repaired = sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        assertThat(serializer.reads).isEqualTo(1);
+        Session repaired = sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(repaired.getState()).isEqualTo(Session.State.FAILED);
         assertThat(repaired.getStatus()).isEqualTo(Session.Status.ERROR);
         assertThat(report.sessionsMarkedFailed()).isEqualTo(1);
+        assertThat(store.find(session.getId().toString(), FileSlot.REPORT)).isEmpty();
     }
 
     @Test
@@ -184,14 +202,14 @@ class StartupReconciliationTest {
     void test_done_with_valid_report_is_untouched() throws IOException {
         Session session = saveDoneSession();
         store.write(
-            session.getId(),
+            session.getId().toString(),
             FileSlot.REPORT,
             out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
         );
 
         StartupReconciliation.Report report = reconciliation().run();
 
-        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow().getState())
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow().getState())
             .isEqualTo(Session.State.DONE);
         assertThat(report).isEqualTo(new StartupReconciliation.Report(1, 0, 0, 0));
     }
@@ -201,7 +219,7 @@ class StartupReconciliationTest {
     void test_running_session_is_marked_failed() {
         Session session = savePendingSession();
         sessions.update(Session.builder()
-            .id(session.getId())
+            .id(UUID.fromString(session.getId().toString()))
             .name(session.getName())
             .createdAt(session.getCreatedAt())
             .state(Session.State.RUNNING)
@@ -209,7 +227,7 @@ class StartupReconciliationTest {
 
         StartupReconciliation.Report report = reconciliation().run();
 
-        Session repaired = sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session repaired = sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(repaired.getState()).isEqualTo(Session.State.FAILED);
         assertThat(repaired.getStatus()).isEqualTo(Session.Status.ERROR);
         assertThat(report.sessionsMarkedFailed()).isEqualTo(1);
@@ -220,15 +238,15 @@ class StartupReconciliationTest {
     void test_stray_file_of_pending_session_is_removed() throws IOException {
         Session session = savePendingSession();
         store.write(
-            session.getId(),
+            session.getId().toString(),
             FileSlot.REPORT,
             out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
         );
 
         StartupReconciliation.Report report = reconciliation().run();
 
-        assertThat(store.find(session.getId(), FileSlot.REPORT)).isEmpty();
-        assertThat(sessions.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow().getState())
+        assertThat(store.find(session.getId().toString(), FileSlot.REPORT)).isEmpty();
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow().getState())
             .isEqualTo(Session.State.PENDING);
         assertThat(report.sessionsMarkedFailed()).isZero();
     }

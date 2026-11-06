@@ -13,7 +13,7 @@ import java.util.List;
  * file that is not tied to a specific compilation, class or tag — the log's
  * identity, the environment it was produced in, and how cleanly it parsed.
  *
- * <p>Populated by {@code JitReportBuilder.buildParserInfo(...)} after the log has
+ * <p>Populated by {@code ParserInfoExtractor.buildParserInfo(...)} after the log has
  * been parsed. Three sources feed it:</p>
  * <ul>
  *   <li>the {@code ILogParser} itself — VM command, parse-error flag, hidden-class
@@ -124,7 +124,7 @@ public class ParserInfo implements Serializable {
     /**
      * Errors reported by the {@code ILogParseErrorListener} while parsing, one
      * {@code "title: body"} string per error. Collected during parsing and handed
-     * to {@code JitReportBuilder.buildParserInfo(path, parseErrors, logMessages)}.
+     * to {@code ParserInfoExtractor.buildParserInfo(path, parseErrors, logMessages)}.
      * Empty when the log parsed cleanly.
      */
     private final List<String> parseErrors = new ArrayList<>();

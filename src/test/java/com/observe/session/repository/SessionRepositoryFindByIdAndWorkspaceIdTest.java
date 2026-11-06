@@ -1,9 +1,9 @@
 package com.observe.session.repository;
 
 import com.observe.session.model.Session;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeAll;
@@ -49,33 +49,33 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessionRepository = new SessionRepository(jdbc);
 
-        Workspace workspace = new WorkspaceRepository(jdbc, sessionRepository)
-            .save("test-workspace", "desc")
-            .orElseThrow();
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = new WorkspaceRepository(jdbc).save(Workspace.of(id, "test-workspace", "desc", now));
         workspaceId = workspace.id().toString();
     }
 
     private Session.SessionBuilder newPendingSession() {
         return Session.builder()
-            .id(UUID.randomUUID().toString())
+            .id(UUID.randomUUID())
             .name("test-session")
             .createdAt(Instant.now())
-                .state(Session.State.PENDING);
+            .state(Session.State.PENDING);
     }
 
     @Test
     void test_returns_empty_for_session_of_other_workspace() {
-        String otherWorkspaceId = new WorkspaceRepository(
-            new JdbcTemplate(dataSource), sessionRepository)
-            .save("other", "desc")
-            .orElseThrow()
-            .id()
-            .toString();
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        String otherWorkspaceId = new WorkspaceRepository(new JdbcTemplate(dataSource))
+            .save(Workspace.of(id, "other", "desc", now))
+            .id().toString();
 
         Session session = newPendingSession().build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId(), otherWorkspaceId)).isEmpty();
+        assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), otherWorkspaceId)).isEmpty();
     }
 
     @Test
@@ -88,7 +88,7 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
         Session session = newPendingSession().build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId(), UUID.randomUUID().toString())).isEmpty();
+        assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), UUID.randomUUID().toString())).isEmpty();
     }
 
     @Test
@@ -111,12 +111,11 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
             .name("my-session")
             .createdAt(Instant.parse("2026-01-01T10:00:00Z"))
             .status(Session.Status.WARN)
-            .reportPath("/reports/r.pb")
-                .reportFileSize(1024L)
+            .reportFileSize(1024L)
             .build();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId).orElseThrow();
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
 
         assertThat(loaded.getId()).isEqualTo(session.getId());
         assertThat(loaded.getName()).isEqualTo("my-session");
@@ -124,7 +123,6 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
         assertThat(loaded.getState()).isEqualTo(Session.State.PENDING);
         assertThat(loaded.getStatus()).isEqualTo(Session.Status.WARN);
         assertThat(loaded.getCreatedAt()).isEqualTo(Instant.parse("2026-01-01T10:00:00Z"));
-        assertThat(loaded.getReportPath()).isEqualTo("/reports/r.pb");
         assertThat(loaded.getReportFileSize()).isEqualTo(1024L);
     }
 
@@ -135,7 +133,7 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
         sessionRepository.save(first, workspaceId).orElseThrow();
         sessionRepository.save(second, workspaceId).orElseThrow();
 
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(second.getId(), workspaceId).orElseThrow();
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(second.getId().toString(), workspaceId).orElseThrow();
 
         assertThat(loaded.getId()).isEqualTo(second.getId());
     }

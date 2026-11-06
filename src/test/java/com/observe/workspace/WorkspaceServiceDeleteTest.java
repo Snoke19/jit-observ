@@ -1,0 +1,217 @@
+package com.observe.workspace;
+
+import com.observe.exception.WorkspaceMissingException;
+import com.observe.session.SessionService;
+import com.observe.session.file_store.SessionFileStore;
+import com.observe.session.model.Session;
+import com.observe.session.repository.SessionRepository;
+import com.observe.session.serialization.ReportSerializer;
+import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
+import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
+import com.observe.shared.persistence.sqlite.SqliteDataSource;
+import com.observe.shared.persistence.sqlite.SqliteTransactionManager;
+import com.observe.workspace.dto.WorkspaceDto;
+import com.observe.workspace.model.Workspace;
+import com.observe.workspace.repository.WorkspaceRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
+
+@DisplayName("WorkspaceService.deleteById")
+class WorkspaceServiceDeleteTest {
+
+    @TempDir
+    private Path tempDir;
+
+    private SqliteDataSource dataSource;
+    private WorkspaceRepository workspaces;
+    private SessionRepository sessions;
+    private SessionFileStore store;
+    private WorkspaceService service;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
+        try (Connection connection = dataSource.openConnection()) {
+            LiquibaseMigrator.migrate(connection);
+        }
+
+        SqliteTransactionManager transactions = new SqliteTransactionManager(dataSource);
+        JdbcTemplate jdbc = new JdbcTemplate(transactions);
+        workspaces = new WorkspaceRepository(jdbc);
+        sessions = new SessionRepository(jdbc);
+        store = mock(SessionFileStore.class);
+        service = new WorkspaceService(store, transactions, workspaces);
+    }
+
+    @Test
+    @DisplayName("removes the workspace and its sessions, then deletes each session's files")
+    void deletes_rows_then_files() {
+
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = workspaces.save(Workspace.of(id, "ws", null, now));
+        String workspaceId = workspace.id().toString();
+        String first = saveSession(workspaceId);
+        String second = saveSession(workspaceId);
+
+        service.deleteById(workspaceId);
+
+        assertThat(workspaces.findById(workspaceId)).isEmpty();
+        assertThat(sessions.findByIdAndWorkspaceId(first, workspaceId)).isEmpty();
+        assertThat(sessions.findByIdAndWorkspaceId(second, workspaceId)).isEmpty();
+        verify(store).delete(first);
+        verify(store).delete(second);
+        verifyNoMoreInteractions(store);
+    }
+
+    @Test
+    @DisplayName("updates a workspace when its UUID path parameter is uppercase")
+    void updates_workspace_with_uppercase_uuid() {
+        Workspace saved = workspaces.save(Workspace.of(UUID.randomUUID(), "ws", null, Instant.now()));
+
+        Optional<WorkspaceDto> result = service.update(saved.id().toString().toUpperCase(), "renamed", null);
+
+        assertThat(result).isPresent();
+        assertThat(result.orElseThrow().id()).isEqualTo(saved.id());
+        assertThat(result.orElseThrow().name()).isEqualTo("renamed");
+    }
+
+    @Test
+    @DisplayName("deletes a workspace when its UUID path parameter is uppercase")
+    void deletes_workspace_with_uppercase_uuid() {
+        Workspace saved = workspaces.save(Workspace.of(UUID.randomUUID(), "ws", null, Instant.now()));
+
+        service.deleteById(saved.id().toString().toUpperCase());
+
+        assertThat(workspaces.findById(saved.id().toString())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("session files are removed only after the workspace delete has committed")
+    void files_are_removed_only_after_commit() {
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = workspaces.save(Workspace.of(id, "ws", null, now));
+        String workspaceId = workspace.id().toString();
+        saveSession(workspaceId);
+        saveSession(workspaceId);
+
+        JdbcTemplate otherConnection = new JdbcTemplate(dataSource);
+        List<Boolean> workspaceVisibleDuringCleanup = new ArrayList<>();
+        doAnswer(invocation -> {
+            workspaceVisibleDuringCleanup.add(
+                otherConnection.queryForOptional(
+                    "SELECT id FROM workspaces WHERE id = ?",
+                    ps -> ps.setString(1, workspaceId),
+                    rs -> rs.getString("id")
+                ).isPresent());
+            return null;
+        }).when(store).delete(anyString());
+
+        service.deleteById(workspaceId);
+
+        assertThat(workspaceVisibleDuringCleanup).containsExactly(false, false);
+    }
+
+    @Test
+    @DisplayName("a rolled-back delete leaves the workspace, its sessions and their files untouched")
+    void rollback_does_not_touch_files() throws Exception {
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = workspaces.save(Workspace.of(id, "ws", null, now));
+        String workspaceId = workspace.id().toString();
+        String sessionId = saveSession(workspaceId);
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_workspace_delete BEFORE DELETE ON workspaces "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated delete failure'); END");
+        }
+
+        assertThatThrownBy(() -> service.deleteById(workspaceId)).isInstanceOf(JdbcException.class);
+
+        verifyNoInteractions(store);
+        assertThat(workspaces.findById(workspaceId)).isPresent();
+        assertThat(sessions.findByIdAndWorkspaceId(sessionId, workspaceId)).isPresent();
+    }
+
+    @Test
+    @DisplayName("an unknown workspace returns false and touches no files")
+    void unknown_workspace_returns_false() {
+        assertThatThrownBy(() -> service.deleteById(UUID.randomUUID().toString()))
+            .isInstanceOf(WorkspaceMissingException.class)
+            .hasMessageContaining("Workspace not found:");
+
+        verifyNoInteractions(store);
+    }
+
+    @Test
+    @DisplayName("a racing session creation is either deleted with the workspace or rejected")
+    void concurrent_session_creation_does_not_leave_an_orphan() throws Exception {
+        Workspace workspace = workspaces.save(Workspace.of(UUID.randomUUID(), "racing", null, Instant.now()));
+        String workspaceId = workspace.id().toString();
+        SessionService sessionService = new SessionService(
+            mock(ReportSerializer.class),
+            sessions,
+            store,
+            workspaces
+        );
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Optional<Session>> creation = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timed out waiting to race");
+                return sessionService.create(workspaceId);
+            });
+            Future<?> deletion = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timed out waiting to race");
+                service.deleteById(workspaceId);
+                return null;
+            });
+
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            Optional<Session> created = creation.get(10, TimeUnit.SECONDS);
+            deletion.get(10, TimeUnit.SECONDS);
+
+            assertThat(workspaces.findById(workspaceId)).isEmpty();
+            assertThat(sessions.findByWorkspaceId(workspaceId)).isEmpty();
+            created.ifPresent(session -> verify(store).delete(session.getId().toString()));
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    private String saveSession(String workspaceId) {
+        Session session = Session.builder()
+            .id(UUID.randomUUID())
+            .name("session")
+            .createdAt(Instant.now())
+            .state(Session.State.PENDING)
+            .build();
+        sessions.save(session, workspaceId).orElseThrow();
+        return session.getId().toString();
+    }
+}

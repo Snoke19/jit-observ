@@ -1,9 +1,9 @@
 package com.observe.session.repository;
 
 import com.observe.session.model.Session;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
 import com.observe.workspace.model.Workspace;
 import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeAll;
@@ -49,15 +49,15 @@ public class SessionRepositoryDeleteByIdAndWorkspaceIdTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         sessionRepository = new SessionRepository(jdbc);
 
-        Workspace workspace = new WorkspaceRepository(jdbc, sessionRepository)
-            .save("test-workspace", "desc")
-            .orElseThrow();
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = new WorkspaceRepository(jdbc).save(Workspace.of(id, "test-workspace", "desc", now));
         workspaceId = workspace.id().toString();
     }
 
     private Session newPendingSession() {
         return Session.builder()
-            .id(UUID.randomUUID().toString())
+            .id(UUID.randomUUID())
             .name("test-session")
             .createdAt(Instant.now())
             .state(Session.State.PENDING)
@@ -69,24 +69,24 @@ public class SessionRepositoryDeleteByIdAndWorkspaceIdTest {
         Session session = newPendingSession();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        assertThat(sessionRepository.deleteByIdAndWorkspaceId(session.getId(), workspaceId)).isTrue();
-        assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId)).isEmpty();
+        assertThat(sessionRepository.deleteByIdAndWorkspaceId(session.getId().toString(), workspaceId)).isTrue();
+        assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId)).isEmpty();
     }
 
     @Test
     void test_does_not_remove_session_of_other_workspace() {
-        String otherWorkspaceId = new WorkspaceRepository(
-            new JdbcTemplate(dataSource), sessionRepository)
-            .save("other", "desc")
-            .orElseThrow()
-            .id()
-            .toString();
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        String otherWorkspaceId = new WorkspaceRepository(new JdbcTemplate(dataSource))
+            .save(Workspace.of(id, "other", "desc", now))
+            .id().toString();
 
         Session session = newPendingSession();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        assertThat(sessionRepository.deleteByIdAndWorkspaceId(session.getId(), otherWorkspaceId)).isFalse();
-        assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId)).isPresent();
+        assertThat(sessionRepository.deleteByIdAndWorkspaceId(session.getId().toString(), otherWorkspaceId)).isFalse();
+        assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId)).isPresent();
     }
 
     @Test
@@ -99,8 +99,8 @@ public class SessionRepositoryDeleteByIdAndWorkspaceIdTest {
         Session session = newPendingSession();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        assertThat(sessionRepository.deleteByIdAndWorkspaceId(session.getId(), UUID.randomUUID().toString())).isFalse();
-        assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId(), workspaceId)).isPresent();
+        assertThat(sessionRepository.deleteByIdAndWorkspaceId(session.getId().toString(), UUID.randomUUID().toString())).isFalse();
+        assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId)).isPresent();
     }
 
     @Test
@@ -124,10 +124,10 @@ public class SessionRepositoryDeleteByIdAndWorkspaceIdTest {
         sessionRepository.save(first, workspaceId).orElseThrow();
         sessionRepository.save(second, workspaceId).orElseThrow();
 
-        sessionRepository.deleteByIdAndWorkspaceId(first.getId(), workspaceId);
+        sessionRepository.deleteByIdAndWorkspaceId(first.getId().toString(), workspaceId);
 
-        assertThat(sessionRepository.findByIdAndWorkspaceId(first.getId(), workspaceId)).isEmpty();
-        assertThat(sessionRepository.findByIdAndWorkspaceId(second.getId(), workspaceId)).isPresent();
+        assertThat(sessionRepository.findByIdAndWorkspaceId(first.getId().toString(), workspaceId)).isEmpty();
+        assertThat(sessionRepository.findByIdAndWorkspaceId(second.getId().toString(), workspaceId)).isPresent();
     }
 
     @Test
@@ -135,8 +135,8 @@ public class SessionRepositoryDeleteByIdAndWorkspaceIdTest {
         Session session = newPendingSession();
         sessionRepository.save(session, workspaceId).orElseThrow();
 
-        sessionRepository.deleteByIdAndWorkspaceId(session.getId(), workspaceId);
+        sessionRepository.deleteByIdAndWorkspaceId(session.getId().toString(), workspaceId);
 
-        assertThat(sessionRepository.deleteByIdAndWorkspaceId(session.getId(), workspaceId)).isFalse();
+        assertThat(sessionRepository.deleteByIdAndWorkspaceId(session.getId().toString(), workspaceId)).isFalse();
     }
 }

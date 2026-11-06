@@ -25,7 +25,6 @@ currently contains `ParserInfo`, including:
 - parsed classpath locations;
 - parse errors and parser messages;
 - hidden-class warnings;
-- hsdis/disassembler availability;
 - HotSpot split-log header information;
 - header, class-loader, compilation, and assembly line counts.
 
@@ -81,7 +80,7 @@ SessionService
         |
         +---- parse with JITWatch
         |
-        +---- build ReportRunner / ParserInfo
+        +---- build AnalysisReport / ParserInfo
         |
         +---- serialize report to Java object file
         |
@@ -195,7 +194,8 @@ Current API validation includes:
 - workspace names are limited to 128 characters;
 - workspace names are unique by exact trimmed value;
 - workspace descriptions are optional and limited to 1024 characters;
-- upload filenames are limited to 255 characters;
+- upload filenames are limited to 255 characters and must not contain control characters;
+- UUID path ids are matched case-insensitively;
 - malformed path identifiers result in `404`;
 - the multipart upload must contain the `log` part.
 
@@ -268,7 +268,7 @@ SQLite stores application metadata, including:
 - workspace/session ownership;
 - session state and status;
 - timestamps;
-- persisted report metadata such as report path and size.
+- persisted report size.
 
 The default database path is:
 
@@ -277,6 +277,23 @@ data/jit-observ.db
 ```
 
 The schema is managed with **Liquibase 5.0.4**.
+
+### Transactions
+
+Services mark transaction boundaries explicitly through `com.observe.shared.transaction.TransactionManager`:
+
+```java
+transactionManager.executeWithoutResult(() -> workspaceRepository.deleteById(workspaceId));
+```
+
+- Work runs on one SQLite connection. Commit happens when the work returns normally, and rollback when it throws.
+- Repositories and services never open or commit connections. The JDBC template uses the connection of the current
+  transaction automatically.
+- Propagation is `REQUIRED` only. Nested work joins the active transaction. If nested work fails, the transaction is
+  marked rollback-only, so it cannot commit even if the caller catches the failure.
+- Transactions use `BEGIN IMMEDIATE`, so a transaction takes the write lock when it starts and avoids `SQLITE_BUSY`
+  when it upgrades from a read to a write.
+- Filesystem work never runs inside a transaction.
 
 ### Filesystem
 
@@ -330,7 +347,9 @@ report data.
 
 Session deletion removes the database row first and then performs best-effort filesystem cleanup.
 
-Workspace deletion removes its database data and associated session storage according to the workspace store lifecycle.
+Workspace deletion reads the workspace's session IDs and deletes the workspace row in one SQLite transaction. Session
+files are removed only after that transaction commits, using best-effort filesystem cleanup. A failed delete rolls back
+and leaves the files in place.
 
 ### Startup reconciliation
 
@@ -391,11 +410,22 @@ Default bare-metal configuration:
 - database: `data/jit-observ.db`;
 - report root: `data/workspaces/`.
 
-The host and port can be supplied as positional arguments:
+The host and port can be supplied as positional arguments. Build the dependency
+classpath first, then start the server:
 
 ```bash
-java -cp "target/classes:$(cat target/cp.txt)" com.observe.ApiServer 8080 127.0.0.1
+mvn -q compile dependency:copy-dependencies -DoutputDirectory=target/deps
+java -cp "target/classes:target/deps/*:lib/*" com.observe.ApiServer 8080 127.0.0.1
 ```
+
+On Windows, use `;` as the classpath separator instead of `:`:
+
+```powershell
+java -cp "target/classes;target/deps/*;lib/*" com.observe.ApiServer 8080 127.0.0.1
+```
+
+`lib/*` is required: JITWatch is a `system`-scope dependency, and
+`dependency:copy-dependencies` does not copy system-scope jars into `target/deps`.
 
 Javalin uses embedded Jetty; no external application server is required.
 

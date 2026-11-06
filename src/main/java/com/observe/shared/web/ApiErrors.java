@@ -1,7 +1,8 @@
 package com.observe.shared.web;
 
 import com.observe.exception.*;
-import com.observe.shared.persistence.sqlite.statement.RepositoryException;
+import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.transaction.TransactionException;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
 import jakarta.servlet.ServletException;
@@ -26,7 +27,8 @@ public final class ApiErrors {
         routes.exception(NotPendingException.class, ApiErrors::handleNotPending);
         routes.exception(InvalidLogFileException.class, ApiErrors::handleInvalidLog);
         routes.exception(StorageFailedException.class, ApiErrors::handleStorageFailed);
-        routes.exception(RepositoryException.class, ApiErrors::handleRepositoryException);
+        routes.exception(JdbcException.class, ApiErrors::handleJdbcException);
+        routes.exception(TransactionException.class, ApiErrors::handleTransactionException);
         routes.exception(IllegalArgumentException.class, ApiErrors::handleIllegalArgument);
         routes.exception(ServletException.class, ApiErrors::handleServletException);
         routes.exception(Exception.class, ApiErrors::handleGenericException);
@@ -57,7 +59,7 @@ public final class ApiErrors {
         serverError(ctx, STORAGE_ERROR, "Storage operation failed");
     }
 
-    static void handleRepositoryException(RepositoryException e, Context ctx) {
+    static void handleJdbcException(JdbcException e, Context ctx) {
         if (isUniqueViolation(e)) {
             log.warn("Repository conflict [WORKSPACE_NAME_CONFLICT]: {}", e.getMessage(), e);
             conflict(ctx);
@@ -65,6 +67,11 @@ public final class ApiErrors {
             log.error("Repository failure [STORAGE_ERROR]", e);
             serverError(ctx, STORAGE_ERROR, "Storage operation failed");
         }
+    }
+
+    static void handleTransactionException(TransactionException e, Context ctx) {
+        log.error("Transaction failure [STORAGE_ERROR]: {}", e.getMessage(), e);
+        serverError(ctx, STORAGE_ERROR, "Storage operation failed");
     }
 
     static void handleIllegalArgument(IllegalArgumentException e, Context ctx) {

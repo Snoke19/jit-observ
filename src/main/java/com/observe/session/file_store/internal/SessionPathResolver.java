@@ -32,7 +32,4 @@ public record SessionPathResolver(Path root) {
         return sessionDir(sessionId).resolve(slot.filename());
     }
 
-    public String relativePath(String sessionId, FileSlot slot) {
-        return root.relativize(slotFile(sessionId, slot)).toString();
-    }
 }

@@ -1,7 +1,8 @@
 package com.observe.session.repository;
 
 import com.observe.session.model.Session;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
+import com.observe.shared.persistence.jdbc.StatementBinder;
 import lombok.extern.slf4j.Slf4j;
 
 import java.sql.PreparedStatement;
@@ -12,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 import static com.observe.session.repository.SessionSQL.*;
 
@@ -25,22 +27,12 @@ public final class SessionRepository {
     }
 
     public Optional<Session> save(Session session, String workspaceId) {
-        Objects.requireNonNull(session, "session");
-        Objects.requireNonNull(workspaceId, "workspaceId");
-        Objects.requireNonNull(session.getId(), "session.id");
-        Objects.requireNonNull(session.getState(), "session.state");
-        Objects.requireNonNull(session.getCreatedAt(), "session.createdAt");
+        validateForSave(session, workspaceId);
 
-        int affected = jdbcTemplate.update(INSERT, ps -> {
-            ps.setString(1, session.getId());
-            ps.setString(2, session.getName());
-            ps.setString(3, workspaceId);
-            ps.setString(4, session.getState().name());
-            ps.setString(5, enumName(session.getStatus()));
-            ps.setLong(6, session.getCreatedAt().toEpochMilli());
-            ps.setString(7, session.getReportPath());
-            setLong(ps, 8, session.getReportFileSize());
-        });
+        int affected = jdbcTemplate.update(
+            INSERT,
+            insertBinder(session, workspaceId)
+        );
 
         if (affected != 1) {
             log.error("Failed to save session: expected 1 row, got {} (workspaceId={}, sessionId={})", affected, workspaceId, session.getId());
@@ -48,24 +40,13 @@ public final class SessionRepository {
         }
 
         log.debug("Session saved: workspaceId={}, sessionId={}", workspaceId, session.getId());
-
         return Optional.of(session);
     }
 
     public Optional<Session> update(Session session) {
-        Objects.requireNonNull(session, "session");
-        Objects.requireNonNull(session.getId(), "session.id");
-        Objects.requireNonNull(session.getState(), "session.state");
+        validateForUpdate(session);
 
-        int affected = jdbcTemplate.update(UPDATE, ps -> {
-            ps.setString(1, session.getName());
-            ps.setString(2, session.getState().name());
-            ps.setString(3, enumName(session.getStatus()));
-            ps.setString(4, session.getReportPath());
-            setLong(ps, 5, session.getReportFileSize());
-            ps.setString(6, session.getId());
-        });
-
+        int affected = jdbcTemplate.update(UPDATE, updateBinder(session));
         if (affected == 0) {
             log.debug("Session not found for update: sessionId={}", session.getId());
             return Optional.empty();
@@ -75,78 +56,54 @@ public final class SessionRepository {
         return Optional.of(session);
     }
 
-    /**
-     * Atomically moves a {@code PENDING} or {@code FAILED} session to
-     * {@code RUNNING}. The conditional single-statement update guarantees that
-     * only one concurrent upload can claim the session.
-     *
-     * @return true when this caller won the claim
-     */
     public boolean claimForProcessing(String sessionId, String workspaceId) {
-        Objects.requireNonNull(sessionId, "sessionId");
-        Objects.requireNonNull(workspaceId, "workspaceId");
+        validateIds(sessionId, workspaceId);
 
-        int affected = jdbcTemplate.update(CLAIM_FOR_PROCESSING, ps -> {
-            ps.setString(1, sessionId);
-            ps.setString(2, workspaceId);
-        });
-
+        int affected = jdbcTemplate.update(CLAIM_FOR_PROCESSING, workspaceSessionBinder(sessionId, workspaceId));
         log.debug("Session claim: sessionId={}, workspaceId={}, claimed={}", sessionId, workspaceId, affected == 1);
         return affected == 1;
     }
 
     public Optional<Session> findByIdAndWorkspaceId(String sessionId, String workspaceId) {
-        Objects.requireNonNull(sessionId, "sessionId");
-        Objects.requireNonNull(workspaceId, "workspaceId");
-        log.debug("Finding session by id and workspace: sessionId={}, workspaceId={}", sessionId, workspaceId);
+        validateIds(sessionId, workspaceId);
 
-        Optional<Session> result = jdbcTemplate.query(
-            GET_BY_ID_AND_WORKSPACE,
-            ps -> {
-                ps.setString(1, sessionId);
-                ps.setString(2, workspaceId);
-            },
-            rs -> rs.next() ? map(rs) : null);
+        Optional<Session> result = jdbcTemplate.queryForOptional(
+            GET_BY_ID_AND_WORKSPACE, workspaceSessionBinder(sessionId, workspaceId), this::map
+        );
 
         result.ifPresentOrElse(
-            s -> log.debug("Session loaded: id={}, state={}", s.getId(), s.getState()),
+            session -> log.debug("Session loaded: id={}, state={}", session.getId(), session.getState()),
             () -> log.debug("Session not found in workspace: sessionId={}, workspaceId={}", sessionId, workspaceId)
         );
+
         return result;
     }
 
     public List<Session> findByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
-        log.debug("Finding sessions for workspace: {}", workspaceId);
 
         List<Session> sessions = jdbcTemplate.queryForList(
-            GET_BY_WORKSPACE,
-            ps -> ps.setString(1, workspaceId),
-            this::map);
-
+            GET_BY_WORKSPACE, ps -> ps.setString(1, workspaceId), this::map
+        );
         log.debug("Loaded {} session(s) for workspace {}", sessions.size(), workspaceId);
         return sessions;
     }
 
     public List<Session> findAll() {
-        log.debug("Finding all sessions");
-
-        List<Session> sessions = jdbcTemplate.queryForList(GET_ALL, ps -> {
-        }, this::map);
-
+        List<Session> sessions = jdbcTemplate.queryForList(
+            GET_ALL,
+            ps -> {
+            },
+            this::map
+        );
         log.debug("Loaded {} session(s)", sessions.size());
         return sessions;
     }
 
     public boolean deleteByIdAndWorkspaceId(String sessionId, String workspaceId) {
-        Objects.requireNonNull(sessionId, "sessionId");
-        Objects.requireNonNull(workspaceId, "workspaceId");
+        validateIds(sessionId, workspaceId);
 
-        int affected = jdbcTemplate.update(DELETE_BY_ID_AND_WORKSPACE, ps -> {
-            ps.setString(1, sessionId);
-            ps.setString(2, workspaceId);
-        });
-
+        int affected = jdbcTemplate.update(DELETE_BY_ID_AND_WORKSPACE, workspaceSessionBinder(sessionId, workspaceId));
         if (affected == 0) {
             log.debug("Session not found for delete: sessionId={}, workspaceId={}", sessionId, workspaceId);
             return false;
@@ -156,16 +113,63 @@ public final class SessionRepository {
         return true;
     }
 
+    private static void validateForSave(Session session, String workspaceId) {
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        Objects.requireNonNull(session.getId(), "session.id");
+        Objects.requireNonNull(session.getState(), "session.state");
+        Objects.requireNonNull(session.getCreatedAt(), "session.createdAt");
+    }
+
+    private static void validateForUpdate(Session session) {
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(session.getId(), "session.id");
+        Objects.requireNonNull(session.getState(), "session.state");
+    }
+
+    private static void validateIds(String sessionId, String workspaceId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(workspaceId, "workspaceId");
+    }
+
+    private static StatementBinder insertBinder(Session session, String workspaceId) {
+        return ps -> {
+            ps.setString(1, session.getId().toString());
+            ps.setString(2, session.getName());
+            ps.setString(3, workspaceId);
+            ps.setString(4, session.getState().name());
+            ps.setString(5, enumName(session.getStatus()));
+            ps.setLong(6, session.getCreatedAt().toEpochMilli());
+            setLong(ps, 7, session.getReportFileSize());
+        };
+    }
+
+    private static StatementBinder updateBinder(Session session) {
+        return ps -> {
+            ps.setString(1, session.getName());
+            ps.setString(2, session.getState().name());
+            ps.setString(3, enumName(session.getStatus()));
+            setLong(ps, 4, session.getReportFileSize());
+            ps.setString(5, session.getId().toString());
+        };
+    }
+
+    private static StatementBinder workspaceSessionBinder(String sessionId, String workspaceId) {
+        return ps -> {
+            ps.setString(1, sessionId);
+            ps.setString(2, workspaceId);
+        };
+    }
+
     private Session map(ResultSet rs) throws SQLException {
         return Session.builder()
-            .id(rs.getString("id"))
+            .id(UUID.fromString(rs.getString("id")))
             .name(rs.getString("name"))
             .workspaceId(rs.getString("workspace_id"))
             .state(Session.State.valueOf(rs.getString("state")))
             .status(parseStatus(rs.getString("status")))
             .createdAt(Instant.ofEpochMilli(rs.getLong("created_at")))
-            .reportPath(rs.getString("report_path"))
-                .reportFileSize(getReportSize(rs))
+            .reportFileSize(getReportSize(rs))
             .build();
     }
 

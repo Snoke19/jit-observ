@@ -20,7 +20,8 @@ mvn -q -DskipTests compile
 - `mvn package` produces a jar **without** `Main-Class`; `java -jar` will not
   start it. Run from a classpath instead:
   `mvn -q compile dependency:copy-dependencies -DoutputDirectory=target/deps`
-  then `java -cp "target/classes;target/deps/*" com.observe.ApiServer [port] [host]`. (Dockerfile shows the same layout;
+  then `java -cp "target/classes;target/deps/*;lib/*" com.observe.ApiServer [port] [host]`. (Dockerfile shows the same
+  layout;
   `:` instead of `;` on non-Windows.)
 - The repo has no `mvnw` and `mvn` may not be on PATH. If Maven reports
   `JAVA_HOME ... not defined correctly`, set `JAVA_HOME` to a JDK 17 (e.g. `C:\Users\Alex\.jdks\corretto-17.0.21`) and
@@ -32,12 +33,12 @@ mvn -q -DskipTests compile
 ## Environment and config gotchas
 
 - `src/main/resources/application.properties` is **runtime** config, read on
-  every upload by `SessionAnalysis.loadDefaults()`. It holds absolute
-  machine-specific paths (`projectDirectory`, `jdkHome`) and
-  `classLocations=target/classes`. If those paths don't exist, every upload
-  fails as `422 INVALID_LOG`. Run `mvn compile` before uploading so
-  `target/classes` exists. Don't delete the file to "fix" it — uploads then
-  silently lose class resolution.
+  every upload by `SessionAnalysis.loadDefaults()`. It ships blank, meaning
+  no project/artifact/JDK paths and no class/source resolution (sessions parse
+  with a WARN). Operators set real paths there; a configured path that does not
+  exist makes every upload fail as `422 INVALID_LOG`. Run `mvn compile`, set
+  `projectDirectory` to the repository root, and then set
+  `classLocations=target/classes`.
 - JITWatch 1.7 keeps parser state in static fields, so
   `SessionAnalysis.parse` is `synchronized`: parsing is serialized
   process-wide. Do not parallelize upload parsing.
@@ -88,9 +89,8 @@ mvn -q -DskipTests compile
   compiles a probe class at test time and asserts real JITWatch model
   differences — don't replace it with mocks.
 
-## Stale docs — don't trust blindly
+## Documentation
 
-- `DOCKER.md` describes a removed CLI (`com.observe.Main`, picocli, report
-  sections). The current app is the REST API only.
-- README's run command uses `target/cp.txt`, which the build never generates.
 - Trust `pom.xml`, `ApiServer`/`ApplicationContext`, and tests over prose.
+- The repository has no Maven wrapper, and the build never produces
+  `target/cp.txt`; derive run commands from the current `pom.xml`/`AGENTS.md`.

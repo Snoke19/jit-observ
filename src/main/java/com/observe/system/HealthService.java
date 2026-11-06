@@ -1,15 +1,12 @@
 package com.observe.system;
 
 import com.observe.session.file_store.SessionFileStore;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Files;
 import java.util.Objects;
 
-/**
- * Liveness/readiness probe over the two persistence dependencies.
- */
 @Slf4j
 public final class HealthService {
 
@@ -30,7 +27,6 @@ public final class HealthService {
 
     private boolean checkDatabase() {
         try {
-            // Schema presence, not just connectivity: SQLite recreates a deleted database file on connect.
             jdbc.query("SELECT 1 FROM workspaces LIMIT 1", ps -> {
             }, rs -> null);
             return true;

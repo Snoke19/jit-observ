@@ -1,4 +1,4 @@
-package com.observe.shared.persistence.sqlite.statement;
+package com.observe.shared.persistence.jdbc;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;

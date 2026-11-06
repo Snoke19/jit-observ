@@ -1,18 +1,18 @@
 package com.observe.workspace;
 
 import com.observe.shared.web.ApiError;
-import com.observe.shared.web.ApiErrorCode;
 import com.observe.workspace.dto.WorkspaceDto;
 import com.observe.workspace.dto.WorkspaceRequest;
-import com.observe.workspace.model.Workspace;
 import com.observe.workspace.validation.WorkspaceValidation;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.List;
 import java.util.Optional;
+
+import static com.observe.shared.web.ApiErrorCode.INVALID_REQUEST;
+import static com.observe.shared.web.ApiErrorCode.WORKSPACE_NOT_FOUND;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -31,20 +31,12 @@ public final class WorkspaceController {
         Optional<ValidatedBody> body = readAndValidate(ctx);
         if (body.isEmpty()) return;
 
-        Optional<Workspace> created = workspaceService.create(body.get().name(), body.get().description());
-        if (created.isEmpty()) {
-            log.error("Workspace create failed [STORAGE_ERROR]");
-            ctx.status(500).json(ApiError.of(ApiErrorCode.STORAGE_ERROR, "Failed to create workspace"));
-            return;
-        }
-
-        log.info("Workspace created: id={}", created.get().id());
-        ctx.status(201).json(created.get());
+        WorkspaceDto created = workspaceService.create(body.get().name(), body.get().description());
+        ctx.status(201).json(created);
     }
 
     private void getAll(Context ctx) {
-        List<WorkspaceDto> workspaces = workspaceService.findAll();
-        ctx.json(workspaces);
+        ctx.json(workspaceService.findAll());
     }
 
     private void update(Context ctx) {
@@ -53,27 +45,19 @@ public final class WorkspaceController {
         Optional<ValidatedBody> body = readAndValidate(ctx);
         if (body.isEmpty()) return;
 
-        Optional<Workspace> updated = workspaceService.update(id, body.get().name(), body.get().description());
+        Optional<WorkspaceDto> updated = workspaceService.update(id, body.get().name(), body.get().description());
         if (updated.isEmpty()) {
-            log.debug("Workspace not found for update: id={}", id);
-            ctx.status(404).json(ApiError.of(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
+            ctx.status(404).json(ApiError.of(WORKSPACE_NOT_FOUND, "No such workspace"));
             return;
         }
 
-        log.info("Workspace updated: id={}", id);
         ctx.json(updated.get());
     }
 
     private void deleteById(Context ctx) {
         String id = ctx.pathParam("id");
 
-        if (!workspaceService.deleteById(id)) {
-            log.debug("Workspace not found for delete: id={}", id);
-            ctx.status(404).json(ApiError.of(ApiErrorCode.WORKSPACE_NOT_FOUND, "No such workspace"));
-            return;
-        }
-
-        log.info("Workspace deleted: id={}", id);
+        workspaceService.deleteById(id);
         ctx.status(204);
     }
 
@@ -83,15 +67,12 @@ public final class WorkspaceController {
         try {
             body = ctx.bodyAsClass(WorkspaceRequest.class);
         } catch (Exception e) {
-            log.debug("Invalid workspace request body", e);
-
-            ctx.status(400).json(ApiError.of(ApiErrorCode.INVALID_REQUEST,
-                "Invalid JSON body: expecting {\"name\": \"...\", \"description\": \"...\"}"));
+            ctx.status(400).json(ApiError.of(INVALID_REQUEST, "Invalid JSON body: expecting {\"name\": \"...\", \"description\": \"...\"}"));
             return Optional.empty();
         }
 
         if (body == null) {
-            ctx.status(400).json(ApiError.of(ApiErrorCode.INVALID_REQUEST, "Invalid JSON body: expecting an object, got null"));
+            ctx.status(400).json(ApiError.of(INVALID_REQUEST, "Invalid JSON body: expecting an object, got null"));
             return Optional.empty();
         }
 
@@ -102,7 +83,7 @@ public final class WorkspaceController {
         } catch (IllegalArgumentException e) {
             log.debug("Invalid workspace fields: {}", e.getMessage());
 
-            ctx.status(400).json(ApiError.of(ApiErrorCode.INVALID_REQUEST, e.getMessage()));
+            ctx.status(400).json(ApiError.of(INVALID_REQUEST, e.getMessage()));
             return Optional.empty();
         }
     }

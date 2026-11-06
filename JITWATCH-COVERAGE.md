@@ -35,13 +35,13 @@ HotSpot LogCompilation file
           +---- parsed classpath
           |
           v
-    JitReportBuilder
+    ParserInfoExtractor
           |
           v
        ParserInfo
           |
           v
-      ReportRunner
+    AnalysisReport
           |
           v
        report.ser
@@ -52,7 +52,7 @@ through the REST API.
 
 ## 2. Data currently extracted from JITWatch
 
-The current JitReportBuilder populates ParserInfo.
+The current ParserInfoExtractor populates ParserInfo.
 
 ### Parser-level information
 
@@ -67,8 +67,7 @@ The current JitReportBuilder populates ParserInfo.
 | ILogParseErrorListener output             | Persisted as parseErrors                        |
 | JITWatch log-listener messages            | Persisted as logMessages                        |
 
-Optional JITWatch APIs are guarded so that a missing optional method or native disassembler capability does not prevent
-the report from being created.
+Optional JITWatch APIs are guarded so that a missing optional method does not prevent the report from being created.
 
 ### JIT data model
 
@@ -95,17 +94,15 @@ HotSpot header as a fallback.
 
 ## 3. Disassembler / hsdis information
 
-The availability check uses JITWatch's DisassemblyUtil and contains a Windows-safe fallback for locating the
-disassembler binary.
-
-This is environment information, not a persisted copy of the actual machine-code disassembly.
+The report does not currently record whether the `hsdis` disassembler was available. `assemblyLines` is only the count
+of assembly lines JITWatch found in the log; it does not prove that decoded instructions are present.
 
 ## 4. Current persisted report
 
 The current report model is:
 
 ~~~text
-ReportRunner
+AnalysisReport
 └── ParserInfo
 ~~~
 
@@ -126,21 +123,16 @@ no intermediate schema.
 
 - locatedClasses
 - classLocations
-- classLocationsSource
-- declaredClasspathRaw
-- declaredClasspathSeparator
 
 ### Parse diagnostics
 
 - hasParseError
-- parseErrorsProvided
+- modelParseErrors
 - parseErrors
-- logMessagesProvided
 - logMessages
 
-### Hidden-class / disassembler information
+### Hidden-class information
 
-- hiddenClassWarningAvailable
 - hiddenClassWarningNeeded
 - hiddenClassWarning
 
@@ -231,7 +223,7 @@ Not currently exposed:
 
 ### Assembly
 
-The current report records whether assembly is available, but does not persist the complete JITWatch disassembly model.
+The current report records the count of assembly lines, but does not persist the complete JITWatch disassembly model.
 
 The following are therefore not currently part of the report:
 
@@ -257,7 +249,7 @@ The current implementation should be understood as:
      ParserInfo                     not yet persisted
           |
           v
-      ReportRunner
+     AnalysisReport
           |
           v
       report.ser

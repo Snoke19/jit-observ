@@ -5,7 +5,7 @@ import java.io.Serializable;
 
 /**
  * One line of the log header, together with its position in the file.
- * Produced by {@code JitReportBuilder} from JITWatch's {@code NumberedLine}
+ * Produced by {@code ParserInfoExtractor} from JITWatch's {@code NumberedLine}
  * entries in {@code SplitLog.getHeaderLines()}.
  *
  * <p>Immutable value object: fields are private final and read through the

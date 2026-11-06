@@ -1,6 +1,4 @@
-package com.observe.workspace;
-
-import com.observe.session.file_store.SessionFileStore;
+package com.observe.session.file_store;
 
 import java.io.IOException;
 import java.nio.file.Path;

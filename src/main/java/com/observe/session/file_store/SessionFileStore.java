@@ -15,7 +15,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
-public final class SessionFileStore implements SessionStore {
+public final class SessionFileStore implements AutoCloseable {
 
     private static final String LOCK_FILE = ".jit-observ.lock";
 
@@ -60,7 +60,6 @@ public final class SessionFileStore implements SessionStore {
         return paths.root();
     }
 
-    @Override
     public Path write(String sessionId, FileSlot slot, SlotWriter writer) throws IOException {
         Objects.requireNonNull(slot, "slot");
         Objects.requireNonNull(writer, "writer");
@@ -71,7 +70,6 @@ public final class SessionFileStore implements SessionStore {
         return fileMover.write(paths.slotFile(sessionId, slot), writer::writeTo);
     }
 
-    @Override
     public Optional<Path> find(String sessionId, FileSlot slot) {
         Objects.requireNonNull(slot, "slot");
         checkOpen();
@@ -80,12 +78,6 @@ public final class SessionFileStore implements SessionStore {
         return Files.isRegularFile(file) ? Optional.of(file) : Optional.empty();
     }
 
-    @Override
-    public String relativePath(String sessionId, FileSlot slot) {
-        return paths.relativePath(sessionId, slot);
-    }
-
-    @Override
     public void delete(String sessionId) {
         checkOpen();
         try {
