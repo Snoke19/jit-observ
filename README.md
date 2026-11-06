@@ -120,8 +120,10 @@ Supported states are:
 |-----------|-----------------------------------------------------------------------------------|
 | `PENDING` | Session is waiting for an upload.                                                 |
 | `RUNNING` | An upload claimed the session and is parsing it; concurrent uploads return `409`. |
-| `DONE`    | Log was parsed and the report was persisted.                                      |
-| `FAILED`  | The last upload/parse failed; another upload is allowed.                          |
+| `DONE`    | Log was parsed and the report was persisted. `status` may be `OK`, `WARN`, or     |
+|           | `ERROR` (parser reported recoverable errors; the report is still available).      |
+| `FAILED`  | The last upload/parse failed; another upload is allowed. `status` is always       |
+|           | `ERROR` in this state.                                                            |
 
 Only `PENDING` and `FAILED` sessions accept uploads. The transition to `RUNNING` is a single
 conditional SQL update, so exactly one concurrent upload can claim a session. `DONE` and
@@ -148,6 +150,60 @@ The API is implemented with **Javalin 7.2.4**.
 There is no single-session GET endpoint. Use the session list for stored session summaries;
 session creation and upload return full session details.
 
+`GET /api/workspaces/{workspaceId}/sessions` returns an empty array for an unknown or
+malformed workspace instead of `404`; session lookup is scoped to the owning workspace
+for upload, parser-info, and deletion, and cross-workspace access returns `404`.
+
+All path ids (workspace and session) are matched case-insensitively. Malformed ids are
+treated as missing resources and answer `404`, never `400`.
+
+### Response shapes
+
+Workspace create, list, and update return a `WorkspaceSummary` object:
+
+| Field          | Type    | Notes                                                            |
+|----------------|---------|------------------------------------------------------------------|
+| `id`           | string  | Server-generated UUID                                            |
+| `name`         | string  | Trimmed workspace name                                           |
+| `description`  | string  | Optional; `null` when not provided                               |
+| `createdAt`    | string  | ISO-8601 instant; immutable after creation                       |
+| `sessionCount` | integer | Current number of sessions in the workspace (all states counted) |
+
+Session create and upload return a full `Session` object:
+
+| Field         | Type    | Notes                                                            |
+|---------------|---------|------------------------------------------------------------------|
+| `id`          | string  | Server-generated UUID                                            |
+| `name`        | string  | `null` until an upload supplies a filename; kept on retry upload |
+| `workspaceId` | string  | Owning workspace UUID                                            |
+| `state`       | string  | `PENDING`, `RUNNING`, `DONE`, or `FAILED`                        |
+| `status`      | string  | `OK`, `WARN`, `ERROR`; `null` while `PENDING`/`RUNNING`          |
+| `createdAt`   | string  | ISO-8601 instant; never changes after creation                   |
+| `reportSize`  | integer | Bytes of the last persisted report; `null` until a report exists |
+| `done`        | boolean | `true` only when `state == DONE`                                 |
+
+Session list returns lightweight `SessionSummary` objects with only `id`,
+`name`, `state`, and `status`.
+
+### Parser-info contract
+
+`GET /api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info` returns
+only the `ParserInfo` section of the persisted report; the rest of the report
+model is not exposed over HTTP. Lookup is scoped to the owning workspace.
+
+It answers:
+
+- `404 SESSION_NOT_FOUND` when the session does not exist, has a malformed id,
+  or belongs to another workspace;
+- `404 REPORT_READ_FAILED` when the session exists but is not `DONE` (`PENDING`,
+  `RUNNING`, or `FAILED`) or has no report file on disk;
+- `422 REPORT_READ_FAILED` when a report file exists but cannot be read or
+  deserialized.
+
+Reports are opaque Java object files and are not migrated: the only supported
+recovery for an unreadable report is to delete the session and re-upload the
+source log.
+
 The authoritative API contract is [openapi.yaml](openapi.yaml).
 
 ### Upload contract
@@ -165,6 +221,10 @@ Successful processing:
 7. update the session metadata/state;
 8. return the completed session with HTTP `200`.
 
+A successful upload can still carry `status: ERROR` with `state: DONE` when the
+parser reported recoverable errors; the report is available and the response is
+not an error.
+
 Parsing is serialized because JITWatch 1.7 keeps parser state in static fields, and the session claim
 allows only one upload per session. Each concurrent upload still stages its own parser temp copy while
 it waits for its turn, so size temp storage for one copy per concurrent upload; Jetty's multipart cache
@@ -175,8 +235,15 @@ HTTP `500 STORAGE_ERROR`. The session is marked `FAILED` and can be retried when
 succeeds. If the session is gone when the report metadata is saved, the upload returns
 `404 SESSION_NOT_FOUND` and attempts to remove its report files.
 
+Uploading to a `RUNNING` or `DONE` session returns HTTP `409 SESSION_NOT_PENDING`, as does a
+concurrent upload of the same session: the claim is a single conditional SQL update, so exactly
+one upload can claim a session at a time. `status` is `OK` for a clean parse and `WARN` when the
+parser or configuration reported warnings; `ERROR` with `state: DONE` means recoverable parser
+errors were reported but the report is still available.
+
 The session name uses the existing session name when present; otherwise the uploaded filename can become the display
-name. Server-local filesystem paths are not exposed through the API.
+name. A missing or blank filename leaves the session name `null`. Server-local filesystem paths
+are not exposed through the API.
 
 ### Workspace ownership
 
@@ -192,12 +259,27 @@ Current API validation includes:
 
 - workspace names are trimmed and must be non-blank;
 - workspace names are limited to 128 characters;
-- workspace names are unique by exact trimmed value;
+- workspace names are unique by exact trimmed value (case-sensitive, no case folding);
 - workspace descriptions are optional and limited to 1024 characters;
+- `PUT /api/workspaces/{id}` is a full replacement: an omitted or null `description`
+  clears the stored value, and `id` and `createdAt` are immutable;
+- session creation returns `404 WORKSPACE_NOT_FOUND` when the workspace does not exist;
 - upload filenames are limited to 255 characters and must not contain control characters;
+  a missing or blank filename is accepted and leaves the session name `null`;
 - UUID path ids are matched case-insensitively;
-- malformed path identifiers result in `404`;
-- the multipart upload must contain the `log` part.
+- malformed path identifiers result in `404`, never `400`;
+- the multipart upload must contain the `log` part;
+- workspace create/update answer `409 WORKSPACE_NAME_CONFLICT` when the trimmed name
+  already exists;
+- upload to a `RUNNING` or `DONE` session answers `409 SESSION_NOT_PENDING`.
+
+### CORS
+
+Every path also accepts `OPTIONS` (preflight) and answers `204` with no body.
+CORS headers are only sent for an allowed origin. Allowed origins come from the
+`jit.observ.cors.allowed-origins` system property or the
+`JIT_OBSERV_CORS_ALLOWED_ORIGINS` environment variable (comma-separated,
+default `http://localhost:5173` and `http://127.0.0.1:5173`).
 
 ### Error contract
 
@@ -345,11 +427,14 @@ report data.
 
 ### Delete
 
-Session deletion removes the database row first and then performs best-effort filesystem cleanup.
+Session deletion removes the database row first and then performs best-effort filesystem cleanup of the session's
+report data. A missing or foreign session answers `404 SESSION_NOT_FOUND`; a filesystem cleanup failure is logged but
+does not change the `204` response.
 
-Workspace deletion reads the workspace's session IDs and deletes the workspace row in one SQLite transaction. Session
-files are removed only after that transaction commits, using best-effort filesystem cleanup. A failed delete rolls back
-and leaves the files in place.
+Workspace deletion reads the workspace's session IDs and deletes the workspace row in one SQLite transaction, cascading
+to all of its session rows. Session report files are removed only after that transaction commits, using best-effort
+filesystem cleanup. A missing workspace answers `404 WORKSPACE_NOT_FOUND`; a failed delete rolls back and leaves the
+files in place. Cleanup failures are logged but do not change the `204` response.
 
 ### Startup reconciliation
 
@@ -369,6 +454,9 @@ Reconciliation detects inconsistencies such as:
 - invalid/corrupt persisted reports;
 - temporary report files;
 - orphaned report data.
+
+A `DONE` session whose report file is missing or unreadable is demoted to `FAILED` with `status: ERROR`; a `DONE`
+session with a valid report is left untouched.
 
 If reconciliation itself encounters an unexpected runtime failure, the server logs the failure and continues startup
 with the state unreconciled.

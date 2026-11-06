@@ -16,7 +16,9 @@ info:
     session name null (the filename is only a display-name fallback, never a
     filesystem path). Violations answer
     400 INVALID_REQUEST.
-    Malformed ids in paths answer 404, never 400.
+    Malformed ids in paths are treated as missing resources and answer 404,
+    never 400; the one exception is GET /api/workspaces/{workspaceId}/sessions,
+    which answers 200 with an empty list for an unknown or malformed workspace.
     UUID path ids are matched case-insensitively.
     NOTE: nested session operations (deletion, upload, parser-info) are scoped
     to the owning workspace (P0.8-P0.11); referencing another workspace's
@@ -27,7 +29,7 @@ info:
     Any endpoint may answer 500 with `STORAGE_ERROR` (persistence failure) or
     `INTERNAL_ERROR` (unexpected failure); the body is always the Error object.
     Workspace create/update answer 409 `WORKSPACE_NAME_CONFLICT` when the name
-    already exists (exact match on the trimmed name).
+    already exists (exact, case-sensitive match on the trimmed name).
     Reports are persisted as opaque Java object files; clients consume only the
     JSON resources below and must not depend on the on-disk layout.
     CORS: every path also accepts OPTIONS (preflight) and answers 204 with no
@@ -54,6 +56,13 @@ paths:
       operationId: listWorkspaces
       tags: [ Workspaces ]
       summary: List all workspaces
+      description: >
+        Returns every workspace as a summary, including `sessionCount`, the
+        current number of sessions in that workspace (all session states are
+        counted). The array is empty when no workspace exists. Ordering is
+        ascending by `createdAt`, then by `id` for equal timestamps. There are
+        no query parameters: no pagination, filtering, or sorting is supported.
+        A persistence failure answers 500 STORAGE_ERROR.
       responses:
         '200':
           description: Workspace summaries ordered by createdAt ascending (then id)
@@ -77,6 +86,17 @@ paths:
       operationId: createWorkspace
       tags: [ Workspaces ]
       summary: Create a workspace
+      description: >
+        Creates a workspace with a server-generated UUID and the current time
+        as `createdAt`. `name` is required: it is trimmed before storage, must
+        be non-blank, and is limited to 128 characters. `description` is
+        optional, stored verbatim (not trimmed), limited to 1024 characters,
+        and stored as null when omitted or null. A malformed or non-object JSON
+        body answers 400 INVALID_REQUEST with the same code used for invalid
+        fields.
+        Names are unique using an exact, case-sensitive comparison of the
+        trimmed value; a duplicate answers 409 WORKSPACE_NAME_CONFLICT. The
+        response is the created summary with `sessionCount` always 0.
       requestBody:
         required: true
         content:
@@ -116,6 +136,19 @@ paths:
       operationId: updateWorkspace
       tags: [ Workspaces ]
       summary: Rename / update a workspace
+      description: >
+        Replaces the mutable fields of an existing workspace. This is a full
+        PUT, not a patch: an omitted or null `description` clears the stored
+        description. `name` is required, trimmed, validated like creation
+        (non-blank, at most 128 characters), and limited to 1024 characters
+        for `description`, which is stored verbatim. The path id is matched
+        case-insensitively.
+        The body is validated before the workspace is looked up, so an invalid
+        body for a missing workspace answers 400 INVALID_REQUEST rather than
+        404. A missing (or malformed) id answers 404 WORKSPACE_NOT_FOUND.
+        Renaming to a name already used by another workspace answers 409
+        WORKSPACE_NAME_CONFLICT. `id` and `createdAt` are immutable; the
+        response is the updated summary with the current `sessionCount`.
       requestBody:
         required: true
         content:
@@ -153,8 +186,14 @@ paths:
       tags: [ Workspaces ]
       summary: Delete a workspace and all its sessions (cascades)
       description: >
-        Removes the workspace row, all of its session rows, and every
-        session's persisted report files.
+        Removes the workspace row, all of its session rows (database cascade),
+        and every session's persisted report files. The path id is matched
+        case-insensitively. A missing or malformed id answers 404
+        WORKSPACE_NOT_FOUND and deletes nothing.
+        Filesystem cleanup runs after the database transaction commits; a
+        cleanup failure is logged but does not change the response, so a 204
+        means the metadata is gone even if stray report files remain on disk.
+        The response has no body.
       responses:
         '204':
           description: Deleted
@@ -170,9 +209,14 @@ paths:
       tags: [ Sessions ]
       summary: List session summaries of a workspace
       description: >
-        Returns an empty array when the workspace has no sessions or does not
-        exist (no 404; SessionRepository.findByWorkspaceId returns an empty list).
-        Ordered by createdAt ascending.
+        Returns lightweight summaries (id, name, state, status) of the
+        workspace's sessions; workspaceId, createdAt, reportSize, and done are
+        not included. Ordering is ascending by `createdAt`; sessions with equal
+        timestamps have no guaranteed relative order.
+        This endpoint does not verify that the workspace exists: an unknown or
+        malformed workspaceId, like a workspace with no sessions, returns 200
+        with an empty array and never 404. Report content is available through
+        the parser-info endpoint.
       responses:
         '200':
           description: Session summaries
@@ -195,6 +239,16 @@ paths:
       operationId: createSession
       tags: [ Sessions ]
       summary: Create a PENDING session in a workspace
+      description: >
+        Creates a new session in state PENDING with a server-generated UUID,
+        null name, null status, null reportSize, done=false, and the current
+        time as createdAt. No request body is read or required. The workspace
+        id is matched case-insensitively; existence is enforced by the session
+        foreign key, so an unknown or malformed workspaceId answers 404
+        WORKSPACE_NOT_FOUND and no session is created.
+        The returned session is ready for one upload. An unuploaded session
+        stays PENDING indefinitely; there is no expiration, timeout, or
+        background cleanup.
       responses:
         '201':
           description: Session created (PENDING, ready for upload)
@@ -223,6 +277,7 @@ paths:
       - name: sessionId
         in: path
         required: true
+        description: Session UUID to upload into, matched case-insensitively within the given workspace.
         schema: { type: string }
     post:
       operationId: uploadSessionLog
@@ -232,27 +287,41 @@ paths:
         Upload is synchronous (P0.16 decision for 0.0.1-alpha): there is no
         background worker, no queue, and no polling - parsing, report
         persistence, and the state transition all complete inside the request.
-        Multipart upload with the log in the `log` file part. The total multipart
-        request is limited to 100 MiB including headers and boundaries; each
-        individual file is also limited to 100 MiB, and parts up to 10 MiB stay
-        in memory (larger parts spill to the temp cache). Since the total includes
-        all parts and multipart overhead, a log must be smaller than 100 MiB; logs
-        at or above 100 MiB are not supported.
+        The request must be `multipart/form-data` with the log in the required
+        `log` file part. A missing `log` part, a malformed multipart body, or a
+        `log` filename longer than 255 characters or containing control
+        characters answers 400 INVALID_REQUEST; a blank filename is accepted.
+        The total multipart request is limited to 100 MiB including headers and
+        boundaries; each individual file is also limited to 100 MiB, and parts
+        up to 10 MiB stay in memory (larger parts spill to the temp cache).
+        Since the total includes all parts and multipart overhead, a log must be
+        smaller than 100 MiB; logs at or above 100 MiB are not supported.
         Oversized multipart requests are rejected with 413 PAYLOAD_TOO_LARGE
         before the session is claimed.
-        Accepted PENDING sessions and retryable FAILED sessions are atomically
-        claimed (state becomes RUNNING) before parsing, the report is persisted, and
-        the full Session is returned with 200. RUNNING/DONE sessions, and a
-        session already claimed by a concurrent upload, get 409. Both path
-        parameters are validated: 404 when the workspace does not exist, and
-        404 when the session does not exist or belongs to another workspace.
-        Re-uploading replaces the report file; the session keeps its name when
-        one is already set, otherwise the uploaded filename becomes its name.
+        Validation order: multipart form and filename first (400/413), then
+        workspace existence (404 WORKSPACE_NOT_FOUND), then session lookup
+        within that workspace (404 SESSION_NOT_FOUND, including when the
+        session belongs to another workspace), then session state (409).
+        PENDING sessions and retryable FAILED sessions are atomically claimed
+        (state becomes RUNNING, status becomes null) before parsing; the claim
+        is a conditional update, so a concurrent upload of the same session
+        gets 409 SESSION_NOT_PENDING. RUNNING and DONE sessions also get 409.
+        On success the report is persisted, the session becomes DONE with
+        `done=true`, and the full session is returned with 200. `status` is OK
+        for a clean parse, WARN when the parser or configuration reported
+        warnings, and ERROR when the parser reported recoverable errors; a
+        DONE/ERROR session still has a usable report and is not an error
+        response. Re-uploading replaces the report file; the session keeps its
+        name when one is already set, otherwise the uploaded filename becomes
+        its name.
         A parse failure answers 422 INVALID_LOG. A staging or report-write
         storage failure answers 500 STORAGE_ERROR. In either case, the session
-        is marked FAILED and remains retryable when the state update succeeds.
-        If the session is gone when report metadata is saved, the request
-        answers 404 SESSION_NOT_FOUND and report-file cleanup is attempted.
+        is marked FAILED with status ERROR and remains retryable when the state
+        update succeeds. An unexpected runtime failure also marks the session
+        FAILED and cleans up its files; the body is then 500 INTERNAL_ERROR.
+        If the session disappears while the report metadata is saved, the
+        request answers 404 SESSION_NOT_FOUND and report-file cleanup is
+        attempted.
       requestBody:
         required: true
         content:
@@ -299,6 +368,16 @@ paths:
                     createdAt: '2026-10-06T10:01:00Z'
                     reportSize: 12345
                     done: true
+                withParserErrors:
+                  value:
+                    id: 22222222-2222-2222-2222-222222222222
+                    name: hotspot.log
+                    workspaceId: 11111111-1111-1111-1111-111111111111
+                    state: DONE
+                    status: ERROR
+                    createdAt: '2026-10-06T10:01:00Z'
+                    reportSize: 12345
+                    done: true
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -333,16 +412,23 @@ paths:
       - name: id
         in: path
         required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
         schema: { type: string }
     delete:
       operationId: deleteSession
       tags: [ Sessions ]
       summary: Delete a session
       description: >
-        Deletion is scoped to the owning workspace (id + workspace_id in a
-        single statement); 404 when the session does not exist or belongs to
-        another workspace. Deleting a session also removes its persisted report
-        files, so parser-info returns 404 afterwards.
+        Deletes the session row and its persisted report files. Deletion is
+        scoped to the owning workspace (id + workspace_id in a single
+        statement); both ids are matched case-insensitively. A missing or
+        malformed session id, or a session that belongs to another workspace,
+        answers 404 SESSION_NOT_FOUND. Deleting an existing session in an
+        unknown workspace also answers 404 SESSION_NOT_FOUND; the workspace
+        itself is not checked separately.
+        Once deleted, parser-info answers 404 and upload answers 404. A
+        filesystem cleanup failure is logged but does not change the 204
+        response. The response has no body.
       responses:
         '204':
           description: Deleted
@@ -356,16 +442,24 @@ paths:
       - name: id
         in: path
         required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
         schema: { type: string }
     get:
       operationId: getSessionParserInfo
       tags: [ Sessions ]
       summary: Get the parsed ParserInfo report of a session
       description: >
-        Lookup is scoped to the owning workspace. 404 SESSION_NOT_FOUND when
-        the session does not exist or belongs to another workspace; 404
-        REPORT_READ_FAILED when it is not DONE or has no report file; 422 REPORT_READ_FAILED
-        when the report exists but cannot be read or deserialized.
+        Returns only the parser-info section of the persisted report; the rest
+        of the report model is not exposed over HTTP. Lookup is scoped to the
+        owning workspace, and both ids are matched case-insensitively.
+        Answers 404 SESSION_NOT_FOUND when the session does not exist, has a
+        malformed id, or belongs to another workspace. Answers 404
+        REPORT_READ_FAILED when the session exists but is not DONE (PENDING,
+        RUNNING, or FAILED) or has no report file on disk. Answers 422
+        REPORT_READ_FAILED when a report file exists but cannot be read or
+        deserialized. Reports are opaque Java object files and are not
+        migrated: the only recovery for an unreadable report is to delete the
+        session and upload the log again.
       responses:
         '200':
           description: The persisted parser report
@@ -414,10 +508,15 @@ paths:
       tags: [ System ]
       summary: Health and readiness probe
       description: >
-        200 with status UP when the database answers and the store root is
-        usable; 503 with status DOWN otherwise. The server only starts
-        listening after migrations and startup reconciliation, so UP also
-        means ready to serve traffic.
+        Readiness probe with no side effects and no request parameters. Checks
+        the SQLite metadata store with `SELECT 1 FROM workspaces LIMIT 1` and
+        checks that the report storage root is an existing, writable directory.
+        Answers 200 with `status: UP` only when both checks pass; otherwise
+        503 with `status: DOWN` and the failing component (`database` or
+        `storage`) set to DOWN. The individual checks are reported separately.
+        The server only starts listening after migrations and startup
+        reconciliation, so UP also means ready to serve traffic. The response
+        body is always the Health object, including on 503.
       responses:
         '200':
           description: Healthy and ready
@@ -443,11 +542,16 @@ components:
       name: id
       in: path
       required: true
+      description: Workspace UUID, matched case-insensitively. An unknown or malformed value is treated as not found (404).
       schema: { type: string, format: uuid }
     WorkspaceIdPath:
       name: workspaceId
       in: path
       required: true
+      description: |
+        Owning workspace UUID, matched case-insensitively. An unknown or
+        malformed value is treated as not found (404), except for the session
+        list endpoint, which returns an empty array instead.
       schema: { type: string, format: uuid }
   schemas:
     WorkspaceSummary:
@@ -497,7 +601,11 @@ components:
         status:
           allOf:
             - $ref: '#/components/schemas/SessionStatus'
-          description: Null while PENDING or RUNNING; OK/WARN/ERROR after parse. Always ERROR when state is FAILED.
+          description: >-
+            Null while PENDING or RUNNING; OK/WARN/ERROR after parse. ERROR is
+            also possible with state DONE when the parser reported recoverable
+            errors (the report is still available), and is always the status
+            when state is FAILED.
         createdAt:
           type: string
           format: date-time
@@ -523,7 +631,11 @@ components:
         status:
           allOf:
             - $ref: '#/components/schemas/SessionStatus'
-          description: Null while PENDING or RUNNING; OK/WARN/ERROR after parse. Always ERROR when state is FAILED.
+          description: >-
+            Null while PENDING or RUNNING; OK/WARN/ERROR after parse. ERROR is
+            also possible with state DONE when the parser reported recoverable
+            errors (the report is still available), and is always the status
+            when state is FAILED.
     SessionState:
       type: string
       enum: [ PENDING, RUNNING, DONE, FAILED ]
@@ -552,12 +664,14 @@ components:
       description: >
         Frozen contract — mirrors Session.Status exactly; separate parser-result
         semantics alongside SessionState. Null while PENDING (and for RUNNING).
-        OK: parsed cleanly. WARN: parsed with warnings.
-        ERROR: parse/upload failed; always set when state is FAILED.
+        OK: parsed cleanly. WARN: parsed with warnings, or configuration
+        reported warnings while parsing. ERROR: the parser reported recoverable
+        errors (state DONE, report still available) or the upload/parse failed
+        (state FAILED, always ERROR).
       x-enum-descriptions:
         OK: Parsed cleanly.
         WARN: Parsed with warnings.
-        ERROR: Parse/upload failed (state FAILED).
+        ERROR: Parser reported recoverable errors (DONE), or parse/upload failed (FAILED).
     HeaderLine:
       type: object
       description: >
