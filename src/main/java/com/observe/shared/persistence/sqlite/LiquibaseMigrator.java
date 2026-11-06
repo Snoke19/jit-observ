@@ -7,6 +7,7 @@ import liquibase.database.jvm.JdbcConnection;
 import liquibase.exception.LiquibaseException;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.bridge.SLF4JBridgeHandler;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -16,6 +17,11 @@ import java.util.Objects;
 public final class LiquibaseMigrator {
 
     public static final String CHANGELOG = "db/changelog/db.changelog-master.xml";
+
+    static {
+        SLF4JBridgeHandler.removeHandlersForRootLogger();
+        SLF4JBridgeHandler.install();
+    }
 
     private LiquibaseMigrator() {
     }
