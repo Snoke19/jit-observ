@@ -146,20 +146,21 @@ public class SessionService {
         } catch (IOException ioException) {
             log.error("Failed to stage or read upload [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
 
-            markFailed(session);
-
-            throw new StorageFailedException(sessionId, ioException);
+            StorageFailedException failure = new StorageFailedException(sessionId, ioException);
+            markFailed(session, failure);
+            throw failure;
         } catch (SessionParseException parseException) {
             if (hasIOExceptionCause(parseException)) {
                 log.error("Failed to read staged log [STORAGE_ERROR]: sessionId={}", sessionId, parseException);
-                markFailed(session);
-                throw new StorageFailedException(sessionId, parseException);
+                StorageFailedException failure = new StorageFailedException(sessionId, parseException);
+                markFailed(session, failure);
+                throw failure;
             }
             log.error("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, parseException);
 
-            markFailed(session);
-
-            throw new InvalidLogFileException(sessionId, sanitizeParseErrorMessage(parseException.getMessage(), stagedLogFile, originalFilename));
+            InvalidLogFileException failure = new InvalidLogFileException(sessionId, sanitizeParseErrorMessage(parseException.getMessage(), stagedLogFile, originalFilename));
+            markFailed(session, failure);
+            throw failure;
         } catch (StorageFailedException | SessionNotFoundException uploadException) {
             throw uploadException;
         } catch (RuntimeException exception) {
@@ -167,7 +168,7 @@ public class SessionService {
                 sessionId, exception.getClass().getName(), exception.getMessage(), exception);
 
             deleteSessionFiles(sessionId);
-            markFailed(session);
+            markFailed(session, exception);
 
             throw exception;
         } finally {
@@ -192,9 +193,9 @@ public class SessionService {
             log.error("Failed to serialise report [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
 
             deleteSessionFiles(sessionId);
-            markFailed(session);
-
-            throw new StorageFailedException(sessionId, ioException);
+            StorageFailedException failure = new StorageFailedException(sessionId, ioException);
+            markFailed(session, failure);
+            throw failure;
         }
 
         Session updatedSession = session.copy(
@@ -213,9 +214,21 @@ public class SessionService {
         return new SessionResponse(updated);
     }
 
-    private void markFailed(Session session) {
-        if (sessionRepository.update(session.failed()).isEmpty()) {
-            log.warn("Session disappeared before it could be marked FAILED: sessionId={}", session.getId());
+    /**
+     * Best-effort failure marking during upload failure handling: the primary
+     * failure keeps propagating, so neither a persistence failure while marking
+     * the session FAILED nor a session that no longer exists may replace it.
+     * The secondary persistence failure is logged and attached as suppressed
+     * to the primary failure; the disappearance is only logged.
+     */
+    private void markFailed(Session session, Throwable primaryFailure) {
+        try {
+            if (sessionRepository.update(session.failed()).isEmpty()) {
+                log.warn("Session disappeared before it could be marked FAILED: sessionId={}", session.getId());
+            }
+        } catch (RuntimeException failure) {
+            log.error("Failed to mark session FAILED: sessionId={}", session.getId(), failure);
+            primaryFailure.addSuppressed(failure);
         }
     }
 

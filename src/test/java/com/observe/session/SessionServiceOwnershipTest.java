@@ -243,7 +243,71 @@ class SessionServiceOwnershipTest {
 
             assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
                 .isInstanceOf(InvalidLogFileException.class)
-                .isNotInstanceOf(SessionNotFoundException.class);
+                .isNotInstanceOf(SessionNotFoundException.class)
+                .satisfies(e -> assertThat(e.getSuppressed()).isEmpty());
+        }
+    }
+
+    @Test
+    @DisplayName("parse failure remains INVALID_LOG when marking FAILED fails with a persistence exception")
+    void test_parse_failure_survives_failing_mark_failed() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
+        }
+
+        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+                .thenThrow(new SessionParseException("invalid log"));
+
+            InvalidLogFileException failure = catchThrowableOfType(
+                InvalidLogFileException.class,
+                () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"));
+
+            assertThat(failure.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("storage failure remains STORAGE_FAILED when marking FAILED fails with a persistence exception")
+    void test_storage_failure_survives_failing_mark_failed() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
+        }
+
+        try (InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("broken pipe");
+            }
+        }) {
+            StorageFailedException failure = catchThrowableOfType(
+                StorageFailedException.class,
+                () -> service.createAndUpload(workspaceA, null, broken, "x.log"));
+
+            assertThat(failure.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("unexpected runtime failure survives a failing markFailed")
+    void test_runtime_failure_survives_failing_mark_failed() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
+        }
+
+        serializer.failWritesWithRuntimeException = true;
+        try {
+            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+                .isInstanceOf(IllegalStateException.class)
+                .satisfies(e -> assertThat(e.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class));
+        } finally {
+            serializer.failWritesWithRuntimeException = false;
         }
     }
 
