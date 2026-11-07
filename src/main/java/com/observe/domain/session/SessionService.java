@@ -1,0 +1,263 @@
+package com.observe.domain.session;
+
+import com.observe.domain.analysis.SessionAnalysis;
+import com.observe.domain.analysis.SessionAnalysisResult;
+import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.session.dto.SessionResponse;
+import com.observe.domain.session.dto.SessionSummaryResponse;
+import com.observe.domain.session.file_store.FileSlot;
+import com.observe.domain.session.file_store.SessionFileStore;
+import com.observe.domain.session.model.Session;
+import com.observe.domain.session.repository.SessionRepository;
+import com.observe.domain.session.serialization.ReportSerializer;
+import com.observe.exception.*;
+import com.observe.shared.persistence.jdbc.JdbcException;
+import lombok.extern.slf4j.Slf4j;
+import org.sqlite.SQLiteErrorCode;
+import org.sqlite.SQLiteException;
+
+import java.io.BufferedInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Instant;
+import java.util.*;
+
+@Slf4j
+public class SessionService {
+
+    private final ReportSerializer reportSerializer;
+    private final SessionFileStore sessionFileStore;
+    private final SessionRepository sessionRepository;
+
+    public SessionService(ReportSerializer reportSerializer,
+                          SessionRepository sessionRepository,
+                          SessionFileStore sessionFileStore) {
+        this.reportSerializer = Objects.requireNonNull(reportSerializer, "reportSerializer");
+        this.sessionFileStore = Objects.requireNonNull(sessionFileStore, "sessionFileStore");
+        this.sessionRepository = Objects.requireNonNull(sessionRepository, "sessionRepository");
+    }
+
+    public static Path temporaryUploadDirectory() {
+        return Path.of(System.getProperty("java.io.tmpdir"), "jit-observ-uploads");
+    }
+
+    public SessionResponse createAndUpload(String workspaceId, String name, InputStream logInputStream, String originalFilename) {
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        Objects.requireNonNull(logInputStream, "logInputStream");
+        workspaceId = workspaceId.toLowerCase(Locale.ROOT);
+
+        Session session = Session.builder()
+            .id(UUID.randomUUID())
+            .name(sessionName(name, originalFilename))
+            .workspaceId(workspaceId)
+            .state(Session.State.RUNNING)
+            .createdAt(Instant.now())
+            .build();
+
+        try {
+            sessionRepository.save(session, workspaceId)
+                .orElseThrow(() -> new JdbcException("Session insert affected no rows: sessionId=" + session.getId(), null));
+        } catch (JdbcException exception) {
+            if (isForeignKeyViolation(exception)) {
+                log.debug("Cannot create session — workspace not found: workspaceId={}", workspaceId);
+                throw new WorkspaceMissingException(workspaceId);
+            }
+            throw exception;
+        }
+
+        return processUpload(session, logInputStream, originalFilename);
+    }
+
+    private static String sessionName(String requestedName, String originalFilename) {
+        if (requestedName != null && !requestedName.isBlank()) {
+            return requestedName;
+        }
+        return originalFilename;
+    }
+
+    public Optional<Session> find(String sessionId, String workspaceId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        String id = sessionId.toLowerCase(Locale.ROOT);
+        String workspace = workspaceId.toLowerCase(Locale.ROOT);
+        return sessionRepository.findByIdAndWorkspaceId(id, workspace);
+    }
+
+    public void delete(String sessionId, String workspaceId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        String id = sessionId.toLowerCase(Locale.ROOT);
+        String workspace = workspaceId.toLowerCase(Locale.ROOT);
+
+        if (!sessionRepository.deleteByIdAndWorkspaceId(id, workspace)) {
+            throw new SessionNotFoundException(id);
+        }
+
+        try {
+            sessionFileStore.delete(id);
+        } catch (RuntimeException exception) {
+            log.error("Session record deleted but filesystem cleanup failed: sessionId={}", id, exception);
+        }
+    }
+
+    public List<SessionSummaryResponse> findSummariesByWorkspaceId(String workspaceId) {
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        String id = workspaceId.toLowerCase(Locale.ROOT);
+
+        return sessionRepository.findByWorkspaceId(id).stream()
+            .map(SessionSummaryResponse::new)
+            .toList();
+    }
+
+    public ParserInfo findReportParserInfo(String workspaceId, String sessionId) {
+        Session session = find(sessionId, workspaceId)
+            .orElseThrow(() -> new SessionNotFoundException(sessionId));
+
+        String id = session.getId().toString();
+        if (!session.isDone()) {
+            throw new ReportFileNotFoundException(id);
+        }
+
+        Path reportFile = sessionFileStore.find(id, FileSlot.REPORT)
+            .orElseThrow(() -> new ReportFileNotFoundException(id));
+
+        try (InputStream reportInputStream = new BufferedInputStream(Files.newInputStream(reportFile))) {
+            return Optional.ofNullable(reportSerializer.read(reportInputStream).parserInfo())
+                .orElseThrow(() -> new ReportFileNotFoundException(sessionId));
+        } catch (IOException exception) {
+            log.error("Failed to load report: sessionId={}", id, exception);
+            throw new SerializeReadException("Report could not be read", exception);
+        }
+    }
+
+    private SessionResponse processUpload(Session session, InputStream logInputStream, String originalFilename) {
+        String sessionId = session.getId().toString();
+        String analysisSessionName = session.getName() != null ? session.getName() : originalFilename;
+        Path stagedLogFile = null;
+
+        try {
+            Path temporaryUploadDirectory = temporaryUploadDirectory();
+            Files.createDirectories(temporaryUploadDirectory);
+            stagedLogFile = Files.createTempFile(temporaryUploadDirectory, "upload-", ".log");
+            Files.copy(logInputStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
+            SessionAnalysisResult analysisResult = SessionAnalysis.parse(sessionId, originalFilename, stagedLogFile);
+
+            return saveReportAndUpdateSession(session, analysisSessionName, analysisResult);
+        } catch (IOException ioException) {
+            log.error("Failed to stage or read upload [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
+
+            sessionRepository.update(session.failed());
+
+            throw new StorageFailedException(sessionId, ioException);
+        } catch (SessionParseException parseException) {
+            if (hasIOExceptionCause(parseException)) {
+                log.error("Failed to read staged log [STORAGE_ERROR]: sessionId={}", sessionId, parseException);
+                sessionRepository.update(session.failed());
+                throw new StorageFailedException(sessionId, parseException);
+            }
+            log.error("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, parseException);
+
+            sessionRepository.update(session.failed());
+
+            throw new InvalidLogFileException(sessionId, sanitizeParseErrorMessage(parseException.getMessage(), stagedLogFile, originalFilename));
+        } catch (StorageFailedException | SessionNotFoundException uploadException) {
+            throw uploadException;
+        } catch (RuntimeException exception) {
+            log.error("Unexpected unpredicted exception during upload: sessionId={}, type={}, message={}",
+                sessionId, exception.getClass().getName(), exception.getMessage(), exception);
+
+            deleteSessionFiles(sessionId);
+            sessionRepository.update(session.failed());
+
+            throw exception;
+        } finally {
+            deleteTemporaryFile(stagedLogFile);
+        }
+    }
+
+    private SessionResponse saveReportAndUpdateSession(Session session, String name, SessionAnalysisResult analysisResult) {
+        String sessionId = session.getId().toString();
+
+        Path reportFile;
+        long reportFileSize;
+
+        try {
+            reportFile = sessionFileStore.write(
+                sessionId,
+                FileSlot.REPORT,
+                out -> reportSerializer.write(analysisResult.report(), out)
+            );
+            reportFileSize = Files.size(reportFile);
+        } catch (IOException ioException) {
+            log.error("Failed to serialise report [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
+
+            deleteSessionFiles(sessionId);
+            sessionRepository.update(session.failed());
+
+            throw new StorageFailedException(sessionId, ioException);
+        }
+
+        Session updatedSession = session.copy(
+            name,
+            Session.State.DONE,
+            analysisResult.status(),
+            reportFileSize
+        );
+
+        if (sessionRepository.update(updatedSession).isEmpty()) {
+            deleteSessionFiles(sessionId);
+            throw new SessionNotFoundException(sessionId);
+        }
+
+        return new SessionResponse(updatedSession);
+    }
+
+    private void deleteSessionFiles(String sessionId) {
+        try {
+            sessionFileStore.delete(sessionId);
+        } catch (RuntimeException exception) {
+            log.error("Failed to clean up session files: sessionId={}", sessionId, exception);
+        }
+    }
+
+    private static void deleteTemporaryFile(Path temporaryFile) {
+        if (temporaryFile == null) return;
+
+        try {
+            Files.deleteIfExists(temporaryFile);
+        } catch (IOException exception) {
+            log.error("Failed to delete session [STORAGE_ERROR]: temporaryFile={}", temporaryFile, exception);
+        }
+    }
+
+    private static boolean hasIOExceptionCause(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof IOException) return true;
+        }
+        return false;
+    }
+
+    private static boolean isForeignKeyViolation(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLiteException sqlite
+                && sqlite.getResultCode() == SQLiteErrorCode.SQLITE_CONSTRAINT_FOREIGNKEY) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String sanitizeParseErrorMessage(String parseErrorMessage, Path stagedLogFile, String originalFilename) {
+        if (parseErrorMessage == null || parseErrorMessage.isBlank()) return "Log could not be analyzed";
+
+        if (stagedLogFile != null) {
+            String displayFilename = originalFilename == null || originalFilename.isBlank() ? "uploaded log" : originalFilename;
+            parseErrorMessage = parseErrorMessage.replace(stagedLogFile.toString(), displayFilename);
+
+        }
+        return parseErrorMessage;
+    }
+}

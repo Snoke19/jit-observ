@@ -1,5 +1,6 @@
 package com.observe.session.model;
 
+import com.observe.domain.session.model.Session;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;

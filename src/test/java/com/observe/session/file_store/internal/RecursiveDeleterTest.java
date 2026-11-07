@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.observe.domain.session.file_store.internal.RecursiveDeleter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,8 +21,8 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
-import static com.observe.session.file_store.internal.RecursiveDeleter.Mode.BEST_EFFORT;
-import static com.observe.session.file_store.internal.RecursiveDeleter.Mode.STRICT;
+import static com.observe.domain.session.file_store.internal.RecursiveDeleter.Mode.BEST_EFFORT;
+import static com.observe.domain.session.file_store.internal.RecursiveDeleter.Mode.STRICT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;

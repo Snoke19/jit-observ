@@ -1,11 +1,11 @@
 package com.observe.shared;
 
-import com.observe.analysis.model.AnalysisReport;
-import com.observe.session.file_store.FileSlot;
-import com.observe.session.file_store.SessionFileStore;
-import com.observe.session.model.Session;
-import com.observe.session.repository.SessionRepository;
-import com.observe.session.serialization.ReportSerializer;
+import com.observe.domain.analysis.model.AnalysisReport;
+import com.observe.domain.session.file_store.FileSlot;
+import com.observe.domain.session.file_store.SessionFileStore;
+import com.observe.domain.session.model.Session;
+import com.observe.domain.session.repository.SessionRepository;
+import com.observe.domain.session.serialization.ReportSerializer;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.BufferedInputStream;

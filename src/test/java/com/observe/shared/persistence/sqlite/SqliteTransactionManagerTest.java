@@ -1,9 +1,9 @@
 package com.observe.shared.persistence.sqlite;
 
+import com.observe.domain.workspace.model.Workspace;
+import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.transaction.TransactionException;
-import com.observe.workspace.model.Workspace;
-import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

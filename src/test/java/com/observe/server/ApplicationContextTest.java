@@ -1,7 +1,7 @@
 package com.observe.server;
 
-import com.observe.session.SessionService;
-import com.observe.session.file_store.SessionFileStore;
+import com.observe.domain.session.SessionService;
+import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.shared.io.ExclusiveFileLock;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
