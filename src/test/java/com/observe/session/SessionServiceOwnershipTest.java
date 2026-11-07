@@ -211,6 +211,43 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
+    @DisplayName("session deleted before the DONE update fails with SESSION_NOT_FOUND and removes files")
+    void test_session_vanishes_before_done_update() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER vanish_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN DELETE FROM sessions WHERE id = NEW.id; END");
+        }
+
+        assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+            .isInstanceOf(SessionNotFoundException.class);
+
+        try (var entries = Files.list(store.root())) {
+            assertThat(entries.filter(Files::isDirectory).count()).isZero();
+        }
+        assertThat(service.findSummariesByWorkspaceId(workspaceA)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("failed upload keeps its original exception when the session vanished before markFailed")
+    void test_failure_path_preserves_original_exception_when_session_vanished() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER vanish_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN DELETE FROM sessions WHERE id = NEW.id; END");
+        }
+
+        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+                .thenThrow(new SessionParseException("invalid log"));
+
+            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+                .isInstanceOf(InvalidLogFileException.class)
+                .isNotInstanceOf(SessionNotFoundException.class);
+        }
+    }
+
+    @Test
     @DisplayName("unreadable upload marks the session FAILED and a new upload succeeds")
     void test_failed_upload_can_be_retried() throws IOException {
         StorageFailedException failure;

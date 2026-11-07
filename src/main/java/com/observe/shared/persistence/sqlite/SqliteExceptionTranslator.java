@@ -9,7 +9,6 @@ import org.sqlite.SQLiteErrorCode;
 import org.sqlite.SQLiteException;
 
 import java.sql.SQLException;
-import java.util.Locale;
 
 public final class SqliteExceptionTranslator implements PersistenceExceptionTranslator {
 
@@ -41,63 +40,16 @@ public final class SqliteExceptionTranslator implements PersistenceExceptionTran
             }
         }
 
-        if (code != null) {
-            switch (code) {
-                case SQLITE_CONSTRAINT_UNIQUE, SQLITE_CONSTRAINT_PRIMARYKEY -> {
-                    return Type.UNIQUE;
-                }
-                case SQLITE_CONSTRAINT_FOREIGNKEY -> {
-                    return Type.FOREIGN_KEY;
-                }
-                case SQLITE_CONSTRAINT_NOTNULL -> {
-                    return Type.NOT_NULL;
-                }
-                case SQLITE_CONSTRAINT_CHECK -> {
-                    return Type.CHECK;
-                }
-                case SQLITE_CONSTRAINT,
-                     SQLITE_CONSTRAINT_COMMITHOOK,
-                     SQLITE_CONSTRAINT_DATATYPE,
-                     SQLITE_CONSTRAINT_FUNCTION,
-                     SQLITE_CONSTRAINT_PINNED,
-                     SQLITE_CONSTRAINT_ROWID,
-                     SQLITE_CONSTRAINT_TRIGGER,
-                     SQLITE_CONSTRAINT_VTAB -> {
-                    return fallbackFromMessage(sqlite.getMessage());
-                }
-                default -> {
-                    if (code.name().startsWith("SQLITE_CONSTRAINT")) {
-                        return fallbackFromMessage(sqlite.getMessage());
-                    }
-                    return null;
-                }
-            }
+        if (code == null) {
+            return null;
         }
 
-        String msg = sqlite.getMessage();
-        if (msg != null && msg.toUpperCase(Locale.ROOT).contains("CONSTRAINT")) {
-            return fallbackFromMessage(msg);
-        }
-
-        return null;
-    }
-
-    private static Type fallbackFromMessage(String message) {
-        if (message != null) {
-            String upper = message.toUpperCase(Locale.ROOT);
-            if (upper.contains("UNIQUE") || upper.contains("PRIMARY KEY")) {
-                return Type.UNIQUE;
-            }
-            if (upper.contains("FOREIGN KEY")) {
-                return Type.FOREIGN_KEY;
-            }
-            if (upper.contains("NOT NULL")) {
-                return Type.NOT_NULL;
-            }
-            if (upper.contains("CHECK")) {
-                return Type.CHECK;
-            }
-        }
-        return Type.UNKNOWN;
+        return switch (code) {
+            case SQLITE_CONSTRAINT_UNIQUE, SQLITE_CONSTRAINT_PRIMARYKEY -> Type.UNIQUE;
+            case SQLITE_CONSTRAINT_FOREIGNKEY -> Type.FOREIGN_KEY;
+            case SQLITE_CONSTRAINT_NOTNULL -> Type.NOT_NULL;
+            case SQLITE_CONSTRAINT_CHECK -> Type.CHECK;
+            default -> code.name().startsWith("SQLITE_CONSTRAINT") ? Type.UNKNOWN : null;
+        };
     }
 }

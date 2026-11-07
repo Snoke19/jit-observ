@@ -146,18 +146,18 @@ public class SessionService {
         } catch (IOException ioException) {
             log.error("Failed to stage or read upload [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
 
-            sessionRepository.update(session.failed());
+            markFailed(session);
 
             throw new StorageFailedException(sessionId, ioException);
         } catch (SessionParseException parseException) {
             if (hasIOExceptionCause(parseException)) {
                 log.error("Failed to read staged log [STORAGE_ERROR]: sessionId={}", sessionId, parseException);
-                sessionRepository.update(session.failed());
+                markFailed(session);
                 throw new StorageFailedException(sessionId, parseException);
             }
             log.error("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, parseException);
 
-            sessionRepository.update(session.failed());
+            markFailed(session);
 
             throw new InvalidLogFileException(sessionId, sanitizeParseErrorMessage(parseException.getMessage(), stagedLogFile, originalFilename));
         } catch (StorageFailedException | SessionNotFoundException uploadException) {
@@ -167,7 +167,7 @@ public class SessionService {
                 sessionId, exception.getClass().getName(), exception.getMessage(), exception);
 
             deleteSessionFiles(sessionId);
-            sessionRepository.update(session.failed());
+            markFailed(session);
 
             throw exception;
         } finally {
@@ -192,7 +192,7 @@ public class SessionService {
             log.error("Failed to serialise report [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
 
             deleteSessionFiles(sessionId);
-            sessionRepository.update(session.failed());
+            markFailed(session);
 
             throw new StorageFailedException(sessionId, ioException);
         }
@@ -211,6 +211,12 @@ public class SessionService {
             });
 
         return new SessionResponse(updated);
+    }
+
+    private void markFailed(Session session) {
+        if (sessionRepository.update(session.failed()).isEmpty()) {
+            log.warn("Session disappeared before it could be marked FAILED: sessionId={}", session.getId());
+        }
     }
 
     private void deleteSessionFiles(String sessionId) {

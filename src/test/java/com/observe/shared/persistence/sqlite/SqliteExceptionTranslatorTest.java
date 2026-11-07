@@ -8,6 +8,7 @@ import org.sqlite.SQLiteErrorCode;
 import org.sqlite.SQLiteException;
 
 import java.sql.SQLException;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -68,6 +69,48 @@ class SqliteExceptionTranslatorTest {
         var violation = (PersistenceConstraintViolationException) translated;
         assertThat(violation.getType()).isEqualTo(Type.UNKNOWN);
         assertThat(violation.getCause()).isSameAs(ex);
+    }
+
+    @Test
+    void translates_extended_constraint_codes_to_unknown() {
+        for (SQLiteErrorCode code : List.of(
+            SQLiteErrorCode.SQLITE_CONSTRAINT,
+            SQLiteErrorCode.SQLITE_CONSTRAINT_TRIGGER,
+            SQLiteErrorCode.SQLITE_CONSTRAINT_ROWID,
+            SQLiteErrorCode.SQLITE_CONSTRAINT_COMMITHOOK)) {
+            SQLiteException ex = new SQLiteException("constraint failed", code);
+            var translated = translator.translate("Failed", ex);
+
+            assertThat(translated).isInstanceOf(PersistenceConstraintViolationException.class);
+            assertThat(((PersistenceConstraintViolationException) translated).getType()).isEqualTo(Type.UNKNOWN);
+        }
+    }
+
+    @Test
+    void classification_uses_error_code_not_exception_message() {
+        SQLiteException ex = new SQLiteException("FOREIGN KEY constraint failed", SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE);
+        var translated = translator.translate("Failed", ex);
+
+        var violation = (PersistenceConstraintViolationException) translated;
+        assertThat(violation.getType()).isEqualTo(Type.UNIQUE);
+    }
+
+    @Test
+    void non_constraint_code_with_constraint_message_is_access_failure() {
+        SQLiteException ex = new SQLiteException("UNIQUE constraint failed: t.a", SQLiteErrorCode.SQLITE_BUSY);
+        var translated = translator.translate("Failed", ex);
+
+        assertThat(translated).isInstanceOf(PersistenceAccessException.class);
+        assertThat(translated.getCause()).isSameAs(ex);
+    }
+
+    @Test
+    void plain_sql_exception_with_constraint_message_is_access_failure() {
+        SQLException ex = new SQLException("UNIQUE constraint failed: t.a");
+        var translated = translator.translate("Failed", ex);
+
+        assertThat(translated).isInstanceOf(PersistenceAccessException.class);
+        assertThat(translated.getCause()).isSameAs(ex);
     }
 
     @Test
