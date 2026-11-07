@@ -128,7 +128,9 @@ public class WorkspaceRepositoryFindByIdTest {
             .createdAt(createdAt)
             .build();
 
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
         return session.getId();
     }
 }
+
+

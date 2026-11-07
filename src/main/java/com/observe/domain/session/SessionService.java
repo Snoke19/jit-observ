@@ -58,8 +58,7 @@ public class SessionService {
             .build();
 
         try {
-            sessionRepository.save(session, workspaceId)
-                .orElseThrow(() -> new JdbcException("Session insert affected no rows: sessionId=" + session.getId(), null));
+            sessionRepository.save(session, workspaceId);
         } catch (JdbcException exception) {
             if (isForeignKeyViolation(exception)) {
                 log.debug("Cannot create session — workspace not found: workspaceId={}", workspaceId);
@@ -207,9 +206,11 @@ public class SessionService {
             reportFileSize
         );
 
-        if (sessionRepository.update(updatedSession).isEmpty()) {
+        try {
+            sessionRepository.update(updatedSession);
+        } catch (SessionNotFoundException exception) {
             deleteSessionFiles(sessionId);
-            throw new SessionNotFoundException(sessionId);
+            throw exception;
         }
 
         return new SessionResponse(updatedSession);

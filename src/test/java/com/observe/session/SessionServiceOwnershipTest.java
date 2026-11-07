@@ -420,7 +420,7 @@ class SessionServiceOwnershipTest {
             .state(Session.State.DONE)
             .status(Session.Status.OK)
             .workspaceId(workspaceA)
-            .build()).orElseThrow();
+            .build());
 
         assertThatThrownBy(() -> service.findReportParserInfo(workspaceB, done.getId().toString()))
             .isInstanceOf(SessionNotFoundException.class)
@@ -443,7 +443,7 @@ class SessionServiceOwnershipTest {
                 .name(session.getName())
                 .createdAt(session.getCreatedAt())
                 .state(state)
-                .build()).orElseThrow();
+                .build());
 
             assertThatThrownBy(() -> service.findReportParserInfo(workspaceA, current.getId().toString()))
                 .isInstanceOf(ReportFileNotFoundException.class)
@@ -547,7 +547,7 @@ class SessionServiceOwnershipTest {
 
     private Session savePendingSession(String workspaceId) {
         Session session = newPendingSession();
-        sessions.save(session, workspaceId).orElseThrow();
+        sessions.save(session, workspaceId);
         return session;
     }
 }

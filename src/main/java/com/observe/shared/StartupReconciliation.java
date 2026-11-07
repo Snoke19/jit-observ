@@ -190,7 +190,8 @@ public final class StartupReconciliation {
         log.warn("Marking session FAILED: sessionId={}, state={}, reason={}",
             session.getId(), session.getState(), reason);
         try {
-            return sessions.update(session.failed()).isPresent();
+            sessions.update(session.failed());
+            return true;
         } catch (RuntimeException e) {
             log.error("Failed to mark session FAILED: sessionId={}", session.getId(), e);
             return false;

@@ -74,7 +74,7 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
             .id().toString();
 
         Session session = newPendingSession().build();
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), otherWorkspaceId)).isEmpty();
     }
@@ -87,7 +87,7 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
     @Test
     void test_returns_empty_for_unknown_workspace() {
         Session session = newPendingSession().build();
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         assertThat(sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), UUID.randomUUID().toString())).isEmpty();
     }
@@ -114,7 +114,7 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
             .status(Session.Status.WARN)
             .reportFileSize(1024L)
             .build();
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
 
@@ -131,11 +131,13 @@ public class SessionRepositoryFindByIdAndWorkspaceIdTest {
     void test_returns_only_requested_session_when_multiple_exist() {
         Session first = newPendingSession().build();
         Session second = newPendingSession().build();
-        sessionRepository.save(first, workspaceId).orElseThrow();
-        sessionRepository.save(second, workspaceId).orElseThrow();
+        sessionRepository.save(first, workspaceId);
+        sessionRepository.save(second, workspaceId);
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(second.getId().toString(), workspaceId).orElseThrow();
 
         assertThat(loaded.getId()).isEqualTo(second.getId());
     }
 }
+
+

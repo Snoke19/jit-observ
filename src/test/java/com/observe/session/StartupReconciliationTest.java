@@ -96,13 +96,13 @@ class StartupReconciliationTest {
 
     private Session savePendingSession() {
         Session session = buildSession();
-        sessions.save(session, workspaceId).orElseThrow();
+        sessions.save(session, workspaceId);
         return session;
     }
 
     private Session saveDoneSession() {
         Session pending = buildSession();
-        sessions.save(pending, workspaceId).orElseThrow();
+        sessions.save(pending, workspaceId);
         Session done = Session.builder()
             .id(UUID.fromString(pending.getId().toString()))
             .name(pending.getName())
@@ -110,7 +110,7 @@ class StartupReconciliationTest {
             .state(Session.State.DONE)
             .status(Session.Status.OK)
             .build();
-        sessions.update(done).orElseThrow();
+        sessions.update(done);
         return done;
     }
 
@@ -126,7 +126,7 @@ class StartupReconciliationTest {
             .state(Session.State.DONE)
             .status(Session.Status.OK)
             .reportFileSize((long) 3)
-            .build()).orElseThrow();
+            .build());
     }
 
     @Test
@@ -223,7 +223,7 @@ class StartupReconciliationTest {
             .name(session.getName())
             .createdAt(session.getCreatedAt())
             .state(Session.State.RUNNING)
-            .build()).orElseThrow();
+            .build());
 
         StartupReconciliation.Report report = reconciliation().run();
 
@@ -251,3 +251,5 @@ class StartupReconciliationTest {
         assertThat(report.sessionsMarkedFailed()).isZero();
     }
 }
+
+

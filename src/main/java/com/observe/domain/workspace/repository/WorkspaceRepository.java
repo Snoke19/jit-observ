@@ -15,9 +15,6 @@ import static com.observe.domain.workspace.repository.WorkspaceSQL.*;
 
 public final class WorkspaceRepository {
 
-    private static final StatementBinder NO_PARAMS = ps -> {
-    };
-
     private final JdbcTemplate jdbcTemplate;
 
     public WorkspaceRepository(JdbcTemplate jdbcTemplate) {
@@ -37,16 +34,21 @@ public final class WorkspaceRepository {
     }
 
     public List<WorkspaceDto> findAll() {
-        return jdbcTemplate.query(GET_ALL, NO_PARAMS, this::extractWorkspaceDtos);
+        return jdbcTemplate.queryForList(GET_ALL, this::mapWorkspaceDto)
+            .stream()
+            .sorted(Comparator.comparing(WorkspaceDto::createdAt).thenComparing(WorkspaceDto::id))
+            .toList();
     }
 
     public Optional<Workspace> findById(String id) {
         Objects.requireNonNull(id, "id");
+
         return jdbcTemplate.queryForOptional(GET_BY_ID, bindId(id), this::mapWorkspace);
     }
 
     public List<UUID> findSessionIdsByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
+
         return jdbcTemplate.queryForList(
             GET_SESSION_IDS_BY_WORKSPACE_ID,
             ps -> ps.setString(1, workspaceId),
@@ -56,6 +58,7 @@ public final class WorkspaceRepository {
 
     public int countSessionsByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
+
         return jdbcTemplate.queryForOptional(
             GET_SESSION_COUNT_BY_WORKSPACE_ID,
             ps -> ps.setString(1, workspaceId),
@@ -65,7 +68,8 @@ public final class WorkspaceRepository {
 
     public boolean exists(String id) {
         Objects.requireNonNull(id, "id");
-        return jdbcTemplate.query(EXISTS_BY_ID, bindId(id), ResultSet::next);
+
+        return jdbcTemplate.queryForOptional(EXISTS_BY_ID, bindId(id), rs -> true).orElse(false);
     }
 
     public Optional<Workspace> update(Workspace workspace) {
@@ -81,26 +85,18 @@ public final class WorkspaceRepository {
 
     public boolean deleteById(String id) {
         Objects.requireNonNull(id, "id");
+
         return deleted(jdbcTemplate.update(DELETE_BY_ID, bindId(id)));
     }
 
-    private List<WorkspaceDto> extractWorkspaceDtos(ResultSet rs) throws SQLException {
-        List<WorkspaceDto> workspaces = new ArrayList<>();
-
-        while (rs.next()) {
-            workspaces.add(new WorkspaceDto(
-                UUID.fromString(rs.getString("id")),
-                rs.getString("name"),
-                rs.getString("description"),
-                Instant.parse(rs.getString("created_at")),
-                rs.getInt("session_count")
-            ));
-        }
-
-        // created_at is TEXT, so sort parsed timestamps rather than their serialized strings.
-        return workspaces.stream()
-            .sorted(Comparator.comparing(WorkspaceDto::createdAt).thenComparing(WorkspaceDto::id))
-            .toList();
+    private WorkspaceDto mapWorkspaceDto(ResultSet rs) throws SQLException {
+        return new WorkspaceDto(
+            UUID.fromString(rs.getString("id")),
+            rs.getString("name"),
+            rs.getString("description"),
+            Instant.parse(rs.getString("created_at")),
+            rs.getInt("session_count")
+        );
     }
 
     private Workspace mapWorkspace(ResultSet rs) throws SQLException {

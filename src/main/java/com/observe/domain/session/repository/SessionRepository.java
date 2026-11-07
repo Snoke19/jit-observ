@@ -1,9 +1,9 @@
 package com.observe.domain.session.repository;
 
 import com.observe.domain.session.model.Session;
+import com.observe.exception.SessionNotFoundException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.jdbc.StatementBinder;
-import lombok.extern.slf4j.Slf4j;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -17,7 +17,6 @@ import java.util.UUID;
 
 import static com.observe.domain.session.repository.SessionSQL.*;
 
-@Slf4j
 public final class SessionRepository {
 
     private final JdbcTemplate jdbcTemplate;
@@ -26,83 +25,45 @@ public final class SessionRepository {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate");
     }
 
-    public Optional<Session> save(Session session, String workspaceId) {
+    public Session save(Session session, String workspaceId) {
         validateForSave(session, workspaceId);
 
-        int affected = jdbcTemplate.update(
-            INSERT,
-            insertBinder(session, workspaceId)
-        );
-
-        if (affected != 1) {
-            log.error("Failed to save session: expected 1 row, got {} (workspaceId={}, sessionId={})", affected, workspaceId, session.getId());
-            return Optional.empty();
-        }
-
-        log.debug("Session saved: workspaceId={}, sessionId={}", workspaceId, session.getId());
-        return Optional.of(session);
+        jdbcTemplate.update(INSERT, insertBinder(session, workspaceId));
+        return session;
     }
 
-    public Optional<Session> update(Session session) {
+    public Session update(Session session) {
         validateForUpdate(session);
 
         int affected = jdbcTemplate.update(UPDATE, updateBinder(session));
         if (affected == 0) {
-            log.debug("Session not found for update: sessionId={}", session.getId());
-            return Optional.empty();
+            throw new SessionNotFoundException(session.getId().toString());
         }
 
-        log.debug("Session updated: sessionId={}, state={}", session.getId(), session.getState());
-        return Optional.of(session);
+        return session;
     }
 
     public Optional<Session> findByIdAndWorkspaceId(String sessionId, String workspaceId) {
         validateIds(sessionId, workspaceId);
 
-        Optional<Session> result = jdbcTemplate.queryForOptional(
-            GET_BY_ID_AND_WORKSPACE, workspaceSessionBinder(sessionId, workspaceId), this::map
-        );
-
-        result.ifPresentOrElse(
-            session -> log.debug("Session loaded: id={}, state={}", session.getId(), session.getState()),
-            () -> log.debug("Session not found in workspace: sessionId={}, workspaceId={}", sessionId, workspaceId)
-        );
-
-        return result;
+        return jdbcTemplate.queryForOptional(GET_BY_ID_AND_WORKSPACE, workspaceSessionId(sessionId, workspaceId), this::map);
     }
 
     public List<Session> findByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
 
-        List<Session> sessions = jdbcTemplate.queryForList(
-            GET_BY_WORKSPACE, ps -> ps.setString(1, workspaceId), this::map
-        );
-        log.debug("Loaded {} session(s) for workspace {}", sessions.size(), workspaceId);
-        return sessions;
+        return jdbcTemplate.queryForList(GET_BY_WORKSPACE, workspaceId(workspaceId), this::map);
     }
 
     public List<Session> findAll() {
-        List<Session> sessions = jdbcTemplate.queryForList(
-            GET_ALL,
-            ps -> {
-            },
-            this::map
-        );
-        log.debug("Loaded {} session(s)", sessions.size());
-        return sessions;
+        return jdbcTemplate.queryForList(GET_ALL, this::map);
     }
 
     public boolean deleteByIdAndWorkspaceId(String sessionId, String workspaceId) {
         validateIds(sessionId, workspaceId);
 
-        int affected = jdbcTemplate.update(DELETE_BY_ID_AND_WORKSPACE, workspaceSessionBinder(sessionId, workspaceId));
-        if (affected == 0) {
-            log.debug("Session not found for delete: sessionId={}, workspaceId={}", sessionId, workspaceId);
-            return false;
-        }
-
-        log.debug("Session deleted: sessionId={}, workspaceId={}", sessionId, workspaceId);
-        return true;
+        int affected = jdbcTemplate.update(DELETE_BY_ID_AND_WORKSPACE, workspaceSessionId(sessionId, workspaceId));
+        return affected != 0;
     }
 
     private static void validateForSave(Session session, String workspaceId) {
@@ -146,11 +107,15 @@ public final class SessionRepository {
         };
     }
 
-    private static StatementBinder workspaceSessionBinder(String sessionId, String workspaceId) {
+    private static StatementBinder workspaceSessionId(String sessionId, String workspaceId) {
         return ps -> {
             ps.setString(1, sessionId);
             ps.setString(2, workspaceId);
         };
+    }
+
+    private static StatementBinder workspaceId(String workspaceId) {
+        return ps -> ps.setString(1, workspaceId);
     }
 
     private Session map(ResultSet rs) throws SQLException {

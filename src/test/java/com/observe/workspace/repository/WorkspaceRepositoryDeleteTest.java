@@ -111,6 +111,8 @@ class WorkspaceRepositoryDeleteTest {
             .createdAt(createdAt)
             .build();
 
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
     }
 }
+
+

@@ -237,7 +237,9 @@ class WorkspaceServiceDeleteTest {
             .createdAt(Instant.now())
             .state(Session.State.PENDING)
             .build();
-        sessions.save(session, workspaceId).orElseThrow();
+        sessions.save(session, workspaceId);
         return session.getId().toString();
     }
 }
+
+

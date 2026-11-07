@@ -4,6 +4,7 @@ import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
+import com.observe.exception.SessionNotFoundException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -91,14 +92,14 @@ public class SessionRepositoryUpdateTest {
     @Test
     void test_returned_session_does_not_inject_workspace_id() {
         Session pending = newPendingSession();
-        sessionRepository.save(pending, workspaceId).orElseThrow();
+        sessionRepository.save(pending, workspaceId);
 
         Session returned = sessionRepository.update(Session.builder()
             .id(UUID.fromString(pending.getId().toString()))
             .name(pending.getName())
             .createdAt(pending.getCreatedAt())
             .state(Session.State.RUNNING)
-            .build()).orElseThrow();
+            .build());
 
         assertThat(returned.getWorkspaceId()).isNull();
     }
@@ -111,14 +112,14 @@ public class SessionRepositoryUpdateTest {
             .createdAt(Instant.now())
             .state(Session.State.PENDING)
             .build();
-        sessionRepository.save(pending, workspaceId).orElseThrow();
+        sessionRepository.save(pending, workspaceId);
 
         sessionRepository.update(Session.builder()
             .id(UUID.fromString(pending.getId().toString()))
             .name("updated")
             .createdAt(pending.getCreatedAt())
             .state(Session.State.RUNNING)
-            .build()).orElseThrow();
+            .build());
 
         assertThat(sessionRepository.findByIdAndWorkspaceId(pending.getId().toString(), workspaceId).orElseThrow().getName())
             .isEqualTo("updated");
@@ -127,7 +128,7 @@ public class SessionRepositoryUpdateTest {
     @Test
     void test_persists_report_size_update() {
         Session pending = newPendingSession();
-        sessionRepository.save(pending, workspaceId).orElseThrow();
+        sessionRepository.save(pending, workspaceId);
 
         sessionRepository.update(Session.builder()
             .id(UUID.fromString(pending.getId().toString()))
@@ -135,7 +136,7 @@ public class SessionRepositoryUpdateTest {
             .createdAt(pending.getCreatedAt())
             .state(Session.State.DONE)
             .reportFileSize(2048L)
-            .build()).orElseThrow();
+            .build());
 
         Session reloaded = sessionRepository.findByIdAndWorkspaceId(pending.getId().toString(), workspaceId).orElseThrow();
         assertThat(reloaded.getReportFileSize()).isEqualTo(2048L);
@@ -144,7 +145,7 @@ public class SessionRepositoryUpdateTest {
     @Test
     void test_persists_report_size_zero_update() {
         Session pending = newPendingSession();
-        sessionRepository.save(pending, workspaceId).orElseThrow();
+        sessionRepository.save(pending, workspaceId);
 
         sessionRepository.update(Session.builder()
             .id(UUID.fromString(pending.getId().toString()))
@@ -152,7 +153,7 @@ public class SessionRepositoryUpdateTest {
             .createdAt(pending.getCreatedAt())
             .state(Session.State.DONE)
             .reportFileSize(0L)
-            .build()).orElseThrow();
+            .build());
 
         assertThat(sessionRepository.findByIdAndWorkspaceId(pending.getId().toString(), workspaceId).orElseThrow().getReportFileSize())
             .isEqualTo(0L);
@@ -161,7 +162,7 @@ public class SessionRepositoryUpdateTest {
     @Test
     void test_persists_status() {
         Session pending = newPendingSession();
-        sessionRepository.save(pending, workspaceId).orElseThrow();
+        sessionRepository.save(pending, workspaceId);
 
         sessionRepository.update(Session.builder()
             .id(UUID.fromString(pending.getId().toString()))
@@ -169,7 +170,7 @@ public class SessionRepositoryUpdateTest {
             .createdAt(pending.getCreatedAt())
             .state(Session.State.DONE)
             .status(Session.Status.WARN)
-            .build()).orElseThrow();
+            .build());
 
         assertThat(sessionRepository.findByIdAndWorkspaceId(pending.getId().toString(), workspaceId).orElseThrow().getStatus())
             .isEqualTo(Session.Status.WARN);
@@ -178,7 +179,7 @@ public class SessionRepositoryUpdateTest {
     @Test
     void test_clears_status_when_set_to_null() {
         Session pending = newPendingSession();
-        sessionRepository.save(pending, workspaceId).orElseThrow();
+        sessionRepository.save(pending, workspaceId);
 
         sessionRepository.update(Session.builder()
             .id(UUID.fromString(pending.getId().toString()))
@@ -186,7 +187,7 @@ public class SessionRepositoryUpdateTest {
             .createdAt(pending.getCreatedAt())
             .state(Session.State.DONE)
             .status(Session.Status.OK)
-            .build()).orElseThrow();
+            .build());
 
         sessionRepository.update(Session.builder()
             .id(UUID.fromString(pending.getId().toString()))
@@ -194,19 +195,21 @@ public class SessionRepositoryUpdateTest {
             .createdAt(pending.getCreatedAt())
             .state(Session.State.RUNNING)
             .status(null)
-            .build()).orElseThrow();
+            .build());
 
         assertThat(sessionRepository.findByIdAndWorkspaceId(pending.getId().toString(), workspaceId).orElseThrow().getStatus()).isNull();
     }
 
     @Test
-    void test_returns_empty_for_unknown_id() {
+    void test_throws_not_found_for_unknown_id() {
         Session unknown = Session.builder()
             .id(UUID.randomUUID())
             .state(Session.State.PENDING)
             .build();
 
-        assertThat(sessionRepository.update(unknown)).isEmpty();
+        assertThatThrownBy(() -> sessionRepository.update(unknown))
+            .isInstanceOf(SessionNotFoundException.class)
+            .hasMessageContaining(unknown.getId().toString());
     }
 
     @Test
@@ -217,7 +220,7 @@ public class SessionRepositoryUpdateTest {
             .createdAt(Instant.parse("2026-01-01T10:00:00Z"))
             .state(Session.State.PENDING)
             .build();
-        sessionRepository.save(pending, workspaceId).orElseThrow();
+        sessionRepository.save(pending, workspaceId);
 
         String originalId = pending.getId().toString();
 
@@ -227,7 +230,7 @@ public class SessionRepositoryUpdateTest {
             .createdAt(pending.getCreatedAt())
             .state(Session.State.RUNNING)
             .build();
-        sessionRepository.update(mutated).orElseThrow();
+        sessionRepository.update(mutated);
 
         Session reloaded = sessionRepository.findByIdAndWorkspaceId(originalId, workspaceId).orElseThrow();
         assertThat(reloaded.getCreatedAt()).isEqualTo(pending.getCreatedAt());
@@ -247,7 +250,7 @@ public class SessionRepositoryUpdateTest {
             .createdAt(Instant.now())
             .state(Session.State.PENDING)
             .build();
-        sessionRepository.save(pending, workspaceId).orElseThrow();
+        sessionRepository.save(pending, workspaceId);
 
         Session returned = sessionRepository.update(Session.builder()
             .id(UUID.fromString(pending.getId().toString()))
@@ -256,7 +259,7 @@ public class SessionRepositoryUpdateTest {
             .state(Session.State.DONE)
             .status(Session.Status.WARN)
             .reportFileSize(512L)
-            .build()).orElseThrow();
+            .build());
 
         assertThat(returned.getId()).isEqualTo(pending.getId());
         assertThat(returned.getName()).isEqualTo("my-session");

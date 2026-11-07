@@ -105,6 +105,8 @@ public class WorkspaceRepositoryFindAllTest {
             .createdAt(createdAt)
             .build();
 
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
     }
 }
+
+

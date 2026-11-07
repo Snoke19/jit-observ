@@ -14,6 +14,9 @@ import java.util.Optional;
 @Slf4j
 public final class JdbcTemplate {
 
+    private static final StatementBinder NO_PARAMS = ps -> {
+    };
+
     private final ConnectionProvider connections;
 
     public JdbcTemplate(ConnectionProvider connections) {
@@ -38,6 +41,10 @@ public final class JdbcTemplate {
         } catch (SQLException e) {
             throw failure("SQL update failed", sql, e);
         }
+    }
+
+    public <T> List<T> queryForList(String sql, RowMapper<T> mapper) {
+        return queryForList(sql, NO_PARAMS, mapper);
     }
 
     public <T> List<T> queryForList(String sql, StatementBinder binder, RowMapper<T> mapper) {
