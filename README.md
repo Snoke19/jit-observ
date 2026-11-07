@@ -3,7 +3,7 @@
 **JIT Observatory** is a Java/JVM developer tool for collecting, parsing, persisting, and exposing **HotSpot JIT
 compilation-log data**.
 
-The current release target is **0.0.1-alpha**.
+The current release target is **0.0.2-alpha**.
 
 The current application is a **Javalin REST API**. It accepts HotSpot `-XX:+LogCompilation` logs, parses them with
 **JITWatch 1.7.0**, builds a structured report, stores workspace/session metadata in **SQLite**, and persists the report
@@ -800,7 +800,7 @@ Additional project documentation:
 Current version:
 
 ```
-0.0.1-alpha
+0.0.2-alpha
 ```
 
 The current backend milestone is to stabilize the API and persistence contract before implementing the web frontend.

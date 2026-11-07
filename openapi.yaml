@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: JIT Observatory API
-  version: 0.0.1-alpha
+  version: 0.0.2-alpha
   description: >
     Upload HotSpot JIT compilation logs (`-XX:+LogCompilation`) into sessions
     grouped by workspaces, and browse the parsed reports.
