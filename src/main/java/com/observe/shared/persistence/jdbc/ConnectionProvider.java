@@ -17,6 +17,6 @@ public interface ConnectionProvider {
     <T> T withConnection(Function<Connection, T> work) throws SQLException;
 
     default PersistenceExceptionTranslator exceptionTranslator() {
-        return (message, sql, cause) -> new PersistenceAccessException(message + ": " + (sql == null ? "" : sql.replaceAll("\\s+", " ").strip()), cause);
+        return PersistenceAccessException::new;
     }
 }

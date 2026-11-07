@@ -24,20 +24,12 @@ public final class JdbcTemplate {
     private final PersistenceExceptionTranslator exceptionTranslator;
 
     public JdbcTemplate(ConnectionProvider connections) {
-        this(connections, resolveTranslator(connections));
+        this(connections, connections.exceptionTranslator());
     }
 
     public JdbcTemplate(ConnectionProvider connections, PersistenceExceptionTranslator exceptionTranslator) {
         this.connections = Objects.requireNonNull(connections, "connections");
         this.exceptionTranslator = Objects.requireNonNull(exceptionTranslator, "exceptionTranslator");
-    }
-
-    private static PersistenceExceptionTranslator resolveTranslator(ConnectionProvider connections) {
-        Objects.requireNonNull(connections, "connections");
-        PersistenceExceptionTranslator translator = connections.exceptionTranslator();
-        return translator != null
-            ? translator
-            : (message, sql, cause) -> new PersistenceAccessException(message + ": " + inline(sql), cause);
     }
 
     public int update(String sql, StatementBinder binder) {
@@ -133,7 +125,7 @@ public final class JdbcTemplate {
     }
 
     private PersistenceException failure(String message, String sql, SQLException cause) {
-        return exceptionTranslator.translate(message, sql, cause);
+        return exceptionTranslator.translate(message + ": " + inline(sql), cause);
     }
 
     private static PersistenceAccessException connectionFailure(String operation, String sql, SQLException cause) {

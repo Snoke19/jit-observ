@@ -14,16 +14,15 @@ import java.util.Locale;
 public final class SqliteExceptionTranslator implements PersistenceExceptionTranslator {
 
     @Override
-    public PersistenceException translate(String message, String sql, SQLException exception) {
-        String detailMessage = message + ": " + inline(sql);
+    public PersistenceException translate(String message, SQLException exception) {
         Type constraintType = classifyConstraint(exception);
         if (constraintType != null) {
-            return new PersistenceConstraintViolationException(detailMessage, constraintType, exception);
+            return new PersistenceConstraintViolationException(message, constraintType, exception);
         }
-        return new PersistenceAccessException(detailMessage, exception);
+        return new PersistenceAccessException(message, exception);
     }
 
-    public Type classifyConstraint(Throwable failure) {
+    private Type classifyConstraint(Throwable failure) {
         for (Throwable current = failure; current != null; current = current.getCause()) {
             if (current instanceof SQLiteException sqlite) {
                 return mapSqliteException(sqlite);
@@ -100,9 +99,5 @@ public final class SqliteExceptionTranslator implements PersistenceExceptionTran
             }
         }
         return Type.UNKNOWN;
-    }
-
-    private static String inline(String sql) {
-        return sql == null ? "" : sql.replaceAll("\\s+", " ").strip();
     }
 }

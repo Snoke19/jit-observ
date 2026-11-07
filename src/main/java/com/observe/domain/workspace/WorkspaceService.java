@@ -52,17 +52,18 @@ public class WorkspaceService {
         Workspace existing = workspaceRepository.findById(id)
             .orElseThrow(() -> new WorkspaceMissingException(id));
 
+        Workspace updated;
         try {
-            Workspace updated = workspaceRepository.update(Workspace.of(existing.id(), name, description))
+            updated = workspaceRepository.update(Workspace.of(existing.id(), name, description))
                 .orElseThrow(() -> new WorkspaceMissingException(id));
-
-            return toDto(updated, workspaceRepository.countSessionsByWorkspaceId(id));
         } catch (PersistenceConstraintViolationException e) {
             if (e.getType() == PersistenceConstraintViolationException.Type.UNIQUE) {
                 throw new WorkspaceConflictException("Workspace name already exists: " + name, e);
             }
             throw e;
         }
+
+        return toDto(updated, workspaceRepository.countSessionsByWorkspaceId(id));
     }
 
     public void deleteById(String workspaceId) {
