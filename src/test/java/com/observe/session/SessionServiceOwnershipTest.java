@@ -15,7 +15,7 @@ import com.observe.domain.workspace.WorkspaceService;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.exception.*;
-import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.PersistenceException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -207,8 +207,108 @@ class SessionServiceOwnershipTest {
         }
 
         assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
-            .isInstanceOf(JdbcException.class)
-            .hasMessageContaining("SQL update failed");
+            .isInstanceOf(PersistenceException.class);
+    }
+
+    @Test
+    @DisplayName("session deleted before the DONE update fails with SESSION_NOT_FOUND and removes files")
+    void test_session_vanishes_before_done_update() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER vanish_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN DELETE FROM sessions WHERE id = NEW.id; END");
+        }
+
+        assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+            .isInstanceOf(SessionNotFoundException.class);
+
+        try (var entries = Files.list(store.root())) {
+            assertThat(entries.filter(Files::isDirectory).count()).isZero();
+        }
+        assertThat(service.findSummariesByWorkspaceId(workspaceA)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("failed upload keeps its original exception when the session vanished before markFailed")
+    void test_failure_path_preserves_original_exception_when_session_vanished() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER vanish_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN DELETE FROM sessions WHERE id = NEW.id; END");
+        }
+
+        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+                .thenThrow(new SessionParseException("invalid log"));
+
+            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+                .isInstanceOf(InvalidLogFileException.class)
+                .isNotInstanceOf(SessionNotFoundException.class)
+                .satisfies(e -> assertThat(e.getSuppressed()).isEmpty());
+        }
+    }
+
+    @Test
+    @DisplayName("parse failure remains INVALID_LOG when marking FAILED fails with a persistence exception")
+    void test_parse_failure_survives_failing_mark_failed() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
+        }
+
+        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+                .thenThrow(new SessionParseException("invalid log"));
+
+            InvalidLogFileException failure = catchThrowableOfType(
+                InvalidLogFileException.class,
+                () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"));
+
+            assertThat(failure.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("storage failure remains STORAGE_FAILED when marking FAILED fails with a persistence exception")
+    void test_storage_failure_survives_failing_mark_failed() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
+        }
+
+        try (InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("broken pipe");
+            }
+        }) {
+            StorageFailedException failure = catchThrowableOfType(
+                StorageFailedException.class,
+                () -> service.createAndUpload(workspaceA, null, broken, "x.log"));
+
+            assertThat(failure.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("unexpected runtime failure survives a failing markFailed")
+    void test_runtime_failure_survives_failing_mark_failed() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
+        }
+
+        serializer.failWritesWithRuntimeException = true;
+        try {
+            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+                .isInstanceOf(IllegalStateException.class)
+                .satisfies(e -> assertThat(e.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class));
+        } finally {
+            serializer.failWritesWithRuntimeException = false;
+        }
     }
 
     @Test
@@ -547,7 +647,7 @@ class SessionServiceOwnershipTest {
 
     private Session savePendingSession(String workspaceId) {
         Session session = newPendingSession();
-        sessions.save(session, workspaceId).orElseThrow();
+        sessions.save(session, workspaceId);
         return session;
     }
 }

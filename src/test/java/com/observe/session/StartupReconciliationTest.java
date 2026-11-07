@@ -26,9 +26,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 @DisplayName("StartupReconciliation recovery")
 class StartupReconciliationTest {
@@ -96,13 +100,13 @@ class StartupReconciliationTest {
 
     private Session savePendingSession() {
         Session session = buildSession();
-        sessions.save(session, workspaceId).orElseThrow();
+        sessions.save(session, workspaceId);
         return session;
     }
 
     private Session saveDoneSession() {
         Session pending = buildSession();
-        sessions.save(pending, workspaceId).orElseThrow();
+        sessions.save(pending, workspaceId);
         Session done = Session.builder()
             .id(UUID.fromString(pending.getId().toString()))
             .name(pending.getName())
@@ -110,7 +114,7 @@ class StartupReconciliationTest {
             .state(Session.State.DONE)
             .status(Session.Status.OK)
             .build();
-        sessions.update(done).orElseThrow();
+        sessions.update(done);
         return done;
     }
 
@@ -126,7 +130,7 @@ class StartupReconciliationTest {
             .state(Session.State.DONE)
             .status(Session.Status.OK)
             .reportFileSize((long) 3)
-            .build()).orElseThrow();
+            .build());
     }
 
     @Test
@@ -223,7 +227,7 @@ class StartupReconciliationTest {
             .name(session.getName())
             .createdAt(session.getCreatedAt())
             .state(Session.State.RUNNING)
-            .build()).orElseThrow();
+            .build());
 
         StartupReconciliation.Report report = reconciliation().run();
 
@@ -250,4 +254,54 @@ class StartupReconciliationTest {
             .isEqualTo(Session.State.PENDING);
         assertThat(report.sessionsMarkedFailed()).isZero();
     }
+
+    @Test
+    @DisplayName("markFailed counts a session only when its update succeeds")
+    void test_mark_failed_counts_only_successful_updates() {
+        SessionRepository repo = mock(SessionRepository.class);
+        SessionFileStore mockedStore = mock(SessionFileStore.class);
+        ReportSerializer mockedSerializer = mock(ReportSerializer.class);
+        when(mockedStore.root()).thenReturn(tempDir);
+        Session running = Session.builder()
+            .id(UUID.randomUUID())
+            .name("session")
+            .createdAt(Instant.now())
+            .state(Session.State.RUNNING)
+            .build();
+        when(repo.findAll()).thenReturn(List.of(running));
+        when(repo.update(any(Session.class))).thenAnswer(invocation -> Optional.of(invocation.getArgument(0)));
+
+        StartupReconciliation.Report report = new StartupReconciliation(repo, mockedStore, mockedSerializer).run();
+
+        assertThat(report.sessionsMarkedFailed()).isEqualTo(1);
+        verify(repo).findAll();
+        verify(repo).update(any(Session.class));
+        verifyNoMoreInteractions(repo);
+    }
+
+    @Test
+    @DisplayName("markFailed does not count a session that no longer exists, without an extra lookup")
+    void test_mark_failed_skipped_when_session_vanished() {
+        SessionRepository repo = mock(SessionRepository.class);
+        SessionFileStore mockedStore = mock(SessionFileStore.class);
+        ReportSerializer mockedSerializer = mock(ReportSerializer.class);
+        when(mockedStore.root()).thenReturn(tempDir);
+        Session running = Session.builder()
+            .id(UUID.randomUUID())
+            .name("session")
+            .createdAt(Instant.now())
+            .state(Session.State.RUNNING)
+            .build();
+        when(repo.findAll()).thenReturn(List.of(running));
+        when(repo.update(any(Session.class))).thenReturn(Optional.empty());
+
+        StartupReconciliation.Report report = new StartupReconciliation(repo, mockedStore, mockedSerializer).run();
+
+        assertThat(report.sessionsMarkedFailed()).isZero();
+        verify(repo).findAll();
+        verify(repo).update(any(Session.class));
+        verifyNoMoreInteractions(repo);
+    }
 }
+
+

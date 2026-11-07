@@ -1,8 +1,8 @@
-
 package com.observe.domain.workspace.repository;
 
 import com.observe.domain.workspace.dto.WorkspaceDto;
 import com.observe.domain.workspace.model.Workspace;
+import com.observe.shared.persistence.PersistenceUnexpectedResultException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.jdbc.StatementBinder;
 
@@ -14,9 +14,6 @@ import java.util.*;
 import static com.observe.domain.workspace.repository.WorkspaceSQL.*;
 
 public final class WorkspaceRepository {
-
-    private static final StatementBinder NO_PARAMS = ps -> {
-    };
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -37,16 +34,21 @@ public final class WorkspaceRepository {
     }
 
     public List<WorkspaceDto> findAll() {
-        return jdbcTemplate.query(GET_ALL, NO_PARAMS, this::extractWorkspaceDtos);
+        return jdbcTemplate.queryForList(GET_ALL, this::mapWorkspaceDto)
+            .stream()
+            .sorted(Comparator.comparing(WorkspaceDto::createdAt).thenComparing(WorkspaceDto::id))
+            .toList();
     }
 
     public Optional<Workspace> findById(String id) {
         Objects.requireNonNull(id, "id");
+
         return jdbcTemplate.queryForOptional(GET_BY_ID, bindId(id), this::mapWorkspace);
     }
 
     public List<UUID> findSessionIdsByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
+
         return jdbcTemplate.queryForList(
             GET_SESSION_IDS_BY_WORKSPACE_ID,
             ps -> ps.setString(1, workspaceId),
@@ -56,16 +58,18 @@ public final class WorkspaceRepository {
 
     public int countSessionsByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
+
         return jdbcTemplate.queryForOptional(
             GET_SESSION_COUNT_BY_WORKSPACE_ID,
             ps -> ps.setString(1, workspaceId),
             rs -> rs.getInt(1)
-        ).orElseThrow(() -> new IllegalStateException("Session count query returned no result"));
+        ).orElseThrow(() -> new PersistenceUnexpectedResultException("Session count query returned no result"));
     }
 
     public boolean exists(String id) {
         Objects.requireNonNull(id, "id");
-        return jdbcTemplate.query(EXISTS_BY_ID, bindId(id), ResultSet::next);
+
+        return jdbcTemplate.queryForOptional(EXISTS_BY_ID, bindId(id), rs -> true).orElse(false);
     }
 
     public Optional<Workspace> update(Workspace workspace) {
@@ -75,32 +79,27 @@ public final class WorkspaceRepository {
 
         int affected = jdbcTemplate.update(UPDATE, updateBinder(workspace));
         if (affected == 0) return Optional.empty();
+        if (affected > 1) {
+            throw new PersistenceUnexpectedResultException("Expected to update at most one workspace, but updated " + affected);
+        }
 
-        return findById(workspace.id().toString());
+        return Optional.of(workspace);
     }
 
     public boolean deleteById(String id) {
         Objects.requireNonNull(id, "id");
+
         return deleted(jdbcTemplate.update(DELETE_BY_ID, bindId(id)));
     }
 
-    private List<WorkspaceDto> extractWorkspaceDtos(ResultSet rs) throws SQLException {
-        List<WorkspaceDto> workspaces = new ArrayList<>();
-
-        while (rs.next()) {
-            workspaces.add(new WorkspaceDto(
-                UUID.fromString(rs.getString("id")),
-                rs.getString("name"),
-                rs.getString("description"),
-                Instant.parse(rs.getString("created_at")),
-                rs.getInt("session_count")
-            ));
-        }
-
-        // created_at is TEXT, so sort parsed timestamps rather than their serialized strings.
-        return workspaces.stream()
-            .sorted(Comparator.comparing(WorkspaceDto::createdAt).thenComparing(WorkspaceDto::id))
-            .toList();
+    private WorkspaceDto mapWorkspaceDto(ResultSet rs) throws SQLException {
+        return new WorkspaceDto(
+            UUID.fromString(rs.getString("id")),
+            rs.getString("name"),
+            rs.getString("description"),
+            Instant.parse(rs.getString("created_at")),
+            rs.getInt("session_count")
+        );
     }
 
     private Workspace mapWorkspace(ResultSet rs) throws SQLException {
@@ -135,13 +134,13 @@ public final class WorkspaceRepository {
 
     private static void requireInserted(int affected) {
         if (affected != 1) {
-            throw new IllegalStateException("Expected to insert one workspace, but inserted " + affected);
+            throw new PersistenceUnexpectedResultException("Expected to insert one workspace, but inserted " + affected);
         }
     }
 
     private static boolean deleted(int affected) {
         if (affected > 1) {
-            throw new IllegalStateException("Expected to delete at most one workspace, but deleted " + affected);
+            throw new PersistenceUnexpectedResultException("Expected to delete at most one workspace, but deleted " + affected);
         }
 
         return affected != 0;
@@ -150,5 +149,4 @@ public final class WorkspaceRepository {
     private void nameRequireNonBlank(String value) {
         if (value == null || value.isBlank()) throw new IllegalArgumentException("name cannot be empty or null");
     }
-
 }

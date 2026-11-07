@@ -3,7 +3,8 @@ package com.observe.shared.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.exception.*;
-import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.PersistenceAccessException;
+import com.observe.shared.persistence.PersistenceConstraintViolationException;
 import com.observe.shared.transaction.TransactionException;
 import io.javalin.Javalin;
 import jakarta.servlet.ServletException;
@@ -49,11 +50,12 @@ class ApiErrorsIntegrationTest {
     @Test
     void specializedHandlersProduceTheirExpectedHttpErrors() throws Exception {
         assertError("workspace", 404, ApiErrorCode.WORKSPACE_NOT_FOUND);
+        assertError("workspace-conflict", 409, ApiErrorCode.WORKSPACE_NAME_CONFLICT);
         assertError("session", 404, ApiErrorCode.SESSION_NOT_FOUND);
         assertError("invalid-log", 422, ApiErrorCode.INVALID_LOG);
         assertError("storage", 500, ApiErrorCode.STORAGE_ERROR);
-        assertError("jdbc-conflict", 409, ApiErrorCode.WORKSPACE_NAME_CONFLICT);
-        assertError("jdbc-storage", 500, ApiErrorCode.STORAGE_ERROR);
+        assertError("persistence-access", 500, ApiErrorCode.STORAGE_ERROR);
+        assertError("persistence-constraint", 500, ApiErrorCode.STORAGE_ERROR);
         assertError("transaction", 500, ApiErrorCode.STORAGE_ERROR);
         assertError("invalid-request", 400, ApiErrorCode.INVALID_REQUEST);
         assertError("upload", 400, ApiErrorCode.INVALID_REQUEST);
@@ -95,13 +97,15 @@ class ApiErrorsIntegrationTest {
     private static void throwMappedException(String kind) throws Exception {
         switch (kind) {
             case "workspace" -> throw new WorkspaceMissingException("workspace-id");
+            case "workspace-conflict" -> throw new WorkspaceConflictException("workspace conflict");
             case "session" -> throw new SessionNotFoundException("session-id");
             case "invalid-log" -> throw new InvalidLogFileException(
                 "session-id", "ParserFactory parser detail at C:\\private\\logs\\upload.log");
             case "storage" -> throw new StorageFailedException("session-id");
-            case "jdbc-conflict" ->
-                throw new JdbcException("insert failed", new SQLException("SQLITE_CONSTRAINT_UNIQUE"));
-            case "jdbc-storage" -> throw new JdbcException("query failed", new SQLException("database unavailable"));
+            case "persistence-access" ->
+                throw new PersistenceAccessException("query failed", new SQLException("database unavailable"));
+            case "persistence-constraint" ->
+                throw new PersistenceConstraintViolationException("conflict", PersistenceConstraintViolationException.Type.UNIQUE, new SQLException("unique"));
             case "transaction" -> throw new TransactionException("transaction failed");
             case "invalid-request" -> throw new IllegalArgumentException("bad request");
             case "upload" -> throw new UploadFileException("Missing 'log' file part");

@@ -4,7 +4,9 @@ import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.workspace.dto.WorkspaceDto;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
+import com.observe.exception.WorkspaceConflictException;
 import com.observe.exception.WorkspaceMissingException;
+import com.observe.shared.persistence.PersistenceConstraintViolationException;
 import com.observe.shared.transaction.TransactionManager;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -28,8 +30,15 @@ public class WorkspaceService {
     private final WorkspaceRepository workspaceRepository;
 
     public WorkspaceDto create(String name, String description) {
-        Workspace created = workspaceRepository.save(Workspace.of(UUID.randomUUID(), name, description, Instant.now()));
-        return toDto(created, 0);
+        try {
+            Workspace created = workspaceRepository.save(Workspace.of(UUID.randomUUID(), name, description, Instant.now()));
+            return toDto(created, 0);
+        } catch (PersistenceConstraintViolationException e) {
+            if (e.getType() == PersistenceConstraintViolationException.Type.UNIQUE) {
+                throw new WorkspaceConflictException("Workspace name already exists: " + name, e);
+            }
+            throw e;
+        }
     }
 
     public List<WorkspaceDto> findAll() {
@@ -43,8 +52,16 @@ public class WorkspaceService {
         Workspace existing = workspaceRepository.findById(id)
             .orElseThrow(() -> new WorkspaceMissingException(id));
 
-        Workspace updated = workspaceRepository.update(Workspace.of(existing.id(), name, description))
-            .orElseThrow(() -> new WorkspaceMissingException(id));
+        Workspace updated;
+        try {
+            updated = workspaceRepository.update(Workspace.of(existing.id(), name, description, existing.createdAt()))
+                .orElseThrow(() -> new WorkspaceMissingException(id));
+        } catch (PersistenceConstraintViolationException e) {
+            if (e.getType() == PersistenceConstraintViolationException.Type.UNIQUE) {
+                throw new WorkspaceConflictException("Workspace name already exists: " + name, e);
+            }
+            throw e;
+        }
 
         return toDto(updated, workspaceRepository.countSessionsByWorkspaceId(id));
     }

@@ -4,7 +4,8 @@ import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
-import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.PersistenceConstraintViolationException;
+import com.observe.shared.persistence.PersistenceUnexpectedResultException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -20,11 +21,13 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class SessionRepositorySaveTest {
 
@@ -72,18 +75,17 @@ public class SessionRepositorySaveTest {
     @Test
     void test_persists_session_with_pending_state() {
         Session session = newPendingSession().build();
-        Optional<Session> saved = sessionRepository.save(session, workspaceId);
+        Session saved = sessionRepository.save(session, workspaceId);
 
-        assertThat(saved).isPresent();
-        assertThat(saved.get().getId()).isEqualTo(session.getId());
-        assertThat(saved.get().getState()).isEqualTo(Session.State.PENDING);
-        assertThat(saved.get().getCreatedAt()).isEqualTo(session.getCreatedAt());
+        assertThat(saved.getId()).isEqualTo(session.getId());
+        assertThat(saved.getState()).isEqualTo(Session.State.PENDING);
+        assertThat(saved.getCreatedAt()).isEqualTo(session.getCreatedAt());
     }
 
     @Test
     void test_persisted_session_can_be_loaded_back() {
         Session session = newPendingSession().build();
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
 
@@ -96,14 +98,15 @@ public class SessionRepositorySaveTest {
     void test_throws_when_workspace_does_not_exist() {
         Session session = newPendingSession().build();
         assertThatThrownBy(() -> sessionRepository.save(session, UUID.randomUUID().toString()))
-            .isInstanceOf(JdbcException.class)
-            .hasMessageContaining("SQL update failed");
+            .isInstanceOf(PersistenceConstraintViolationException.class)
+            .satisfies(e -> assertThat(((PersistenceConstraintViolationException) e).getType())
+                .isEqualTo(PersistenceConstraintViolationException.Type.FOREIGN_KEY));
     }
 
     @Test
     void test_throws_on_duplicate_id() {
         Session session = newPendingSession().build();
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         Session duplicate = Session.builder()
             .id(UUID.fromString(session.getId().toString()))
@@ -112,7 +115,21 @@ public class SessionRepositorySaveTest {
             .build();
 
         assertThatThrownBy(() -> sessionRepository.save(duplicate, workspaceId))
-            .isInstanceOf(JdbcException.class);
+            .isInstanceOf(PersistenceConstraintViolationException.class)
+            .satisfies(e -> assertThat(((PersistenceConstraintViolationException) e).getType())
+                .isEqualTo(PersistenceConstraintViolationException.Type.UNIQUE));
+    }
+
+    @Test
+    void test_save_throws_unexpected_result_when_affected_rows_not_one() {
+        JdbcTemplate mockJdbc = mock(JdbcTemplate.class);
+        when(mockJdbc.update(any(), any())).thenReturn(0);
+        SessionRepository repo = new SessionRepository(mockJdbc);
+
+        Session session = newPendingSession().build();
+        assertThatThrownBy(() -> repo.save(session, workspaceId))
+            .isInstanceOf(PersistenceUnexpectedResultException.class)
+            .hasMessageContaining("Expected to insert 1 session row, but affected 0");
     }
 
     @Test
@@ -160,7 +177,7 @@ public class SessionRepositorySaveTest {
             .createdAt(createdAt)
             .build();
 
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
 
         assertThat(loaded.getCreatedAt()).isEqualTo(createdAt);
@@ -173,7 +190,7 @@ public class SessionRepositorySaveTest {
             .reportFileSize(1024L)
             .build();
 
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
 
         assertThat(loaded.getStatus()).isEqualTo(Session.Status.WARN);
@@ -198,7 +215,7 @@ public class SessionRepositorySaveTest {
             .reportFileSize(null)
             .build();
 
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
 
@@ -209,7 +226,7 @@ public class SessionRepositorySaveTest {
     @Test
     void test_persists_null_name() {
         Session session = newPendingSession().name(null).build();
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(loaded.getName()).isNull();
@@ -218,7 +235,7 @@ public class SessionRepositorySaveTest {
     @Test
     void test_persists_non_null_name() {
         Session session = newPendingSession().name("smoke-test").build();
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(loaded.getName()).isEqualTo("smoke-test");
@@ -234,7 +251,7 @@ public class SessionRepositorySaveTest {
             .workspaceId(workspaceId)
             .build();
 
-        Session saved = sessionRepository.save(session, workspaceId).orElseThrow();
+        Session saved = sessionRepository.save(session, workspaceId);
 
         assertThat(saved.getName()).isEqualTo(session.getName());
         assertThat(saved.getId()).isEqualTo(session.getId());
@@ -249,7 +266,7 @@ public class SessionRepositorySaveTest {
     void test_save_does_not_mutate_input_session() {
         Session session = newPendingSession().build();
 
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         assertThat(session.getWorkspaceId()).isNull();
     }
@@ -258,7 +275,7 @@ public class SessionRepositorySaveTest {
     @EnumSource(Session.State.class)
     void test_persists_all_states(Session.State state) {
         Session session = newPendingSession().state(state).build();
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(loaded.getState()).isEqualTo(state);
@@ -268,7 +285,7 @@ public class SessionRepositorySaveTest {
     @EnumSource(Session.Status.class)
     void test_persists_all_statuses(Session.Status status) {
         Session session = newPendingSession().status(status).build();
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(loaded.getStatus()).isEqualTo(status);
@@ -277,7 +294,7 @@ public class SessionRepositorySaveTest {
     @Test
     void test_persists_report_size_zero() {
         Session session = newPendingSession().reportFileSize(0L).build();
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(loaded.getReportFileSize()).isEqualTo(0L);
@@ -287,8 +304,9 @@ public class SessionRepositorySaveTest {
     void test_throws_when_workspace_id_is_empty_string() {
         Session session = newPendingSession().build();
         assertThatThrownBy(() -> sessionRepository.save(session, ""))
-            .isInstanceOf(JdbcException.class)
-            .hasMessageContaining("SQL update failed");
+            .isInstanceOf(PersistenceConstraintViolationException.class)
+            .satisfies(e -> assertThat(((PersistenceConstraintViolationException) e).getType())
+                .isEqualTo(PersistenceConstraintViolationException.Type.FOREIGN_KEY));
     }
 
     @Test
@@ -297,7 +315,7 @@ public class SessionRepositorySaveTest {
         Instant truncated = Instant.ofEpochMilli(withNanos.toEpochMilli());
 
         Session session = newPendingSession().createdAt(withNanos).build();
-        sessionRepository.save(session, workspaceId).orElseThrow();
+        sessionRepository.save(session, workspaceId);
 
         Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
         assertThat(loaded.getCreatedAt()).isEqualTo(truncated);

@@ -2,7 +2,8 @@ package com.observe.workspace.repository;
 
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
-import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.PersistenceConstraintViolationException;
+import com.observe.shared.persistence.PersistenceUnexpectedResultException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -21,6 +22,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class WorkspaceRepositorySaveTest {
 
@@ -89,8 +93,22 @@ public class WorkspaceRepositorySaveTest {
         Workspace workspace2 = Workspace.of(id, "test", "test_description", now);
 
         assertThatThrownBy(() -> workspaceRepository.save(workspace2))
-            .isInstanceOf(JdbcException.class)
+            .isInstanceOf(PersistenceConstraintViolationException.class)
+            .satisfies(e -> assertThat(((PersistenceConstraintViolationException) e).getType())
+                .isEqualTo(PersistenceConstraintViolationException.Type.UNIQUE))
             .hasCauseInstanceOf(SQLException.class);
+    }
+
+    @Test
+    void test_save_throws_unexpected_result_when_affected_not_one() {
+        JdbcTemplate mockJdbc = mock(JdbcTemplate.class);
+        when(mockJdbc.update(any(), any())).thenReturn(0);
+        WorkspaceRepository repo = new WorkspaceRepository(mockJdbc);
+
+        Workspace workspace = Workspace.of(UUID.randomUUID(), "test", "desc", Instant.now());
+        assertThatThrownBy(() -> repo.save(workspace))
+            .isInstanceOf(PersistenceUnexpectedResultException.class)
+            .hasMessageContaining("Expected to insert one workspace, but inserted 0");
     }
 
     @Test

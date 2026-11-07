@@ -1,5 +1,8 @@
 package com.observe.shared.persistence.jdbc;
 
+import com.observe.shared.persistence.PersistenceAccessException;
+import com.observe.shared.persistence.PersistenceException;
+import com.observe.shared.persistence.PersistenceExceptionTranslator;
 import lombok.extern.slf4j.Slf4j;
 
 import java.sql.Connection;
@@ -14,10 +17,19 @@ import java.util.Optional;
 @Slf4j
 public final class JdbcTemplate {
 
+    private static final StatementBinder NO_PARAMS = ps -> {
+    };
+
     private final ConnectionProvider connections;
+    private final PersistenceExceptionTranslator exceptionTranslator;
 
     public JdbcTemplate(ConnectionProvider connections) {
+        this(connections, connections.exceptionTranslator());
+    }
+
+    public JdbcTemplate(ConnectionProvider connections, PersistenceExceptionTranslator exceptionTranslator) {
         this.connections = Objects.requireNonNull(connections, "connections");
+        this.exceptionTranslator = Objects.requireNonNull(exceptionTranslator, "exceptionTranslator");
     }
 
     public int update(String sql, StatementBinder binder) {
@@ -38,6 +50,10 @@ public final class JdbcTemplate {
         } catch (SQLException e) {
             throw failure("SQL update failed", sql, e);
         }
+    }
+
+    public <T> List<T> queryForList(String sql, RowMapper<T> mapper) {
+        return queryForList(sql, NO_PARAMS, mapper);
     }
 
     public <T> List<T> queryForList(String sql, StatementBinder binder, RowMapper<T> mapper) {
@@ -108,18 +124,18 @@ public final class JdbcTemplate {
         }
     }
 
-    private static JdbcException failure(String message, String sql, SQLException cause) {
-        return new JdbcException(message + ": " + inline(sql), cause);
+    private PersistenceException failure(String message, String sql, SQLException cause) {
+        return exceptionTranslator.translate(message + ": " + inline(sql), cause);
     }
 
-    private static JdbcException connectionFailure(String operation, String sql, SQLException cause) {
+    private static PersistenceAccessException connectionFailure(String operation, String sql, SQLException cause) {
         String message = cause instanceof ConnectionCloseException
             ? "Failed to close connection after " + operation
             : "Failed to acquire connection for " + operation;
-        return failure(message, sql, cause);
+        return new PersistenceAccessException(message + ": " + inline(sql), cause);
     }
 
     private static String inline(String sql) {
-        return sql.replaceAll("\\s+", " ").strip();
+        return sql == null ? "" : sql.replaceAll("\\s+", " ").strip();
     }
 }

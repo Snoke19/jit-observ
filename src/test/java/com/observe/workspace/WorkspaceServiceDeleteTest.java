@@ -12,7 +12,7 @@ import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.exception.SessionNotFoundException;
 import com.observe.exception.WorkspaceMissingException;
-import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.PersistenceException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -166,7 +166,7 @@ class WorkspaceServiceDeleteTest {
                     + "BEGIN SELECT RAISE(ABORT, 'simulated delete failure'); END");
         }
 
-        assertThatThrownBy(() -> service.deleteById(workspaceId)).isInstanceOf(JdbcException.class);
+        assertThatThrownBy(() -> service.deleteById(workspaceId)).isInstanceOf(PersistenceException.class);
 
         verifyNoInteractions(store);
         assertThat(workspaces.findById(workspaceId)).isPresent();
@@ -237,7 +237,7 @@ class WorkspaceServiceDeleteTest {
             .createdAt(Instant.now())
             .state(Session.State.PENDING)
             .build();
-        sessions.save(session, workspaceId).orElseThrow();
+        sessions.save(session, workspaceId);
         return session.getId().toString();
     }
 }

@@ -11,10 +11,8 @@ import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
 import com.observe.exception.*;
-import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.PersistenceConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
-import org.sqlite.SQLiteErrorCode;
-import org.sqlite.SQLiteException;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
@@ -58,10 +56,9 @@ public class SessionService {
             .build();
 
         try {
-            sessionRepository.save(session, workspaceId)
-                .orElseThrow(() -> new JdbcException("Session insert affected no rows: sessionId=" + session.getId(), null));
-        } catch (JdbcException exception) {
-            if (isForeignKeyViolation(exception)) {
+            sessionRepository.save(session, workspaceId);
+        } catch (PersistenceConstraintViolationException exception) {
+            if (exception.getType() == PersistenceConstraintViolationException.Type.FOREIGN_KEY) {
                 log.debug("Cannot create session — workspace not found: workspaceId={}", workspaceId);
                 throw new WorkspaceMissingException(workspaceId);
             }
@@ -149,20 +146,21 @@ public class SessionService {
         } catch (IOException ioException) {
             log.error("Failed to stage or read upload [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
 
-            sessionRepository.update(session.failed());
-
-            throw new StorageFailedException(sessionId, ioException);
+            StorageFailedException failure = new StorageFailedException(sessionId, ioException);
+            markFailed(session, failure);
+            throw failure;
         } catch (SessionParseException parseException) {
             if (hasIOExceptionCause(parseException)) {
                 log.error("Failed to read staged log [STORAGE_ERROR]: sessionId={}", sessionId, parseException);
-                sessionRepository.update(session.failed());
-                throw new StorageFailedException(sessionId, parseException);
+                StorageFailedException failure = new StorageFailedException(sessionId, parseException);
+                markFailed(session, failure);
+                throw failure;
             }
             log.error("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, parseException);
 
-            sessionRepository.update(session.failed());
-
-            throw new InvalidLogFileException(sessionId, sanitizeParseErrorMessage(parseException.getMessage(), stagedLogFile, originalFilename));
+            InvalidLogFileException failure = new InvalidLogFileException(sessionId, sanitizeParseErrorMessage(parseException.getMessage(), stagedLogFile, originalFilename));
+            markFailed(session, failure);
+            throw failure;
         } catch (StorageFailedException | SessionNotFoundException uploadException) {
             throw uploadException;
         } catch (RuntimeException exception) {
@@ -170,7 +168,7 @@ public class SessionService {
                 sessionId, exception.getClass().getName(), exception.getMessage(), exception);
 
             deleteSessionFiles(sessionId);
-            sessionRepository.update(session.failed());
+            markFailed(session, exception);
 
             throw exception;
         } finally {
@@ -195,9 +193,9 @@ public class SessionService {
             log.error("Failed to serialise report [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
 
             deleteSessionFiles(sessionId);
-            sessionRepository.update(session.failed());
-
-            throw new StorageFailedException(sessionId, ioException);
+            StorageFailedException failure = new StorageFailedException(sessionId, ioException);
+            markFailed(session, failure);
+            throw failure;
         }
 
         Session updatedSession = session.copy(
@@ -207,12 +205,31 @@ public class SessionService {
             reportFileSize
         );
 
-        if (sessionRepository.update(updatedSession).isEmpty()) {
-            deleteSessionFiles(sessionId);
-            throw new SessionNotFoundException(sessionId);
-        }
+        Session updated = sessionRepository.update(updatedSession)
+            .orElseThrow(() -> {
+                deleteSessionFiles(sessionId);
+                return new SessionNotFoundException(sessionId);
+            });
 
-        return new SessionResponse(updatedSession);
+        return new SessionResponse(updated);
+    }
+
+    /**
+     * Best-effort failure marking during upload failure handling: the primary
+     * failure keeps propagating, so neither a persistence failure while marking
+     * the session FAILED nor a session that no longer exists may replace it.
+     * The secondary persistence failure is logged and attached as suppressed
+     * to the primary failure; the disappearance is only logged.
+     */
+    private void markFailed(Session session, Throwable primaryFailure) {
+        try {
+            if (sessionRepository.update(session.failed()).isEmpty()) {
+                log.warn("Session disappeared before it could be marked FAILED: sessionId={}", session.getId());
+            }
+        } catch (RuntimeException failure) {
+            log.error("Failed to mark session FAILED: sessionId={}", session.getId(), failure);
+            primaryFailure.addSuppressed(failure);
+        }
     }
 
     private void deleteSessionFiles(String sessionId) {
@@ -236,16 +253,6 @@ public class SessionService {
     private static boolean hasIOExceptionCause(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof IOException) return true;
-        }
-        return false;
-    }
-
-    private static boolean isForeignKeyViolation(Throwable failure) {
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof SQLiteException sqlite
-                && sqlite.getResultCode() == SQLiteErrorCode.SQLITE_CONSTRAINT_FOREIGNKEY) {
-                return true;
-            }
         }
         return false;
     }
