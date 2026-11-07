@@ -56,14 +56,6 @@ public final class SessionRepository {
         return Optional.of(session);
     }
 
-    public boolean claimForProcessing(String sessionId, String workspaceId) {
-        validateIds(sessionId, workspaceId);
-
-        int affected = jdbcTemplate.update(CLAIM_FOR_PROCESSING, workspaceSessionBinder(sessionId, workspaceId));
-        log.debug("Session claim: sessionId={}, workspaceId={}, claimed={}", sessionId, workspaceId, affected == 1);
-        return affected == 1;
-    }
-
     public Optional<Session> findByIdAndWorkspaceId(String sessionId, String workspaceId) {
         validateIds(sessionId, workspaceId);
 

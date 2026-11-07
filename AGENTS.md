@@ -49,11 +49,11 @@ mvn -q -DskipTests compile
 - The JITWatch dependency is a Windows-only, `system`-scope jar (`lib/jitwatch-ui-1.7.0-shaded-win-x64.jar`).
   Cross-platform builds are a
   known open issue, not a bug to fix inline.
-- Upload parsing is synchronous: conditional SQL claim (`PENDING`/`FAILED` ->
-  `RUNNING`) -> staged temp file in `java.io.tmpdir/jit-observ-uploads` ->
-  parse -> serialize `report.ser` -> atomic move -> update row. Concurrent
-  uploads of one session get `409`; `RUNNING` orphans become `FAILED` during
-  startup reconciliation.
+- Upload parsing is synchronous: create-and-upload inserts the session row as
+  `RUNNING` in one transaction (creation is the claim) -> staged temp file in
+  `java.io.tmpdir/jit-observ-uploads` -> parse -> serialize `report.ser` ->
+  atomic move -> update row. Each request creates its own session, so there is
+  no claim race; `RUNNING` orphans become `FAILED` during startup reconciliation.
 
 ## API and persistence conventions
 

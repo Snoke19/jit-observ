@@ -1,5 +1,6 @@
 package com.observe.workspace;
 
+import com.observe.shared.RequestValidation;
 import com.observe.shared.web.ApiError;
 import com.observe.workspace.dto.WorkspaceDto;
 import com.observe.workspace.dto.WorkspaceRequest;
@@ -40,7 +41,7 @@ public final class WorkspaceController {
     }
 
     private void update(Context ctx) {
-        String id = ctx.pathParam("id");
+        String id = RequestValidation.validateId(ctx.pathParam("id"));
 
         Optional<ValidatedBody> body = readAndValidate(ctx);
         if (body.isEmpty()) return;
@@ -55,7 +56,7 @@ public final class WorkspaceController {
     }
 
     private void deleteById(Context ctx) {
-        String id = ctx.pathParam("id");
+        String id = RequestValidation.validateId(ctx.pathParam("id"));
 
         workspaceService.deleteById(id);
         ctx.status(204);
