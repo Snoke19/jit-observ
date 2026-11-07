@@ -83,7 +83,7 @@ public final class WorkspaceRepository {
             throw new PersistenceUnexpectedResultException("Expected to update at most one workspace, but updated " + affected);
         }
 
-        return findById(workspace.id().toString());
+        return Optional.of(workspace);
     }
 
     public boolean deleteById(String id) {

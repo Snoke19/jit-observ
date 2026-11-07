@@ -4,6 +4,7 @@ import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
+import com.observe.shared.persistence.PersistenceUnexpectedResultException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -22,6 +23,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 class WorkspaceRepositoryUpdateTest {
 
@@ -76,6 +79,46 @@ class WorkspaceRepositoryUpdateTest {
         Optional<Workspace> result = workspaceRepository.update(workspace);
 
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    void test_update_returns_workspace_without_additional_query_when_one_row_updated() {
+        JdbcTemplate mockJdbc = mock(JdbcTemplate.class);
+        WorkspaceRepository repo = new WorkspaceRepository(mockJdbc);
+        Workspace workspace = Workspace.of(UUID.randomUUID(), "updated", "updated_description", Instant.now());
+        when(mockJdbc.update(any(), any())).thenReturn(1);
+
+        Optional<Workspace> result = repo.update(workspace);
+
+        assertThat(result).contains(workspace);
+        verify(mockJdbc).update(any(), any());
+        verifyNoMoreInteractions(mockJdbc);
+    }
+
+    @Test
+    void test_update_returns_empty_without_additional_query_when_no_row_updated() {
+        JdbcTemplate mockJdbc = mock(JdbcTemplate.class);
+        WorkspaceRepository repo = new WorkspaceRepository(mockJdbc);
+        Workspace workspace = Workspace.of(UUID.randomUUID(), "updated", "updated_description", Instant.now());
+        when(mockJdbc.update(any(), any())).thenReturn(0);
+
+        Optional<Workspace> result = repo.update(workspace);
+
+        assertThat(result).isEmpty();
+        verify(mockJdbc).update(any(), any());
+        verifyNoMoreInteractions(mockJdbc);
+    }
+
+    @Test
+    void test_update_throws_unexpected_result_when_multiple_rows_updated() {
+        JdbcTemplate mockJdbc = mock(JdbcTemplate.class);
+        WorkspaceRepository repo = new WorkspaceRepository(mockJdbc);
+        Workspace workspace = Workspace.of(UUID.randomUUID(), "updated", "updated_description", Instant.now());
+        when(mockJdbc.update(any(), any())).thenReturn(2);
+
+        assertThatThrownBy(() -> repo.update(workspace))
+            .isInstanceOf(PersistenceUnexpectedResultException.class)
+            .hasMessageContaining("Expected to update at most one workspace, but updated 2");
     }
 
     @Test

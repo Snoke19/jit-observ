@@ -54,7 +54,7 @@ public class WorkspaceService {
 
         Workspace updated;
         try {
-            updated = workspaceRepository.update(Workspace.of(existing.id(), name, description))
+            updated = workspaceRepository.update(Workspace.of(existing.id(), name, description, existing.createdAt()))
                 .orElseThrow(() -> new WorkspaceMissingException(id));
         } catch (PersistenceConstraintViolationException e) {
             if (e.getType() == PersistenceConstraintViolationException.Type.UNIQUE) {
