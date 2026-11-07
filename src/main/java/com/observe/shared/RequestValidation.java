@@ -50,15 +50,17 @@ public class RequestValidation {
             throw new IllegalArgumentException("id must not be blank");
         }
 
+        UUID uuid;
         try {
-            UUID uuid = UUID.fromString(id);
-            String canonicalId = uuid.toString();
-            if (!canonicalId.equalsIgnoreCase(id)) {
-                throw new IllegalArgumentException("id has wrong format");
-            }
-            return canonicalId;
+            uuid = UUID.fromString(id);
         } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("id has wrong format", e);
+        }
+
+        String canonicalId = uuid.toString();
+        if (!canonicalId.equalsIgnoreCase(id)) {
             throw new IllegalArgumentException("id has wrong format");
         }
+        return canonicalId;
     }
 }

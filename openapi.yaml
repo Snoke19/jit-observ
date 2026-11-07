@@ -365,7 +365,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               examples:
                 invalidLog:
-                  value: { code: INVALID_LOG, message: 'Invalid log file: Log could not be analyzed' }
+                  value: { code: INVALID_LOG, message: 'Invalid log file' }
         '500':
           $ref: '#/components/responses/ServerError'
   /api/workspaces/{workspaceId}/sessions/{id}:

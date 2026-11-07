@@ -36,6 +36,16 @@ class RequestValidationTest {
     }
 
     @Test
+    void validateIdPreservesNullAndMalformedInputErrors() {
+        assertThatThrownBy(() -> RequestValidation.validateId(null))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("id must not be blank");
+        assertThatThrownBy(() -> RequestValidation.validateId("not-a-uuid"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("id has wrong format");
+    }
+
+    @Test
     void validateIdAcceptsCanonicalUuidCaseInsensitively() {
         String id = "550E8400-E29B-41D4-A716-446655440000";
 

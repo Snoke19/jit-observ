@@ -30,10 +30,10 @@ public final class ApiErrors {
         routes.exception(TransactionException.class, ApiErrors::handleTransactionException);
         routes.exception(IllegalArgumentException.class, ApiErrors::handleIllegalArgument);
         routes.exception(ServletException.class, ApiErrors::handleServletException);
-        routes.exception(Exception.class, ApiErrors::handleGenericException);
         routes.exception(UploadFileException.class, ApiErrors::handleUploadFileException);
         routes.exception(ReportFileNotFoundException.class, ApiErrors::handleReportFileNotFoundException);
         routes.exception(SerializeReadException.class, ApiErrors::handleSerializeReadException);
+        routes.exception(Exception.class, ApiErrors::handleGenericException);
     }
 
     private static void handleWorkspaceMissing(WorkspaceMissingException e, Context ctx) {
@@ -48,7 +48,7 @@ public final class ApiErrors {
 
     private static void handleInvalidLog(InvalidLogFileException e, Context ctx) {
         log.warn("Invalid log file [INVALID_LOG]: {}", e.getMessage());
-        ctx.status(422).json(ApiError.of(INVALID_LOG, "Invalid log file: " + e.getReason()));
+        ctx.status(422).json(ApiError.of(INVALID_LOG, "Invalid log file"));
     }
 
     private static void handleStorageFailed(StorageFailedException e, Context ctx) {
