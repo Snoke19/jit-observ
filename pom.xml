@@ -14,28 +14,37 @@
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
+        <!-- Application dependencies -->
         <liquibase.version>5.0.4</liquibase.version>
         <sqlite-jdbc.version>3.46.1.0</sqlite-jdbc.version>
+        <javalin.version>7.2.4</javalin.version>
+        <jackson-databind.version>2.22.4</jackson-databind.version>
+        <jackson-datatype-jsr310.version>2.22.4</jackson-datatype-jsr310.version>
+        <commons-configuration.version>2.15.1</commons-configuration.version>
+        <commons-beanutils.version>1.11.0</commons-beanutils.version>
+        <jitwatch.version>1.7.0</jitwatch.version>
 
-        <protobuf.version>3.25.5</protobuf.version>
-        <protobuf-plugin.version>0.6.1</protobuf-plugin.version>
-        <os-maven-plugin.version>1.7.1</os-maven-plugin.version>
-
-        <javalin.version>7.2.3</javalin.version>
-        <jackson-databind.version>2.22.3</jackson-databind.version>
-        <jackson-datatype-jsr310.version>2.22.3</jackson-datatype-jsr310.version>
-
-        <jupiter.version>5.10.2</jupiter.version>
+        <!-- Testing -->
+        <junit.version>5.13.4</junit.version>
+        <mockito.version>5.24.0</mockito.version>
+        <mockito-junit-jupiter.version>5.24.0</mockito-junit-jupiter.version>
         <assertj.version>3.27.7</assertj.version>
 
-        <lombok.version>1.18.48</lombok.version>
-
+        <!-- Logging -->
         <jul-to-slf4j.version>2.0.20</jul-to-slf4j.version>
         <slf4j-api.version>2.0.20</slf4j-api.version>
         <logback-classic.version>1.6.4</logback-classic.version>
+
+        <!-- Build plugins -->
+        <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
+        <maven-surefire-plugin.version>3.2.5</maven-surefire-plugin.version>
+
+        <!-- Other -->
+        <lombok.version>1.18.48</lombok.version>
     </properties>
 
     <dependencies>
+        <!-- Database -->
         <dependency>
             <groupId>org.liquibase</groupId>
             <artifactId>liquibase-core</artifactId>
@@ -47,6 +56,7 @@
             <version>${sqlite-jdbc.version}</version>
         </dependency>
 
+        <!-- HTTP and JSON -->
         <dependency>
             <groupId>io.javalin</groupId>
             <artifactId>javalin</artifactId>
@@ -56,21 +66,46 @@
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
             <version>${jackson-databind.version}</version>
-            <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.datatype</groupId>
             <artifactId>jackson-datatype-jsr310</artifactId>
             <version>${jackson-datatype-jsr310.version}</version>
+        </dependency>
+
+        <!-- Configuration -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-configuration2</artifactId>
+            <version>${commons-configuration.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>commons-beanutils</groupId>
+            <artifactId>commons-beanutils</artifactId>
+            <version>${commons-beanutils.version}</version>
             <scope>compile</scope>
         </dependency>
 
+        <!-- Testing -->
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-junit-jupiter</artifactId>
+            <version>${mockito-junit-jupiter.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <version>${mockito.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <version>${jupiter.version}</version>
+            <version>${junit.version}</version>
             <scope>test</scope>
         </dependency>
+
         <dependency>
             <groupId>org.assertj</groupId>
             <artifactId>assertj-core</artifactId>
@@ -78,6 +113,7 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Utilities -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
@@ -85,11 +121,11 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- Logging -->
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>jul-to-slf4j</artifactId>
             <version>${jul-to-slf4j.version}</version>
-            <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
@@ -102,57 +138,30 @@
             <version>${logback-classic.version}</version>
         </dependency>
 
+        <!-- JITWatch -->
         <dependency>
             <groupId>com.chrisnewland</groupId>
             <artifactId>jitwatch</artifactId>
-            <version>1.7.0</version>
+            <version>${jitwatch.version}</version>
             <scope>system</scope>
-            <systemPath>${project.basedir}/lib/jitwatch-ui-1.7.0-shaded-win-x64.jar</systemPath>
-        </dependency>
-        <dependency>
-            <groupId>com.google.protobuf</groupId>
-            <artifactId>protobuf-java</artifactId>
-            <version>${protobuf.version}</version>
+            <systemPath>${project.basedir}/lib/jitwatch-ui-${jitwatch.version}-shaded-win-x64.jar</systemPath>
         </dependency>
     </dependencies>
     <build>
-        <extensions>
-            <extension>
-                <groupId>kr.motd.maven</groupId>
-                <artifactId>os-maven-plugin</artifactId>
-                <version>${os-maven-plugin.version}</version>
-            </extension>
-        </extensions>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
+                <version>${maven-compiler-plugin.version}</version>
                 <configuration>
-                    <source>17</source>
-                    <target>17</target>
+                    <release>${maven.compiler.release}</release>
                 </configuration>
             </plugin>
-            <plugin>
-                <groupId>org.xolstice.maven.plugins</groupId>
-                <artifactId>protobuf-maven-plugin</artifactId>
-                <version>${protobuf-plugin.version}</version>
-                <configuration>
-                    <protoSourceRoot>${project.basedir}/src/main/proto</protoSourceRoot>
-                    <protocArtifact>com.google.protobuf:protoc:${protobuf.version}:exe:${os.detected.classifier}
-                    </protocArtifact>
-                </configuration>
-                <executions>
-                    <execution>
-                        <goals>
-                            <goal>compile</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
+
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.2.5</version>
+                <version>${maven-surefire-plugin.version}</version>
             </plugin>
         </plugins>
     </build>

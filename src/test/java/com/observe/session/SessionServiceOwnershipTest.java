@@ -1,33 +1,54 @@
 package com.observe.session;
 
-import com.observe.analysis.model.ParserInfo;
-import com.observe.analysis.report.ReportRunner;
-import com.observe.session.dto.SessionSummaryResponse;
-import com.observe.session.model.Session;
-import com.observe.session.serialization.ReportSerializer;
+import com.observe.domain.analysis.SessionAnalysis;
+import com.observe.domain.analysis.model.AnalysisReport;
+import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.session.SessionService;
+import com.observe.domain.session.dto.SessionResponse;
+import com.observe.domain.session.dto.SessionSummaryResponse;
+import com.observe.domain.session.file_store.FileSlot;
+import com.observe.domain.session.file_store.SessionFileStore;
+import com.observe.domain.session.model.Session;
+import com.observe.domain.session.repository.SessionRepository;
+import com.observe.domain.session.serialization.ReportSerializer;
+import com.observe.domain.workspace.WorkspaceService;
+import com.observe.domain.workspace.model.Workspace;
+import com.observe.domain.workspace.repository.WorkspaceRepository;
+import com.observe.exception.*;
+import com.observe.shared.persistence.PersistenceException;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
-import com.observe.workspace.FileSlot;
-import com.observe.workspace.Workspace;
-import com.observe.workspace.WorkspaceRepository;
-import com.observe.workspace.WorkspaceStore;
+import com.observe.shared.persistence.sqlite.SqliteTransactionManager;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.MockedStatic;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.Statement;
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.*;
+import java.util.stream.Collectors;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.AssertionsForClassTypes.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mockStatic;
 
 @DisplayName("SessionService workspace ownership")
 class SessionServiceOwnershipTest {
@@ -37,160 +58,516 @@ class SessionServiceOwnershipTest {
 
     private SessionRepository sessions;
     private WorkspaceRepository workspaces;
-    private WorkspaceStore store;
+    private SqliteTransactionManager transactions;
+    private SqliteDataSource dataSource;
+    private SessionFileStore store;
     private RecordingSerializer serializer;
     private SessionService service;
 
     private String workspaceA;
     private String workspaceB;
 
+    private static final byte[] MINIMAL_LOG = """
+        <?xml version='1.0' encoding='UTF-8'?>
+        <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+        <vm_version>
+        <name>OpenJDK 64-Bit Server VM</name>
+        </vm_version>
+        </hotspot_log>
+        """.getBytes(StandardCharsets.UTF_8);
+
     private static final class RecordingSerializer implements ReportSerializer {
         int writes;
         int reads;
+        boolean failWritesWithRuntimeException;
+        boolean failWritesWithIOException;
 
         @Override
-        public void write(ReportRunner report, OutputStream out) throws IOException {
+        public void write(AnalysisReport report, OutputStream out) throws IOException {
             writes++;
+            if (failWritesWithRuntimeException) {
+                throw new IllegalStateException("simulated serializer failure");
+            }
+            if (failWritesWithIOException) {
+                throw new IOException("simulated storage failure");
+            }
             out.write(1);
         }
 
         @Override
-        public ReportRunner read(InputStream in) {
+        public AnalysisReport read(InputStream in) {
             reads++;
-            return new ReportRunner(new ParserInfo());
+            return new AnalysisReport(new ParserInfo());
         }
+    }
+
+    private Session newPendingSession() {
+        return Session.builder()
+            .id(UUID.randomUUID())
+            .name("session")
+            .createdAt(Instant.now())
+            .state(Session.State.PENDING)
+            .build();
     }
 
     @BeforeEach
     void setUp() throws Exception {
-        SqliteDataSource dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
+        dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
         try (Connection connection = dataSource.openConnection()) {
             LiquibaseMigrator.migrate(connection);
         }
 
-        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        transactions = new SqliteTransactionManager(dataSource);
+        JdbcTemplate jdbc = new JdbcTemplate(transactions);
         sessions = new SessionRepository(jdbc);
-        workspaces = new WorkspaceRepository(jdbc, sessions);
-        store = WorkspaceStore.atPath(tempDir.resolve("store"));
+        workspaces = new WorkspaceRepository(jdbc);
+        store = SessionFileStore.atPath(tempDir.resolve("store"));
         serializer = new RecordingSerializer();
-        service = new SessionService(store, sessions, workspaces, serializer);
+        service = new SessionService(
+            serializer,
+            sessions,
+            store
+        );
 
         workspaceA = saveWorkspace("workspace-a");
         workspaceB = saveWorkspace("workspace-b");
     }
 
     private String saveWorkspace(String name) {
-        Workspace workspace = workspaces.save(name, null).orElseThrow();
-        return workspace.getId().toString();
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        Workspace workspace = workspaces.save(Workspace.of(id, name, null, now));
+        return workspace.id().toString();
     }
 
-    private Session savePendingSession(String workspaceId) {
-        Session session = Session.pending(UUID.randomUUID().toString(), "session");
-        sessions.save(workspaceId, session).orElseThrow();
-        return session;
-    }
-
-    @Test
-    @DisplayName("upload to a session of another workspace returns 404 without touching the session")
-    void test_upload_to_foreign_session_is_rejected() {
-        Session session = savePendingSession(workspaceA);
-
-        UploadResult result = service.upload(
-            workspaceB, session.getId(), new ByteArrayInputStream(new byte[0]), "evil.log");
-
-        assertThat(result).isInstanceOf(UploadResult.SessionMissing.class);
-        assertThat(serializer.reads).isZero();
-        assertThat(serializer.writes).isZero();
-        assertThat(sessions.findById(session.getId()).orElseThrow().getState())
-            .isEqualTo(Session.State.PENDING);
+    @AfterEach
+    void tearDown() {
+        store.close();
     }
 
     @Test
-    @DisplayName("upload to a session of the owning workspace passes the ownership check")
-    void test_upload_to_own_session_passes_ownership() {
-        Session session = savePendingSession(workspaceA);
-        sessions.update(session.toBuilder().state(Session.State.DONE).status(Session.Status.OK).build())
-            .orElseThrow();
+    @DisplayName("create-and-upload creates the session and parses the log in one transactional call")
+    void test_create_and_upload_for_existing_workspace() {
+        SessionResponse created = service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "a.log");
 
-        UploadResult result = service.upload(
-            workspaceA, session.getId(), new ByteArrayInputStream(new byte[0]), "x.log");
+        assertThat(created.workspaceId()).isEqualTo(workspaceA);
+        assertThat(created.state()).isEqualTo("DONE");
+        assertThat(created.done()).isTrue();
+        assertThat(created.name()).isEqualTo("a.log");
+        assertThat(created.reportSize()).isEqualTo(1L);
 
-        assertThat(result).isInstanceOf(UploadResult.NotPending.class);
-    }
-    @Test
-    @DisplayName("upload to an unknown workspace returns workspace 404")
-    void test_upload_to_unknown_workspace_is_rejected() {
-        Session session = savePendingSession(workspaceA);
-
-        UploadResult result = service.upload(
-            UUID.randomUUID().toString(), session.getId(), new ByteArrayInputStream(new byte[0]), "x.log");
-
-        assertThat(result).isInstanceOf(UploadResult.WorkspaceMissing.class);
+        Session loaded = sessions.findByIdAndWorkspaceId(created.id(), workspaceA).orElseThrow();
+        assertThat(loaded.getState()).isEqualTo(Session.State.DONE);
+        assertThat(loaded.getName()).isEqualTo("a.log");
     }
 
     @Test
-    @DisplayName("unreadable upload marks the session FAILED and a later upload retries it")
-    void test_failed_upload_can_be_retried() {
-        Session session = savePendingSession(workspaceA);
-        java.io.InputStream broken = new java.io.InputStream() {
+    @DisplayName("create-and-upload prefers the requested name over the uploaded filename")
+    void test_create_and_upload_uses_requested_name() {
+        SessionResponse created = service.createAndUpload(workspaceA, "my-session", new ByteArrayInputStream(MINIMAL_LOG), "hotspot.log");
+
+        assertThat(created.name()).isEqualTo("my-session");
+
+        Session loaded = sessions.findByIdAndWorkspaceId(created.id(), workspaceA).orElseThrow();
+        assertThat(loaded.getName()).isEqualTo("my-session");
+    }
+
+    @Test
+    @DisplayName("session operations accept uppercase workspace and session UUIDs")
+    void accepts_uppercase_uuids() {
+        String upperWorkspaceId = workspaceA.toUpperCase(Locale.ROOT);
+        SessionResponse created = service.createAndUpload(upperWorkspaceId, null, new ByteArrayInputStream(MINIMAL_LOG), "a.log");
+        String sessionId = created.id();
+        String upperSessionId = sessionId.toUpperCase(Locale.ROOT);
+
+        assertThat(created.workspaceId()).isEqualTo(workspaceA);
+        assertThat(service.find(upperSessionId, upperWorkspaceId)).isPresent();
+        assertThat(service.findSummariesByWorkspaceId(upperWorkspaceId))
+            .extracting(SessionSummaryResponse::id)
+            .contains(sessionId);
+
+        assertThatCode(() -> service.delete(upperSessionId, upperWorkspaceId)).doesNotThrowAnyException();
+        assertThat(sessions.findByIdAndWorkspaceId(sessionId, workspaceA)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("create-and-upload for an unknown workspace is rejected")
+    void test_create_and_upload_for_unknown_workspace_is_rejected() {
+        assertThatThrownBy(() -> service.createAndUpload(UUID.randomUUID().toString(), null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+            .isInstanceOf(WorkspaceMissingException.class);
+    }
+
+    @Test
+    @DisplayName("create-and-upload rethrows database failures that are not foreign-key violations")
+    void test_create_and_upload_rethrows_unexpected_database_failure() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_session_insert BEFORE INSERT ON sessions "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated database failure'); END");
+        }
+
+        assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+            .isInstanceOf(PersistenceException.class);
+    }
+
+    @Test
+    @DisplayName("session deleted before the DONE update fails with SESSION_NOT_FOUND and removes files")
+    void test_session_vanishes_before_done_update() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER vanish_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN DELETE FROM sessions WHERE id = NEW.id; END");
+        }
+
+        assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+            .isInstanceOf(SessionNotFoundException.class);
+
+        try (var entries = Files.list(store.root())) {
+            assertThat(entries.filter(Files::isDirectory).count()).isZero();
+        }
+        assertThat(service.findSummariesByWorkspaceId(workspaceA)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("failed upload keeps its original exception when the session vanished before markFailed")
+    void test_failure_path_preserves_original_exception_when_session_vanished() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER vanish_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN DELETE FROM sessions WHERE id = NEW.id; END");
+        }
+
+        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+                .thenThrow(new SessionParseException("invalid log"));
+
+            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+                .isInstanceOf(InvalidLogFileException.class)
+                .isNotInstanceOf(SessionNotFoundException.class)
+                .satisfies(e -> assertThat(e.getSuppressed()).isEmpty());
+        }
+    }
+
+    @Test
+    @DisplayName("parse failure remains INVALID_LOG when marking FAILED fails with a persistence exception")
+    void test_parse_failure_survives_failing_mark_failed() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
+        }
+
+        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+                .thenThrow(new SessionParseException("invalid log"));
+
+            InvalidLogFileException failure = catchThrowableOfType(
+                InvalidLogFileException.class,
+                () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"));
+
+            assertThat(failure.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("storage failure remains STORAGE_FAILED when marking FAILED fails with a persistence exception")
+    void test_storage_failure_survives_failing_mark_failed() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
+        }
+
+        try (InputStream broken = new InputStream() {
             @Override
-            public int read() throws java.io.IOException {
-                throw new java.io.IOException("broken pipe");
+            public int read() throws IOException {
+                throw new IOException("broken pipe");
             }
-        };
+        }) {
+            StorageFailedException failure = catchThrowableOfType(
+                StorageFailedException.class,
+                () -> service.createAndUpload(workspaceA, null, broken, "x.log"));
 
-        UploadResult failed = service.upload(workspaceA, session.getId(), broken, "x.log");
+            assertThat(failure.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class);
+        }
+    }
 
-        assertThat(failed).isInstanceOf(UploadResult.Failed.class);
-        Session failedRow = sessions.findById(session.getId()).orElseThrow();
+    @Test
+    @DisplayName("unexpected runtime failure survives a failing markFailed")
+    void test_runtime_failure_survives_failing_mark_failed() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_session_update BEFORE UPDATE ON sessions "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
+        }
+
+        serializer.failWritesWithRuntimeException = true;
+        try {
+            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+                .isInstanceOf(IllegalStateException.class)
+                .satisfies(e -> assertThat(e.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class));
+        } finally {
+            serializer.failWritesWithRuntimeException = false;
+        }
+    }
+
+    @Test
+    @DisplayName("unreadable upload marks the session FAILED and a new upload succeeds")
+    void test_failed_upload_can_be_retried() throws IOException {
+        StorageFailedException failure;
+        try (InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("broken pipe");
+            }
+        }) {
+            failure = catchThrowableOfType(
+                StorageFailedException.class,
+                () -> service.createAndUpload(workspaceA, null, broken, "x.log"));
+        }
+
+        Session failedRow = sessions.findByIdAndWorkspaceId(failure.getSessionId(), workspaceA).orElseThrow();
         assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
         assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
 
-        UploadResult retried = service.upload(workspaceA, session.getId(),
-            new ByteArrayInputStream(new byte[0]), "y.log");
+        SessionResponse retried = service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "y.log");
 
-        assertThat(retried).isInstanceOf(UploadResult.Accepted.class);
-        assertThat(sessions.findById(session.getId()).orElseThrow().getState())
-            .isEqualTo(Session.State.DONE);
+        assertThat(retried.done()).isTrue();
+        assertThat(retried.id()).isNotEqualTo(failure.getSessionId());
     }
 
     @Test
-    @DisplayName("parser-info of another workspace returns empty without reading the report")
+    void failedStagingRemovesTemporaryInput() throws IOException {
+        Path uploads = SessionService.temporaryUploadDirectory();
+        Files.createDirectories(uploads);
+        Set<Path> before;
+        try (var paths = Files.list(uploads)) {
+            before = paths.collect(Collectors.toSet());
+        }
+        try (InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("broken upload");
+            }
+        }) {
+            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, broken, "broken.log"))
+                .isInstanceOf(StorageFailedException.class);
+        }
+        try (var paths = Files.list(uploads)) {
+            assertThat(paths.collect(Collectors.toSet())).isEqualTo(before);
+        }
+    }
+
+    @Test
+    void reportWriteFailureIsStorageFailureAndNewUploadSucceeds() {
+        serializer.failWritesWithIOException = true;
+
+        StorageFailedException failure = catchThrowableOfType(
+            StorageFailedException.class,
+            () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log"));
+
+        String failedSessionId = failure.getSessionId();
+
+        Session failedRow = sessions.findByIdAndWorkspaceId(failedSessionId, workspaceA).orElseThrow();
+        assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
+        assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
+        assertThat(store.root().resolve(failedSessionId)).doesNotExist();
+
+        serializer.failWritesWithIOException = false;
+        SessionResponse retried = service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log");
+        assertThat(retried.done()).isTrue();
+        assertThat(retried.workspaceId()).isEqualTo(workspaceA);
+        assertThat(retried.id()).isNotEqualTo(failedSessionId);
+        assertThat(retried.reportSize()).isEqualTo(1L);
+
+        Session completed = sessions.findByIdAndWorkspaceId(retried.id(), workspaceA).orElseThrow();
+        assertThat(completed.getState()).isEqualTo(Session.State.DONE);
+        assertThat(completed.getWorkspaceId()).isEqualTo(workspaceA);
+        assertThat(completed.getReportFileSize()).isEqualTo(1L);
+    }
+
+    @Test
+    void parseFailureRemainsInvalidLogAndNewUploadSucceeds() {
+        String failedSessionId;
+        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+                .thenThrow(new SessionParseException("invalid log"));
+
+            InvalidLogFileException failure = catchThrowableOfType(
+                InvalidLogFileException.class,
+                () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log"));
+
+            failedSessionId = failure.getSessionId();
+            assertThat(failure.getReason()).isEqualTo("invalid log");
+        }
+
+        Session failedRow = sessions.findByIdAndWorkspaceId(failedSessionId, workspaceA).orElseThrow();
+        assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
+        assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
+
+        SessionResponse retried = service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log");
+        assertThat(retried.done()).isTrue();
+        assertThat(retried.id()).isNotEqualTo(failedSessionId);
+    }
+
+    @Test
+    void parserReadIOExceptionIsAStorageFailure() {
+        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+                .thenThrow(new SessionParseException("parser failed", new IOException("disk error")));
+
+            StorageFailedException failure = catchThrowableOfType(
+                StorageFailedException.class,
+                () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log"));
+
+            assertThat(sessions.findByIdAndWorkspaceId(failure.getSessionId(), workspaceA).orElseThrow().getState())
+                .isEqualTo(Session.State.FAILED);
+        }
+    }
+
+    @Test
+    @DisplayName("unexpected failure marks the session FAILED instead of leaving it RUNNING")
+    void test_unexpected_failure_marks_session_failed() {
+        serializer.failWritesWithRuntimeException = true;
+
+        assertThatThrownBy(() -> service.createAndUpload(workspaceA, null,
+            new ByteArrayInputStream(new byte[0]), "x.log"))
+            .isInstanceOf(IllegalStateException.class);
+
+        List<Session> rows = sessions.findByWorkspaceId(workspaceA);
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).getState()).isEqualTo(Session.State.FAILED);
+        assertThat(rows.get(0).getStatus()).isEqualTo(Session.Status.ERROR);
+    }
+
+    @Test
+    @DisplayName("concurrent create-and-upload requests parse serially and both succeed")
+    void test_concurrent_uploads_serialize_and_both_succeed() throws Exception {
+        CountDownLatch copyStarted = new CountDownLatch(1);
+        CountDownLatch releaseCopy = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try (InputStream blocking = new InputStream() {
+            private final InputStream delegate = new ByteArrayInputStream(MINIMAL_LOG);
+            private boolean started;
+
+            @Override
+            public int read() throws IOException {
+                if (!started) {
+                    started = true;
+                    copyStarted.countDown();
+
+                    try {
+                        if (!releaseCopy.await(5, TimeUnit.SECONDS)) {
+                            throw new IOException("timed out waiting to continue");
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("interrupted", e);
+                    }
+                }
+                return delegate.read();
+            }
+        }) {
+            Future<SessionResponse> first = executor.submit(
+                () -> service.createAndUpload(workspaceA, null, blocking, "first.log")
+            );
+
+            assertThat(copyStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+            Future<SessionResponse> second = executor.submit(
+                () -> service.createAndUpload(workspaceA, "second", new ByteArrayInputStream(MINIMAL_LOG), "second.log")
+            );
+
+            SessionResponse secondResult = second.get(10, TimeUnit.SECONDS);
+
+            releaseCopy.countDown();
+
+            SessionResponse firstResult = first.get(10, TimeUnit.SECONDS);
+            assertThat(firstResult.id()).isNotEqualTo(secondResult.id());
+            assertThat(firstResult.name()).isEqualTo("first.log");
+            assertThat(secondResult.name()).isEqualTo("second");
+            assertThat(firstResult.done()).isTrue();
+            assertThat(secondResult.done()).isTrue();
+
+            assertThat(sessions.findByIdAndWorkspaceId(firstResult.id(), workspaceA).orElseThrow().getState())
+                .isEqualTo(Session.State.DONE);
+            assertThat(sessions.findByIdAndWorkspaceId(secondResult.id(), workspaceA).orElseThrow().getState())
+                .isEqualTo(Session.State.DONE);
+            assertThat(store.find(firstResult.id(), FileSlot.REPORT)).isPresent();
+            assertThat(store.find(secondResult.id(), FileSlot.REPORT)).isPresent();
+        } finally {
+            releaseCopy.countDown();
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("parser-info of another workspace is rejected without reading the report")
     void test_parser_info_of_foreign_session_is_rejected() throws IOException {
         Session session = savePendingSession(workspaceA);
-        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        store.write(
+            session.getId().toString(),
+            FileSlot.REPORT,
+            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+        );
 
-        assertThat(service.findByIdAndWorkspaceId(session.getId(), workspaceA)).isPresent();
-        assertThat(service.findReportParserInfo(session.getId())).isPresent();
-        int readsAfterOwnedAccess = serializer.reads;
+        Session done = sessions.update(Session.builder()
+            .id(UUID.fromString(session.getId().toString()))
+            .name(session.getName())
+            .createdAt(session.getCreatedAt())
+            .state(Session.State.DONE)
+            .status(Session.Status.OK)
+            .workspaceId(workspaceA)
+            .build()).orElseThrow();
 
-        assertThat(service.findByIdAndWorkspaceId(session.getId(), workspaceB)).isEmpty();
-        assertThat(serializer.reads).isEqualTo(readsAfterOwnedAccess);
+        assertThatThrownBy(() -> service.findReportParserInfo(workspaceB, done.getId().toString()))
+            .isInstanceOf(SessionNotFoundException.class)
+            .hasMessageContaining(done.getId().toString());
+
+        assertThat(serializer.reads).isZero();
     }
 
     @Test
-    @DisplayName("session listing stays scoped to the requested workspace")
-    void test_session_listing_stays_scoped() {
-        savePendingSession(workspaceA);
-        savePendingSession(workspaceB);
+    void nonDoneSessionsNeverReadStaleReports() throws IOException {
+        Session session = savePendingSession(workspaceA);
+        store.write(
+            session.getId().toString(),
+            FileSlot.REPORT,
+            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+        );
+        for (Session.State state : new Session.State[]{Session.State.PENDING, Session.State.RUNNING, Session.State.FAILED}) {
+            Session current = sessions.update(Session.builder()
+                .id(UUID.fromString(session.getId().toString()))
+                .name(session.getName())
+                .createdAt(session.getCreatedAt())
+                .state(state)
+                .build()).orElseThrow();
 
-        List<SessionSummaryResponse> listed = service.findAllByWorkspaceId(workspaceA);
-
-        assertThat(listed).hasSize(1);
+            assertThatThrownBy(() -> service.findReportParserInfo(workspaceA, current.getId().toString()))
+                .isInstanceOf(ReportFileNotFoundException.class)
+                .hasMessageContaining(current.getId().toString());
+        }
+        assertThat(serializer.reads).isZero();
     }
 
     @Test
     @DisplayName("deleting a session removes its database row and its filesystem data")
     void test_delete_removes_row_and_files() throws IOException {
         Session session = savePendingSession(workspaceA);
-        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
-        assertThat(store.find(session.getId(), FileSlot.REPORT)).isPresent();
+        store.write(
+            session.getId().toString(),
+            FileSlot.REPORT,
+            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+        );
+        assertThat(store.find(session.getId().toString(), FileSlot.REPORT)).isPresent();
 
-        assertThat(service.deleteByIdAndWorkspaceId(session.getId(), workspaceA)).isTrue();
+        service.delete(session.getId().toString(), workspaceA);
 
-        assertThat(sessions.findById(session.getId())).isEmpty();
-        assertThat(store.find(session.getId(), FileSlot.REPORT)).isEmpty();
-        assertThat(Files.exists(store.root().resolve(session.getId()))).isFalse();
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceA)).isEmpty();
+        assertThat(store.find(session.getId().toString(), FileSlot.REPORT)).isEmpty();
+        assertThat(Files.exists(store.root().resolve(session.getId().toString()))).isFalse();
     }
 
     @Test
@@ -198,58 +575,61 @@ class SessionServiceOwnershipTest {
     void test_delete_without_files_succeeds() {
         Session session = savePendingSession(workspaceA);
 
-        assertThat(service.deleteByIdAndWorkspaceId(session.getId(), workspaceA)).isTrue();
+        service.delete(session.getId().toString(), workspaceA);
 
-        assertThat(sessions.findById(session.getId())).isEmpty();
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceA)).isEmpty();
     }
 
     @Test
     @DisplayName("deleting a session of another workspace touches neither row nor files")
     void test_delete_of_foreign_session_touches_nothing() throws IOException {
         Session session = savePendingSession(workspaceA);
-        store.save(session.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        store.write(
+            session.getId().toString(),
+            FileSlot.REPORT,
+            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+        );
 
-        assertThat(service.deleteByIdAndWorkspaceId(session.getId(), workspaceB)).isFalse();
+        assertThatThrownBy(() -> service.delete(session.getId().toString(), workspaceB))
+            .isInstanceOf(SessionNotFoundException.class);
 
-        assertThat(sessions.findById(session.getId())).isPresent();
-        assertThat(store.find(session.getId(), FileSlot.REPORT)).isPresent();
+        assertThat(sessions.findByIdAndWorkspaceId(session.getId().toString(), workspaceA)).isPresent();
+        assertThat(store.find(session.getId().toString(), FileSlot.REPORT)).isPresent();
     }
 
     @Test
     @DisplayName("deleting a workspace removes its sessions rows and all their files")
     void test_workspace_delete_removes_rows_and_files() throws IOException {
-        com.observe.workspace.WorkspaceService workspaceService =
-            new com.observe.workspace.WorkspaceService(workspaces, store);
+        WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaces);
 
         Session first = savePendingSession(workspaceA);
         Session second = savePendingSession(workspaceA);
         Session other = savePendingSession(workspaceB);
-        store.save(first.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
-        store.save(second.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
-        store.save(other.getId(), FileSlot.REPORT, serializer, new ReportRunner(new ParserInfo()));
+        store.write(first.getId().toString(), FileSlot.REPORT, out -> serializer.write(new AnalysisReport(new ParserInfo()), out));
+        store.write(second.getId().toString(), FileSlot.REPORT, out -> serializer.write(new AnalysisReport(new ParserInfo()), out));
+        store.write(other.getId().toString(), FileSlot.REPORT, out -> serializer.write(new AnalysisReport(new ParserInfo()), out));
 
-        assertThat(workspaceService.deleteById(workspaceA)).isTrue();
+        workspaceService.deleteById(workspaceA);
 
         assertThat(workspaces.findById(workspaceA)).isEmpty();
-        assertThat(sessions.findById(first.getId())).isEmpty();
-        assertThat(sessions.findById(second.getId())).isEmpty();
-        assertThat(store.find(first.getId(), FileSlot.REPORT)).isEmpty();
-        assertThat(store.find(second.getId(), FileSlot.REPORT)).isEmpty();
-        assertThat(Files.exists(store.root().resolve(first.getId()))).isFalse();
-        assertThat(Files.exists(store.root().resolve(second.getId()))).isFalse();
+        assertThat(sessions.findByIdAndWorkspaceId(first.getId().toString(), workspaceA)).isEmpty();
+        assertThat(sessions.findByIdAndWorkspaceId(second.getId().toString(), workspaceA)).isEmpty();
+        assertThat(store.find(first.getId().toString(), FileSlot.REPORT)).isEmpty();
+        assertThat(store.find(second.getId().toString(), FileSlot.REPORT)).isEmpty();
+        assertThat(Files.exists(store.root().resolve(first.getId().toString()))).isFalse();
+        assertThat(Files.exists(store.root().resolve(second.getId().toString()))).isFalse();
 
         assertThat(workspaces.findById(workspaceB)).isPresent();
-        assertThat(sessions.findById(other.getId())).isPresent();
-        assertThat(store.find(other.getId(), FileSlot.REPORT)).isPresent();
+        assertThat(sessions.findByIdAndWorkspaceId(other.getId().toString(), workspaceB)).isPresent();
+        assertThat(store.find(other.getId().toString(), FileSlot.REPORT)).isPresent();
     }
 
     @Test
     @DisplayName("deleting a workspace without sessions succeeds")
     void test_workspace_delete_without_sessions_succeeds() {
-        com.observe.workspace.WorkspaceService workspaceService =
-            new com.observe.workspace.WorkspaceService(workspaces, store);
+        WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaces);
 
-        assertThat(workspaceService.deleteById(workspaceA)).isTrue();
+        workspaceService.deleteById(workspaceA);
 
         assertThat(workspaces.findById(workspaceA)).isEmpty();
         assertThat(workspaces.findById(workspaceB)).isPresent();
@@ -258,9 +638,16 @@ class SessionServiceOwnershipTest {
     @Test
     @DisplayName("deleting an unknown workspace returns false")
     void test_workspace_delete_unknown_returns_false() {
-        com.observe.workspace.WorkspaceService workspaceService =
-            new com.observe.workspace.WorkspaceService(workspaces, store);
+        WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaces);
 
-        assertThat(workspaceService.deleteById(UUID.randomUUID().toString())).isFalse();
+        assertThatThrownBy(() -> workspaceService.deleteById(UUID.randomUUID().toString()))
+            .isInstanceOf(WorkspaceMissingException.class)
+            .hasMessageContaining("Workspace not found:");
+    }
+
+    private Session savePendingSession(String workspaceId) {
+        Session session = newPendingSession();
+        sessions.save(session, workspaceId);
+        return session;
     }
 }

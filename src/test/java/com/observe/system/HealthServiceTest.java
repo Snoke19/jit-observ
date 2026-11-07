@@ -1,9 +1,9 @@
 package com.observe.system;
 
+import com.observe.domain.session.file_store.SessionFileStore;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
-import com.observe.workspace.WorkspaceStore;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -32,7 +32,7 @@ class HealthServiceTest {
 
     @Test
     void test_reports_up_when_dependencies_are_usable() throws Exception {
-        WorkspaceStore store = WorkspaceStore.atPath(tempDir.resolve("store"));
+        SessionFileStore store = SessionFileStore.atPath(tempDir.resolve("store"));
 
         HealthResponse response = new HealthService(workingJdbc(), store).check();
 
@@ -42,7 +42,7 @@ class HealthServiceTest {
     @Test
     void test_reports_database_down_when_unreachable() throws Exception {
         SqliteDataSource broken = new SqliteDataSource(tempDir.resolve("missing-dir").resolve("test.db"));
-        WorkspaceStore store = WorkspaceStore.atPath(tempDir.resolve("store"));
+        SessionFileStore store = SessionFileStore.atPath(tempDir.resolve("store"));
 
         HealthResponse response = new HealthService(new JdbcTemplate(broken), store).check();
 
@@ -50,9 +50,20 @@ class HealthServiceTest {
     }
 
     @Test
+    void test_reports_database_down_when_database_file_is_deleted() throws Exception {
+        JdbcTemplate jdbc = workingJdbc();
+        Files.delete(tempDir.resolve("test.db"));
+        SessionFileStore store = SessionFileStore.atPath(tempDir.resolve("store"));
+
+        HealthResponse response = new HealthService(jdbc, store).check();
+
+        assertThat(response).isEqualTo(new HealthResponse("DOWN", "DOWN", "UP"));
+    }
+
+    @Test
     void test_reports_storage_down_when_root_is_gone() throws Exception {
         Path root = tempDir.resolve("store");
-        WorkspaceStore store = WorkspaceStore.atPath(root);
+        SessionFileStore store = SessionFileStore.atPath(root);
         try (Stream<Path> walk = Files.walk(root)) {
             walk.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {

@@ -53,9 +53,11 @@ Two practical notes:
 `-XX:+TraceClassLoading` appears in many older JITWatch recipes. It is an expired flag since JDK 17: the VM prints
 `Unrecognized VM option 'TraceClassLoading'` and refuses to start (verified on 27.0.1.0.3). Do not add it.
 
-It was not decorative: JITWatch builds its class locations from the `[Loaded <class> from <url>]` lines that flag
-produced. On a modern JDK the log has none, which is why the classpath is now taken from the log header instead
-(`applyLogClasspath`). The report's "Class loader" bucket stays `0` for the same reason, which is expected.
+It was not decorative: JITWatch builds class locations from the `[Loaded <class> from <url>]` lines that flag
+produced. On a modern JDK the log has none, so class resolution depends on the class locations configured for the
+server (`classLocations` in `application.properties`, plus dump directories found under `artifactsDirectory`). The
+header's `java.class.path` is used only as a fallback for the report's `classLocations` field when JITWatch parsed no
+classpath. The report's "Class loader" bucket stays `0` for the same reason, which is expected.
 
 ## Running with different JDKs
 
@@ -130,14 +132,14 @@ class locations. Those locations come from two places only:
 - `[Loaded <class> from <url>]` lines in the log (class-loader lines), and
 - the configured class locations of JITWatch itself.
 
-The log header's `java.class.path` is *not* read by JITWatch. Because `-XX:+TraceClassLoading` is gone (see
-[Flags that no longer exist](#flags-that-no-longer-exist)), modern logs have zero class-loader lines, so this
-application reads the header's `java.class.path` in `SessionFactory.applyLogClasspath` and passes it to JITWatch as
-configured class locations before parsing.
+The log header's `java.class.path` is *not* read by JITWatch. Class locations are configured for the server in
+`application.properties` (`classLocations`, relative to `projectDirectory`), and `SessionParserConfigurer` adds
+`DUMP_LAMBDA_PROXY_CLASS_FILES` / `DUMP_CLASS_FILES` subdirectories of `artifactsDirectory` when they exist. Because
+`-XX:+TraceClassLoading` is gone, modern logs contribute no class-loader lines of their own.
 
 If none of those locations contains the hidden class file, the parser sets
 `sawUnresolvableLambdaClass` / `sawUnresolvableDefineHiddenClass` and builds the warning that
-`SessionFactory.computeWarning` turns into the session status warning plus
+`SessionAnalysis.computeWarning` turns into the session status warning plus
 `ERR: Hidden/dynamic class files could not be located; see parse log for details.`
 
 Nothing is dropped from the report. What is lost is bytecode/source for the affected methods. The file must still exist
@@ -169,10 +171,11 @@ JDK-internal hidden classes are excluded by JITWatch (`isJvmInternalHiddenClass`
    -Djdk.invoke.LambdaMetafactory.dumpProxyClassFiles
    ```
 
-2. Put the dump directory itself on that run's classpath, so it shows up in the log header:
+2. Make the dump directory available to the parsing server, either by setting `classLocations` to the dump directory
+   or by setting `artifactsDirectory` so that it contains `DUMP_LAMBDA_PROXY_CLASS_FILES`:
 
    ```
-   -cp target\classes;DUMP_LAMBDA_PROXY_CLASS_FILES;...
+   classLocations=target/classes,DUMP_LAMBDA_PROXY_CLASS_FILES
    ```
 
    JITWatch needs the *directory that contains* the package tree, not `p\` or a package subdirectory. Classes that a
@@ -184,9 +187,8 @@ JDK-internal hidden classes are excluded by JITWatch (`isJvmInternalHiddenClass`
    Note: classes a flag cannot dump (`Lookup.defineHiddenClass`) still produce the warning, so it will not drop to
    zero for every program.
 
-Verified on 27.0.1.0.3 with the JITWatch 1.7.0 parser: with the dump directory on the header classpath the parse ends
-`status=OK` and `hiddenWarnNeeded=false`; remove that line from the classpath and the same log ends `status=WARN` and
-`hiddenWarnNeeded=true`.
+The warning is produced at parse time from the configured class locations. If the configured path contains the dumped
+proxies, JITWatch can resolve them; if it does not, the report records the hidden-class warning.
 
 ### Dump layout
 
@@ -242,8 +244,8 @@ Two lines per run, harmless, not fixable from the run configuration. A JDK 17 lo
 - Checked on a real run: JDK 27.0.1.0.3 (Oracle build, Windows amd64) — the four flags above, assembly output, the
   lambda dump flag and its `DUMP_LAMBDA_PROXY_CLASS_FILES\…` layout, `-XX:+PrintInlining` events, the
   `TraceClassLoading` startup failure, and the `Missing Compiler attribute` messages.
-- Checked end to end with the JITWatch 1.7.0 parser: the same JDK 27 log parses `status=OK` with the dump directory on
-  the header classpath and `status=WARN` without it, so `applyLogClasspath` is what clears the warning.
+- The header's `java.class.path` is not passed to JITWatch. To resolve dumped lambda proxies, configure their
+  directory through `classLocations` or `artifactsDirectory` (see [How to clear it](#how-to-clear-it-jdk-21)).
 - Not checked by running: JDK 15–20 and ≤ 14 behaviour. Those rows come from the branches compiled into
   `com.chrisnewland.jitwatch.parser.hotspot.HotSpotLogParser` in `lib/jitwatch-ui-1.7.0-shaded-win-x64.jar`, not from
   observed runs. `openjdk-26.0.2.1` and `openjdk-27.0.1.0.2` in `.jdks` are empty stubs, so no second JDK was available

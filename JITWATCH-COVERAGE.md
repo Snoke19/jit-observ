@@ -35,16 +35,16 @@ HotSpot LogCompilation file
           +---- parsed classpath
           |
           v
-    JitReportBuilder
+    ParserInfoExtractor
           |
           v
        ParserInfo
           |
           v
-      ReportRunner
+    AnalysisReport
           |
           v
-       Protobuf
+       report.ser
 ~~~
 
 The application uses JITWatch as the parsing/model layer. It does not currently expose the complete JITWatch model
@@ -52,7 +52,7 @@ through the REST API.
 
 ## 2. Data currently extracted from JITWatch
 
-The current JitReportBuilder populates ParserInfo.
+The current ParserInfoExtractor populates ParserInfo.
 
 ### Parser-level information
 
@@ -67,8 +67,7 @@ The current JitReportBuilder populates ParserInfo.
 | ILogParseErrorListener output             | Persisted as parseErrors                        |
 | JITWatch log-listener messages            | Persisted as logMessages                        |
 
-Optional JITWatch APIs are guarded so that a missing optional method or native disassembler capability does not prevent
-the report from being created.
+Optional JITWatch APIs are guarded so that a missing optional method does not prevent the report from being created.
 
 ### JIT data model
 
@@ -95,27 +94,20 @@ HotSpot header as a fallback.
 
 ## 3. Disassembler / hsdis information
 
-The availability check uses JITWatch's DisassemblyUtil and contains a Windows-safe fallback for locating the
-disassembler binary.
-
-This is environment information, not a persisted copy of the actual machine-code disassembly.
+The report does not currently record whether the `hsdis` disassembler was available. `assemblyLines` is only the count
+of assembly lines JITWatch found in the log; it does not prove that decoded instructions are present.
 
 ## 4. Current persisted report
 
 The current report model is:
 
 ~~~text
-ReportRunner
+AnalysisReport
 └── ParserInfo
 ~~~
 
-The Protobuf schema is:
-
-~~~text
-src/main/proto/report.proto
-~~~
-
-Current persisted fields include:
+The report is persisted as `report.ser`, written with `ObjectOutputStream` and read with `ObjectInputStream`; there is
+no intermediate schema.
 
 ### Log identity
 
@@ -135,11 +127,11 @@ Current persisted fields include:
 ### Parse diagnostics
 
 - hasParseError
+- modelParseErrors
 - parseErrors
 - logMessages
-- modelParseErrors
 
-### Hidden-class / disassembler information
+### Hidden-class information
 
 - hiddenClassWarningNeeded
 - hiddenClassWarning
@@ -151,10 +143,6 @@ Current persisted fields include:
 - compilationLines
 - assemblyLines
 - header
-
-The top-level Protobuf report also contains format_version = 1.
-
-The report serializer performs a complete domain ↔ Protobuf mapping for these current fields.
 
 ## 5. What is NOT currently exposed
 
@@ -235,7 +223,7 @@ Not currently exposed:
 
 ### Assembly
 
-The current report records whether assembly is available, but does not persist the complete JITWatch disassembly model.
+The current report records the count of assembly lines, but does not persist the complete JITWatch disassembly model.
 
 The following are therefore not currently part of the report:
 
@@ -261,7 +249,10 @@ The current implementation should be understood as:
      ParserInfo                     not yet persisted
           |
           v
-      Protobuf
+     AnalysisReport
+          |
+          v
+      report.ser
           |
           v
       REST API
@@ -281,12 +272,12 @@ The current sequence is:
 
 1. reliably parse HotSpot logs with JITWatch;
 2. capture parser/environment metadata;
-3. persist the report in a versioned Protobuf format;
+3. persist the report as a Java object file;
 4. expose stable REST endpoints;
 5. build the frontend against that API;
 6. add richer JIT-specific report sections.
 
-This avoids prematurely freezing a large Protobuf schema before the exact frontend/report requirements are understood.
+This avoids prematurely freezing a large storage schema before the exact frontend/report requirements are understood.
 
 ## 8. Planned JITWatch coverage
 
@@ -308,9 +299,8 @@ Assembly
 TagCoverage
 ~~~
 
-These should be added as new Protobuf fields. Existing field numbers must never be reused or renumbered.
-
-The current report.proto deliberately reserves future field ranges for this evolution.
+These should be added as fields on the report model. During alpha the serialized layout changes with the model; existing
+report files are not migrated.
 
 ## 9. JITWatch version constraint
 
@@ -337,8 +327,8 @@ When extending JITWatch coverage, each new report section should have:
 
 1. a clearly identified JITWatch source;
 2. a domain representation;
-3. an explicit Protobuf representation;
-4. a domain ↔ Protobuf round-trip test;
+3. a Java-serializable domain representation;
+4. a domain serialization round-trip test;
 5. API DTO/API-contract changes where the information becomes externally visible.
 
 The goal is not to claim "100% JITWatch coverage" prematurely.

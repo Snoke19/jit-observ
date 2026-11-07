@@ -8,16 +8,14 @@ CREATE TABLE IF NOT EXISTS workspaces
 
 CREATE TABLE IF NOT EXISTS sessions
 (
-    id                TEXT PRIMARY KEY,
-    name      TEXT,
-    workspace_id      TEXT NOT NULL,
-    state             TEXT NOT NULL,
-    status            TEXT,
-    created_at        TEXT NOT NULL,
-    completed_at      TEXT,
-    loaded_at TEXT,
-    report_path       TEXT,
-    report_size       INTEGER,
+    id           TEXT PRIMARY KEY,
+    name         TEXT,
+    workspace_id TEXT    NOT NULL,
+    state        TEXT    NOT NULL,
+    status       TEXT,
+    created_at   INTEGER NOT NULL,
+    report_path  TEXT,
+    report_size  INTEGER,
 
     FOREIGN KEY (workspace_id)
         REFERENCES workspaces (id)

@@ -1,22 +1,19 @@
 package com.observe.system;
 
-import com.observe.shared.persistence.sqlite.statement.JdbcTemplate;
-import com.observe.workspace.WorkspaceStore;
+import com.observe.domain.session.file_store.SessionFileStore;
+import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Files;
 import java.util.Objects;
 
-/**
- * Liveness/readiness probe over the two persistence dependencies.
- */
 @Slf4j
 public final class HealthService {
 
     private final JdbcTemplate jdbc;
-    private final WorkspaceStore store;
+    private final SessionFileStore store;
 
-    public HealthService(JdbcTemplate jdbc, WorkspaceStore store) {
+    public HealthService(JdbcTemplate jdbc, SessionFileStore store) {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
         this.store = Objects.requireNonNull(store, "store");
     }
@@ -30,7 +27,7 @@ public final class HealthService {
 
     private boolean checkDatabase() {
         try {
-            jdbc.query("SELECT 1", ps -> {
+            jdbc.query("SELECT 1 FROM workspaces LIMIT 1", ps -> {
             }, rs -> null);
             return true;
         } catch (RuntimeException e) {

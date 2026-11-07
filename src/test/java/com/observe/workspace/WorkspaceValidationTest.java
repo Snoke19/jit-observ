@@ -1,5 +1,6 @@
 package com.observe.workspace;
 
+import com.observe.domain.workspace.validation.WorkspaceValidation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -17,7 +18,6 @@ class WorkspaceValidationTest {
     @Test
     void test_name_at_max_length_is_accepted() {
         String name = "n".repeat(WorkspaceValidation.MAX_NAME_LENGTH);
-
         assertThat(WorkspaceValidation.requireName(name)).isEqualTo(name);
     }
 
