@@ -1,14 +1,13 @@
 package com.observe.shared.web;
 
 import com.observe.exception.*;
-import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.PersistenceException;
 import com.observe.shared.transaction.TransactionException;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
 import jakarta.servlet.ServletException;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jetty.http.HttpException;
-import org.sqlite.SQLiteException;
 
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
@@ -23,10 +22,11 @@ public final class ApiErrors {
 
     public static void register(RoutesConfig routes) {
         routes.exception(WorkspaceMissingException.class, ApiErrors::handleWorkspaceMissing);
+        routes.exception(WorkspaceConflictException.class, ApiErrors::handleWorkspaceConflict);
         routes.exception(SessionNotFoundException.class, ApiErrors::handleSessionMissing);
         routes.exception(InvalidLogFileException.class, ApiErrors::handleInvalidLog);
         routes.exception(StorageFailedException.class, ApiErrors::handleStorageFailed);
-        routes.exception(JdbcException.class, ApiErrors::handleJdbcException);
+        routes.exception(PersistenceException.class, ApiErrors::handlePersistenceException);
         routes.exception(TransactionException.class, ApiErrors::handleTransactionException);
         routes.exception(IllegalArgumentException.class, ApiErrors::handleIllegalArgument);
         routes.exception(ServletException.class, ApiErrors::handleServletException);
@@ -39,6 +39,11 @@ public final class ApiErrors {
     private static void handleWorkspaceMissing(WorkspaceMissingException e, Context ctx) {
         log.debug("Workspace not found [WORKSPACE_NOT_FOUND]: {}", e.getMessage());
         ctx.status(404).json(ApiError.of(WORKSPACE_NOT_FOUND, "Workspace not found"));
+    }
+
+    private static void handleWorkspaceConflict(WorkspaceConflictException e, Context ctx) {
+        log.warn("Workspace conflict [WORKSPACE_NAME_CONFLICT]: {}", e.getMessage());
+        conflict(ctx);
     }
 
     private static void handleSessionMissing(SessionNotFoundException e, Context ctx) {
@@ -56,14 +61,9 @@ public final class ApiErrors {
         serverError(ctx, STORAGE_ERROR, "Storage operation failed");
     }
 
-    private static void handleJdbcException(JdbcException e, Context ctx) {
-        if (isUniqueViolation(e)) {
-            log.warn("Repository conflict [WORKSPACE_NAME_CONFLICT]: {}", e.getMessage(), e);
-            conflict(ctx);
-        } else {
-            log.error("Repository failure [STORAGE_ERROR]", e);
-            serverError(ctx, STORAGE_ERROR, "Storage operation failed");
-        }
+    private static void handlePersistenceException(PersistenceException e, Context ctx) {
+        log.error("Persistence failure [STORAGE_ERROR]", e);
+        serverError(ctx, STORAGE_ERROR, "Storage operation failed");
     }
 
     private static void handleTransactionException(TransactionException e, Context ctx) {
@@ -141,22 +141,5 @@ public final class ApiErrors {
 
     private static void serverError(Context ctx, ApiErrorCode code, String message) {
         ctx.status(500).json(ApiError.of(code, message));
-    }
-
-    private static boolean isUniqueViolation(Throwable e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof SQLiteException sqlite &&
-                sqlite.getResultCode() != null &&
-                sqlite.getResultCode().name().contains("CONSTRAINT_UNIQUE")) {
-                return true;
-            }
-
-            String message = t.getMessage();
-            if (message != null && message.contains("SQLITE_CONSTRAINT_UNIQUE")) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

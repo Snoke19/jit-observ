@@ -1,8 +1,8 @@
-
 package com.observe.domain.workspace.repository;
 
 import com.observe.domain.workspace.dto.WorkspaceDto;
 import com.observe.domain.workspace.model.Workspace;
+import com.observe.shared.persistence.PersistenceUnexpectedResultException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.jdbc.StatementBinder;
 
@@ -63,7 +63,7 @@ public final class WorkspaceRepository {
             GET_SESSION_COUNT_BY_WORKSPACE_ID,
             ps -> ps.setString(1, workspaceId),
             rs -> rs.getInt(1)
-        ).orElseThrow(() -> new IllegalStateException("Session count query returned no result"));
+        ).orElseThrow(() -> new PersistenceUnexpectedResultException("Session count query returned no result"));
     }
 
     public boolean exists(String id) {
@@ -79,6 +79,9 @@ public final class WorkspaceRepository {
 
         int affected = jdbcTemplate.update(UPDATE, updateBinder(workspace));
         if (affected == 0) return Optional.empty();
+        if (affected > 1) {
+            throw new PersistenceUnexpectedResultException("Expected to update at most one workspace, but updated " + affected);
+        }
 
         return findById(workspace.id().toString());
     }
@@ -131,13 +134,13 @@ public final class WorkspaceRepository {
 
     private static void requireInserted(int affected) {
         if (affected != 1) {
-            throw new IllegalStateException("Expected to insert one workspace, but inserted " + affected);
+            throw new PersistenceUnexpectedResultException("Expected to insert one workspace, but inserted " + affected);
         }
     }
 
     private static boolean deleted(int affected) {
         if (affected > 1) {
-            throw new IllegalStateException("Expected to delete at most one workspace, but deleted " + affected);
+            throw new PersistenceUnexpectedResultException("Expected to delete at most one workspace, but deleted " + affected);
         }
 
         return affected != 0;
@@ -146,5 +149,4 @@ public final class WorkspaceRepository {
     private void nameRequireNonBlank(String value) {
         if (value == null || value.isBlank()) throw new IllegalArgumentException("name cannot be empty or null");
     }
-
 }

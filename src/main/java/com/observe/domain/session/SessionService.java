@@ -11,10 +11,8 @@ import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
 import com.observe.exception.*;
-import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.PersistenceConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
-import org.sqlite.SQLiteErrorCode;
-import org.sqlite.SQLiteException;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
@@ -59,8 +57,8 @@ public class SessionService {
 
         try {
             sessionRepository.save(session, workspaceId);
-        } catch (JdbcException exception) {
-            if (isForeignKeyViolation(exception)) {
+        } catch (PersistenceConstraintViolationException exception) {
+            if (exception.getType() == PersistenceConstraintViolationException.Type.FOREIGN_KEY) {
                 log.debug("Cannot create session — workspace not found: workspaceId={}", workspaceId);
                 throw new WorkspaceMissingException(workspaceId);
             }
@@ -206,14 +204,13 @@ public class SessionService {
             reportFileSize
         );
 
-        try {
-            sessionRepository.update(updatedSession);
-        } catch (SessionNotFoundException exception) {
-            deleteSessionFiles(sessionId);
-            throw exception;
-        }
+        Session updated = sessionRepository.update(updatedSession)
+            .orElseThrow(() -> {
+                deleteSessionFiles(sessionId);
+                return new SessionNotFoundException(sessionId);
+            });
 
-        return new SessionResponse(updatedSession);
+        return new SessionResponse(updated);
     }
 
     private void deleteSessionFiles(String sessionId) {
@@ -237,16 +234,6 @@ public class SessionService {
     private static boolean hasIOExceptionCause(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof IOException) return true;
-        }
-        return false;
-    }
-
-    private static boolean isForeignKeyViolation(Throwable failure) {
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof SQLiteException sqlite
-                && sqlite.getResultCode() == SQLiteErrorCode.SQLITE_CONSTRAINT_FOREIGNKEY) {
-                return true;
-            }
         }
         return false;
     }

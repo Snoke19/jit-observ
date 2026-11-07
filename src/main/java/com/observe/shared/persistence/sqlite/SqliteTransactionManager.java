@@ -1,5 +1,6 @@
 package com.observe.shared.persistence.sqlite;
 
+import com.observe.shared.persistence.PersistenceExceptionTranslator;
 import com.observe.shared.persistence.jdbc.ConnectionProvider;
 import com.observe.shared.transaction.TransactionException;
 import com.observe.shared.transaction.TransactionManager;
@@ -41,6 +42,11 @@ public final class SqliteTransactionManager implements TransactionManager, Conne
             return work.apply(current.connection);
         }
         return dataSource.withConnection(work);
+    }
+
+    @Override
+    public PersistenceExceptionTranslator exceptionTranslator() {
+        return dataSource.exceptionTranslator();
     }
 
     private static <T> T joinTransaction(ActiveTransaction transaction, Supplier<T> work) {

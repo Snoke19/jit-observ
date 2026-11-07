@@ -1,7 +1,7 @@
 package com.observe.domain.session.repository;
 
 import com.observe.domain.session.model.Session;
-import com.observe.exception.SessionNotFoundException;
+import com.observe.shared.persistence.PersistenceUnexpectedResultException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.jdbc.StatementBinder;
 
@@ -28,19 +28,25 @@ public final class SessionRepository {
     public Session save(Session session, String workspaceId) {
         validateForSave(session, workspaceId);
 
-        jdbcTemplate.update(INSERT, insertBinder(session, workspaceId));
+        int affected = jdbcTemplate.update(INSERT, insertBinder(session, workspaceId));
+        if (affected != 1) {
+            throw new PersistenceUnexpectedResultException("Expected to insert 1 session row, but affected " + affected);
+        }
         return session;
     }
 
-    public Session update(Session session) {
+    public Optional<Session> update(Session session) {
         validateForUpdate(session);
 
         int affected = jdbcTemplate.update(UPDATE, updateBinder(session));
         if (affected == 0) {
-            throw new SessionNotFoundException(session.getId().toString());
+            return Optional.empty();
+        }
+        if (affected != 1) {
+            throw new PersistenceUnexpectedResultException("Expected to update at most 1 session row, but affected " + affected);
         }
 
-        return session;
+        return Optional.of(session);
     }
 
     public Optional<Session> findByIdAndWorkspaceId(String sessionId, String workspaceId) {
@@ -63,6 +69,9 @@ public final class SessionRepository {
         validateIds(sessionId, workspaceId);
 
         int affected = jdbcTemplate.update(DELETE_BY_ID_AND_WORKSPACE, workspaceSessionId(sessionId, workspaceId));
+        if (affected > 1) {
+            throw new PersistenceUnexpectedResultException("Expected to delete at most 1 session row, but affected " + affected);
+        }
         return affected != 0;
     }
 

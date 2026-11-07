@@ -4,7 +4,7 @@ import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
-import com.observe.exception.SessionNotFoundException;
+import com.observe.shared.persistence.PersistenceUnexpectedResultException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -18,10 +18,14 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class SessionRepositoryUpdateTest {
 
@@ -99,7 +103,7 @@ public class SessionRepositoryUpdateTest {
             .name(pending.getName())
             .createdAt(pending.getCreatedAt())
             .state(Session.State.RUNNING)
-            .build());
+            .build()).orElseThrow();
 
         assertThat(returned.getWorkspaceId()).isNull();
     }
@@ -201,15 +205,30 @@ public class SessionRepositoryUpdateTest {
     }
 
     @Test
-    void test_throws_not_found_for_unknown_id() {
+    void test_returns_empty_for_unknown_id() {
         Session unknown = Session.builder()
             .id(UUID.randomUUID())
             .state(Session.State.PENDING)
             .build();
 
-        assertThatThrownBy(() -> sessionRepository.update(unknown))
-            .isInstanceOf(SessionNotFoundException.class)
-            .hasMessageContaining(unknown.getId().toString());
+        Optional<Session> result = sessionRepository.update(unknown);
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    void test_update_throws_unexpected_result_when_affected_rows_greater_than_one() {
+        JdbcTemplate mockJdbc = mock(JdbcTemplate.class);
+        when(mockJdbc.update(any(), any())).thenReturn(2);
+        SessionRepository repo = new SessionRepository(mockJdbc);
+
+        Session session = Session.builder()
+            .id(UUID.randomUUID())
+            .state(Session.State.PENDING)
+            .build();
+
+        assertThatThrownBy(() -> repo.update(session))
+            .isInstanceOf(PersistenceUnexpectedResultException.class)
+            .hasMessageContaining("Expected to update at most 1 session row, but affected 2");
     }
 
     @Test
@@ -259,7 +278,7 @@ public class SessionRepositoryUpdateTest {
             .state(Session.State.DONE)
             .status(Session.Status.WARN)
             .reportFileSize(512L)
-            .build());
+            .build()).orElseThrow();
 
         assertThat(returned.getId()).isEqualTo(pending.getId());
         assertThat(returned.getName()).isEqualTo("my-session");

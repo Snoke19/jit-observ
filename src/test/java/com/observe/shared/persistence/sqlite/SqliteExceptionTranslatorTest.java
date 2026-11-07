@@ -1,0 +1,90 @@
+package com.observe.shared.persistence.sqlite;
+
+import com.observe.shared.persistence.PersistenceAccessException;
+import com.observe.shared.persistence.PersistenceConstraintViolationException;
+import com.observe.shared.persistence.PersistenceConstraintViolationException.Type;
+import org.junit.jupiter.api.Test;
+import org.sqlite.SQLiteErrorCode;
+import org.sqlite.SQLiteException;
+
+import java.sql.SQLException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class SqliteExceptionTranslatorTest {
+
+    private final SqliteExceptionTranslator translator = new SqliteExceptionTranslator();
+
+    @Test
+    void translates_unique_constraint() {
+        SQLiteException ex = new SQLiteException("UNIQUE constraint failed: t.a", SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE);
+        var translated = translator.translate("Failed", "INSERT INTO t", ex);
+
+        assertThat(translated).isInstanceOf(PersistenceConstraintViolationException.class);
+        var violation = (PersistenceConstraintViolationException) translated;
+        assertThat(violation.getType()).isEqualTo(Type.UNIQUE);
+        assertThat(violation.getCause()).isSameAs(ex);
+    }
+
+    @Test
+    void translates_foreign_key_constraint() {
+        SQLiteException ex = new SQLiteException("FOREIGN KEY constraint failed", SQLiteErrorCode.SQLITE_CONSTRAINT_FOREIGNKEY);
+        var translated = translator.translate("Failed", "INSERT INTO t", ex);
+
+        assertThat(translated).isInstanceOf(PersistenceConstraintViolationException.class);
+        var violation = (PersistenceConstraintViolationException) translated;
+        assertThat(violation.getType()).isEqualTo(Type.FOREIGN_KEY);
+        assertThat(violation.getCause()).isSameAs(ex);
+    }
+
+    @Test
+    void translates_not_null_constraint() {
+        SQLiteException ex = new SQLiteException("NOT NULL constraint failed", SQLiteErrorCode.SQLITE_CONSTRAINT_NOTNULL);
+        var translated = translator.translate("Failed", "INSERT INTO t", ex);
+
+        assertThat(translated).isInstanceOf(PersistenceConstraintViolationException.class);
+        var violation = (PersistenceConstraintViolationException) translated;
+        assertThat(violation.getType()).isEqualTo(Type.NOT_NULL);
+        assertThat(violation.getCause()).isSameAs(ex);
+    }
+
+    @Test
+    void translates_check_constraint() {
+        SQLiteException ex = new SQLiteException("CHECK constraint failed", SQLiteErrorCode.SQLITE_CONSTRAINT_CHECK);
+        var translated = translator.translate("Failed", "INSERT INTO t", ex);
+
+        assertThat(translated).isInstanceOf(PersistenceConstraintViolationException.class);
+        var violation = (PersistenceConstraintViolationException) translated;
+        assertThat(violation.getType()).isEqualTo(Type.CHECK);
+        assertThat(violation.getCause()).isSameAs(ex);
+    }
+
+    @Test
+    void translates_unknown_constraint() {
+        SQLiteException ex = new SQLiteException("constraint failed", SQLiteErrorCode.SQLITE_CONSTRAINT);
+        var translated = translator.translate("Failed", "INSERT INTO t", ex);
+
+        assertThat(translated).isInstanceOf(PersistenceConstraintViolationException.class);
+        var violation = (PersistenceConstraintViolationException) translated;
+        assertThat(violation.getType()).isEqualTo(Type.UNKNOWN);
+        assertThat(violation.getCause()).isSameAs(ex);
+    }
+
+    @Test
+    void translates_non_constraint_sqlite_failure_to_access_exception() {
+        SQLiteException ex = new SQLiteException("database locked", SQLiteErrorCode.SQLITE_BUSY);
+        var translated = translator.translate("Failed", "SELECT 1", ex);
+
+        assertThat(translated).isInstanceOf(PersistenceAccessException.class);
+        assertThat(translated.getCause()).isSameAs(ex);
+    }
+
+    @Test
+    void translates_standard_sql_exception_to_access_exception() {
+        SQLException ex = new SQLException("connection dead");
+        var translated = translator.translate("Failed", "SELECT 1", ex);
+
+        assertThat(translated).isInstanceOf(PersistenceAccessException.class);
+        assertThat(translated.getCause()).isSameAs(ex);
+    }
+}

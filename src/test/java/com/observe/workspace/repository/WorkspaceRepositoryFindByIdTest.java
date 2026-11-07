@@ -4,8 +4,8 @@ import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
+import com.observe.shared.persistence.PersistenceAccessException;
 import com.observe.shared.persistence.jdbc.ConnectionProvider;
-import com.observe.shared.persistence.jdbc.JdbcException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -115,7 +115,7 @@ public class WorkspaceRepositoryFindByIdTest {
         WorkspaceRepository repository = new WorkspaceRepository(new JdbcTemplate(unavailable));
 
         assertThatThrownBy(() -> repository.findById(UUID.randomUUID().toString()))
-            .isInstanceOf(JdbcException.class)
+            .isInstanceOf(PersistenceAccessException.class)
             .hasCauseInstanceOf(SQLException.class);
     }
 
@@ -132,5 +132,3 @@ public class WorkspaceRepositoryFindByIdTest {
         return session.getId();
     }
 }
-
-

@@ -4,7 +4,8 @@ import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
-import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.PersistenceConstraintViolationException;
+import com.observe.shared.persistence.PersistenceUnexpectedResultException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -24,6 +25,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class SessionRepositorySaveTest {
 
@@ -94,8 +98,9 @@ public class SessionRepositorySaveTest {
     void test_throws_when_workspace_does_not_exist() {
         Session session = newPendingSession().build();
         assertThatThrownBy(() -> sessionRepository.save(session, UUID.randomUUID().toString()))
-            .isInstanceOf(JdbcException.class)
-            .hasMessageContaining("SQL update failed");
+            .isInstanceOf(PersistenceConstraintViolationException.class)
+            .satisfies(e -> assertThat(((PersistenceConstraintViolationException) e).getType())
+                .isEqualTo(PersistenceConstraintViolationException.Type.FOREIGN_KEY));
     }
 
     @Test
@@ -110,7 +115,21 @@ public class SessionRepositorySaveTest {
             .build();
 
         assertThatThrownBy(() -> sessionRepository.save(duplicate, workspaceId))
-            .isInstanceOf(JdbcException.class);
+            .isInstanceOf(PersistenceConstraintViolationException.class)
+            .satisfies(e -> assertThat(((PersistenceConstraintViolationException) e).getType())
+                .isEqualTo(PersistenceConstraintViolationException.Type.UNIQUE));
+    }
+
+    @Test
+    void test_save_throws_unexpected_result_when_affected_rows_not_one() {
+        JdbcTemplate mockJdbc = mock(JdbcTemplate.class);
+        when(mockJdbc.update(any(), any())).thenReturn(0);
+        SessionRepository repo = new SessionRepository(mockJdbc);
+
+        Session session = newPendingSession().build();
+        assertThatThrownBy(() -> repo.save(session, workspaceId))
+            .isInstanceOf(PersistenceUnexpectedResultException.class)
+            .hasMessageContaining("Expected to insert 1 session row, but affected 0");
     }
 
     @Test
@@ -285,8 +304,9 @@ public class SessionRepositorySaveTest {
     void test_throws_when_workspace_id_is_empty_string() {
         Session session = newPendingSession().build();
         assertThatThrownBy(() -> sessionRepository.save(session, ""))
-            .isInstanceOf(JdbcException.class)
-            .hasMessageContaining("SQL update failed");
+            .isInstanceOf(PersistenceConstraintViolationException.class)
+            .satisfies(e -> assertThat(((PersistenceConstraintViolationException) e).getType())
+                .isEqualTo(PersistenceConstraintViolationException.Type.FOREIGN_KEY));
     }
 
     @Test
@@ -301,5 +321,3 @@ public class SessionRepositorySaveTest {
         assertThat(loaded.getCreatedAt()).isEqualTo(truncated);
     }
 }
-
-

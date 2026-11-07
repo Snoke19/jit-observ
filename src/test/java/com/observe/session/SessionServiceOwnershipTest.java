@@ -15,7 +15,7 @@ import com.observe.domain.workspace.WorkspaceService;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.exception.*;
-import com.observe.shared.persistence.jdbc.JdbcException;
+import com.observe.shared.persistence.PersistenceException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
@@ -207,8 +207,7 @@ class SessionServiceOwnershipTest {
         }
 
         assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
-            .isInstanceOf(JdbcException.class)
-            .hasMessageContaining("SQL update failed");
+            .isInstanceOf(PersistenceException.class);
     }
 
     @Test
@@ -420,7 +419,7 @@ class SessionServiceOwnershipTest {
             .state(Session.State.DONE)
             .status(Session.Status.OK)
             .workspaceId(workspaceA)
-            .build());
+            .build()).orElseThrow();
 
         assertThatThrownBy(() -> service.findReportParserInfo(workspaceB, done.getId().toString()))
             .isInstanceOf(SessionNotFoundException.class)
@@ -443,7 +442,7 @@ class SessionServiceOwnershipTest {
                 .name(session.getName())
                 .createdAt(session.getCreatedAt())
                 .state(state)
-                .build());
+                .build()).orElseThrow();
 
             assertThatThrownBy(() -> service.findReportParserInfo(workspaceA, current.getId().toString()))
                 .isInstanceOf(ReportFileNotFoundException.class)

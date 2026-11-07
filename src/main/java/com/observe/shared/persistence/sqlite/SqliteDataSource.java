@@ -1,5 +1,6 @@
 package com.observe.shared.persistence.sqlite;
 
+import com.observe.shared.persistence.PersistenceExceptionTranslator;
 import com.observe.shared.persistence.jdbc.ConnectionCloseException;
 import com.observe.shared.persistence.jdbc.ConnectionProvider;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +24,7 @@ public final class SqliteDataSource implements ConnectionProvider {
 
     private final Path databasePath;
     private final String jdbcUrl;
+    private final PersistenceExceptionTranslator exceptionTranslator = new SqliteExceptionTranslator();
 
     public SqliteDataSource(Path databasePath) {
         this.databasePath = Objects.requireNonNull(databasePath)
@@ -61,6 +63,11 @@ public final class SqliteDataSource implements ConnectionProvider {
         } catch (SQLException closeFailure) {
             throw new ConnectionCloseException("Failed to close SQLite connection", closeFailure);
         }
+    }
+
+    @Override
+    public PersistenceExceptionTranslator exceptionTranslator() {
+        return exceptionTranslator;
     }
 
     public Connection openConnection() throws SQLException {
