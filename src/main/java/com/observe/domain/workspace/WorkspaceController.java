@@ -21,8 +21,8 @@ public final class WorkspaceController {
 
     private void create(Context ctx) {
         WorkspaceRequest body = WorkspaceRequest.readAndValidate(ctx);
-
         WorkspaceDto created = workspaceService.create(body.name(), body.description());
+
         ctx.status(201).json(created);
     }
 
@@ -32,8 +32,8 @@ public final class WorkspaceController {
 
     private void update(Context ctx) {
         String id = RequestValidation.validateId(ctx.pathParam("id"));
-
         WorkspaceRequest body = WorkspaceRequest.readAndValidate(ctx);
+
         ctx.json(workspaceService.update(id, body.name(), body.description()));
     }
 
