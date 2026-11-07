@@ -27,6 +27,11 @@ public final class RecursiveDeleter {
         try (Stream<Path> walk = Files.walk(dir)) {
             walk.sorted(Comparator.comparingInt(Path::getNameCount).reversed())
                 .forEach(path -> deleteOne(path, mode));
+        } catch (IOException | UncheckedIOException e) {
+            if (mode == Mode.STRICT) {
+                throw e;
+            }
+            log.warn("Failed to traverse directory: {}", dir, e);
         }
     }
 

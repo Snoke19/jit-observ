@@ -35,8 +35,7 @@ public final class ApplicationContext {
 
     public ApplicationContext(Path databasePath, Path storeRoot) throws SQLException, IOException {
         Path database = databasePath.toAbsolutePath().normalize();
-        this.databaseLock = ExclusiveFileLock.acquire(
-            database.resolveSibling(database.getFileName() + ".lock"));
+        this.databaseLock = ExclusiveFileLock.acquire(database.resolveSibling(database.getFileName() + ".lock"));
 
         SessionFileStore store = null;
         try {
@@ -66,11 +65,19 @@ public final class ApplicationContext {
             this.sessionController = new SessionController(sessionService);
             this.workspaceController = new WorkspaceController(workspaceService);
             this.healthController = new HealthController(new HealthService(jdbc, store));
-        } catch (SQLException | IOException | RuntimeException exception) {
+        } catch (SQLException | IOException | RuntimeException | Error exception) {
             if (store != null) {
-                store.close();
+                try {
+                    store.close();
+                } catch (RuntimeException | Error cleanupFailure) {
+                    exception.addSuppressed(cleanupFailure);
+                }
             }
-            databaseLock.close();
+            try {
+                databaseLock.close();
+            } catch (RuntimeException | Error cleanupFailure) {
+                exception.addSuppressed(cleanupFailure);
+            }
             throw exception;
         }
     }
