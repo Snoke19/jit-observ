@@ -11,7 +11,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
-import java.util.*;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -33,13 +36,17 @@ public class WorkspaceService {
         return workspaceRepository.findAll();
     }
 
-    public Optional<WorkspaceDto> update(String workspaceId, String name, String description) {
+    public WorkspaceDto update(String workspaceId, String name, String description) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         String id = workspaceId.toLowerCase(Locale.ROOT);
 
-        return workspaceRepository.findById(id)
-            .flatMap(existing -> workspaceRepository.update(Workspace.of(existing.id(), name, description)))
-            .map(updated -> toDto(updated, workspaceRepository.countSessionsByWorkspaceId(id)));
+        Workspace existing = workspaceRepository.findById(id)
+            .orElseThrow(() -> new WorkspaceMissingException(id));
+
+        Workspace updated = workspaceRepository.update(Workspace.of(existing.id(), name, description))
+            .orElseThrow(() -> new WorkspaceMissingException(id));
+
+        return toDto(updated, workspaceRepository.countSessionsByWorkspaceId(id));
     }
 
     public void deleteById(String workspaceId) {

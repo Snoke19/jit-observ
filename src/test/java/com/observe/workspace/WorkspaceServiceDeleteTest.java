@@ -29,7 +29,6 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.*;
 
@@ -100,11 +99,19 @@ class WorkspaceServiceDeleteTest {
     void updates_workspace_with_uppercase_uuid() {
         Workspace saved = workspaces.save(Workspace.of(UUID.randomUUID(), "ws", null, Instant.now()));
 
-        Optional<WorkspaceDto> result = service.update(saved.id().toString().toUpperCase(), "renamed", null);
+        WorkspaceDto result = service.update(saved.id().toString().toUpperCase(), "renamed", null);
 
-        assertThat(result).isPresent();
-        assertThat(result.orElseThrow().id()).isEqualTo(saved.id());
-        assertThat(result.orElseThrow().name()).isEqualTo("renamed");
+        assertThat(result.id()).isEqualTo(saved.id());
+        assertThat(result.name()).isEqualTo("renamed");
+    }
+
+    @Test
+    @DisplayName("throws WorkspaceMissingException when the workspace does not exist")
+    void update_missing_workspace_throws() {
+        UUID missing = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.update(missing.toString(), "renamed", null))
+            .isInstanceOf(WorkspaceMissingException.class);
     }
 
     @Test
