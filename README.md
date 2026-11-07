@@ -626,38 +626,49 @@ The current source tree is organized around the following responsibilities:
 ```
 src/main/java/com/observe/
 
-├── analysis/
-│   ├── model/          Parsed report/domain models (AnalysisReport, ParserInfo)
-│   ├── parser/         Log-format selection, parse listeners, configuration loading
-│   └── report/         Report construction (AnalysisReportFactory, ParserInfoExtractor)
+├── domain/                 Core business logic, grouped by bounded context
+│   ├── analysis/
+│   │   ├── model/          Parsed report/domain models (AnalysisReport, ParserInfo)
+│   │   ├── parser/         Log-format selection, parse listeners, configuration loading
+│   │   └── report/         Report construction (AnalysisReportFactory, ParserInfoExtractor)
+│   │
+│   ├── session/            SessionController, SessionService
+│   │   ├── dto/            HTTP session response DTOs
+│   │   ├── file_store/     Session report filesystem storage (atomic writes, deletion)
+│   │   ├── model/          Session domain model
+│   │   ├── repository/     Session persistence (SQL, JDBC)
+│   │   └── serialization/  Report serialization abstraction + Java object implementation
+│   │
+│   └── workspace/          WorkspaceController, WorkspaceService
+│       ├── dto/            HTTP workspace response DTOs
+│       ├── model/          Workspace domain model
+│       ├── repository/     Workspace persistence (SQL, JDBC)
+│       └── validation/     Workspace name/description validation rules
 │
-├── session/
-│   ├── dto/            HTTP session response DTOs
-│   ├── file_store/     Session report filesystem storage (atomic writes, deletion)
-│   ├── model/          Session domain model
-│   ├── repository/     Session persistence (SQL, JDBC)
-│   └── serialization/  Report serialization abstraction + Java object implementation
-│
-├── workspace/
-│   ├── dto/            HTTP workspace response DTOs
-│   ├── model/          Workspace domain model
-│   ├── repository/     Workspace persistence (SQL, JDBC)
-│   └── validation/     Workspace name/description validation rules
-│
-├── server/             ApplicationContext (wiring, locks, reconciliation),
-│                       CorsOrigins, ServerArgs (positional CLI arguments)
+├── server/             ApplicationContext (wiring, locks), CorsOrigins,
+│                       ServerArgs (positional CLI arguments)
 │
 ├── shared/
 │   ├── io/             ExclusiveFileLock (OS-level advisory locks)
-│   ├── persistence/    SQLite data source, Liquibase migration, JDBC template,
-│   │                   transaction manager
+│   ├── persistence/    Database-independent persistence exception hierarchy
+│   │   │               (PersistenceException, PersistenceAccessException,
+│   │   │               PersistenceConstraintViolationException,
+│   │   │               PersistenceUnexpectedResultException) and the
+│   │   │               PersistenceExceptionTranslator contract
+│   │   ├── jdbc/       JdbcTemplate, ConnectionProvider, row/binder contracts
+│   │   └── sqlite/     SQLite data source, Liquibase migration, transaction
+│   │                   manager, SQLite-specific exception translation
 │   ├── transaction/    TransactionManager interface
-│   └── web/            Error handling (ApiErrors, ApiErrorCode), request correlation
+│   ├── web/            Error handling (ApiErrors, ApiErrorCode), request correlation
+│   ├── RequestValidation.java   Shared request limits (session name, upload filename)
+│   └── StartupReconciliation.java  Crash-recovery of DB/filesystem inconsistencies
 │
 ├── system/             Health/readiness (HealthController, HealthService)
 │
-├── exception/          Domain exceptions (InvalidLogFile, NotPending, SessionMissing,
-│                       StorageFailed, WorkspaceMissing)
+├── exception/          Domain exceptions (InvalidLogFile, SessionNotFound,
+│                       SessionParse, StorageFailed, WorkspaceMissing,
+│                       WorkspaceConflict, ReportFileNotFound, SerializeRead,
+│                       UploadFile)
 │
 ├── demo/               Sample classes for generating HotSpot JIT logs (not used by server)
 │
@@ -677,12 +688,14 @@ Tests are organized by application area:
 ```
 src/test/java/com/observe/
 ├── api/                Full API integration tests (real server, temp DB/store)
-├── analysis/           Parser info extraction
+├── analysis/           Parser info extraction and report construction
 ├── server/             ApplicationContext wiring
-├── session/            Session service, repository, file store, serialization,
-│                       startup reconciliation, JITWatch class locations
-├── shared/             JDBC template, SQLite data source, transaction manager,
-│                       API error handling, multipart validation
+├── session/            Session service, repository, file store, model,
+│                       serialization, startup reconciliation, JITWatch
+│                       class locations
+├── shared/             JDBC template, persistence exception translation,
+│                       SQLite data source, transaction manager, API error
+│                       handling, multipart validation
 ├── system/             Health service
 └── workspace/          Workspace service, repository, validation
 ```

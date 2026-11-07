@@ -8,7 +8,7 @@ info:
     All timestamps are ISO-8601 strings (Instant.toString). Errors use
     `{ "code": "<FROZEN_CODE>", "message": "<human-readable>" }`; the frontend
     classifies failures by `code`, never by parsing `message`.
-    Input validation (P1.2, deterministic on both endpoints that apply it):
+    Input validation (deterministic on both endpoints that apply it):
     workspace `name` is trimmed, must be non-blank, at most 128 characters;
     `description` is optional, stored verbatim, at most 1024 characters;
     upload `name` is required, must be non-blank, and is limited to 100
@@ -20,7 +20,7 @@ info:
     on the session list endpoint.
     UUID path ids are matched case-insensitively.
     NOTE: nested session operations (deletion, parser-info) are scoped
-    to the owning workspace (P0.8-P0.11); referencing another workspace's
+    to the owning workspace; referencing another workspace's
     session returns 404. There is no single-session GET endpoint: use the
     workspace session list for summaries, or the full session responses from
     creation and upload.
@@ -233,9 +233,13 @@ paths:
                 basic:
                   value:
                     - id: 22222222-2222-2222-2222-222222222222
-                      name: null
-                      state: PENDING
-                      status: null
+                      name: hotspot.log
+                      state: DONE
+                      status: OK
+                    - id: 33333333-3333-3333-3333-333333333333
+                      name: retry-target.log
+                      state: FAILED
+                      status: ERROR
         '400':
           $ref: '#/components/responses/BadRequest'
         '500':
@@ -552,7 +556,7 @@ components:
           description: Optional; may be omitted or null. Stored verbatim (not trimmed); at most 1024 characters.
     Session:
       type: object
-      description: "Mirrors SessionResponse (com.observe.session.dto.SessionResponse). P0.7: the internal report storage path is not public; report availability is exposed via done/state/reportSize and content via parser-info."
+      description: "Mirrors SessionResponse (com.observe.session.dto.SessionResponse). The internal report storage path is not public; report availability is exposed via done/state/reportSize and content via parser-info."
       required: [ id, name, workspaceId, state, status, createdAt, reportSize, done ]
       properties:
         id: { type: string, format: uuid }
@@ -583,7 +587,7 @@ components:
           type: integer
           format: int64
           nullable: true
-          description: "Size in bytes of the last persisted report; null until a report is persisted. It can stay non-null on FAILED when an earlier report existed (including a DONE session demoted to FAILED at startup). Together with done/state, this is the report-availability metadata (P0.7: the internal storage path is not public)."
+          description: "Size in bytes of the last persisted report; null until a report is persisted. It can stay non-null on FAILED when an earlier report existed (including a DONE session demoted to FAILED at startup). Together with done/state, this is the report-availability metadata; the internal storage path is not public."
         done:
           type: boolean
           description: True only when state == DONE.
@@ -610,22 +614,26 @@ components:
       enum: [ PENDING, RUNNING, DONE, FAILED ]
       description: >
         Frozen contract — mirrors Session.State exactly (serialized via name()).
-        Lifecycle: PENDING -> RUNNING (upload claim) -> DONE (parsed) or
-        RUNNING -> FAILED (upload/parse failed); FAILED -> RUNNING (retry
-        claim) -> DONE. A session left RUNNING by a crash is marked FAILED at
-        startup.
-        PENDING: awaiting (re)upload; only PENDING and FAILED accept uploads.
-        RUNNING: an upload claimed the session and is parsing it; concurrent
-        uploads get 409.
+        Session creation and log upload are a single synchronous request: the
+        session row is created directly as RUNNING (creation is the claim),
+        then the log is parsed inside the request and the row transitions to
+        DONE on success or FAILED on failure. Every request creates its own
+        session, so there is no claim race and no 409 conflict path; retrying
+        a failed upload means sending a new create-and-upload request, which
+        creates a new session. A session left RUNNING by a crash is marked
+        FAILED during startup reconciliation.
+        PENDING: kept only for legacy rows created by the old two-step flow;
+        it is no longer produced and no endpoint accepts uploads for it.
+        RUNNING: an upload claimed the session and is parsing it; transient.
         DONE: log parsed and report persisted; terminal during normal operation,
         but startup reconciliation moves it to FAILED when the report is missing
-        or unreadable. FAILED: last upload/parse failed, or reconciliation
-        demoted the session; it persists and retry is allowed.
+        or unreadable. FAILED: the upload/parse failed, or reconciliation
+        demoted the session; the row persists, but retry creates a new session.
       x-enum-descriptions:
-        PENDING: Awaiting (re)upload; uploads accepted.
-        RUNNING: Claimed by an upload and parsing; concurrent uploads get 409.
+        PENDING: Legacy only; no longer produced by any endpoint.
+        RUNNING: Claimed by an upload and parsing; transient.
         DONE: Parsed and persisted; terminal unless reconciliation demotes it to FAILED.
-        FAILED: Last upload/parse failed (or reconciliation demoted it); retry allowed.
+        FAILED: Upload/parse failed (or reconciliation demoted it); retry via a new create-and-upload request.
     SessionStatus:
       type: string
       nullable: true
@@ -725,7 +733,7 @@ components:
     Error:
       type: object
       description: >
-        Stable error body (P1.1). The frontend classifies failures by `code`,
+        Stable error body. The frontend classifies failures by `code`,
         which is frozen; `message` is human-readable and may change freely.
         Internal failure details never appear in either field.
       required: [ code, message ]
