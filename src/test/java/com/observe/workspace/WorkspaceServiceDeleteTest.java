@@ -1,31 +1,35 @@
 package com.observe.workspace;
 
+import com.observe.domain.session.SessionService;
+import com.observe.domain.session.dto.SessionResponse;
+import com.observe.domain.session.file_store.SessionFileStore;
+import com.observe.domain.session.model.Session;
+import com.observe.domain.session.repository.SessionRepository;
+import com.observe.domain.session.serialization.JavaReportSerializer;
+import com.observe.domain.workspace.WorkspaceService;
+import com.observe.domain.workspace.dto.WorkspaceDto;
+import com.observe.domain.workspace.model.Workspace;
+import com.observe.domain.workspace.repository.WorkspaceRepository;
+import com.observe.exception.SessionNotFoundException;
 import com.observe.exception.WorkspaceMissingException;
-import com.observe.session.SessionService;
-import com.observe.session.file_store.SessionFileStore;
-import com.observe.session.model.Session;
-import com.observe.session.repository.SessionRepository;
-import com.observe.session.serialization.ReportSerializer;
 import com.observe.shared.persistence.jdbc.JdbcException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.SqliteTransactionManager;
-import com.observe.workspace.dto.WorkspaceDto;
-import com.observe.workspace.model.Workspace;
-import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.*;
 
@@ -36,6 +40,15 @@ import static org.mockito.Mockito.*;
 
 @DisplayName("WorkspaceService.deleteById")
 class WorkspaceServiceDeleteTest {
+
+    private static final String MINIMAL_LOG = """
+        <?xml version='1.0' encoding='UTF-8'?>
+        <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+        <vm_version>
+        <name>OpenJDK 64-Bit Server VM</name>
+        </vm_version>
+        </hotspot_log>
+        """;
 
     @TempDir
     private Path tempDir;
@@ -87,11 +100,19 @@ class WorkspaceServiceDeleteTest {
     void updates_workspace_with_uppercase_uuid() {
         Workspace saved = workspaces.save(Workspace.of(UUID.randomUUID(), "ws", null, Instant.now()));
 
-        Optional<WorkspaceDto> result = service.update(saved.id().toString().toUpperCase(), "renamed", null);
+        WorkspaceDto result = service.update(saved.id().toString().toUpperCase(), "renamed", null);
 
-        assertThat(result).isPresent();
-        assertThat(result.orElseThrow().id()).isEqualTo(saved.id());
-        assertThat(result.orElseThrow().name()).isEqualTo("renamed");
+        assertThat(result.id()).isEqualTo(saved.id());
+        assertThat(result.name()).isEqualTo("renamed");
+    }
+
+    @Test
+    @DisplayName("throws WorkspaceMissingException when the workspace does not exist")
+    void update_missing_workspace_throws() {
+        UUID missing = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.update(missing.toString(), "renamed", null))
+            .isInstanceOf(WorkspaceMissingException.class);
     }
 
     @Test
@@ -167,20 +188,21 @@ class WorkspaceServiceDeleteTest {
     void concurrent_session_creation_does_not_leave_an_orphan() throws Exception {
         Workspace workspace = workspaces.save(Workspace.of(UUID.randomUUID(), "racing", null, Instant.now()));
         String workspaceId = workspace.id().toString();
+        SessionFileStore realStore = SessionFileStore.atPath(tempDir.resolve("race-store"));
         SessionService sessionService = new SessionService(
-            mock(ReportSerializer.class),
+            new JavaReportSerializer(),
             sessions,
-            store,
-            workspaces
+            realStore
         );
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
-            Future<Optional<Session>> creation = executor.submit(() -> {
+            Future<SessionResponse> creation = executor.submit(() -> {
                 ready.countDown();
                 if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timed out waiting to race");
-                return sessionService.create(workspaceId);
+                return sessionService.createAndUpload(workspaceId, null,
+                    new ByteArrayInputStream(MINIMAL_LOG.getBytes(StandardCharsets.UTF_8)), "race.log");
             });
             Future<?> deletion = executor.submit(() -> {
                 ready.countDown();
@@ -191,14 +213,18 @@ class WorkspaceServiceDeleteTest {
 
             assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
             start.countDown();
-            Optional<Session> created = creation.get(10, TimeUnit.SECONDS);
+            try {
+                creation.get(10, TimeUnit.SECONDS);
+            } catch (ExecutionException e) {
+                assertThat(e.getCause()).isInstanceOfAny(WorkspaceMissingException.class, SessionNotFoundException.class);
+            }
             deletion.get(10, TimeUnit.SECONDS);
 
             assertThat(workspaces.findById(workspaceId)).isEmpty();
             assertThat(sessions.findByWorkspaceId(workspaceId)).isEmpty();
-            created.ifPresent(session -> verify(store).delete(session.getId().toString()));
         } finally {
             start.countDown();
+            realStore.close();
             executor.shutdownNow();
             assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         }

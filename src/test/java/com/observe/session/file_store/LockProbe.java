@@ -1,5 +1,7 @@
 package com.observe.session.file_store;
 
+import com.observe.domain.session.file_store.SessionFileStore;
+
 import java.io.IOException;
 import java.nio.file.Path;
 

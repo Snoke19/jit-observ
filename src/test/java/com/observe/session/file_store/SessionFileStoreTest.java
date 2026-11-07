@@ -1,9 +1,11 @@
 package com.observe.session.file_store;
 
-import com.observe.analysis.model.AnalysisReport;
-import com.observe.analysis.model.HeaderLine;
-import com.observe.analysis.model.ParserInfo;
-import com.observe.session.serialization.JavaReportSerializer;
+import com.observe.domain.analysis.model.AnalysisReport;
+import com.observe.domain.analysis.model.HeaderLine;
+import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.session.file_store.FileSlot;
+import com.observe.domain.session.file_store.SessionFileStore;
+import com.observe.domain.session.serialization.JavaReportSerializer;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;

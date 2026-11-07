@@ -1,12 +1,13 @@
 package com.observe.session.repository;
 
-import com.observe.session.model.Session;
+import com.observe.domain.session.model.Session;
+import com.observe.domain.session.repository.SessionRepository;
+import com.observe.domain.workspace.model.Workspace;
+import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.shared.persistence.jdbc.JdbcException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.workspace.model.Workspace;
-import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

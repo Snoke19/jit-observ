@@ -3,7 +3,7 @@ package com.observe.session;
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.model.bytecode.ClassBC;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.analysis.parser.*;
+import com.observe.domain.analysis.parser.*;
 import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

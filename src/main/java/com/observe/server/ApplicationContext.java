@@ -1,10 +1,13 @@
 package com.observe.server;
 
-import com.observe.session.SessionController;
-import com.observe.session.SessionService;
-import com.observe.session.file_store.SessionFileStore;
-import com.observe.session.repository.SessionRepository;
-import com.observe.session.serialization.JavaReportSerializer;
+import com.observe.domain.session.SessionController;
+import com.observe.domain.session.SessionService;
+import com.observe.domain.session.file_store.SessionFileStore;
+import com.observe.domain.session.repository.SessionRepository;
+import com.observe.domain.session.serialization.JavaReportSerializer;
+import com.observe.domain.workspace.WorkspaceController;
+import com.observe.domain.workspace.WorkspaceService;
+import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.shared.StartupReconciliation;
 import com.observe.shared.io.ExclusiveFileLock;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
@@ -13,9 +16,6 @@ import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.SqliteTransactionManager;
 import com.observe.system.HealthController;
 import com.observe.system.HealthService;
-import com.observe.workspace.WorkspaceController;
-import com.observe.workspace.WorkspaceService;
-import com.observe.workspace.repository.WorkspaceRepository;
 import io.javalin.config.RoutesConfig;
 import lombok.extern.slf4j.Slf4j;
 
@@ -35,8 +35,7 @@ public final class ApplicationContext {
 
     public ApplicationContext(Path databasePath, Path storeRoot) throws SQLException, IOException {
         Path database = databasePath.toAbsolutePath().normalize();
-        this.databaseLock = ExclusiveFileLock.acquire(
-            database.resolveSibling(database.getFileName() + ".lock"));
+        this.databaseLock = ExclusiveFileLock.acquire(database.resolveSibling(database.getFileName() + ".lock"));
 
         SessionFileStore store = null;
         try {
@@ -59,19 +58,26 @@ public final class ApplicationContext {
             SessionService sessionService = new SessionService(
                 reportSerializer,
                 sessionRepository,
-                store,
-                workspaceRepository
+                store
             );
             WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
 
             this.sessionController = new SessionController(sessionService);
             this.workspaceController = new WorkspaceController(workspaceService);
             this.healthController = new HealthController(new HealthService(jdbc, store));
-        } catch (SQLException | IOException | RuntimeException exception) {
+        } catch (SQLException | IOException | RuntimeException | Error exception) {
             if (store != null) {
-                store.close();
+                try {
+                    store.close();
+                } catch (RuntimeException | Error cleanupFailure) {
+                    exception.addSuppressed(cleanupFailure);
+                }
             }
-            databaseLock.close();
+            try {
+                databaseLock.close();
+            } catch (RuntimeException | Error cleanupFailure) {
+                exception.addSuppressed(cleanupFailure);
+            }
             throw exception;
         }
     }

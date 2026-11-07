@@ -1,5 +1,6 @@
 package com.observe.session.file_store.internal;
 
+import com.observe.domain.session.file_store.internal.AtomicFileMover;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

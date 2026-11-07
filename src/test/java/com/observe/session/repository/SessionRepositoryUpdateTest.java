@@ -1,11 +1,12 @@
 package com.observe.session.repository;
 
-import com.observe.session.model.Session;
+import com.observe.domain.session.model.Session;
+import com.observe.domain.session.repository.SessionRepository;
+import com.observe.domain.workspace.model.Workspace;
+import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.workspace.model.Workspace;
-import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -100,27 +101,6 @@ public class SessionRepositoryUpdateTest {
             .build()).orElseThrow();
 
         assertThat(returned.getWorkspaceId()).isNull();
-    }
-
-    @Test
-    void test_claimed_session_can_be_completed_with_update() {
-        Session pending = newPendingSession();
-        sessionRepository.save(pending, workspaceId).orElseThrow();
-
-        assertThat(sessionRepository.claimForProcessing(pending.getId().toString(), workspaceId)).isTrue();
-
-        Session done = Session.builder()
-            .id(UUID.fromString(pending.getId().toString()))
-            .name(pending.getName())
-            .createdAt(pending.getCreatedAt())
-            .state(Session.State.DONE)
-            .status(Session.Status.OK)
-            .reportFileSize(10L)
-            .build();
-
-        assertThat(sessionRepository.update(done)).isPresent();
-        Session reloaded = sessionRepository.findByIdAndWorkspaceId(pending.getId().toString(), workspaceId).orElseThrow();
-        assertThat(reloaded.getState()).isEqualTo(Session.State.DONE);
     }
 
     @Test

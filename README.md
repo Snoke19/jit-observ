@@ -65,16 +65,18 @@ The application separates HTTP handling, application logic, analysis/report cons
 
 ## Request flow
 
-A report upload is currently synchronous:
+Session creation and log upload are a single synchronous request:
 
 ```
-HTTP multipart upload
+HTTP multipart upload (log + optional name)
         |
         v
 SessionController
         |
         v
 SessionService
+        |
+        +---- insert session row as RUNNING (single transaction)
         |
         +---- stage uploaded log in temporary file
         |
@@ -107,55 +109,50 @@ Workspace
 Session lifecycle:
 
 ```
-PENDING ──claim──> RUNNING ──> DONE
-   ^                  |
-   |                  └──────> FAILED
-   |                              |
-   └────────── retry <────────────┘
+create-and-upload ──> RUNNING ──> DONE
+                          |
+                          └──────> FAILED
 ```
 
 Supported states are:
 
-| State     | Meaning                                                                           |
-|-----------|-----------------------------------------------------------------------------------|
-| `PENDING` | Session is waiting for an upload.                                                 |
-| `RUNNING` | An upload claimed the session and is parsing it; concurrent uploads return `409`. |
-| `DONE`    | Log was parsed and the report was persisted. `status` may be `OK`, `WARN`, or     |
-|           | `ERROR` (parser reported recoverable errors; the report is still available).      |
-| `FAILED`  | The last upload/parse failed; another upload is allowed. `status` is always       |
-|           | `ERROR` in this state.                                                            |
+| State     | Meaning                                                                       |
+|-----------|-------------------------------------------------------------------------------|
+| `PENDING` | Kept for legacy rows created by the old two-step flow; no longer produced.    |
+| `RUNNING` | The row is created directly as `RUNNING` — creation is the claim.             |
+| `DONE`    | Log was parsed and the report was persisted. `status` may be `OK`, `WARN`, or |
+|           | `ERROR` (parser reported recoverable errors; the report is still available).  |
+| `FAILED`  | The parse/upload failed; `status` is always `ERROR` in this state. Retry by   |
+|           | creating a new session with a new upload request.                             |
 
-Only `PENDING` and `FAILED` sessions accept uploads. The transition to `RUNNING` is a single
-conditional SQL update, so exactly one concurrent upload can claim a session. `DONE` and
-`RUNNING` return `409` for upload attempts. A session left `RUNNING` by a crash is marked
-`FAILED` during startup reconciliation.
+Every request creates its own session, so there is no claim race and no `409` path. A
+session left `RUNNING` by a crash is marked `FAILED` during startup reconciliation.
 
 ## REST API
 
 The API is implemented with **Javalin 7.2.4**.
 
-| Method   | Endpoint                                                         | Purpose                                            |
-|----------|------------------------------------------------------------------|----------------------------------------------------|
-| `GET`    | `/api/workspaces`                                                | List workspaces (sorted by `createdAt`, then `id`) |
-| `POST`   | `/api/workspaces`                                                | Create a workspace                                 |
-| `PUT`    | `/api/workspaces/{id}`                                           | Update a workspace                                 |
-| `DELETE` | `/api/workspaces/{id}`                                           | Delete a workspace and its sessions                |
-| `POST`   | `/api/workspaces/{workspaceId}/sessions`                         | Create a session                                   |
-| `GET`    | `/api/workspaces/{workspaceId}/sessions`                         | List sessions (sorted by `createdAt`)              |
-| `DELETE` | `/api/workspaces/{workspaceId}/sessions/{sessionId}`             | Delete a session                                   |
-| `POST`   | `/api/workspaces/{workspaceId}/sessions/{sessionId}/upload`      | Upload and synchronously parse a log               |
-| `GET`    | `/api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info` | Read the persisted `ParserInfo` report             |
-| `GET`    | `/api/health`                                                    | Health/readiness endpoint                          |
+| Method   | Endpoint                                                         | Purpose                                                |
+|----------|------------------------------------------------------------------|--------------------------------------------------------|
+| `GET`    | `/api/workspaces`                                                | List workspaces (sorted by `createdAt`, then `id`)     |
+| `POST`   | `/api/workspaces`                                                | Create a workspace                                     |
+| `PUT`    | `/api/workspaces/{id}`                                           | Update a workspace                                     |
+| `DELETE` | `/api/workspaces/{id}`                                           | Delete a workspace and its sessions                    |
+| `POST`   | `/api/workspaces/{workspaceId}/sessions`                         | Create a session and upload/parse a log in one request |
+| `GET`    | `/api/workspaces/{workspaceId}/sessions`                         | List sessions (sorted by `createdAt`)                  |
+| `DELETE` | `/api/workspaces/{workspaceId}/sessions/{sessionId}`             | Delete a session                                       |
+| `GET`    | `/api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info` | Read the persisted `ParserInfo` report                 |
+| `GET`    | `/api/health`                                                    | Health/readiness endpoint                              |
 
 There is no single-session GET endpoint. Use the session list for stored session summaries;
-session creation and upload return full session details.
+session creation returns the full session details.
 
-`GET /api/workspaces/{workspaceId}/sessions` returns an empty array for an unknown or
-malformed workspace instead of `404`; session lookup is scoped to the owning workspace
-for upload, parser-info, and deletion, and cross-workspace access returns `404`.
+`GET /api/workspaces/{workspaceId}/sessions` returns an empty array for an unknown but
+well-formed workspace instead of `404`; session lookup is scoped to the owning workspace
+for parser-info and deletion, and cross-workspace access returns `404`.
 
-All path ids (workspace and session) are matched case-insensitively. Malformed ids are
-treated as missing resources and answer `404`, never `400`.
+All path ids (workspace and session) are matched case-insensitively. Malformed ids answer
+`400 INVALID_REQUEST` before any database lookup.
 
 ### Response shapes
 
@@ -169,15 +166,15 @@ Workspace create, list, and update return a `WorkspaceSummary` object:
 | `createdAt`    | string  | ISO-8601 instant; immutable after creation                       |
 | `sessionCount` | integer | Current number of sessions in the workspace (all states counted) |
 
-Session create and upload return a full `Session` object:
+Session creation returns a full `Session` object:
 
 | Field         | Type    | Notes                                                            |
 |---------------|---------|------------------------------------------------------------------|
 | `id`          | string  | Server-generated UUID                                            |
-| `name`        | string  | `null` until an upload supplies a filename; kept on retry upload |
+| `name`        | string  | Session display name supplied at upload                          |
 | `workspaceId` | string  | Owning workspace UUID                                            |
-| `state`       | string  | `PENDING`, `RUNNING`, `DONE`, or `FAILED`                        |
-| `status`      | string  | `OK`, `WARN`, `ERROR`; `null` while `PENDING`/`RUNNING`          |
+| `state`       | string  | `RUNNING`, `DONE`, or `FAILED` (`PENDING` only on legacy rows)   |
+| `status`      | string  | `OK`, `WARN`, `ERROR`; `null` while `RUNNING`                    |
 | `createdAt`   | string  | ISO-8601 instant; never changes after creation                   |
 | `reportSize`  | integer | Bytes of the last persisted report; `null` until a report exists |
 | `done`        | boolean | `true` only when `state == DONE`                                 |
@@ -193,10 +190,12 @@ model is not exposed over HTTP. Lookup is scoped to the owning workspace.
 
 It answers:
 
-- `404 SESSION_NOT_FOUND` when the session does not exist, has a malformed id,
-  or belongs to another workspace;
+- `400 INVALID_REQUEST` when either path id is malformed;
+- `404 SESSION_NOT_FOUND` when the session does not exist or belongs to another
+  workspace;
 - `404 REPORT_READ_FAILED` when the session exists but is not `DONE` (`PENDING`,
-  `RUNNING`, or `FAILED`) or has no report file on disk;
+  `RUNNING`, or `FAILED`), has no report file on disk, or the readable report
+  has no parser-info section;
 - `422 REPORT_READ_FAILED` when a report file exists but cannot be read or
   deserialized.
 
@@ -208,42 +207,35 @@ The authoritative API contract is [openapi.yaml](openapi.yaml).
 
 ### Upload contract
 
-The upload endpoint expects a `multipart/form-data` request containing a required `log` file part.
+The create-and-upload endpoint expects a `multipart/form-data` request containing a required
+`log` file part and a required `name` text part.
 
 Successful processing:
 
-1. atomically claim the session (`PENDING`/`FAILED` -> `RUNNING`);
+1. insert the session row as `RUNNING` in a single transaction (creation is the claim);
 2. stage the uploaded log in a temporary file;
 3. parse it with JITWatch;
 4. build the report;
 5. serialize the report to a `report.ser` file using Java object serialization;
 6. persist the report using an atomic rename where supported (plain replace otherwise);
 7. update the session metadata/state;
-8. return the completed session with HTTP `200`.
+8. return the completed session with HTTP `201`.
 
 A successful upload can still carry `status: ERROR` with `state: DONE` when the
 parser reported recoverable errors; the report is available and the response is
 not an error.
 
-Parsing is serialized because JITWatch 1.7 keeps parser state in static fields, and the session claim
-allows only one upload per session. Each concurrent upload still stages its own parser temp copy while
-it waits for its turn, so size temp storage for one copy per concurrent upload; Jetty's multipart cache
+Parsing is serialized process-wide because JITWatch 1.7 keeps parser state in static
+fields. Each concurrent request stages its own parser temp copy while it waits for its
+turn, so size temp storage for one copy per concurrent request; Jetty's multipart cache
 holds one file per concurrent request as well.
 
 A parse failure returns HTTP `422 INVALID_LOG`; a staging or report-write storage failure returns
-HTTP `500 STORAGE_ERROR`. The session is marked `FAILED` and can be retried when its state update
-succeeds. If the session is gone when the report metadata is saved, the upload returns
-`404 SESSION_NOT_FOUND` and attempts to remove its report files.
+HTTP `500 STORAGE_ERROR`. The session is marked `FAILED` in both cases. A retry means sending
+a new create-and-upload request, which creates a new session.
 
-Uploading to a `RUNNING` or `DONE` session returns HTTP `409 SESSION_NOT_PENDING`, as does a
-concurrent upload of the same session: the claim is a single conditional SQL update, so exactly
-one upload can claim a session at a time. `status` is `OK` for a clean parse and `WARN` when the
-parser or configuration reported warnings; `ERROR` with `state: DONE` means recoverable parser
-errors were reported but the report is still available.
-
-The session name uses the existing session name when present; otherwise the uploaded filename can become the display
-name. A missing or blank filename leaves the session name `null`. Server-local filesystem paths
-are not exposed through the API.
+The session name comes from the required `name` form field, which must be non-blank and at
+most 100 characters. Server-local filesystem paths are not exposed through the API.
 
 ### Workspace ownership
 
@@ -251,7 +243,7 @@ Nested session operations are always scoped to the workspace in the URL.
 
 A session belonging to workspace A cannot be accessed through workspace B's URL. Cross-workspace access returns `404`.
 
-This applies to session deletion, upload, and parser-info retrieval.
+This applies to session deletion and parser-info retrieval.
 
 ### Validation
 
@@ -263,15 +255,16 @@ Current API validation includes:
 - workspace descriptions are optional and limited to 1024 characters;
 - `PUT /api/workspaces/{id}` is a full replacement: an omitted or null `description`
   clears the stored value, and `id` and `createdAt` are immutable;
-- session creation returns `404 WORKSPACE_NOT_FOUND` when the workspace does not exist;
+- session create-and-upload returns `404 WORKSPACE_NOT_FOUND` when the workspace does not exist;
+- the upload `name` part is required, must be non-blank, and is limited to 100 characters;
 - upload filenames are limited to 255 characters and must not contain control characters;
-  a missing or blank filename is accepted and leaves the session name `null`;
+  a missing or blank filename is accepted;
 - UUID path ids are matched case-insensitively;
-- malformed path identifiers result in `404`, never `400`;
-- the multipart upload must contain the `log` part;
+- malformed path identifiers result in `400 INVALID_REQUEST`;
+- the multipart request must contain the `log` part; a missing part, malformed multipart
+  body, or missing boundary answers `400 INVALID_REQUEST`;
 - workspace create/update answer `409 WORKSPACE_NAME_CONFLICT` when the trimmed name
-  already exists;
-- upload to a `RUNNING` or `DONE` session answers `409 SESSION_NOT_PENDING`.
+  already exists.
 
 ### CORS
 
@@ -315,7 +308,7 @@ Current error codes:
 
 - `WORKSPACE_NOT_FOUND`
 - `SESSION_NOT_FOUND`
-- `SESSION_NOT_PENDING`
+- `SESSION_NOT_PENDING` (reserved; not currently emitted)
 - `INVALID_REQUEST`
 - `PAYLOAD_TOO_LARGE`
 - `INVALID_LOG`
@@ -340,7 +333,7 @@ streaming; Jetty enforces the multipart limits independently. The 100 MiB
 request limit includes all parts, boundaries and headers; therefore even a
 single file cannot reach its individual 100 MiB limit in a valid request. Logs
 at or above 100 MiB are not supported by this endpoint. Multipart parsing occurs
-before the session is claimed; exceeding a multipart size limit returns HTTP
+before the session is created; exceeding a multipart size limit returns HTTP
 413 with code `PAYLOAD_TOO_LARGE`. A malformed multipart body or a missing
 boundary returns HTTP 400 with code `INVALID_REQUEST`. The 100 MiB limit is retained pending product
 sizing guidance; allow for the multipart cache, a second staged copy, parser memory and concurrent

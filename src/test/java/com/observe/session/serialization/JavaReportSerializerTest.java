@@ -1,8 +1,9 @@
 package com.observe.session.serialization;
 
-import com.observe.analysis.model.AnalysisReport;
-import com.observe.analysis.model.HeaderLine;
-import com.observe.analysis.model.ParserInfo;
+import com.observe.domain.analysis.model.AnalysisReport;
+import com.observe.domain.analysis.model.HeaderLine;
+import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.session.serialization.JavaReportSerializer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

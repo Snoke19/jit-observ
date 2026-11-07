@@ -2,8 +2,8 @@ package com.observe.session;
 
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.analysis.parser.AnalysisPropertiesConfiguration;
-import com.observe.analysis.parser.SessionParserConfigurer;
+import com.observe.domain.analysis.parser.AnalysisPropertiesConfiguration;
+import com.observe.domain.analysis.parser.SessionParserConfigurer;
 import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

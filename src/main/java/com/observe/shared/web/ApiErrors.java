@@ -23,43 +23,40 @@ public final class ApiErrors {
 
     public static void register(RoutesConfig routes) {
         routes.exception(WorkspaceMissingException.class, ApiErrors::handleWorkspaceMissing);
-        routes.exception(SessionMissingException.class, ApiErrors::handleSessionMissing);
-        routes.exception(NotPendingException.class, ApiErrors::handleNotPending);
+        routes.exception(SessionNotFoundException.class, ApiErrors::handleSessionMissing);
         routes.exception(InvalidLogFileException.class, ApiErrors::handleInvalidLog);
         routes.exception(StorageFailedException.class, ApiErrors::handleStorageFailed);
         routes.exception(JdbcException.class, ApiErrors::handleJdbcException);
         routes.exception(TransactionException.class, ApiErrors::handleTransactionException);
         routes.exception(IllegalArgumentException.class, ApiErrors::handleIllegalArgument);
         routes.exception(ServletException.class, ApiErrors::handleServletException);
+        routes.exception(UploadFileException.class, ApiErrors::handleUploadFileException);
+        routes.exception(ReportFileNotFoundException.class, ApiErrors::handleReportFileNotFoundException);
+        routes.exception(SerializeReadException.class, ApiErrors::handleSerializeReadException);
         routes.exception(Exception.class, ApiErrors::handleGenericException);
     }
 
-    static void handleWorkspaceMissing(WorkspaceMissingException e, Context ctx) {
+    private static void handleWorkspaceMissing(WorkspaceMissingException e, Context ctx) {
         log.debug("Workspace not found [WORKSPACE_NOT_FOUND]: {}", e.getMessage());
         ctx.status(404).json(ApiError.of(WORKSPACE_NOT_FOUND, "Workspace not found"));
     }
 
-    static void handleSessionMissing(SessionMissingException e, Context ctx) {
+    private static void handleSessionMissing(SessionNotFoundException e, Context ctx) {
         log.debug("Session not found [SESSION_NOT_FOUND]: {}", e.getMessage());
         ctx.status(404).json(ApiError.of(SESSION_NOT_FOUND, "Session not found"));
     }
 
-    static void handleNotPending(NotPendingException e, Context ctx) {
-        log.debug("Session not pending [SESSION_NOT_PENDING]: {}", e.getMessage());
-        ctx.status(409).json(ApiError.of(SESSION_NOT_PENDING, "Session is not pending: " + e.getState()));
-    }
-
-    static void handleInvalidLog(InvalidLogFileException e, Context ctx) {
+    private static void handleInvalidLog(InvalidLogFileException e, Context ctx) {
         log.warn("Invalid log file [INVALID_LOG]: {}", e.getMessage());
-        ctx.status(422).json(ApiError.of(INVALID_LOG, "Invalid log file: " + e.getReason()));
+        ctx.status(422).json(ApiError.of(INVALID_LOG, "Invalid log file"));
     }
 
-    static void handleStorageFailed(StorageFailedException e, Context ctx) {
+    private static void handleStorageFailed(StorageFailedException e, Context ctx) {
         log.error("Storage failed [STORAGE_ERROR]: {}", e.getMessage(), e);
         serverError(ctx, STORAGE_ERROR, "Storage operation failed");
     }
 
-    static void handleJdbcException(JdbcException e, Context ctx) {
+    private static void handleJdbcException(JdbcException e, Context ctx) {
         if (isUniqueViolation(e)) {
             log.warn("Repository conflict [WORKSPACE_NAME_CONFLICT]: {}", e.getMessage(), e);
             conflict(ctx);
@@ -69,17 +66,32 @@ public final class ApiErrors {
         }
     }
 
-    static void handleTransactionException(TransactionException e, Context ctx) {
+    private static void handleTransactionException(TransactionException e, Context ctx) {
         log.error("Transaction failure [STORAGE_ERROR]: {}", e.getMessage(), e);
         serverError(ctx, STORAGE_ERROR, "Storage operation failed");
     }
 
-    static void handleIllegalArgument(IllegalArgumentException e, Context ctx) {
+    private static void handleIllegalArgument(IllegalArgumentException e, Context ctx) {
         log.debug("Bad request [INVALID_REQUEST]: {}", e.getMessage());
         badRequest(ctx, e.getMessage());
     }
 
-    static void handleGenericException(Exception e, Context ctx) {
+    private static void handleUploadFileException(UploadFileException exception, Context ctx) {
+        log.debug("Bad request upload file [INVALID_REQUEST]: {}", exception.getMessage());
+        badRequest(ctx, exception.getMessage());
+    }
+
+    private static void handleReportFileNotFoundException(ReportFileNotFoundException exception, Context ctx) {
+        log.debug("Session report not found! : {}", exception.getMessage());
+        ctx.status(404).json(ApiError.of(REPORT_READ_FAILED, exception.getMessage()));
+    }
+
+    private static void handleSerializeReadException(SerializeReadException exception, Context ctx) {
+        log.debug("Cannot read report! : {}", exception.getMessage());
+        ctx.status(422).json(ApiError.of(REPORT_READ_FAILED, exception.getMessage()));
+    }
+
+    private static void handleGenericException(Exception e, Context ctx) {
         log.error("Unpredicted exception occurred [INTERNAL_ERROR]: method={}, path={}, type={}, message={}",
             ctx.method(), ctx.path(), e.getClass().getName(), e.getMessage(), e);
         serverError(ctx, INTERNAL_ERROR, "Internal server error");
@@ -131,7 +143,7 @@ public final class ApiErrors {
         ctx.status(500).json(ApiError.of(code, message));
     }
 
-    static boolean isUniqueViolation(Throwable e) {
+    private static boolean isUniqueViolation(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             if (t instanceof SQLiteException sqlite &&
                 sqlite.getResultCode() != null &&

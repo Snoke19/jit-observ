@@ -1,18 +1,18 @@
 package com.observe.session;
 
-import com.observe.analysis.model.AnalysisReport;
-import com.observe.analysis.model.ParserInfo;
-import com.observe.session.file_store.FileSlot;
-import com.observe.session.file_store.SessionFileStore;
-import com.observe.session.model.Session;
-import com.observe.session.repository.SessionRepository;
-import com.observe.session.serialization.ReportSerializer;
+import com.observe.domain.analysis.model.AnalysisReport;
+import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.session.file_store.FileSlot;
+import com.observe.domain.session.file_store.SessionFileStore;
+import com.observe.domain.session.model.Session;
+import com.observe.domain.session.repository.SessionRepository;
+import com.observe.domain.session.serialization.ReportSerializer;
+import com.observe.domain.workspace.model.Workspace;
+import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.shared.StartupReconciliation;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
-import com.observe.workspace.model.Workspace;
-import com.observe.workspace.repository.WorkspaceRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
