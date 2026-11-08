@@ -258,6 +258,23 @@ public class ParserInfo implements Serializable {
     private List<String> configuredSourceLocations = new ArrayList<>();
 
     /**
+     * Warnings generated while resolving the parser configuration for this
+     * parse ({@code SessionParserConfigurer.ResolvedLocations.warnings()}),
+     * e.g. "No class locations were configured..." or "JDK sources requested,
+     * but no readable src.zip was found...". These describe the analysis
+     * configuration, not the parse, and are kept in their own list so their
+     * origin stays distinguishable from the JITWatch diagnostics ({@link
+     * #parserWarnings}, {@link #parseErrors}). The session status is derived
+     * from exactly these values plus the parser diagnostics, so a WARN status
+     * always has a matching entry in this report. Empty when the configuration
+     * resolved without warnings.
+     *
+     * <p>Not {@code final}: absent from streams written before this field
+     * existed; {@link #readObject} resets it to an empty list.</p>
+     */
+    private List<String> configurationWarnings = new ArrayList<>();
+
+    /**
      * Fully-qualified names of every class JITWatch registered in its model
      * while parsing ({@code PackageManager} root-package walk, sorted
      * alphabetically). Registration happens for classes observed in the log —
@@ -357,8 +374,9 @@ public class ParserInfo implements Serializable {
      * <ul>
      *   <li>every list field absent from older streams — {@code modelClasses},
      *       {@code loggedClassLocations}, {@code configuredClassLocations},
-     *       {@code configuredSourceLocations}, {@code parserWarnings},
-     *       {@code parserMessages} — is reset to empty;</li>
+     *       {@code configuredSourceLocations}, {@code configurationWarnings},
+     *       {@code parserWarnings}, {@code parserMessages} — is reset to
+     *       empty;</li>
      *   <li>{@code parserName}, {@code parserVersion}, {@code logFormat} —
      *       required non-null by the API contract; legacy reports get the
      *       {@link #UNKNOWN_PARSER_METADATA} fallback instead of their real
@@ -373,6 +391,7 @@ public class ParserInfo implements Serializable {
         if (loggedClassLocations == null) loggedClassLocations = new ArrayList<>();
         if (configuredClassLocations == null) configuredClassLocations = new ArrayList<>();
         if (configuredSourceLocations == null) configuredSourceLocations = new ArrayList<>();
+        if (configurationWarnings == null) configurationWarnings = new ArrayList<>();
         if (parserWarnings == null) parserWarnings = new ArrayList<>();
         if (parserMessages == null) parserMessages = new ArrayList<>();
         if (parserName == null) parserName = UNKNOWN_PARSER_METADATA;

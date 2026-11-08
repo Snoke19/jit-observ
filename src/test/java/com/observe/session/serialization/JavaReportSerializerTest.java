@@ -38,6 +38,8 @@ class JavaReportSerializerTest {
         info.getLoggedClassLocations().add("/app/lib/dep.jar");
         info.getConfiguredClassLocations().add("target/classes");
         info.getConfiguredSourceLocations().add("jdk/lib/src.zip");
+        info.getConfigurationWarnings().add("No class locations were configured. JDK classes may still resolve, "
+            + "but application classes may be missing unless available to the analyzer through another classpath.");
         info.getParseErrors().add("tag error: unrecognized <task> attribute");
         info.getParseErrors().add("truncation: unexpected end of file");
         info.getParserWarnings().add("No compiler thread set");
@@ -111,6 +113,9 @@ class JavaReportSerializerTest {
                 .containsExactly("/app/app.jar", "/app/lib/dep.jar");
             assertThat(restored.parserInfo().getConfiguredClassLocations()).containsExactly("target/classes");
             assertThat(restored.parserInfo().getConfiguredSourceLocations()).containsExactly("jdk/lib/src.zip");
+            assertThat(restored.parserInfo().getConfigurationWarnings())
+                .containsExactly("No class locations were configured. JDK classes may still resolve, "
+                    + "but application classes may be missing unless available to the analyzer through another classpath.");
             assertThat(restored.parserInfo().isHasParseError()).isTrue();
             // The derived total is not serialized but always matches the counts.
             assertThat(restored.parserInfo().getTotalClassifiedLines()).isEqualTo(3 + 5 + 7 + 11);
@@ -145,6 +150,7 @@ class JavaReportSerializerTest {
             assertThat(info.getLoggedClassLocations()).isEmpty();
             assertThat(info.getConfiguredClassLocations()).isEmpty();
             assertThat(info.getConfiguredSourceLocations()).isEmpty();
+            assertThat(info.getConfigurationWarnings()).isEmpty();
             assertThat(info.getParserWarnings()).isEmpty();
             assertThat(info.getParserMessages()).isEmpty();
         }
@@ -341,6 +347,7 @@ class JavaReportSerializerTest {
                 assertThat(restored.parserInfo().getLogFormat()).isEqualTo("Unknown");
                 assertThat(restored.parserInfo().getConfiguredClassLocations()).isEmpty();
                 assertThat(restored.parserInfo().getConfiguredSourceLocations()).isEmpty();
+                assertThat(restored.parserInfo().getConfigurationWarnings()).isEmpty();
             }
         }
 

@@ -442,13 +442,13 @@ class ApiIntegrationTest {
         assertThat(parser.get("parseCompleted").isBoolean()).isTrue();
         assertThat(parser.get("hiddenClassWarningNeeded").isBoolean()).isTrue();
         for (String listField : new String[]{"loggedClassLocations", "configuredClassLocations", "configuredSourceLocations",
-            "modelClasses", "parseErrors", "parserWarnings", "parserMessages"}) {
+            "configurationWarnings", "modelClasses", "parseErrors", "parserWarnings", "parserMessages"}) {
             assertThat(parser.get(listField).isArray()).as(listField).isTrue();
         }
         assertThat(parser.get("mainClass").isNull()).isTrue();
         assertThat(parser.get("vmVersion").isNull()).isTrue();
         assertThat(parser.has("header")).as("raw header lines are not exposed").isFalse();
-        assertThat(parser.size()).isEqualTo(24);
+        assertThat(parser.size()).isEqualTo(25);
     }
 
     @Test
@@ -523,6 +523,7 @@ class ApiIntegrationTest {
         assertThat(parser.get("loggedClassLocations").toString()).isEqualTo("[]");
         assertThat(parser.get("configuredClassLocations").toString()).isEqualTo("[]");
         assertThat(parser.get("configuredSourceLocations").toString()).isEqualTo("[]");
+        assertThat(parser.get("configurationWarnings").toString()).isEqualTo("[]");
         assertThat(parser.get("parserWarnings").toString()).isEqualTo("[]");
         assertThat(parser.get("parserMessages").toString()).isEqualTo("[]");
     }
@@ -552,6 +553,30 @@ class ApiIntegrationTest {
 
         assertThat(response.statusCode()).isEqualTo(201);
         assertThat(jsonBody(response).get("state").asText()).isEqualTo("DONE");
+    }
+
+    @Test
+    @DisplayName("an omitted includeJdkSources field defaults to true and never fails the upload")
+    void test_omitted_include_jdk_sources_defaults_to_true() throws Exception {
+        String workspaceId = createWorkspace("config-default-" + UUID.randomUUID());
+
+        // Default is includeJdkSources=true: the JDK-source lookup runs against
+        // the server's own JDK home. Whether or not a src.zip exists there, the
+        // outcome is DONE with configured source locations or a configuration
+        // warning — never a failed session.
+        HttpResponse<String> response = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions", "hotspot.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "test",
+            Map.of("projectDirectory", List.of(tempDir.toString())));
+
+        assertThat(response.statusCode()).isEqualTo(201);
+        JsonNode body = jsonBody(response);
+        assertThat(body.get("state").asText()).isEqualTo("DONE");
+
+        HttpResponse<String> info = get("/workspaces/" + workspaceId + "/sessions/" + body.get("id").asText() + "/parser-info");
+        assertThat(info.statusCode()).isEqualTo(200);
+        JsonNode parser = jsonBody(info).get("parserInfo");
+        // The resolved JDK-source configuration is visible in the report.
+        assertThat(parser.get("configuredSourceLocations").isArray()).isTrue();
     }
 
     @Test

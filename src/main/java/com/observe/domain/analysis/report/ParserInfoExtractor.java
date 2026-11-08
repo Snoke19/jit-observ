@@ -106,6 +106,7 @@ public class ParserInfoExtractor {
         if (configuredLocations != null) {
             info.getConfiguredClassLocations().addAll(configuredLocations.classLocations());
             info.getConfiguredSourceLocations().addAll(configuredLocations.sourceLocations());
+            info.getConfigurationWarnings().addAll(configuredLocations.warnings());
         }
         if (collected != null) {
             info.getParseErrors().addAll(collected.parseErrors());

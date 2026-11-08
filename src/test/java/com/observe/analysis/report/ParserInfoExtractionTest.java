@@ -495,6 +495,26 @@ class ParserInfoExtractionTest {
                 entry -> assertThat(entry).contains("ClassNotFoundException").contains("com.example.Foo"));
             assertThat(info.getParseErrors()).isEmpty();
             assertThat(info.isHasParseError()).isFalse();
+            // JITWatch diagnostics and configuration warnings keep separate lists.
+            assertThat(info.getConfigurationWarnings()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("configuration warnings are recorded on the report, not merged into parser diagnostics")
+        void test_configuration_warnings_are_recorded_separately() throws Exception {
+            writeLogWithoutLoadedClass();
+
+            // An empty class-location configuration triggers the configurer's
+            // "No class locations were configured..." warning.
+            ParserInfo info = parse(List.of(), List.of());
+
+            assertThat(info.getConfigurationWarnings()).hasSize(1);
+            assertThat(info.getConfigurationWarnings().get(0)).contains("No class locations were configured");
+            // The same information appears exactly once: no duplication into
+            // the JITWatch channels and no second copy elsewhere.
+            assertThat(info.getParserWarnings()).isEmpty();
+            assertThat(info.getParseErrors()).isEmpty();
+            assertThat(info.isHasParseError()).isFalse();
         }
 
         @Test
@@ -506,6 +526,7 @@ class ParserInfoExtractionTest {
 
             assertThat(info.getConfiguredClassLocations()).isEmpty();
             assertThat(info.getConfiguredSourceLocations()).isEmpty();
+            assertThat(info.getConfigurationWarnings()).isEmpty();
         }
     }
 
@@ -672,11 +693,15 @@ class ParserInfoExtractionTest {
                 new ParseConfiguration(null, tempDir.toString(), null, null, null, false, null));
 
             assertThat(result.status()).isEqualTo(Session.Status.WARN);
-            // The warning is about missing configuration, not the parse:
-            // every parser diagnostic channel stays clean.
+            // The warning is about missing configuration, not the parse: every
+            // JITWatch diagnostic channel stays clean, and the report carries
+            // exactly the configuration warning that drove the WARN status.
             assertThat(result.report().parserInfo().isHasParseError()).isFalse();
             assertThat(result.report().parserInfo().getParseErrors()).isEmpty();
             assertThat(result.report().parserInfo().getParserWarnings()).isEmpty();
+            assertThat(result.report().parserInfo().getConfigurationWarnings())
+                .hasSize(1)
+                .first().asString().contains("No class locations were configured");
             assertThat(result.report().parserInfo().getConfiguredClassLocations()).isEmpty();
         }
     }

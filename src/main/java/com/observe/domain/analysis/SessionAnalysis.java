@@ -13,7 +13,6 @@ import lombok.extern.slf4j.Slf4j;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 
 @Slf4j
@@ -84,7 +83,7 @@ public final class SessionAnalysis {
         }
 
         ParserInfo info = report.parserInfo();
-        String warning = computeWarning(info, locations.warnings());
+        String warning = computeWarning(info);
         boolean reportedError = info.isHasParseError() || !info.getParseErrors().isEmpty();
         Session.Status status = reportedError ? Session.Status.ERROR : (warning == null ? Session.Status.OK : Session.Status.WARN);
 
@@ -107,13 +106,15 @@ public final class SessionAnalysis {
     }
 
     /**
-     * Combines everything that warrants a WARN status: configuration warnings
-     * (missing optional class/source configuration), the hidden-class warning
-     * and the parser's non-fatal diagnostic entries — each read from its
-     * structured source, never by inspecting message text.
+     * Combines everything that warrants a WARN status, read exclusively from
+     * the finished {@link ParserInfo} so the status always agrees with the
+     * diagnostics the report exposes: the configuration warnings (missing
+     * optional class/source configuration), the hidden-class warning and the
+     * count of the parser's non-fatal diagnostic entries. Message text is
+     * never inspected to classify severity.
      */
-    private static String computeWarning(ParserInfo info, List<String> configurationWarnings) {
-        Set<String> warnings = new LinkedHashSet<>(configurationWarnings);
+    private static String computeWarning(ParserInfo info) {
+        Set<String> warnings = new LinkedHashSet<>(info.getConfigurationWarnings());
         if (info.isHiddenClassWarningNeeded()) {
             String message = info.getHiddenClassWarning();
             warnings.add(message == null || message.isBlank() ? "Hidden/dynamic class files could not be located." : message);

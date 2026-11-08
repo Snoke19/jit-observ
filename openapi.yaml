@@ -578,15 +578,17 @@ paths:
                       assemblyLines: 0
                       totalClassifiedLines: 26
                       loggedClassLocations: [ '/C:/app/classes/' ]
-                      configuredClassLocations: [ ]
+                      configuredClassLocations: [ '/app/target/classes' ]
                       configuredSourceLocations: [ ]
+                      configurationWarnings: [ ]
                       modelClasses: [ 'com.example.Foo' ]
                       hasParseError: false
                       hiddenClassWarningNeeded: false
                       hiddenClassWarning: ''
                       parseErrors: [ ]
                       parserWarnings: [ ]
-                      parserMessages: [ ]
+                      parserMessages:
+                        - 'Adding configured classpath: file:/app/target/classes/'
                 withDiagnostics:
                   summary: Truncated-marker and hidden-class diagnostics (status WARN)
                   value:
@@ -612,6 +614,7 @@ paths:
                       loggedClassLocations: [ ]
                       configuredClassLocations: [ 'target/classes', 'libs/dep.jar' ]
                       configuredSourceLocations: [ '/usr/lib/jvm/jdk/src.zip' ]
+                      configurationWarnings: [ ]
                       modelClasses: [ 'com.example.Bar' ]
                       hasParseError: false
                       hiddenClassWarningNeeded: true
@@ -652,6 +655,7 @@ paths:
                       loggedClassLocations: [ ]
                       configuredClassLocations: [ ]
                       configuredSourceLocations: [ ]
+                      configurationWarnings: [ ]
                       modelClasses: [ ]
                       hasParseError: false
                       hiddenClassWarningNeeded: false
@@ -893,9 +897,9 @@ components:
           jdkMajorVersion, baseTimestamp, parseCompleted, headerLines,
           classLoaderLines, compilationLines, assemblyLines,
           totalClassifiedLines, loggedClassLocations, configuredClassLocations,
-          configuredSourceLocations, modelClasses, hasParseError,
-          hiddenClassWarningNeeded, hiddenClassWarning, parseErrors,
-          parserWarnings, parserMessages ]
+          configuredSourceLocations, configurationWarnings, modelClasses,
+          hasParseError, hiddenClassWarningNeeded, hiddenClassWarning,
+          parseErrors, parserWarnings, parserMessages ]
       properties:
         logFile:
           type: string
@@ -1039,6 +1043,20 @@ components:
             configured - source viewing is unavailable, which is a missing
             optional configuration, not a parse failure. Empty on reports
             written by an earlier application version.
+        configurationWarnings:
+          type: array
+          items: { type: string }
+          description: >
+            Warnings generated while resolving the parser configuration for
+            this parse, e.g. 'No class locations were configured...' or 'JDK
+            sources requested, but no readable src.zip was found...'. These
+            describe the analysis configuration, not the parse, and are kept
+            separate from the JITWatch diagnostics (parserWarnings,
+            parseErrors) so the two origins stay distinguishable. The session
+            status is derived from exactly these values plus the parser
+            diagnostics, so a WARN status always has a matching entry in this
+            list. Empty when the configuration resolved without warnings, and
+            on reports written by an earlier application version.
         modelClasses:
           type: array
           items: { type: string }
