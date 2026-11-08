@@ -379,6 +379,29 @@ paths:
                     parser (j9, graal) fails the parse with 422 INVALID_LOG.
                     The selected format is reported back in
                     ParserInfo.logFormat.
+            examples:
+              minimal:
+                summary: Only the required parts (all parsing defaults)
+                description: >
+                  `name` text part and `log` file part. No configuration
+                  fields: parsing uses the defaults - the staged log's
+                  directory as project/artifact base, no application
+                  class/source locations, and JDK sources resolved from the
+                  running JVM's java.home (includeJdkSources defaults to
+                  true).
+              withConfiguration:
+                summary: Request-level parsing configuration fields
+                description: >
+                  Optional multipart form fields alongside `name` and `log`:
+                  logFormat=hotspot,
+                  projectDirectory=/path/to/project,
+                  classLocations=/path/to/classes (repeat the field or send
+                  one comma-separated value),
+                  sourceLocations=/path/to/sources,
+                  artifactsDirectory=/path/to/artifacts,
+                  includeJdkSources=true, jdkHome=/path/to/jdk.
+                  All fields are optional; see the field descriptions above
+                  for the per-field defaults and validation behavior.
       responses:
         '201':
           description: Session created and log parsed; returns the finished session
@@ -442,8 +465,13 @@ paths:
                   value: { code: PAYLOAD_TOO_LARGE, message: 'Uploaded file exceeds the allowed size' }
         '422':
           description: >
-            The log could not be parsed (code INVALID_LOG). The session is
-            marked FAILED and remains retryable when the state update succeeds.
+            The log could not be parsed (code INVALID_LOG). Causes: the log
+            itself is unparseable; an invalid `projectDirectory`,
+            `classLocations`, `sourceLocations` or `artifactsDirectory`
+            configuration field; or a known but unregistered `logFormat` (j9,
+            graal - this build registers a parser for HotSpot only). The
+            session is marked FAILED and remains retryable when the state
+            update succeeds.
           content:
             application/json:
               schema:
@@ -1015,7 +1043,7 @@ components:
         WORKSPACE_NOT_FOUND: No workspace with that id.
         SESSION_NOT_FOUND: No session with that id in that workspace.
         SESSION_NOT_PENDING: Reserved for compatibility; the upload claim flow was removed, so this code is not currently emitted.
-        INVALID_REQUEST: Blank or over-long workspace name/description, malformed path id, malformed JSON, malformed multipart body or missing boundary, missing `log` part, or `log` filename over 255 characters or containing control characters.
+        INVALID_REQUEST: Blank or over-long workspace name/description, malformed path id, malformed JSON, malformed multipart body or missing boundary, missing `log` part, `log` filename over 255 characters or containing control characters, an unknown `logFormat` key, or a non-boolean `includeJdkSources` value.
         PAYLOAD_TOO_LARGE: Multipart file or request exceeds the configured size limit.
         INVALID_LOG: Log parsing failed; the session was marked FAILED when the state update succeeded.
         REPORT_READ_FAILED: No report for the session, or the report could not be read.
@@ -1028,8 +1056,9 @@ components:
         Invalid request (code INVALID_REQUEST): blank name, name over 128
         characters, description over 1024 characters, malformed path id,
         malformed JSON, malformed multipart body or missing boundary, missing
-        `log` part, or `log` filename over 255 characters or containing control
-        characters.
+        `log` part, `log` filename over 255 characters or containing control
+        characters, an unknown `logFormat` key, or a non-boolean
+        `includeJdkSources` value.
       content:
         application/json:
           schema:
