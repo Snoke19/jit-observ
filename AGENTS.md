@@ -32,13 +32,33 @@ mvn -q -DskipTests compile
 
 ## Environment and config gotchas
 
-- `src/main/resources/application.properties` is **runtime** config, read on
-  every upload by `SessionAnalysis.loadDefaults()`. It ships blank, meaning
-  no project/artifact/JDK paths and no class/source resolution (sessions parse
-  with a WARN). Operators set real paths there; a configured path that does not
-  exist makes every upload fail as `422 INVALID_LOG`. Run `mvn compile`, set
-  `projectDirectory` to the repository root, and then set
-  `classLocations=target/classes`.
+- Parser configuration is **per upload**, sent as multipart form fields on
+  `POST /workspaces/{workspaceId}/sessions` (there is no global properties
+  file; `application.properties` was removed). `ParseConfigurationRequest
+  .readAndValidate(ctx)` converts the request into the domain
+  `ParseConfiguration`, which `SessionController` passes through
+  `SessionService` to `SessionAnalysis`/`SessionParserConfigurer`. All fields
+  are optional:
+  - `logFormat` — omitted means HotSpot LogCompilation; an unknown key fails
+    the request as `400 INVALID_REQUEST`, a known key without a registered
+    parser (J9, Graal) fails the parse as `422 INVALID_LOG`.
+  - `projectDirectory` — base directory that relative `classLocations` /
+    `sourceLocations` / `artifactsDirectory` / `jdkHome` values resolve
+    against; omitted means the staged log's directory.
+  - `classLocations` / `sourceLocations` — send as one or more repeated
+    fields or a single comma-separated value; blank entries are dropped and
+    an all-blank value means none. Each entry must already be a readable
+    directory or `.jar`/`.zip`, otherwise the upload fails `422 INVALID_LOG`.
+  - `artifactsDirectory` — omitted means the log's directory; a
+    `DUMP_CLASS_FILES` or `DUMP_LAMBDA_PROXY_CLASS_FILES` subdirectory found
+    there is added to the class locations automatically.
+  - `includeJdkSources` — omitted means `true`: the JDK `src.zip` is looked
+    up under `jdkHome` (or the server's `java.home`) and added to the source
+    locations when found.
+  - `jdkHome` — omitted means the server's `java.home`.
+    Configuration gaps never fail the parse: they are recorded per session on
+    `ParserInfo.configurationWarnings` (kept separate from the JITWatch
+    diagnostics) and drive the session's WARN status.
 - JITWatch 1.7 keeps parser state in static fields, so
   `SessionAnalysis.parse` is `synchronized`: parsing is serialized
   process-wide. Do not parallelize upload parsing.
@@ -61,12 +81,15 @@ mvn -q -DskipTests compile
   behavior change. DTOs (`*/dto`) are separate from domain models — never
   expose repositories, filesystem paths, or the serialized layout.
 - Error bodies are always exactly `{code, message}`; `code` is a frozen
-  `ApiErrorCode`. Handlers live in `shared/web/ApiErrors` (registered for
-  exceptions from `com.observe.exception`), but a few responses are built
-  directly in controllers (e.g. `REPORT_READ_FAILED` in `SessionController`).
-- `ApiIntegrationTest` asserts the parser-info JSON field-by-field (`parser.size() == 17`). Adding report data means
-  updating that test and
-  `openapi.yaml`, not just `ParserInfo`.
+  `ApiErrorCode`. All of them are built by the exception handlers in
+  `shared/web/ApiErrors` (registered for exceptions from
+  `com.observe.exception` and `IllegalArgumentException`); controllers never
+  construct `{code, message}` bodies themselves (the health 503 carries a
+  `HealthResponse`, not an error body).
+- `ApiIntegrationTest` asserts the parser-info JSON field-by-field — the
+  complete set of `ParserInfo` properties (currently 25) — so the served JSON
+  cannot silently drift from the contract. Adding report data means updating
+  that assertion and `openapi.yaml`, not just `ParserInfo`.
 - Reports are Java-serialized and intentionally unmigrated. The only supported
   recovery for an unreadable report is delete the session and re-upload.
 - Schema changes: add a new changeset file under
@@ -80,7 +103,7 @@ mvn -q -DskipTests compile
   `server/ApplicationContext` = locks, Liquibase migration, startup
   reconciliation, object wiring. `server/ServerArgs` = positional args.
 - `session/file_store/SessionFileStore` owns all report filesystem paths;
-  `session/file_store/serialization` holds the report serializer.
+  `session/serialization` holds the report serializer.
 - `com.observe.exception` = domain failures; `shared/web` = HTTP mapping;
   `system` = health; `com.observe.demo` = sample classes for generating logs,
   not used by the server.
