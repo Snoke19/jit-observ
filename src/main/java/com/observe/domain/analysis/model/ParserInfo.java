@@ -13,18 +13,33 @@ import java.util.List;
 /**
  * The "parser" piece of a JIT report: everything about the parse of one JIT log
  * file that is not tied to a specific compilation, class or tag — the log's
- * identity, the environment it was produced in, and how cleanly it parsed.
+ * identity, the environment it was produced in, how cleanly it parsed, and the
+ * class/source locations involved in resolution.
  *
  * <p>Populated by {@code ParserInfoExtractor.buildParserInfo(...)} after the log has
  * been parsed. Three sources feed it:</p>
  * <ul>
  *   <li>the {@code ILogParser} itself — main class, parse-error flag, hidden-class
- *       warning, parsed classpath, split-log line counts;</li>
+ *       warning, logged classpath, split-log line counts;</li>
  *   <li>the read-only JIT data model — JDK version, log base timestamp,
  *       end-of-log tag, classes registered during parsing;</li>
- *   <li>the parse-time listeners — parse errors and log messages, handed to the
- *       builder after parsing because they fire before the builder runs.</li>
+ *   <li>the parse-time listeners and the request configuration — the
+ *       {@link com.observe.domain.analysis.parser.ParseCollector} diagnostics and
+ *       the {@code SessionParserConfigurer.ResolvedLocations}, handed to the
+ *       builder after parsing because they are established before/while the
+ *       builder runs.</li>
  * </ul>
+ *
+ * <p><strong>Parser health vs analysis completeness.</strong> The fields separate
+ * the two: {@link #hasParseError}/{@link #parseErrors} and {@link #parseCompleted}
+ * describe how cleanly the log itself parsed, while {@link #modelClasses},
+ * {@link #configuredClassLocations} and {@link #configuredSourceLocations} describe
+ * what could be resolved. A clean parse ({@code hasParseError == false}) does
+ * <em>not</em> imply complete analysis: with no configured class locations the
+ * model still registers JDK classes only, and {@code MetaClass} entries in
+ * {@link #modelClasses} do not imply their bytecode was found. Conversely,
+ * resolution limitations (a {@code ClassNotFoundException} during model building)
+ * are warnings on {@link #parserWarnings}, not parse errors.</p>
  *
  * <p>Deliberately not carried here: the raw log header (it contains the
  * producer's full JVM arguments, system properties and filesystem paths), the
@@ -39,14 +54,15 @@ import java.util.List;
  * kept at {@code 1L} so reports written by earlier model versions still
  * deserialize: fields the earlier versions had that this model no longer does
  * ({@code vmCommand}, {@code locatedClasses}, {@code modelParseErrors}, the raw
- * {@code header} list) are silently discarded by the stream reader, and fields
- * this version added are left at their defaults. Because field initializers do
- * not run during deserialization, {@link #readObject} normalizes what must not
- * be null: the {@code modelClasses} list is reset to empty, and the required
- * parser environment fields get the {@code "Unknown"} fallback. Stale reports
- * read back with empty {@code mainClass}/{@code modelClasses},
- * {@code "Unknown"} parser environment values and {@code vmVersion} null — the
- * established recovery is to delete the session and re-upload the log.</p>
+ * {@code header} list, {@code classLocations}, {@code logMessages}) are silently
+ * discarded by the stream reader, and fields this version added are left at their
+ * defaults. Because field initializers do not run during deserialization,
+ * {@link #readObject} normalizes what must not be null: every list field is reset
+ * to empty, and the required parser environment fields get the {@code "Unknown"}
+ * fallback. Stale reports read back with empty class-location and diagnostic
+ * lists, empty {@code mainClass}/{@code modelClasses} and {@code "Unknown"}
+ * parser environment values — the established recovery is to delete the session
+ * and re-upload the log.</p>
  */
 @Data
 @NoArgsConstructor
@@ -158,39 +174,47 @@ public class ParserInfo implements Serializable {
      * {@code <vm_version>} and {@code <vm_arguments>} blocks. Only the count is
      * kept; the lines themselves are never persisted or exposed, because the
      * header carries the producer's JVM arguments, system properties and
-     * filesystem paths.
+     * filesystem paths. One of the four mutually exclusive SplitLog categories
+     * summed by {@link #getTotalClassifiedLines()}.
      */
     private int headerLines;
 
     /**
-     * Number of class-loading records found in the log, e.g.
-     * {@code [Loaded java.lang.String from ...]}
+     * Number of class-loading records found in the log, i.e. lines starting
+     * with {@code [Loaded}, e.g. {@code [Loaded java.lang.String from ...]}
      * ({@code SplitLog.getClassLoaderLines().size()}). Zero is normal on
      * JDK 9+ logs ({@code -XX:+TraceClassLoading} no longer exists and a run
      * that touches only CDS-archived classes logs no class-load events); it is
-     * not a parse problem.
+     * not a parse problem. One of the four mutually exclusive SplitLog
+     * categories summed by {@link #getTotalClassifiedLines()}.
      */
     private int classLoaderLines;
 
     /**
-     * Number of compilation-related lines: {@code task_queued}, {@code task},
-     * {@code nmethod} and {@code task_done} tags
-     * ({@code SplitLog.getCompilationLines().size()}). A line count, not a
-     * count of compilations.
+     * Number of XML tag lines JITWatch filed under its compilation category —
+     * every post-header line starting with {@code <}, including non-compilation
+     * tags such as {@code <writer} and the closing {@code </hotspot_log>}
+     * ({@code SplitLog.getCompilationLines().size()}). A classified-line count:
+     * it is neither a count of compilations nor of {@code <task>} elements.
+     * One of the four mutually exclusive SplitLog categories summed by
+     * {@link #getTotalClassifiedLines()}.
      */
     private int compilationLines;
 
     /**
-     * Number of assembly/disassembly output lines belonging to decoded nmethods
-     * ({@code SplitLog.getAssemblyLines().size()}). A line count; it does not
-     * prove decoded instructions are present, and it says nothing about
-     * hsdis availability on the machine that parses the log.
+     * Number of lines inside decoded-nmethod blocks JITWatch filed under its
+     * assembly category ({@code SplitLog.getAssemblyLines().size()}). A
+     * classified-line count; it does not prove decoded instructions are
+     * present, and it says nothing about hsdis availability on the machine that
+     * parses the log. One of the four mutually exclusive SplitLog categories
+     * summed by {@link #getTotalClassifiedLines()}.
      */
     private int assemblyLines;
 
     /**
-     * Producer-side classpath locations originating from the JVM/log. Entries
-     * may be absolute or relative paths; absolute entries can reveal details
+     * Classpath locations JITWatch derived from the <em>log content</em> — paths
+     * of the machine that <em>produced</em> the log, not of the analysis server.
+     * Entries may be absolute or relative; absolute entries can reveal details
      * of the producer's filesystem and environment. Two possible sources:
      * <ol>
      *   <li>locations JITWatch parsed from the log's {@code [Loaded <class>
@@ -204,12 +228,34 @@ public class ParserInfo implements Serializable {
      *       dropped, duplicates skipped keeping the first occurrence, source
      *       order preserved.</li>
      * </ol>
-     * These are paths from the machine that <em>produced</em> the log. They are
-     * not verified to exist on the analysis server and are never mixed with the
-     * class locations configured on the server for class resolution.
-     * Empty when neither source yields entries.
+     * These are not verified to exist on the analysis server and never include
+     * the server-side request configuration — see
+     * {@link #configuredClassLocations} for that. Empty when neither source
+     * yields entries.
      */
-    private List<String> classLocations = new ArrayList<>();
+    private List<String> loggedClassLocations = new ArrayList<>();
+
+    /**
+     * Server-side class locations configured for this parse via the request's
+     * {@code classLocations} field plus discovered class-dump directories under
+     * the artifacts directory ({@code SessionParserConfigurer.ResolvedLocations
+     * .classLocations()}, already validated, resolved and deduplicated). These
+     * are the locations JITWatch was told to resolve application bytecode from
+     * on the analysis server. Empty when none were configured — which usually
+     * means application classes could not be resolved (see the session
+     * warning), not a parse error.
+     */
+    private List<String> configuredClassLocations = new ArrayList<>();
+
+    /**
+     * Server-side source locations configured for this parse via the request's
+     * {@code sourceLocations} field plus the JDK {@code src.zip}, when the
+     * optional JDK-source enrichment found one
+     * ({@code SessionParserConfigurer.ResolvedLocations.sourceLocations()}).
+     * Empty when none were configured — source viewing is unavailable, which
+     * is a missing optional configuration, not a parse failure.
+     */
+    private List<String> configuredSourceLocations = new ArrayList<>();
 
     /**
      * Fully-qualified names of every class JITWatch registered in its model
@@ -218,13 +264,13 @@ public class ParserInfo implements Serializable {
      * it does <em>not</em> mean bytecode was found for the class
      * ({@code MetaClass.isMissingDef()} / {@code hasClassBytecode()} can still
      * be false). Not a list of JAR or directory locations; see
-     * {@link #classLocations} for those.
+     * {@link #loggedClassLocations} and {@link #configuredClassLocations} for
+     * those.
      *
      * <p>Not {@code final} because field initializers do not run during
      * deserialization: streams written before this field existed would leave it
-     * null (the other list fields are present in every stream ever written, so
-     * they can stay final). {@link #readObject} resets it to an empty list —
-     * keep that in sync when adding further list fields.</p>
+     * null. {@link #readObject} resets it to an empty list — keep that in sync
+     * when adding further list fields.</p>
      */
     private List<String> modelClasses = new ArrayList<>();
 
@@ -237,24 +283,40 @@ public class ParserInfo implements Serializable {
     private boolean hasParseError;
 
     /**
-     * Errors reported by the {@code ILogParseErrorListener} while parsing, one
-     * {@code "title: body"} string per error. Collected during parsing and handed
-     * to {@code ParserInfoExtractor.buildParserInfo(path, parseErrors, logMessages)}.
-     * Parser-generated diagnostic text; it can quote log tags (method names,
-     * addresses) but not the header's property values. Empty when the log
-     * parsed cleanly.
+     * Parse errors reported through the {@code ILogParseErrorListener}, one
+     * {@code "title: body"} string. In JITWatch 1.7.0 this fires at most once,
+     * after parsing, and only when {@link #hasParseError} is set. Collected
+     * during parsing by the {@code ParseCollector} and handed to the builder
+     * afterwards. Empty unless the parse failed.
      */
     private final List<String> parseErrors = new ArrayList<>();
 
     /**
-     * Log and error entries reported by the parser's {@code ILogListener} while
-     * parsing ({@code handleLogEntry} / {@code handleErrorEntry}, the latter
-     * prefixed {@code "ERR: "}). Collected during parsing and handed to the
-     * builder like {@link #parseErrors}. Surfaces parser-level warnings such as
-     * "No compiler thread set" or "Missing Compiler attribute". Parser-generated
-     * diagnostic text, not raw log lines. Empty when none.
+     * Non-fatal parser diagnostics (severity: WARNING) reported through the
+     * {@code ILogListener} error channel — entries the parser logged via
+     * {@code handleErrorEntry} while continuing to parse: unresolvable members,
+     * ClassNotFoundException/NoClassDefFoundError during model building,
+     * "Unexpected/Missing Compiler attribute", the hidden-class notice. Stored
+     * verbatim (no prefix); severity comes from the listener method that fired,
+     * not from message text. Collected during parsing by the
+     * {@code ParseCollector}. These are analysis/resolution limitations, not
+     * parse errors — see {@link #parseErrors} for those.
+     *
+     * <p>Not {@code final}: absent from streams written before this field
+     * existed; {@link #readObject} resets it to an empty list.</p>
      */
-    private final List<String> logMessages = new ArrayList<>();
+    private List<String> parserWarnings = new ArrayList<>();
+
+    /**
+     * Informational parser messages (severity: INFO) reported through the
+     * {@code ILogListener} log channel — progress entries such as
+     * {@code "Adding configured classpath: ..."}. Normal operation, not parsing
+     * problems. Stored verbatim, in the order they occurred.
+     *
+     * <p>Not {@code final}: absent from streams written before this field
+     * existed; {@link #readObject} resets it to an empty list.</p>
+     */
+    private List<String> parserMessages = new ArrayList<>();
 
     /**
      * True when the log contains hidden/dynamic classes (Java 15+ lambdas and
@@ -272,13 +334,31 @@ public class ParserInfo implements Serializable {
     private String hiddenClassWarning;
 
     /**
+     * Total number of log lines JITWatch classified into one of its four
+     * mutually exclusive {@code SplitLog} categories:
+     * {@link #headerLines} + {@link #classLoaderLines} + {@link #compilationLines}
+     * + {@link #assemblyLines}. Computed, never stored, so it cannot drift from
+     * the four counts. Lines JITWatch did not classify (blank lines, CDATA
+     * scaffolding, {@code @}-prefixed stamps, unmatched tty lines) are in no
+     * category and not counted.
+     *
+     * <p>Derived getter (not a serialized field): Java serialization ignores
+     * it, and it always stays arithmetically consistent with the four counts.</p>
+     */
+    public int getTotalClassifiedLines() {
+        return headerLines + classLoaderLines + compilationLines + assemblyLines;
+    }
+
+    /**
      * Field initializers do not run during deserialization, so a stream written
      * by an earlier model version leaves fields it did not contain at their
      * JVM defaults (null / zeroed). Normalize what must not be null:
      *
      * <ul>
-     *   <li>{@code modelClasses} — the only list field absent from streams
-     *       written before this model version (see its javadoc);</li>
+     *   <li>every list field absent from older streams — {@code modelClasses},
+     *       {@code loggedClassLocations}, {@code configuredClassLocations},
+     *       {@code configuredSourceLocations}, {@code parserWarnings},
+     *       {@code parserMessages} — is reset to empty;</li>
      *   <li>{@code parserName}, {@code parserVersion}, {@code logFormat} —
      *       required non-null by the API contract; legacy reports get the
      *       {@link #UNKNOWN_PARSER_METADATA} fallback instead of their real
@@ -290,6 +370,11 @@ public class ParserInfo implements Serializable {
     private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
         in.defaultReadObject();
         if (modelClasses == null) modelClasses = new ArrayList<>();
+        if (loggedClassLocations == null) loggedClassLocations = new ArrayList<>();
+        if (configuredClassLocations == null) configuredClassLocations = new ArrayList<>();
+        if (configuredSourceLocations == null) configuredSourceLocations = new ArrayList<>();
+        if (parserWarnings == null) parserWarnings = new ArrayList<>();
+        if (parserMessages == null) parserMessages = new ArrayList<>();
         if (parserName == null) parserName = UNKNOWN_PARSER_METADATA;
         if (parserVersion == null) parserVersion = UNKNOWN_PARSER_METADATA;
         if (logFormat == null) logFormat = UNKNOWN_PARSER_METADATA;

@@ -78,14 +78,14 @@ public final class SessionAnalysis {
             }
 
             parser.processLogFile(input.toFile(), collected);
-            report = new AnalysisReportFactory(new ParserInfoExtractor(parser, format), name, collected).build();
+            report = new AnalysisReportFactory(new ParserInfoExtractor(parser, format), name, collected, locations).build();
         } catch (Exception e) {
             throw new SessionParseException("Failed to parse/build report for " + input, e);
         }
 
         ParserInfo info = report.parserInfo();
-        String warning = computeWarning(info, locations.warnings(), collected.messages());
-        boolean reportedError = info.isHasParseError() || !collected.errors().isEmpty() || !info.getParseErrors().isEmpty();
+        String warning = computeWarning(info, locations.warnings());
+        boolean reportedError = info.isHasParseError() || !info.getParseErrors().isEmpty();
         Session.Status status = reportedError ? Session.Status.ERROR : (warning == null ? Session.Status.OK : Session.Status.WARN);
 
         log.info("Session parsed: id={}, name={}, status={}, warning={}, jdk={}, lines=[header={}, classLoader={}, " +
@@ -106,16 +106,22 @@ public final class SessionAnalysis {
         return new SessionAnalysisResult(status, report);
     }
 
-    private static String computeWarning(ParserInfo info, List<String> configurationWarnings, List<String> messages) {
+    /**
+     * Combines everything that warrants a WARN status: configuration warnings
+     * (missing optional class/source configuration), the hidden-class warning
+     * and the parser's non-fatal diagnostic entries — each read from its
+     * structured source, never by inspecting message text.
+     */
+    private static String computeWarning(ParserInfo info, List<String> configurationWarnings) {
         Set<String> warnings = new LinkedHashSet<>(configurationWarnings);
         if (info.isHiddenClassWarningNeeded()) {
             String message = info.getHiddenClassWarning();
             warnings.add(message == null || message.isBlank() ? "Hidden/dynamic class files could not be located." : message);
         }
 
-        long errorEntries = messages.stream().filter(message -> message != null && message.startsWith("ERR:")).count();
-        if (errorEntries > 0) {
-            warnings.add("Parser reported " + errorEntries + " error/log entries; inspect session diagnostics for details.");
+        int parserWarnings = info.getParserWarnings().size();
+        if (parserWarnings > 0) {
+            warnings.add("Parser reported " + parserWarnings + " warning(s); inspect session diagnostics for details.");
         }
 
         return warnings.isEmpty() ? null : String.join(System.lineSeparator(), warnings);

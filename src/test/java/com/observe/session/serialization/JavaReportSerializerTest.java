@@ -34,11 +34,14 @@ class JavaReportSerializerTest {
         info.setHasParseError(true);
         info.setHiddenClassWarningNeeded(true);
         info.setHiddenClassWarning("hidden classes were filtered out");
-        info.getClassLocations().add("/app/app.jar");
-        info.getClassLocations().add("/app/lib/dep.jar");
+        info.getLoggedClassLocations().add("/app/app.jar");
+        info.getLoggedClassLocations().add("/app/lib/dep.jar");
+        info.getConfiguredClassLocations().add("target/classes");
+        info.getConfiguredSourceLocations().add("jdk/lib/src.zip");
         info.getParseErrors().add("tag error: unrecognized <task> attribute");
         info.getParseErrors().add("truncation: unexpected end of file");
-        info.getLogMessages().add("No compiler thread set");
+        info.getParserWarnings().add("No compiler thread set");
+        info.getParserMessages().add("Adding configured classpath: file:/app/target/classes/");
         info.setHeaderLines(3);
         info.setClassLoaderLines(5);
         info.setCompilationLines(7);
@@ -101,8 +104,16 @@ class JavaReportSerializerTest {
             assertThat(restored.parserInfo().getParseErrors()).containsExactly(
                 "tag error: unrecognized <task> attribute",
                 "truncation: unexpected end of file");
-            assertThat(restored.parserInfo().getLogMessages()).containsExactly("No compiler thread set");
+            assertThat(restored.parserInfo().getParserWarnings()).containsExactly("No compiler thread set");
+            assertThat(restored.parserInfo().getParserMessages())
+                .containsExactly("Adding configured classpath: file:/app/target/classes/");
+            assertThat(restored.parserInfo().getLoggedClassLocations())
+                .containsExactly("/app/app.jar", "/app/lib/dep.jar");
+            assertThat(restored.parserInfo().getConfiguredClassLocations()).containsExactly("target/classes");
+            assertThat(restored.parserInfo().getConfiguredSourceLocations()).containsExactly("jdk/lib/src.zip");
             assertThat(restored.parserInfo().isHasParseError()).isTrue();
+            // The derived total is not serialized but always matches the counts.
+            assertThat(restored.parserInfo().getTotalClassifiedLines()).isEqualTo(3 + 5 + 7 + 11);
         }
     }
 
@@ -131,8 +142,11 @@ class JavaReportSerializerTest {
 
             assertThat(info.getModelClasses()).isEmpty();
             assertThat(info.getParseErrors()).isEmpty();
-            assertThat(info.getClassLocations()).isEmpty();
-            assertThat(info.getLogMessages()).isEmpty();
+            assertThat(info.getLoggedClassLocations()).isEmpty();
+            assertThat(info.getConfiguredClassLocations()).isEmpty();
+            assertThat(info.getConfiguredSourceLocations()).isEmpty();
+            assertThat(info.getParserWarnings()).isEmpty();
+            assertThat(info.getParserMessages()).isEmpty();
         }
     }
 
@@ -279,10 +293,12 @@ class JavaReportSerializerTest {
 
     /**
      * The fixture was serialized by the pre-refactor ParserInfo, which still had
-     * vmCommand, locatedClasses, modelParseErrors and the raw header list (see
+     * vmCommand, locatedClasses, modelParseErrors, the raw header list and the
+     * old classLocations/logMessages field names (see
      * src/test/resources/legacy). serialVersionUID is unchanged, so those
-     * streams must still be readable: the removed fields are discarded and the
-     * fields this model version added come back at their defaults.
+     * streams must still be readable: the removed and renamed fields are
+     * discarded and the fields this model version added come back at their
+     * defaults.
      */
     @Nested
     @DisplayName("legacy report compatibility")
@@ -302,9 +318,7 @@ class JavaReportSerializerTest {
                 assertThat(restored.parserInfo().isHasParseError()).isFalse();
                 assertThat(restored.parserInfo().isHiddenClassWarningNeeded()).isFalse();
                 assertThat(restored.parserInfo().getHiddenClassWarning()).isEmpty();
-                assertThat(restored.parserInfo().getClassLocations()).containsExactly("/app/app.jar");
                 assertThat(restored.parserInfo().getParseErrors()).containsExactly("old: parse error");
-                assertThat(restored.parserInfo().getLogMessages()).containsExactly("No compiler thread set");
                 assertThat(restored.parserInfo().getHeaderLines()).isEqualTo(2);
                 assertThat(restored.parserInfo().getClassLoaderLines()).isEqualTo(5);
                 assertThat(restored.parserInfo().getCompilationLines()).isEqualTo(7);
@@ -313,6 +327,9 @@ class JavaReportSerializerTest {
                 // Removed fields are discarded; renamed ones do not carry over.
                 assertThat(restored.parserInfo().getMainClass()).isNull();
                 assertThat(restored.parserInfo().getModelClasses()).isEmpty();
+                assertThat(restored.parserInfo().getLoggedClassLocations()).isEmpty();
+                assertThat(restored.parserInfo().getParserWarnings()).isEmpty();
+                assertThat(restored.parserInfo().getParserMessages()).isEmpty();
 
                 // Fields added by this model version come back at their defaults,
                 // except the parser environment fields required non-null by the
@@ -322,6 +339,8 @@ class JavaReportSerializerTest {
                 assertThat(restored.parserInfo().getParserName()).isEqualTo("Unknown");
                 assertThat(restored.parserInfo().getParserVersion()).isEqualTo("Unknown");
                 assertThat(restored.parserInfo().getLogFormat()).isEqualTo("Unknown");
+                assertThat(restored.parserInfo().getConfiguredClassLocations()).isEmpty();
+                assertThat(restored.parserInfo().getConfiguredSourceLocations()).isEmpty();
             }
         }
 

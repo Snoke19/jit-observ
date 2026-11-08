@@ -8,30 +8,59 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Collects everything the JITWatch listeners report while a log is being parsed.
+ * Collects everything the JITWatch listeners report while a log is being parsed,
+ * separated into the three severity channels JITWatch itself distinguishes by
+ * <em>which listener method it calls</em> — never by inspecting message text:
+ *
+ * <ul>
+ *   <li><strong>Errors</strong> — {@link ILogParseErrorListener#handleError}.
+ *       In JITWatch 1.7.0 this fires at most once, at the end of parsing, and
+ *       only when {@code ILogParser.hasParseError()} is set (the UI error
+ *       dialog): {@code "title"} plus {@code "body"} joined as
+ *       {@code "title: body"}.</li>
+ *   <li><strong>Warnings</strong> — {@code ILogListener#handleErrorEntry}.
+ *       Every JITWatch 1.7.0 call site of this channel is non-fatal: the parser
+ *       continues after each one and none sets {@code hasParseError} (unresolvable
+ *       members, ClassNotFoundException/NoClassDefFoundError, "Unexpected/Missing
+ *       Compiler attribute", the hidden-class notice — which JITWatch itself
+ *       names a warning). Entries are stored verbatim; no prefix is added.</li>
+ *   <li><strong>Informational</strong> — {@code ILogListener#handleLogEntry},
+ *       e.g. {@code "Adding configured classpath: ..."}. These are normal
+ *       progress messages, not parsing problems.</li>
+ * </ul>
  *
  * <p>Implements both listener interfaces so a single instance can be handed to the
  * parser constructor ({@code new HotSpotLogParser(collector)}, an {@link IJITListener})
  * and to {@code processLogFile(file, collector)} (an {@link ILogParseErrorListener}).
- * After parsing, {@link #errors()} and {@link #messages()} feed
- * {@code ParserInfoExtractor.buildParserInfo(path, parseErrors, logMessages)}.</p>
+ * After parsing, {@link #parseErrors()}, {@link #warnings()} and {@link #messages()}
+ * feed {@code ParserInfoExtractor.buildParserInfo(path, locations, collected)}.</p>
  */
 public class ParseCollector implements IJITListener, ILogParseErrorListener {
 
-    private final List<String> errors = new ArrayList<>();
+    private final List<String> parseErrors = new ArrayList<>();
+    private final List<String> warnings = new ArrayList<>();
     private final List<String> messages = new ArrayList<>();
 
     /**
-     * Parse errors reported via {@link ILogParseErrorListener#handleError},
-     * one {@code "title: body"} string per error, in the order they occurred.
+     * Errors reported via {@link ILogParseErrorListener#handleError}, one
+     * {@code "title: body"} string, in the order they occurred. Empty unless the
+     * parse failed ({@code ILogParser.hasParseError()}).
      */
-    public List<String> errors() {
-        return errors;
+    public List<String> parseErrors() {
+        return parseErrors;
     }
 
     /**
-     * Log and error entries reported via {@code ILogListener#handleLogEntry} and
-     * {@code handleErrorEntry}, in the order they occurred.
+     * Non-fatal parser diagnostics reported via {@code ILogListener#handleErrorEntry},
+     * stored verbatim (no prefix), in the order they occurred. Empty when none.
+     */
+    public List<String> warnings() {
+        return warnings;
+    }
+
+    /**
+     * Informational progress entries reported via {@code ILogListener#handleLogEntry},
+     * stored verbatim, in the order they occurred. Empty when none.
      */
     public List<String> messages() {
         return messages;
@@ -39,7 +68,7 @@ public class ParseCollector implements IJITListener, ILogParseErrorListener {
 
     @Override
     public void handleError(String title, String body) {
-        errors.add(title + ": " + body);
+        parseErrors.add(title + ": " + body);
     }
 
     @Override
@@ -49,7 +78,7 @@ public class ParseCollector implements IJITListener, ILogParseErrorListener {
 
     @Override
     public void handleErrorEntry(String entry) {
-        messages.add("ERR: " + entry);
+        warnings.add(entry);
     }
 
     @Override

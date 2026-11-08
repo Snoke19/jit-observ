@@ -8,6 +8,7 @@ import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.parser.*;
 import com.observe.domain.analysis.report.AnalysisReportFactory;
 import com.observe.domain.analysis.report.ParserInfoExtractor;
+import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -98,6 +99,7 @@ class ParserInfoExtractionTest {
         ParseCollector collected = new ParseCollector();
         ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, collected);
 
+        SessionParserConfigurer.ResolvedLocations configuredLocations = null;
         if (classLocations != null || sourceLocations != null) {
             ParseConfiguration configuration = new ParseConfiguration(
                 null,
@@ -108,7 +110,7 @@ class ParserInfoExtractionTest {
                 false,
                 null
             );
-            SessionParserConfigurer.configure(parser, logFile, configuration);
+            configuredLocations = SessionParserConfigurer.configure(parser, logFile, configuration);
         }
 
         try {
@@ -117,7 +119,7 @@ class ParserInfoExtractionTest {
             throw new SessionParseException("JITWatch failed to process the log", e);
         }
 
-        AnalysisReport report = new AnalysisReportFactory(new ParserInfoExtractor(parser, LogFormat.HOTSPOT), "hotspot.log", collected).build();
+        AnalysisReport report = new AnalysisReportFactory(new ParserInfoExtractor(parser, LogFormat.HOTSPOT), "hotspot.log", collected, configuredLocations).build();
         return report.parserInfo();
     }
 
@@ -180,11 +182,11 @@ class ParserInfoExtractionTest {
         }
 
         @Test
-        @DisplayName("classLocations come from [Loaded] lines; the java.class.path fallback is skipped")
+        @DisplayName("loggedClassLocations come from [Loaded] lines; the java.class.path fallback is skipped")
         void test_parsed_classloader_locations_win_over_the_header_fallback() throws SessionParseException {
             ParserInfo info = parse();
 
-            assertThat(info.getClassLocations()).containsExactly("/C:/app/classes/");
+            assertThat(info.getLoggedClassLocations()).containsExactly("/C:/app/classes/");
             assertThat(info.getClassLoaderLines()).isEqualTo(1);
         }
 
@@ -211,7 +213,9 @@ class ParserInfoExtractionTest {
             assertThat(info.getVmVersion()).doesNotContain("hunter2").doesNotContain("letmein");
             assertThat(info.getParseErrors()).allSatisfy(
                 entry -> assertThat(entry).doesNotContain("hunter2").doesNotContain("letmein"));
-            assertThat(info.getLogMessages()).allSatisfy(
+            assertThat(info.getParserWarnings()).allSatisfy(
+                entry -> assertThat(entry).doesNotContain("hunter2").doesNotContain("letmein"));
+            assertThat(info.getParserMessages()).allSatisfy(
                 entry -> assertThat(entry).doesNotContain("hunter2").doesNotContain("letmein"));
         }
     }
@@ -239,10 +243,12 @@ class ParserInfoExtractionTest {
             assertThat(info.isParseCompleted()).isFalse();
             assertThat(info.isHasParseError()).isFalse();
             assertThat(info.getParseErrors()).isEmpty();
-            // An unresolvable member in the truncated tail surfaces as a parser
-            // log entry (SessionAnalysis maps those to a WARN, never to ERROR).
-            assertThat(info.getLogMessages()).hasSize(1);
-            assertThat(info.getLogMessages().get(0)).startsWith("ERR: ").contains("com.example.Foo");
+            // An unresolvable member in the truncated tail surfaces as a
+            // parser WARNING (SessionAnalysis maps those to WARN, never to
+            // ERROR); the message text carries no artificial prefix.
+            assertThat(info.getParserWarnings()).hasSize(1);
+            assertThat(info.getParserWarnings().get(0)).contains("com.example.Foo");
+            assertThat(info.getParserWarnings().get(0)).doesNotStartWith("ERR:");
         }
 
         @Test
@@ -275,7 +281,7 @@ class ParserInfoExtractionTest {
         }
 
         @Test
-        @DisplayName("classLocations fall back to java.class.path, deduplicated and normalized")
+        @DisplayName("loggedClassLocations fall back to java.class.path, deduplicated and normalized")
         void test_header_classpath_fallback_deduplicates_and_normalizes() throws SessionParseException {
             ParserInfo info = parse();
 
@@ -283,7 +289,7 @@ class ParserInfoExtractionTest {
             // 'target/classes' is dropped keeping its first occurrence and '.'
             // is dropped, while 'libs/dep.jar' stays in the position the
             // producer declared it — classpath order can matter for resolution.
-            assertThat(info.getClassLocations())
+            assertThat(info.getLoggedClassLocations())
                 .containsExactly("target/classes", "libs/dep.jar");
         }
 
@@ -317,7 +323,7 @@ class ParserInfoExtractionTest {
             // Encounter order would be b.jar, a.jar, b.jar. JITWatch collects
             // parsed locations in a set and returns them alphabetically sorted,
             // so the report shows the deduplicated, sorted order instead.
-            assertThat(parse().getClassLocations())
+            assertThat(parse().getLoggedClassLocations())
                 .containsExactly("/C:/app/lib/a.jar", "/C:/app/lib/b.jar");
         }
     }
@@ -409,6 +415,172 @@ class ParserInfoExtractionTest {
     }
 
     @Nested
+    @DisplayName("configured locations")
+    class ConfiguredLocations {
+
+        private void writeLogWithLoadedClass() throws IOException {
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                """ + VM_VERSION_BLOCK + """
+                <tty>
+                [Loaded com.example.Foo from file:/C:/app/classes/]
+                </tty>
+                <hotspot_log_done method_count='0' stamps='0.10'/>
+                </hotspot_log>
+                """);
+        }
+
+        private void writeLogWithoutLoadedClass() throws IOException {
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                """ + VM_VERSION_BLOCK + """
+                <tty>
+                </tty>
+                <hotspot_log_done method_count='0' stamps='0.10'/>
+                </hotspot_log>
+                """);
+        }
+
+        @Test
+        @DisplayName("configured class and source locations are recorded separately from logged ones")
+        void test_configured_locations_are_recorded_separately_from_logged_ones() throws Exception {
+            writeLogWithLoadedClass();
+            Path classes = Files.createDirectories(tempDir.resolve("app-classes"));
+            Path sources = Files.createFile(tempDir.resolve("src.zip"));
+
+            ParserInfo info = parse(List.of(classes.toString()), List.of(sources.toString()));
+
+            // Server-side configuration, exactly as the configurer resolved it.
+            assertThat(info.getConfiguredClassLocations()).containsExactly(classes.toString());
+            assertThat(info.getConfiguredSourceLocations()).containsExactly(sources.toString());
+            // Producer-side locations from the log stay a separate list.
+            assertThat(info.getLoggedClassLocations()).containsExactly("/C:/app/classes/");
+        }
+
+        @Test
+        @DisplayName("configuring locations produces informational parser messages, not warnings")
+        void test_configuring_locations_produces_informational_messages_only() throws Exception {
+            writeLogWithoutLoadedClass();
+            Path classes = Files.createDirectories(tempDir.resolve("app-classes"));
+
+            ParserInfo info = parse(List.of(classes.toString()), List.of());
+
+            // 'Adding configured classpath: ...' is INFO: it reaches the parser
+            // through the informational channel and is never a problem.
+            // JITWatch logs File#toURI, whose form is 'file:/...' (one slash).
+            assertThat(info.getParserMessages())
+                .anySatisfy(entry -> assertThat(entry)
+                    .startsWith("Adding configured classpath: ")
+                    .isEqualTo("Adding configured classpath: "
+                        + new java.io.File(classes.toString()).toURI().toString()));
+            assertThat(info.getParserWarnings()).isEmpty();
+            assertThat(info.getParseErrors()).isEmpty();
+            assertThat(info.isHasParseError()).isFalse();
+        }
+
+        @Test
+        @DisplayName("a class missing from the configured locations is a resolution warning, not a parse error")
+        void test_unresolvable_class_from_configured_location_is_a_warning() throws Exception {
+            writeLogWithLoadedClass();
+            Path classes = Files.createDirectories(tempDir.resolve("app-classes"));
+
+            ParserInfo info = parse(List.of(classes.toString()), List.of());
+
+            // JITWatch tries to resolve com.example.Foo from the configured
+            // location, fails, and logs a ClassNotFoundException through its
+            // non-fatal channel. Parsing itself stayed clean.
+            assertThat(info.getParserWarnings()).anySatisfy(
+                entry -> assertThat(entry).contains("ClassNotFoundException").contains("com.example.Foo"));
+            assertThat(info.getParseErrors()).isEmpty();
+            assertThat(info.isHasParseError()).isFalse();
+        }
+
+        @Test
+        @DisplayName("without configuration the configured location lists are empty")
+        void test_no_configuration_yields_empty_configured_lists() throws Exception {
+            writeLogWithoutLoadedClass();
+
+            ParserInfo info = parse();
+
+            assertThat(info.getConfiguredClassLocations()).isEmpty();
+            assertThat(info.getConfiguredSourceLocations()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("classified-line statistics")
+    class Statistics {
+
+        @Test
+        @DisplayName("compilationLines counts every post-header tag line, not only compilation tags")
+        void test_compilation_lines_count_every_tag_line() throws Exception {
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                """ + VM_VERSION_BLOCK + """
+                <tty>
+                [Loaded com.example.Foo from file:/C:/app/classes/]
+                <task_queued compile_id='1' method='com.example.Foo run ()V' bytes='2' count='1' iicount='1' level='3' stamp='0.1'/>
+                </tty>
+                <hotspot_log_done method_count='0' stamps='0.10'/>
+                </hotspot_log>
+                """);
+
+            ParserInfo info = parse();
+
+            // Only ONE line is compilation-related (<task_queued>); the closing
+            // </tty>, <hotspot_log_done/> and </hotspot_log> are plain tag lines.
+            assertThat(info.getCompilationLines()).isEqualTo(4);
+            assertThat(info.getClassLoaderLines()).isEqualTo(1);
+            assertThat(info.getAssemblyLines()).isZero();
+            assertThat(info.getHeaderLines()).isPositive();
+        }
+
+        @Test
+        @DisplayName("the four category counts are mutually exclusive and sum to totalClassifiedLines")
+        void test_total_classified_lines_is_the_sum_of_the_four_categories() throws Exception {
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                """ + VM_VERSION_BLOCK + ARGUMENTS_BLOCK + """
+                <tty>
+                [Loaded com.example.Foo from file:/C:/app/classes/]
+                <task_queued compile_id='1' method='com.example.Foo run ()V' bytes='2' count='1' iicount='1' level='3' stamp='0.1'/>
+                </tty>
+                <hotspot_log_done method_count='0' stamps='0.10'/>
+                </hotspot_log>
+                """);
+
+            ParserInfo info = parse();
+
+            assertThat(info.getTotalClassifiedLines())
+                .isEqualTo(info.getHeaderLines() + info.getClassLoaderLines()
+                    + info.getCompilationLines() + info.getAssemblyLines());
+            assertThat(info.getTotalClassifiedLines())
+                .isEqualTo(info.getHeaderLines() + 5);
+        }
+
+        @Test
+        @DisplayName("an empty log parses with zero statistics and no error")
+        void test_empty_log_yields_zero_statistics_and_no_error() throws Exception {
+            writeLog("");
+
+            ParserInfo info = parse();
+
+            assertThat(info.getHeaderLines()).isZero();
+            assertThat(info.getClassLoaderLines()).isZero();
+            assertThat(info.getCompilationLines()).isZero();
+            assertThat(info.getAssemblyLines()).isZero();
+            assertThat(info.getTotalClassifiedLines()).isZero();
+            assertThat(info.getLoggedClassLocations()).isEmpty();
+            assertThat(info.isHasParseError()).isFalse();
+            assertThat(info.getParseErrors()).isEmpty();
+        }
+    }
+
+    @Nested
     @DisplayName("session status interplay")
     class SessionStatus {
 
@@ -430,6 +602,82 @@ class ParserInfoExtractionTest {
             // ERROR would require hasParseError or parseErrors; neither is set.
             assertThat(info.isHasParseError()).isFalse();
             assertThat(info.getParseErrors()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a truncated log whose tail member cannot be resolved is WARN, never ERROR")
+        void test_parser_warnings_map_to_warn_not_error() throws Exception {
+            Files.createDirectories(tempDir.resolve("target/classes"));
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                """ + VM_VERSION_BLOCK + """
+                <tty>
+                <task_queued compile_id='1' method='com.example.Foo run ()V' bytes='2' count='1' iicount='1' level='3' stamp='0.1'/>
+                """);
+
+            // A configured (empty) class location keeps configuration warnings
+            // out of the way, so the WARN can only come from the parser's
+            // non-fatal diagnostic about the unresolvable tail member.
+            SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
+                new ParseConfiguration(null, tempDir.toString(),
+                    List.of(tempDir.resolve("target/classes").toString()), null, null, false, null));
+
+            assertThat(result.status()).isEqualTo(Session.Status.WARN);
+            assertThat(result.report().parserInfo().isHasParseError()).isFalse();
+            assertThat(result.report().parserInfo().getParseErrors()).isEmpty();
+            assertThat(result.report().parserInfo().getParserWarnings()).isNotEmpty();
+        }
+
+        @Test
+        @DisplayName("a clean complete log with a configured class location parses to OK")
+        void test_clean_complete_log_is_ok_with_configuration() throws Exception {
+            Files.createDirectories(tempDir.resolve("target/classes"));
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                """ + VM_VERSION_BLOCK + """
+                <tty>
+                </tty>
+                <hotspot_log_done method_count='0' stamps='0.10'/>
+                </hotspot_log>
+                """);
+
+            SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
+                new ParseConfiguration(null, tempDir.toString(),
+                    List.of(tempDir.resolve("target/classes").toString()), null, null, false, null));
+
+            // A clean, complete parse is healthy even though analysis resolved
+            // nothing: the log registers no classes here.
+            assertThat(result.status()).isEqualTo(Session.Status.OK);
+            assertThat(result.report().parserInfo().isHasParseError()).isFalse();
+            assertThat(result.report().parserInfo().isParseCompleted()).isTrue();
+            assertThat(result.report().parserInfo().getModelClasses()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("missing class locations warn at session level but are not a parse failure")
+        void test_missing_configuration_warns_without_parse_error() throws Exception {
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                """ + VM_VERSION_BLOCK + """
+                <tty>
+                </tty>
+                <hotspot_log_done method_count='0' stamps='0.10'/>
+                </hotspot_log>
+                """);
+
+            SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
+                new ParseConfiguration(null, tempDir.toString(), null, null, null, false, null));
+
+            assertThat(result.status()).isEqualTo(Session.Status.WARN);
+            // The warning is about missing configuration, not the parse:
+            // every parser diagnostic channel stays clean.
+            assertThat(result.report().parserInfo().isHasParseError()).isFalse();
+            assertThat(result.report().parserInfo().getParseErrors()).isEmpty();
+            assertThat(result.report().parserInfo().getParserWarnings()).isEmpty();
+            assertThat(result.report().parserInfo().getConfiguredClassLocations()).isEmpty();
         }
     }
 

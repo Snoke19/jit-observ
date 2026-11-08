@@ -3,6 +3,7 @@ package com.observe.domain.analysis.report;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.parser.ParseCollector;
+import com.observe.domain.analysis.parser.SessionParserConfigurer;
 
 import java.util.Objects;
 
@@ -14,10 +15,12 @@ import java.util.Objects;
  * <pre>
  * ParseCollector collected = new ParseCollector();
  * ILogParser parser = new HotSpotLogParser(collected);
+ * ResolvedLocations locations = SessionParserConfigurer.configure(parser, tempFile, configuration);
  * parser.processLogFile(tempFile, collected);
  *
  * AnalysisReport report = new AnalysisReportFactory(
- *         new ParserInfoExtractor(parser), "hotspot.log", collected).build();
+ *         new ParserInfoExtractor(parser, LogFormat.HOTSPOT),
+ *         "hotspot.log", collected, locations).build();
  * </pre>
  *
  * <p>The {@code logFile} is a display name only (currently the uploaded
@@ -31,11 +34,16 @@ public final class AnalysisReportFactory {
     private final ParserInfoExtractor builder;
     private final String logFile;
     private final ParseCollector collected;
+    private final SessionParserConfigurer.ResolvedLocations configuredLocations;
 
-    public AnalysisReportFactory(ParserInfoExtractor builder, String logFile, ParseCollector collected) {
+    public AnalysisReportFactory(ParserInfoExtractor builder,
+                                 String logFile,
+                                 ParseCollector collected,
+                                 SessionParserConfigurer.ResolvedLocations configuredLocations) {
         this.builder = Objects.requireNonNull(builder, "builder");
         this.logFile = logFile;
         this.collected = Objects.requireNonNull(collected, "collected");
+        this.configuredLocations = configuredLocations;
     }
 
     /**
@@ -48,6 +56,6 @@ public final class AnalysisReportFactory {
     }
 
     private ParserInfo collectParserInfo() {
-        return builder.buildParserInfo(logFile, collected.errors(), collected.messages());
+        return builder.buildParserInfo(logFile, configuredLocations, collected);
     }
 }

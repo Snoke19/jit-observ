@@ -147,7 +147,7 @@ class JitWatchClassLocationsIntegrationTest {
         if (!classLocations.isEmpty()) {
             MetaClass probe = parser.getModel().getPackageManager().getMetaClass(PROBE_CLASS);
             assertThat(probe).as("%s: probe class; classes=%s, parse errors=%s, messages=%s",
-                scenario, resolved.classLocations(), collector.errors(), collector.messages()).isNotNull();
+                scenario, resolved.classLocations(), collector.parseErrors(), collector.warnings()).isNotNull();
             ClassBC bytecode = probe.getClassBytecode(parser.getModel(), parser.getConfig().getAllClassLocations());
             assertThat(bytecode).as("%s: bytecode for %s using %s",
                 scenario, PROBE_CLASS, parser.getConfig().getAllClassLocations()).isNotNull();

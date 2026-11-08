@@ -4,6 +4,8 @@ import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.parser.LogFormat;
+import com.observe.domain.analysis.parser.ParseCollector;
+import com.observe.domain.analysis.parser.SessionParserConfigurer;
 import lombok.Getter;
 
 import java.util.ArrayList;
@@ -52,14 +54,16 @@ public class ParserInfoExtractor {
     }
 
     /**
-     * @param logFilePath display name of the parsed log, recorded on the piece
-     *                    (never a server-local path; may be null when unknown)
-     * @param parseErrors errors reported by the ILogParseErrorListener during parsing
-     *                    (may be null)
-     * @param logMessages entries reported by the parser's ILogListener during parsing
-     *                    (may be null)
+     * @param logFilePath         display name of the parsed log, recorded on the piece
+     *                            (never a server-local path; may be null when unknown)
+     * @param configuredLocations server-side class/source locations the parser was
+     *                            configured with for this parse (may be null when unknown)
+     * @param collected           diagnostics collected from the parse-time listeners
+     *                            (may be null when unknown)
      */
-    public ParserInfo buildParserInfo(String logFilePath, List<String> parseErrors, List<String> logMessages) {
+    public ParserInfo buildParserInfo(String logFilePath,
+                                      SessionParserConfigurer.ResolvedLocations configuredLocations,
+                                      ParseCollector collected) {
         ParserInfo info = new ParserInfo();
         info.setLogFile(logFilePath);
         info.setMainClass(parser.getVMCommand());
@@ -80,7 +84,7 @@ public class ParserInfoExtractor {
 
         ParsedClasspath classpath = parser.getParsedClasspath();
         if (classpath != null && classpath.getClassLocations() != null) {
-            info.getClassLocations().addAll(classpath.getClassLocations());
+            info.getLoggedClassLocations().addAll(classpath.getClassLocations());
         }
 
         SplitLog splitLog = parser.getSplitLog();
@@ -89,8 +93,8 @@ public class ParserInfoExtractor {
             info.setClassLoaderLines(size(splitLog.getClassLoaderLines()));
             info.setCompilationLines(size(splitLog.getCompilationLines()));
             info.setAssemblyLines(size(splitLog.getAssemblyLines()));
-            if (info.getClassLocations().isEmpty()) {
-                extractHeaderClasspath(info.getClassLocations(), splitLog.getHeaderLines());
+            if (info.getLoggedClassLocations().isEmpty()) {
+                extractHeaderClasspath(info.getLoggedClassLocations(), splitLog.getHeaderLines());
             }
             if (info.getVmVersion() == null) {
                 info.setVmVersion(extractVmVersion(headerLinesAsStrings(splitLog.getHeaderLines())));
@@ -99,11 +103,14 @@ public class ParserInfoExtractor {
 
         collectModelClasses(info.getModelClasses(), model.getPackageManager());
 
-        if (parseErrors != null) {
-            info.getParseErrors().addAll(parseErrors);
+        if (configuredLocations != null) {
+            info.getConfiguredClassLocations().addAll(configuredLocations.classLocations());
+            info.getConfiguredSourceLocations().addAll(configuredLocations.sourceLocations());
         }
-        if (logMessages != null) {
-            info.getLogMessages().addAll(logMessages);
+        if (collected != null) {
+            info.getParseErrors().addAll(collected.parseErrors());
+            info.getParserWarnings().addAll(collected.warnings());
+            info.getParserMessages().addAll(collected.messages());
         }
         return info;
     }

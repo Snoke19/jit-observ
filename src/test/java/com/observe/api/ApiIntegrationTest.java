@@ -441,13 +441,14 @@ class ApiIntegrationTest {
         assertThat(parser.get("hasParseError").isBoolean()).isTrue();
         assertThat(parser.get("parseCompleted").isBoolean()).isTrue();
         assertThat(parser.get("hiddenClassWarningNeeded").isBoolean()).isTrue();
-        for (String listField : new String[]{"classLocations", "modelClasses", "parseErrors", "logMessages"}) {
+        for (String listField : new String[]{"loggedClassLocations", "configuredClassLocations", "configuredSourceLocations",
+            "modelClasses", "parseErrors", "parserWarnings", "parserMessages"}) {
             assertThat(parser.get(listField).isArray()).as(listField).isTrue();
         }
         assertThat(parser.get("mainClass").isNull()).isTrue();
         assertThat(parser.get("vmVersion").isNull()).isTrue();
         assertThat(parser.has("header")).as("raw header lines are not exposed").isFalse();
-        assertThat(parser.size()).isEqualTo(20);
+        assertThat(parser.size()).isEqualTo(24);
     }
 
     @Test
@@ -469,7 +470,8 @@ class ApiIntegrationTest {
         assertThat(parser.get("parseCompleted").asBoolean()).isTrue();
         assertThat(parser.get("hasParseError").asBoolean()).isFalse();
         assertThat(parser.get("classLoaderLines").asInt()).isEqualTo(1);
-        assertThat(parser.get("classLocations").toString()).contains("/C:/app/classes/");
+        assertThat(parser.get("loggedClassLocations").toString()).contains("/C:/app/classes/");
+        assertThat(parser.get("configuredClassLocations").toString()).isEqualTo("[]");
 
         // Sensitive producer-side data from <args> and <properties> is not in the response.
         assertThat(body).doesNotContain("hunter2");
@@ -512,10 +514,17 @@ class ApiIntegrationTest {
 
         // Preserved legacy values keep their meaning; nullable fields stay nullable.
         assertThat(parser.get("baseTimestamp").asLong()).isEqualTo(1728211200000L);
-        assertThat(parser.get("classLocations").toString()).contains("/app/app.jar");
         assertThat(parser.get("mainClass").isNull()).isTrue();
         assertThat(parser.get("vmVersion").isNull()).isTrue();
         assertThat(parser.has("header")).as("raw header lines are not exposed").isFalse();
+
+        // The legacy classLocations/logMessages field names were renamed; renamed
+        // fields do not carry over, so those lists serve empty on a legacy report.
+        assertThat(parser.get("loggedClassLocations").toString()).isEqualTo("[]");
+        assertThat(parser.get("configuredClassLocations").toString()).isEqualTo("[]");
+        assertThat(parser.get("configuredSourceLocations").toString()).isEqualTo("[]");
+        assertThat(parser.get("parserWarnings").toString()).isEqualTo("[]");
+        assertThat(parser.get("parserMessages").toString()).isEqualTo("[]");
     }
 
     @Test

@@ -576,13 +576,17 @@ paths:
                       classLoaderLines: 1
                       compilationLines: 2
                       assemblyLines: 0
-                      classLocations: [ '/C:/app/classes/' ]
+                      totalClassifiedLines: 26
+                      loggedClassLocations: [ '/C:/app/classes/' ]
+                      configuredClassLocations: [ ]
+                      configuredSourceLocations: [ ]
                       modelClasses: [ 'com.example.Foo' ]
                       hasParseError: false
                       hiddenClassWarningNeeded: false
                       hiddenClassWarning: ''
                       parseErrors: [ ]
-                      logMessages: [ ]
+                      parserWarnings: [ ]
+                      parserMessages: [ ]
                 withDiagnostics:
                   summary: Truncated-marker and hidden-class diagnostics (status WARN)
                   value:
@@ -604,7 +608,10 @@ paths:
                       classLoaderLines: 0
                       compilationLines: 4
                       assemblyLines: 118
-                      classLocations: [ 'target/classes', 'libs/dep.jar' ]
+                      totalClassifiedLines: 147
+                      loggedClassLocations: [ ]
+                      configuredClassLocations: [ 'target/classes', 'libs/dep.jar' ]
+                      configuredSourceLocations: [ '/usr/lib/jvm/jdk/src.zip' ]
                       modelClasses: [ 'com.example.Bar' ]
                       hasParseError: false
                       hiddenClassWarningNeeded: true
@@ -614,9 +621,12 @@ paths:
                         -Djdk.invoke.LambdaMetafactory.dumpProxyClassFiles and
                         make the dump directory available to the analyzer.
                       parseErrors: [ ]
-                      logMessages:
-                        - 'ERR: Hidden/dynamic class files could not be located; see parse log for details.'
-                        - 'ERR: Missing Compiler attribute <nmethod compile_id=''7'' compile_kind=''cnt'' .../>'
+                      parserWarnings:
+                        - 'Hidden/dynamic class files could not be located; see parse log for details.'
+                        - 'Missing Compiler attribute <nmethod compile_id=''7'' compile_kind=''cnt'' .../>'
+                      parserMessages:
+                        - 'Adding configured classpath: file:/app/target/classes/'
+                        - 'Adding parsed classpath: file:/app/libs/dep.jar'
                 legacyReport:
                   summary: Report written by an earlier application version
                   value:
@@ -638,13 +648,17 @@ paths:
                       classLoaderLines: 5
                       compilationLines: 7
                       assemblyLines: 11
-                      classLocations: [ '/app/app.jar' ]
+                      totalClassifiedLines: 25
+                      loggedClassLocations: [ ]
+                      configuredClassLocations: [ ]
+                      configuredSourceLocations: [ ]
                       modelClasses: [ ]
                       hasParseError: false
                       hiddenClassWarningNeeded: false
                       hiddenClassWarning: ''
                       parseErrors: [ 'old: parse error' ]
-                      logMessages: [ 'No compiler thread set' ]
+                      parserWarnings: [ ]
+                      parserMessages: [ ]
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -877,9 +891,11 @@ components:
       required:
         [ logFile, mainClass, vmVersion, parserName, parserVersion, logFormat,
           jdkMajorVersion, baseTimestamp, parseCompleted, headerLines,
-          classLoaderLines, compilationLines, assemblyLines, classLocations,
-          modelClasses, hasParseError, hiddenClassWarningNeeded,
-          hiddenClassWarning, parseErrors, logMessages ]
+          classLoaderLines, compilationLines, assemblyLines,
+          totalClassifiedLines, loggedClassLocations, configuredClassLocations,
+          configuredSourceLocations, modelClasses, hasParseError,
+          hiddenClassWarningNeeded, hiddenClassWarning, parseErrors,
+          parserWarnings, parserMessages ]
       properties:
         logFile:
           type: string
@@ -942,38 +958,87 @@ components:
             Count of header lines retained by the parser (the preamble from the
             XML declaration to the <tty> tag, including the <vm_version> and
             <vm_arguments> blocks). Only the count is returned; the lines
-            themselves are never exposed.
+            themselves are never exposed. One of the four mutually exclusive
+            line categories summed by totalClassifiedLines.
         classLoaderLines:
           type: integer
           description: >
-            Count of class-loading records found in the log. Zero is normal on
-            JDK 9+ logs (-XX:+TraceClassLoading no longer exists) and is not a
-            parse problem.
+            Count of class-loading records found in the log (lines starting
+            with '[Loaded'). Zero is normal on JDK 9+ logs
+            (-XX:+TraceClassLoading no longer exists) and is not a parse
+            problem. One of the four mutually exclusive line categories summed
+            by totalClassifiedLines.
         compilationLines:
           type: integer
-          description: Count of lines in JITWatch's compilation category; not a count of compilations.
+          description: >
+            Count of XML tag lines in JITWatch's compilation category - every
+            post-header line starting with '<', including non-compilation tags
+            such as <writer and the closing </hotspot_log>. A classified-line
+            count: neither a count of compilations nor of <task> elements. One
+            of the four mutually exclusive line categories summed by
+            totalClassifiedLines.
         assemblyLines:
           type: integer
-          description: Count of lines in JITWatch's assembly category; not a count of decoded instructions.
-        classLocations:
+          description: >
+            Count of lines inside decoded-nmethod blocks in JITWatch's assembly
+            category. A classified-line count; not a count of decoded
+            instructions. One of the four mutually exclusive line categories
+            summed by totalClassifiedLines.
+        totalClassifiedLines:
+          type: integer
+          description: >
+            Total number of log lines the parser classified into one of its
+            four mutually exclusive categories: headerLines +
+            classLoaderLines + compilationLines + assemblyLines. Always
+            arithmetically consistent with the four counts. Lines the parser
+            did not classify (blank lines, CDATA scaffolding, '@'-prefixed
+            stamps, unmatched tty lines) are not counted.
+        loggedClassLocations:
           type: array
           items: { type: string }
           description: >
-            Classpath locations originating from the producer-side JVM/log.
+            Classpath locations derived from the log content itself - paths of
+            the machine that produced the log, not of the analysis server.
             Entries may be absolute or relative paths; absolute entries can
             reveal details of the producer's filesystem and environment
             (usernames, directory layout), so removing the raw header from the
             API does not remove every filesystem path from the response. The
             values are not verified to exist on the analysis server and never
-            include server-configured locations. Two sources: (1) locations
-            JITWatch parsed from the log's [Loaded <class> from <url>] lines
+            include server-configured locations (see
+            configuredClassLocations). Two sources: (1) locations JITWatch
+            parsed from the log's [Loaded <class> from <url>] lines
             (URL-decoded; only logs that recorded class loading have these) -
             JITWatch deduplicates these and returns them alphabetically
             sorted; or (2) when those are empty, the java.class.path property
             read from the header's <properties> block - this fallback preserves
             the java.class.path source order, trims surrounding whitespace,
             drops blank entries and '.', and skips duplicates keeping the
-            first occurrence.
+            first occurrence. Empty when neither source yields entries. Empty
+            on reports written by an earlier application version (the field
+            did not exist yet).
+        configuredClassLocations:
+          type: array
+          items: { type: string }
+          description: >
+            Server-side class locations configured for this parse via the
+            request's classLocations field, plus class-dump directories
+            discovered under the artifacts directory. Already validated,
+            resolved and deduplicated; these are the locations JITWatch was
+            told to resolve application bytecode from on the analysis server.
+            Empty when none were configured - which usually means application
+            classes could not be resolved (the session carries a warning), not
+            a parse error. Empty on reports written by an earlier application
+            version.
+        configuredSourceLocations:
+          type: array
+          items: { type: string }
+          description: >
+            Server-side source locations configured for this parse via the
+            request's sourceLocations field, plus the JDK src.zip when the
+            optional JDK-source enrichment found one. Empty when none were
+            configured - source viewing is unavailable, which is a missing
+            optional configuration, not a parse failure. Empty on reports
+            written by an earlier application version.
         modelClasses:
           type: array
           items: { type: string }
@@ -981,7 +1046,9 @@ components:
             Sorted fully-qualified names of every class JITWatch registered in
             its model while parsing, including the default package. Registration
             does not imply bytecode was found for the class. These are class
-            names, not file or JAR locations.
+            names, not file or JAR locations. A clean parse does not imply
+            application classes were registered: with no configured class
+            locations the model usually contains JDK classes only.
         hasParseError:
           type: boolean
           description: True when the log did not parse cleanly; expect parseErrors entries.
@@ -993,11 +1060,30 @@ components:
         parseErrors:
           type: array
           items: { type: string }
-          description: 'One "title: body" string per ILogParseErrorListener error; empty when clean.'
-        logMessages:
+          description: >
+            Parse errors (severity ERROR): one "title: body" string reported
+            through the ILogParseErrorListener. In JITWatch 1.7.0 this fires at
+            most once and only when hasParseError is true. Empty when clean.
+        parserWarnings:
           type: array
           items: { type: string }
-          description: ILogListener entries (e.g. 'No compiler thread set'); empty when none.
+          description: >
+            Non-fatal parser diagnostics (severity WARNING) collected through
+            the ILogListener error channel while the parser continued parsing:
+            unresolvable members, ClassNotFoundException /
+            NoClassDefFoundError during model building, unexpected/missing
+            Compiler attributes, the hidden-class notice. Stored verbatim, no
+            prefix. These are resolution/analysis limitations, not parse
+            errors. Empty when none; empty on reports written by an earlier
+            application version.
+        parserMessages:
+          type: array
+          items: { type: string }
+          description: >
+            Informational parser messages (severity INFO), e.g. 'Adding
+            configured classpath: ...'. Normal progress entries, not parsing
+            problems. Empty when none; empty on reports written by an earlier
+            application version.
     Error:
       type: object
       description: >
