@@ -1,7 +1,6 @@
 package com.observe.session.file_store;
 
 import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.model.HeaderLine;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
@@ -80,7 +79,7 @@ class SessionFileStoreTest {
     void test_java_serialized_report_round_trips_through_store() throws IOException {
         ParserInfo info = new ParserInfo();
         info.setLogFile("hotspot.log");
-        info.getHeader().add(new HeaderLine(0L, "Java HotSpot(TM) 64-Bit Server VM"));
+        info.getParseErrors().add("unrecognized tag");
         AnalysisReport report = new AnalysisReport(info);
 
         JavaReportSerializer serializer = new JavaReportSerializer();
@@ -89,7 +88,15 @@ class SessionFileStoreTest {
 
         assertEquals(sessionFileStore.root().resolve("session-ser").resolve("report.ser"), file);
         try (InputStream in = Files.newInputStream(file)) {
-            assertEquals(report, serializer.read(in));
+            AnalysisReport restored = serializer.read(in);
+            // The in-memory report has null parser metadata until the extractor
+            // fills it; readObject normalizes the required non-null fields, so
+            // compare the stored values field-by-field instead of by equality.
+            assertEquals("hotspot.log", restored.parserInfo().getLogFile());
+            assertEquals(List.of("unrecognized tag"), restored.parserInfo().getParseErrors());
+            assertEquals("Unknown", restored.parserInfo().getParserName());
+            assertEquals("Unknown", restored.parserInfo().getParserVersion());
+            assertEquals("Unknown", restored.parserInfo().getLogFormat());
         }
     }
 

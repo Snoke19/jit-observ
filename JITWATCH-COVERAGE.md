@@ -56,46 +56,54 @@ The current ParserInfoExtractor populates ParserInfo.
 
 ### Parser-level information
 
-| JITWatch source                           | Current use                                     |
-|-------------------------------------------|-------------------------------------------------|
-| ILogParser.getVMCommand()                 | Persisted as vmCommand                          |
-| ILogParser.hasParseError()                | Persisted as hasParseError                      |
-| ILogParser.isHiddenClassWarningNeeded()   | Persisted as hiddenClassWarningNeeded           |
-| ILogParser.getHiddenClassWarningMessage() | Persisted when available                        |
-| ILogParser.getParsedClasspath()           | Class locations are persisted                   |
-| ILogParser.getSplitLog()                  | Split-log counts and header lines are persisted |
-| ILogParseErrorListener output             | Persisted as parseErrors                        |
-| JITWatch log-listener messages            | Persisted as logMessages                        |
+| JITWatch source                           | Current use                                                                                                                                    |
+|-------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
+| ILogParser.getVMCommand()                 | Persisted as mainClass (the `<vm_arguments><command>` element, i.e. the main class / launcher target — never the JVM arguments)                |
+| ILogParser.hasParseError()                | Persisted as hasParseError                                                                                                                     |
+| ILogParser.isHiddenClassWarningNeeded()   | Persisted as hiddenClassWarningNeeded                                                                                                          |
+| ILogParser.getHiddenClassWarningMessage() | Persisted when available                                                                                                                       |
+| ILogParser.getParsedClasspath()           | Class locations are persisted                                                                                                                  |
+| ILogParser.getSplitLog()                  | Split-log counts are persisted; the raw header lines are not (they carry the producer's JVM arguments, system properties and filesystem paths) |
+| ILogParseErrorListener output             | Persisted as parseErrors                                                                                                                       |
+| JITWatch log-listener messages            | Persisted as logMessages                                                                                                                       |
 
 Optional JITWatch APIs are guarded so that a missing optional method does not prevent the report from being created.
 
 ### JIT data model
 
-| JITWatch source                            | Current use                                               |
-|--------------------------------------------|-----------------------------------------------------------|
-| IReadOnlyJITDataModel.getJDKMajorVersion() | Persisted as jdkMajorVersion                              |
-| IReadOnlyJITDataModel.getBaseTimestamp()   | Persisted as baseTimestamp                                |
-| PackageManager root package tree           | Fully-qualified located classes are collected recursively |
+| JITWatch source                            | Current use                                                                     |
+|--------------------------------------------|---------------------------------------------------------------------------------|
+| IReadOnlyJITDataModel.getJDKMajorVersion() | Persisted as jdkMajorVersion                                                    |
+| IReadOnlyJITDataModel.getBaseTimestamp()   | Persisted as baseTimestamp (epoch milliseconds, the `time_ms` attribute value)  |
+| IReadOnlyJITDataModel.getEndOfLogTag()     | Persisted as parseCompleted (true when the model contains `<hotspot_log_done>`) |
+| PackageManager root package tree           | Fully-qualified registered classes (modelClasses) are collected recursively     |
 
-Located classes are sorted before being persisted.
+Registered classes are sorted before being persisted. Registration does not imply bytecode availability.
 
 ### Split-log information
 
 When available, the current report records:
 
-- header line count;
+- header line count (the raw header lines themselves are never persisted);
 - class-loader line count;
 - compilation line count;
-- assembly line count;
-- numbered header lines.
+- assembly line count.
 
-If classpath information was not populated by JITWatch, the builder also attempts to extract java.class.path= from the
-HotSpot header as a fallback.
+Two safe facts are extracted application-side from the raw header lines and nothing else is kept:
+
+- `<vm_version><release>` text, persisted as vmVersion;
+- `java.class.path=` entries, used as the classLocations fallback when JITWatch parsed no class locations from
+  `[Loaded ...]` lines.
 
 ## 3. Disassembler / hsdis information
 
 The report does not currently record whether the `hsdis` disassembler was available. `assemblyLines` is only the count
 of assembly lines JITWatch found in the log; it does not prove that decoded instructions are present.
+
+JITWatch's `DisassemblyUtil.isDisassemblerAvailable()` cannot be used for this: it checks the filesystem of the machine
+that *parses* the log, which says nothing about the machine that produced it. `assemblyLines > 0` is the only
+log-derived
+signal.
 
 ## 4. Current persisted report
 
@@ -112,24 +120,34 @@ no intermediate schema.
 ### Log identity
 
 - logFile
-- vmCommand
+- mainClass (the log header's `<vm_arguments><command>` element; JVM arguments are never persisted or exposed)
 
 ### JVM / timing
 
 - jdkMajorVersion
 - baseTimestamp
+- vmVersion (extracted application-side from the header's `<vm_version><release>` block)
+
+### Parser environment
+
+- parserName
+- parserVersion
+- logFormat
 
 ### Classes / classpath
 
-- locatedClasses
-- classLocations
+- modelClasses (classes registered in JITWatch's model during parsing; not an indication of bytecode availability)
+- classLocations (producer-side entries from `[Loaded ...]` lines or, as a fallback, the header `java.class.path`)
 
 ### Parse diagnostics
 
 - hasParseError
-- modelParseErrors
 - parseErrors
 - logMessages
+
+### Log completion
+
+- parseCompleted (the model contains the `<hotspot_log_done>` tag; false does not imply hasParseError)
 
 ### Hidden-class information
 
@@ -142,7 +160,6 @@ no intermediate schema.
 - classLoaderLines
 - compilationLines
 - assemblyLines
-- header
 
 ## 5. What is NOT currently exposed
 

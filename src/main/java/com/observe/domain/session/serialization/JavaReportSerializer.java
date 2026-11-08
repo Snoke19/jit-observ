@@ -39,7 +39,9 @@ public final class JavaReportSerializer implements ReportSerializer {
 
     public static ObjectInputFilter createFilter(long maxBytes) {
         // Keep this list in sync with the report model: it currently uses only
-        // ArrayList, String and Object arrays on top of the three model classes.
+        // ArrayList, String and Object arrays on top of the model classes.
+        // HeaderLine is no longer written by the current model, but older
+        // report.ser streams still reference it, so it must stay readable.
         return ObjectInputFilter.Config.createFilter(
             "maxbytes=" + maxBytes + ";maxdepth=64;maxrefs=10000000;maxarray=1000000;"
                 + "com.observe.domain.analysis.model.AnalysisReport;"

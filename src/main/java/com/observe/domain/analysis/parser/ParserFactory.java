@@ -17,7 +17,8 @@ public final class ParserFactory {
         return switch (format) {
             case HOTSPOT -> new HotSpotLogParser(listener);
             case J9, GRAAL ->
-                throw new IllegalArgumentException("No parser registered for format: " + format.displayName());
+                throw new IllegalArgumentException("No parser registered for format: " + format.displayName()
+                    + ". This build supports only: " + LogFormat.HOTSPOT.displayName());
         };
     }
 

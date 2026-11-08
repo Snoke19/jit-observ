@@ -1,5 +1,6 @@
 package com.observe.domain.session;
 
+import com.observe.domain.analysis.parser.ParseConfiguration;
 import com.observe.domain.session.dto.SessionResponse;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
@@ -27,9 +28,10 @@ public final class SessionController {
         UploadedFile uploaded = validatedFile(ctx.uploadedFile("log"));
         String sessionName = validateSessionName(ctx.formParam("name"));
         String filename = validateFilename(uploaded.filename());
+        ParseConfiguration configuration = ParseConfigurationRequest.readAndValidate(ctx);
 
         SessionResponse result = uploaded.contentAndClose(in ->
-            sessionService.createAndUpload(workspaceId, sessionName, in, filename));
+            sessionService.createAndUpload(workspaceId, sessionName, in, filename, configuration));
 
         ctx.status(201).json(result);
     }
