@@ -1,6 +1,5 @@
 package com.observe.domain.session;
 
-import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.session.dto.SessionResponse;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
@@ -45,8 +44,7 @@ public final class SessionController {
         String workspaceId = validateId(ctx.pathParam("workspaceId"));
         String sessionId = validateId(ctx.pathParam("sessionId"));
 
-        ParserInfo info = sessionService.findReportParserInfo(workspaceId, sessionId);
-        ctx.json(info);
+        ctx.json(sessionService.findReportParserInfo(workspaceId, sessionId));
     }
 
     private void deleteById(Context ctx) {

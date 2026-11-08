@@ -3,6 +3,7 @@ package com.observe.domain.session;
 import com.observe.domain.analysis.SessionAnalysis;
 import com.observe.domain.analysis.SessionAnalysisResult;
 import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.session.dto.SessionParseInfo;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.dto.SessionSummaryResponse;
 import com.observe.domain.session.file_store.FileSlot;
@@ -109,7 +110,7 @@ public class SessionService {
             .toList();
     }
 
-    public ParserInfo findReportParserInfo(String workspaceId, String sessionId) {
+    public SessionParseInfo findReportParserInfo(String workspaceId, String sessionId) {
         Session session = find(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
@@ -122,8 +123,10 @@ public class SessionService {
             .orElseThrow(() -> new ReportFileNotFoundException(id));
 
         try (InputStream reportInputStream = new BufferedInputStream(Files.newInputStream(reportFile))) {
-            return Optional.ofNullable(reportSerializer.read(reportInputStream).parserInfo())
+            ParserInfo parserInfo = Optional.ofNullable(reportSerializer.read(reportInputStream).parserInfo())
                 .orElseThrow(() -> new ReportFileNotFoundException(sessionId));
+
+            return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
         } catch (IOException exception) {
             log.error("Failed to load report: sessionId={}", id, exception);
             throw new SerializeReadException("Report could not be read", exception);

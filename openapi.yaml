@@ -372,10 +372,10 @@ paths:
                   value: { code: INVALID_LOG, message: 'Invalid log file' }
         '500':
           $ref: '#/components/responses/ServerError'
-  /api/workspaces/{workspaceId}/sessions/{id}:
+  /api/workspaces/{workspaceId}/sessions/{sessionId}:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
-      - name: id
+      - name: sessionId
         in: path
         required: true
         description: Session UUID, matched case-insensitively within the given workspace.
@@ -404,10 +404,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
-  /api/workspaces/{workspaceId}/sessions/{id}/parser-info:
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
-      - name: id
+      - name: sessionId
         in: path
         required: true
         description: Session UUID, matched case-insensitively within the given workspace.
@@ -417,9 +417,11 @@ paths:
       tags: [ Sessions ]
       summary: Get the parsed ParserInfo report of a session
       description: >
-        Returns only the parser-info section of the persisted report; the rest
-        of the report model is not exposed over HTTP. Lookup is scoped to the
-        owning workspace, and both ids are matched case-insensitively.
+        Returns the parser-info section of the persisted report wrapped in a
+        SessionParseInfo object that also carries session metadata (id, state,
+        status, name). The rest of the report model is not exposed over HTTP.
+        Lookup is scoped to the owning workspace, and both ids are matched
+        case-insensitively.
         Answers 400 INVALID_REQUEST when either path id is malformed. Answers
         404 SESSION_NOT_FOUND when the session does not exist or belongs to
         another workspace. Answers 404
@@ -432,31 +434,36 @@ paths:
         session and upload the log again.
       responses:
         '200':
-          description: The persisted parser report
+          description: The persisted parser report with session metadata
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ParserInfo'
+                $ref: '#/components/schemas/SessionParseInfo'
               examples:
                 basic:
                   value:
-                    logFile: hotspot.log
-                    vmCommand: null
-                    jdkMajorVersion: 17
-                    baseTimestamp: 0
-                    locatedClasses: [ ]
-                    modelParseErrors: [ ]
-                    hasParseError: false
-                    hiddenClassWarningNeeded: false
-                    hiddenClassWarning: ''
-                    classLocations: [ ]
-                    parseErrors: [ ]
-                    logMessages: [ ]
-                    headerLines: 0
-                    classLoaderLines: 0
-                    compilationLines: 0
-                    assemblyLines: 0
-                    header: [ ]
+                    sessionId: 22222222-2222-2222-2222-222222222222
+                    state: DONE
+                    status: OK
+                    sessionName: hotspot.log
+                    parserInfo:
+                      logFile: hotspot.log
+                      vmCommand: null
+                      jdkMajorVersion: 17
+                      baseTimestamp: 0
+                      locatedClasses: [ ]
+                      modelParseErrors: [ ]
+                      hasParseError: false
+                      hiddenClassWarningNeeded: false
+                      hiddenClassWarning: ''
+                      classLocations: [ ]
+                      parseErrors: [ ]
+                      logMessages: [ ]
+                      headerLines: 0
+                      classLoaderLines: 0
+                      compilationLines: 0
+                      assemblyLines: 0
+                      header: [ ]
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -649,6 +656,33 @@ components:
         OK: Parsed cleanly.
         WARN: Parsed with warnings.
         ERROR: Parser reported recoverable errors (DONE), or parse/upload failed (FAILED).
+    SessionParseInfo:
+      type: object
+      description: >
+        Mirrors com.observe.domain.session.dto.SessionParseInfo. Wraps the
+        ParserInfo report with session metadata so the client can correlate
+        the report with the session that produced it without a separate lookup.
+      required: [ sessionId, state, status, sessionName, parserInfo ]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+          description: Session id that produced this report.
+        state:
+          $ref: '#/components/schemas/SessionState'
+        status:
+          allOf:
+            - $ref: '#/components/schemas/SessionStatus'
+          description: >-
+            OK/WARN/ERROR after parse. ERROR is also possible with state DONE
+            when the parser reported recoverable errors (the report is still
+            available), and is always the status when state is FAILED.
+        sessionName:
+          type: string
+          nullable: true
+          description: Display name of the session.
+        parserInfo:
+          $ref: '#/components/schemas/ParserInfo'
     HeaderLine:
       type: object
       description: >

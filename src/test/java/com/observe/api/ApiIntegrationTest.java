@@ -367,7 +367,8 @@ class ApiIntegrationTest {
 
         HttpResponse<String> info = get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info");
         assertThat(info.statusCode()).isEqualTo(200);
-        JsonNode parser = jsonBody(info);
+        JsonNode infoBody = jsonBody(info);
+        JsonNode parser = infoBody.get("parserInfo");
         assertThat(parser.get("logFile").asText()).isEqualTo("hotspot.log");
         assertThat(parser.get("logFile").asText()).doesNotContain("\\").doesNotContain("/");
         assertThat(parser.get("jdkMajorVersion").asInt()).isZero();
@@ -476,9 +477,10 @@ class ApiIntegrationTest {
         String workspaceId = createWorkspace("name-" + UUID.randomUUID());
         String sessionId = createSessionAndUpload(workspaceId, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "hotspot.log", "my-session");
 
-        HttpResponse<String> response = get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info");
-        assertThat(response.statusCode()).isEqualTo(200);
-        JsonNode parser = jsonBody(response);
+        HttpResponse<String> resp = get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info");
+        assertThat(resp.statusCode()).isEqualTo(200);
+        JsonNode parseResponse = jsonBody(resp);
+        JsonNode parser = parseResponse.get("parserInfo");
         assertThat(parser.get("logFile").asText()).isEqualTo("hotspot.log");
 
         JsonNode sessions = listSessions(workspaceId);
