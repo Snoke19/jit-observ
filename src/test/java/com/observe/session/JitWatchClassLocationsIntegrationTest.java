@@ -126,10 +126,11 @@ class JitWatchClassLocationsIntegrationTest {
         ParseCollector collector = new ParseCollector();
         ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, collector);
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = new ParseConfiguration(
+            null,
+            tempDir.toString(),
             classLocations,
             sourceLocations,
-            tempDir.toString(),
             null,
             false,
             null

@@ -163,6 +163,16 @@ class ApiIntegrationTest {
 
     private static HttpResponse<String> postMultipart(String path, String filename, byte[] content, String name)
         throws Exception {
+        return postMultipart(path, filename, content, name, Map.of());
+    }
+
+    /**
+     * @param fields additional multipart form fields (one part per value, so a
+     *               key may repeat, e.g. classLocations); values are sent verbatim
+     */
+    private static HttpResponse<String> postMultipart(String path, String filename, byte[] content, String name,
+                                                      Map<String, List<String>> fields)
+        throws Exception {
         String boundary = "jit-observ-test-boundary";
         List<byte[]> parts = new ArrayList<>();
         if (name != null) {
@@ -170,6 +180,14 @@ class ApiIntegrationTest {
                 + "Content-Disposition: form-data; name=\"name\"\r\n\r\n"
                 + name + "\r\n";
             parts.add(namePart.getBytes(StandardCharsets.UTF_8));
+        }
+        for (Map.Entry<String, List<String>> field : fields.entrySet()) {
+            for (String value : field.getValue()) {
+                String part = "--" + boundary + "\r\n"
+                    + "Content-Disposition: form-data; name=\"" + field.getKey() + "\"\r\n\r\n"
+                    + value + "\r\n";
+                parts.add(part.getBytes(StandardCharsets.UTF_8));
+            }
         }
         String head = "--" + boundary + "\r\n"
             + "Content-Disposition: form-data; name=\"" + "log" + "\"; filename=\"" + filename + "\"\r\n"
@@ -498,6 +516,98 @@ class ApiIntegrationTest {
         assertThat(parser.get("mainClass").isNull()).isTrue();
         assertThat(parser.get("vmVersion").isNull()).isTrue();
         assertThat(parser.has("header")).as("raw header lines are not exposed").isFalse();
+    }
+
+    @Test
+    @DisplayName("request configuration fields reach the parser: an invalid class location fails the parse")
+    void test_request_config_class_locations_are_strictly_validated() throws Exception {
+        String workspaceId = createWorkspace("config-invalid-" + UUID.randomUUID());
+        Path missingClasses = tempDir.resolve("missing-classes-" + UUID.randomUUID());
+
+        HttpResponse<String> response = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions", "hotspot.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "test",
+            Map.of("classLocations", List.of(missingClasses.toString())));
+
+        assertError(response, 422, "INVALID_LOG");
+    }
+
+    @Test
+    @DisplayName("request configuration fields are accepted: includeJdkSources=false")
+    void test_request_config_fields_are_accepted() throws Exception {
+        String workspaceId = createWorkspace("config-fields-" + UUID.randomUUID());
+
+        HttpResponse<String> response = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions", "hotspot.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "test",
+            Map.of("includeJdkSources", List.of("false"),
+                "projectDirectory", List.of(tempDir.toString())));
+
+        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(jsonBody(response).get("state").asText()).isEqualTo("DONE");
+    }
+
+    @Test
+    @DisplayName("a comma-separated classLocations value is split into separate locations")
+    void test_comma_separated_class_locations_field_is_split() throws Exception {
+        String workspaceId = createWorkspace("config-comma-" + UUID.randomUUID());
+        Path missingOne = tempDir.resolve("missing-one-" + UUID.randomUUID());
+        Path missingTwo = tempDir.resolve("missing-two-" + UUID.randomUUID());
+
+        HttpResponse<String> response = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions", "hotspot.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "test",
+            Map.of("classLocations", List.of(missingOne + "," + missingTwo)));
+
+        assertError(response, 422, "INVALID_LOG");
+    }
+
+    @Test
+    @DisplayName("a non-boolean includeJdkSources field answers INVALID_REQUEST")
+    void test_malformed_include_jdk_sources_field_answers_invalid_request() throws Exception {
+        String workspaceId = createWorkspace("config-broken-" + UUID.randomUUID());
+
+        HttpResponse<String> response = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions", "hotspot.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "test",
+            Map.of("includeJdkSources", List.of("maybe")));
+
+        assertError(response, 400, "INVALID_REQUEST");
+        assertThat(listSessions(workspaceId)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("an unknown logFormat field answers INVALID_REQUEST with the known keys")
+    void test_unknown_log_format_field_answers_invalid_request() throws Exception {
+        String workspaceId = createWorkspace("format-unknown-" + UUID.randomUUID());
+
+        HttpResponse<String> response = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions", "hotspot.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "test",
+            Map.of("logFormat", List.of("zing")));
+
+        assertError(response, 400, "INVALID_REQUEST");
+        assertThat(listSessions(workspaceId)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a known format without a registered parser fails the parse with INVALID_LOG")
+    void test_unregistered_log_format_fails_the_parse() throws Exception {
+        String workspaceId = createWorkspace("format-j9-" + UUID.randomUUID());
+
+        HttpResponse<String> response = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions", "hotspot.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "test",
+            Map.of("logFormat", List.of("j9")));
+
+        assertError(response, 422, "INVALID_LOG");
+    }
+
+    @Test
+    @DisplayName("an explicit logFormat=hotspot parses like the default")
+    void test_explicit_hotspot_log_format_parses() throws Exception {
+        String workspaceId = createWorkspace("format-hotspot-" + UUID.randomUUID());
+
+        HttpResponse<String> response = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions", "hotspot.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "test",
+            Map.of("logFormat", List.of("hotspot")));
+
+        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(jsonBody(response).get("state").asText()).isEqualTo("DONE");
     }
 
     @Test

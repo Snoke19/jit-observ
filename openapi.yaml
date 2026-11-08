@@ -258,6 +258,16 @@ paths:
         A missing or blank `name`, a missing `log` part, a malformed multipart body,
         or a `log` filename longer than 255 characters or containing control
         characters answers 400 INVALID_REQUEST; a blank log filename is accepted.
+        Per-request parsing configuration is passed as optional multipart form
+        fields (logFormat, projectDirectory, classLocations, sourceLocations,
+        artifactsDirectory, includeJdkSources, jdkHome - see the field
+        descriptions below); omitted fields mean "use the defaults". A
+        non-boolean `includeJdkSources` value or an unknown `logFormat` key
+        answers 400 INVALID_REQUEST.
+        Configuration values are validated before parsing starts: an invalid
+        `classLocations`/`sourceLocations`/`artifactsDirectory`/`projectDirectory`
+        fails the parse with 422 INVALID_LOG, while an invalid optional `jdkHome`
+        only produces a warning.
         The total multipart request is limited to 100 MiB including headers and
         boundaries; each individual file is also limited to 100 MiB, and parts
         up to 10 MiB stay in memory (larger parts spill to the temp cache).
@@ -298,6 +308,77 @@ paths:
                     all parts, boundaries, and headers, so the log must be smaller.
                     The client filename is limited to 255 characters and must not
                     contain control characters; it is never used as the session name.
+                projectDirectory:
+                  type: string
+                  description: >
+                    Base directory other relative configuration paths are
+                    resolved against. Absolute paths in the other fields ignore
+                    it. Omitted or blank: the staged upload log's directory is
+                    used. Must be an existing, readable directory when supplied.
+                classLocations:
+                  type: array
+                  items: { type: string }
+                  description: >
+                    Directories or JAR/ZIP archives used for bytecode/class
+                    resolution (NOT the class locations extracted from the log
+                    itself; those are reported separately in
+                    ParserInfo.classLocations). Send as one or more repeated
+                    classLocations fields, or as a single comma-separated value;
+                    entries are trimmed and blanks are dropped. Relative paths
+                    resolve against projectDirectory. Validated strictly: a
+                    location that is not a readable directory or JAR/ZIP
+                    archive fails the parse with 422 INVALID_LOG. Omitted: no
+                    application class locations.
+                sourceLocations:
+                  type: array
+                  items: { type: string }
+                  description: >
+                    Directories or JAR/ZIP archives used for source-code lookup
+                    (not bytecode lookup); same repeated/comma-separated and
+                    relative-path rules as classLocations. Validated strictly
+                    like classLocations. Omitted: no source locations (in
+                    addition to any JDK sources included below).
+                artifactsDirectory:
+                  type: string
+                  description: >
+                    Directory searched for the JITWatch class dump directories
+                    DUMP_LAMBDA_PROXY_CLASS_FILES and DUMP_CLASS_FILES; each
+                    directory found there and readable is added to the class
+                    locations. Relative paths resolve against projectDirectory.
+                    Omitted or blank: the staged upload log's directory is
+                    searched. Must be an existing, readable directory when
+                    supplied.
+                includeJdkSources:
+                  type: boolean
+                  default: true
+                  description: >
+                    Whether to resolve the JDK's src.zip for JDK source viewing.
+                    Sent as the string 'true' or 'false'; any other value
+                    answers 400 INVALID_REQUEST. Omitted: true (an explicit
+                    false stays false - omission is distinguishable from an
+                    explicit false). When false, jdkHome is not inspected at all.
+                jdkHome:
+                  type: string
+                  description: >
+                    JDK installation used for JDK source resolution. Omitted or
+                    blank: the running JVM's java.home. Optional enrichment: a
+                    missing, unreadable, or malformed jdkHome does not fail the
+                    parse - it records a session warning and parsing continues
+                    without JDK sources; the same applies when no readable
+                    src.zip exists under the home.
+                logFormat:
+                  type: string
+                  default: hotspot
+                  description: >
+                    Log format used to parse the uploaded log. JITWatch 1.7.0
+                    exposes no automatic log-format detection, so the format is
+                    chosen per request; omitting the field selects HotSpot
+                    LogCompilation (the only format this build registers a
+                    parser for). Unknown keys answer 400 INVALID_REQUEST with
+                    the known keys listed; a known key without a registered
+                    parser (j9, graal) fails the parse with 422 INVALID_LOG.
+                    The selected format is reported back in
+                    ParserInfo.logFormat.
       responses:
         '201':
           description: Session created and log parsed; returns the finished session
@@ -806,9 +887,11 @@ components:
         logFormat:
           type: string
           description: >
-            Log format the parser supports ("HotSpot LogCompilation"), or
-            "Unknown" on reports written by an earlier application version that
-            did not record parser metadata yet.
+            Display name of the log format actually used to parse this log
+            ("HotSpot LogCompilation" - the format is selected per request via
+            the logFormat upload field and defaults to HotSpot), or "Unknown"
+            on reports written by an earlier application version that did not
+            record parser metadata yet.
         jdkMajorVersion:
           type: integer
           description: JDK major version (8, 11, 17, ...); 0 when the log carries none.

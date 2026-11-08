@@ -3,7 +3,7 @@ package com.observe.domain.analysis.report;
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.parser.ParserEnvironment;
+import com.observe.domain.analysis.parser.LogFormat;
 import lombok.Getter;
 
 import java.util.ArrayList;
@@ -32,12 +32,23 @@ import java.util.Objects;
 @Getter
 public class ParserInfoExtractor {
 
+    public static final String PARSER_NAME = "JITWatch";
+    public static final String PARSER_VERSION = "1.7.0";
+
     private final IReadOnlyJITDataModel model;
     private final ILogParser parser;
+    private final LogFormat logFormat;
 
-    public ParserInfoExtractor(ILogParser parser) {
+    /**
+     * @param logFormat the format actually selected for this parse (from the
+     *                  request configuration); recorded on
+     *                  {@code ParserInfo.logFormat} so the report reflects
+     *                  what parsed the log, not a hardcoded assumption
+     */
+    public ParserInfoExtractor(ILogParser parser, LogFormat logFormat) {
         this.parser = Objects.requireNonNull(parser, "parser");
         this.model = parser.getModel();
+        this.logFormat = Objects.requireNonNull(logFormat, "logFormat");
     }
 
     /**
@@ -51,17 +62,14 @@ public class ParserInfoExtractor {
     public ParserInfo buildParserInfo(String logFilePath, List<String> parseErrors, List<String> logMessages) {
         ParserInfo info = new ParserInfo();
         info.setLogFile(logFilePath);
-        // ILogParser.getVMCommand() returns the <vm_arguments><command> text: the
-        // main class / launcher target, not the full command line. The <args>
-        // element is never read.
         info.setMainClass(parser.getVMCommand());
         info.setHasParseError(parser.hasParseError());
         info.setJdkMajorVersion(model.getJDKMajorVersion());
         info.setBaseTimestamp(model.getBaseTimestamp());
         info.setParseCompleted(model.getEndOfLogTag() != null);
-        info.setParserName(ParserEnvironment.PARSER_NAME);
-        info.setParserVersion(ParserEnvironment.PARSER_VERSION);
-        info.setLogFormat(ParserEnvironment.LOG_FORMAT);
+        info.setParserName(PARSER_NAME);
+        info.setParserVersion(PARSER_VERSION);
+        info.setLogFormat(logFormat.displayName());
         try {
             info.setHiddenClassWarningNeeded(parser.isHiddenClassWarningNeeded());
             info.setHiddenClassWarning(parser.getHiddenClassWarningMessage());
@@ -89,14 +97,8 @@ public class ParserInfoExtractor {
             }
         }
 
-        // Populate modelClasses by walking PackageManager's root packages: every
-        // class JITWatch created a MetaClass for while parsing is registered in
-        // its MetaPackage under model.getPackageManager(). Registration does not
-        // imply that bytecode was found (see MetaClass.isMissingDef).
         collectModelClasses(info.getModelClasses(), model.getPackageManager());
 
-        // parseErrors / logMessages are collected by the listeners during parsing,
-        // before this builder runs, so they are handed in from the outside.
         if (parseErrors != null) {
             info.getParseErrors().addAll(parseErrors);
         }

@@ -22,7 +22,7 @@ public final class SessionParserConfigurer {
         }
     }
 
-    public static ResolvedLocations configure(ILogParser parser, Path logFile, AnalysisPropertiesConfiguration configuration) throws SessionParseException {
+    public static ResolvedLocations configure(ILogParser parser, Path logFile, ParseConfiguration configuration) throws SessionParseException {
         Objects.requireNonNull(parser, "parser");
         Objects.requireNonNull(logFile, "logFile");
 
@@ -38,19 +38,19 @@ public final class SessionParserConfigurer {
         Path workingDirectory = Path.of("").toAbsolutePath().normalize();
         Path projectDirectory = logDirectory;
 
-        if (specified(configuration.getProjectDirectory())) {
-            projectDirectory = resolve(configuration.getProjectDirectory(), workingDirectory, "Project directory");
+        if (specified(configuration.projectDirectory())) {
+            projectDirectory = resolve(configuration.projectDirectory(), workingDirectory, "Project directory");
             requireDirectory(projectDirectory, "Project directory");
         }
 
-        Set<String> classes = validateLocations(configuration.getClassLocations(), projectDirectory, "Class location");
-        Set<String> sources = validateLocations(configuration.getSourceLocations(), projectDirectory, "Source location");
+        Set<String> classes = validateLocations(configuration.classLocations(), projectDirectory, "Class location");
+        Set<String> sources = validateLocations(configuration.sourceLocations(), projectDirectory, "Source location");
 
         List<String> warnings = new ArrayList<>();
         Path artifactsDirectory = logDirectory;
 
-        if (specified(configuration.getArtifactsDirectory())) {
-            artifactsDirectory = resolve(configuration.getArtifactsDirectory(), projectDirectory, "Artifacts directory");
+        if (specified(configuration.artifactsDirectory())) {
+            artifactsDirectory = resolve(configuration.artifactsDirectory(), projectDirectory, "Artifacts directory");
             requireDirectory(artifactsDirectory, "Artifacts directory");
         }
 
@@ -62,10 +62,8 @@ public final class SessionParserConfigurer {
             }
         }
 
-        if (configuration.isIncludeJdkSources()) {
-            // Optional enrichment: a broken JDK home or a missing src.zip must
-            // not prevent a valid log from being parsed — warn instead.
-            String home = specified(configuration.getJdkHome()) ? configuration.getJdkHome() : System.getProperty("java.home");
+        if (configuration.includeJdkSourcesOrDefault()) {
+            String home = specified(configuration.jdkHome()) ? configuration.jdkHome() : System.getProperty("java.home");
 
             Path jdkHome = resolveJdkHome(home, projectDirectory, warnings);
 

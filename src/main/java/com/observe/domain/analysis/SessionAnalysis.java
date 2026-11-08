@@ -22,20 +22,35 @@ public final class SessionAnalysis {
     private SessionAnalysis() {
     }
 
-    public static SessionAnalysisResult parse(String id, String name, Path logFile) throws SessionParseException {
-        try {
-            return parse(id, name, logFile, AnalysisPropertiesConfiguration.loadDefaults());
-        } catch (Exception e) {
-            throw new SessionParseException("Failed to load session analysis configuration", e);
-        }
-    }
-
+    /**
+     * Parses the staged log with the request-supplied configuration. There is
+     * deliberately no configuration-free overload: every parsing operation
+     * receives its own {@link ParseConfiguration} explicitly, so nothing is
+     * read from a global properties file and concurrent requests cannot share
+     * or overwrite each other's configuration.
+     *
+     * <p><strong>Synchronized on purpose.</strong> Although each invocation
+     * gets its own {@link ParseCollector}, {@link ILogParser} and
+     * configuration, JITWatch 1.7.0 carries shared mutable state across
+     * parser instances: {@code HotSpotLogParser} holds a private static
+     * {@code Architecture} field that {@code handleVmVersion} overwrites from
+     * every parsed log and that assembly parsing of the same log reads back.
+     * Two concurrent parses would race on that field (one log's architecture
+     * applied to the other log's assembly), so parsing is serialized
+     * process-wide. JITWatch 1.7.0 also exposes no automatic log-format
+     * detection — the format comes from the request via
+     * {@link ParseConfiguration#logFormatOrDefault()}.</p>
+     */
     public static synchronized SessionAnalysisResult parse(String id,
                                                            String name,
                                                            Path logFile,
-                                                           AnalysisPropertiesConfiguration configuration) throws SessionParseException {
+                                                           ParseConfiguration configuration) throws SessionParseException {
         if (id == null || id.isBlank()) {
             throw new SessionParseException("session id is null or blank");
+        }
+
+        if (configuration == null) {
+            throw new SessionParseException("configuration is null");
         }
 
         if (logFile == null) {
@@ -48,18 +63,22 @@ public final class SessionAnalysis {
         }
 
         ParseCollector collected = new ParseCollector();
-        ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, collected);
-        SessionParserConfigurer.ResolvedLocations locations = SessionParserConfigurer.configure(parser, input, configuration);
-
-        log.info("Session analysis configuration: id={}, classes={}, sources={}", id, locations.classLocations(), locations.sourceLocations());
-        for (String warning : locations.warnings()) {
-            log.warn("Session configuration warning: id={}, warning={}", id, warning);
-        }
+        LogFormat format = configuration.logFormatOrDefault();
+        SessionParserConfigurer.ResolvedLocations locations;
 
         final AnalysisReport report;
         try {
+            ILogParser parser = ParserFactory.create(format, collected);
+            locations = SessionParserConfigurer.configure(parser, input, configuration);
+
+            log.info("Session analysis configuration: id={}, format={}, classes={}, sources={}",
+                id, format.displayName(), locations.classLocations(), locations.sourceLocations());
+            for (String warning : locations.warnings()) {
+                log.warn("Session configuration warning: id={}, warning={}", id, warning);
+            }
+
             parser.processLogFile(input.toFile(), collected);
-            report = new AnalysisReportFactory(new ParserInfoExtractor(parser), name, collected).build();
+            report = new AnalysisReportFactory(new ParserInfoExtractor(parser, format), name, collected).build();
         } catch (Exception e) {
             throw new SessionParseException("Failed to parse/build report for " + input, e);
         }

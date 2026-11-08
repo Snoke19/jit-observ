@@ -1,6 +1,8 @@
 package com.observe.analysis.report;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
+import com.observe.domain.analysis.SessionAnalysis;
+import com.observe.domain.analysis.SessionAnalysisResult;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.parser.*;
@@ -21,6 +23,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Populates {@link ParserInfo} through the real JITWatch parser on synthetic
@@ -96,10 +99,11 @@ class ParserInfoExtractionTest {
         ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, collected);
 
         if (classLocations != null || sourceLocations != null) {
-            AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+            ParseConfiguration configuration = new ParseConfiguration(
+                null,
+                tempDir.toString(),
                 classLocations == null ? List.of() : classLocations,
                 sourceLocations == null ? List.of() : sourceLocations,
-                tempDir.toString(),
                 null,
                 false,
                 null
@@ -113,7 +117,7 @@ class ParserInfoExtractionTest {
             throw new SessionParseException("JITWatch failed to process the log", e);
         }
 
-        AnalysisReport report = new AnalysisReportFactory(new ParserInfoExtractor(parser), "hotspot.log", collected).build();
+        AnalysisReport report = new AnalysisReportFactory(new ParserInfoExtractor(parser, LogFormat.HOTSPOT), "hotspot.log", collected).build();
         return report.parserInfo();
     }
 
@@ -170,9 +174,9 @@ class ParserInfoExtractionTest {
 
             assertThat(info.getJdkMajorVersion()).isEqualTo(27);
             assertThat(info.getBaseTimestamp()).isEqualTo(1791305269617L);
-            assertThat(info.getParserName()).isEqualTo(ParserEnvironment.PARSER_NAME);
-            assertThat(info.getParserVersion()).isEqualTo(ParserEnvironment.PARSER_VERSION);
-            assertThat(info.getLogFormat()).isEqualTo(ParserEnvironment.LOG_FORMAT);
+            assertThat(info.getParserName()).isEqualTo("JITWatch");
+            assertThat(info.getParserVersion()).isEqualTo("1.7.0");
+            assertThat(info.getLogFormat()).isEqualTo(LogFormat.HOTSPOT.displayName());
         }
 
         @Test
@@ -426,6 +430,80 @@ class ParserInfoExtractionTest {
             // ERROR would require hasParseError or parseErrors; neither is set.
             assertThat(info.isHasParseError()).isFalse();
             assertThat(info.getParseErrors()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("log format selection")
+    class LogFormatSelection {
+
+        private static final String SIMPLE_LOG = """
+            <?xml version='1.0' encoding='UTF-8'?>
+            <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+            <vm_version>
+            <name>
+            OpenJDK 64-Bit Server VM
+            </name>
+            <release>
+            27.0.1.0.3+1-2
+            </release>
+            </vm_version>
+            <tty>
+            </tty>
+            <hotspot_log_done method_count='0' stamps='0.10'/>
+            </hotspot_log>
+            """;
+
+        private void writeSimpleLog() throws IOException {
+            writeLog(SIMPLE_LOG);
+        }
+
+        @Test
+        @DisplayName("an omitted logFormat defaults to HotSpot LogCompilation")
+        void test_omitted_log_format_defaults_to_hotspot() throws Exception {
+            writeSimpleLog();
+
+            SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
+                new ParseConfiguration(null, null, null, null, null, null, null));
+
+            assertThat(result.report().parserInfo().getLogFormat())
+                .isEqualTo(LogFormat.HOTSPOT.displayName());
+        }
+
+        @Test
+        @DisplayName("an explicit HotSpot selection parses and is recorded on the report")
+        void test_explicit_hotspot_selection_is_recorded() throws Exception {
+            writeSimpleLog();
+
+            SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
+                new ParseConfiguration(LogFormat.HOTSPOT, null, null, null, null, null, null));
+
+            assertThat(result.report().parserInfo().getLogFormat())
+                .isEqualTo(LogFormat.HOTSPOT.displayName());
+        }
+
+        @Test
+        @DisplayName("a known format without a registered parser fails with a clear parsing error")
+        void test_unregistered_format_fails_with_clear_error() throws Exception {
+            writeSimpleLog();
+
+            for (LogFormat unsupported : List.of(LogFormat.J9, LogFormat.GRAAL)) {
+                assertThatThrownBy(() -> SessionAnalysis.parse("id", "name", logFile,
+                    new ParseConfiguration(unsupported, null, null, null, null, null, null)))
+                    .isInstanceOf(SessionParseException.class)
+                    .hasMessageContaining("Failed to parse/build report")
+                    .hasCauseInstanceOf(IllegalArgumentException.class)
+                    .hasRootCauseMessage("No parser registered for format: " + unsupported.displayName()
+                        + ". This build supports only: " + LogFormat.HOTSPOT.displayName());
+            }
+        }
+
+        @Test
+        @DisplayName("ParserFactory rejects a null format outright")
+        void test_null_format_is_rejected() {
+            assertThatThrownBy(() -> ParserFactory.create((LogFormat) null, new ParseCollector()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("format is null");
         }
     }
 }
