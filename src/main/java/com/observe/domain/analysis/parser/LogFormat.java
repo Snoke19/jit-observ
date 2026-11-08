@@ -28,6 +28,14 @@ public enum LogFormat {
         return null;
     }
 
+    public static LogFormat parse(String raw) {
+        LogFormat format = fromKey(raw);
+        if (format == null && raw != null && !raw.isBlank()) {
+            throw new IllegalArgumentException("Unknown log format: '" + raw + "'. Known formats: " + keys());
+        }
+        return format;
+    }
+
     public static String keys() {
         StringBuilder sb = new StringBuilder();
 
