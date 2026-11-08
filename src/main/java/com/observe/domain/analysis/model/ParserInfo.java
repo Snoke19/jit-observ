@@ -96,25 +96,25 @@ public class ParserInfo implements Serializable {
 
     /**
      * Name of the parser that produced this report — the constant
-     * {@code ParserEnvironment.PARSER_NAME} ("JITWatch") on reports written by
-     * this application version, or {@code "Unknown"} on reports written before
-     * this field existed.
+     * {@code ParserInfoExtractor.PARSER_NAME} ("JITWatch") on reports written
+     * by this application version, or {@code "Unknown"} on reports written
+     * before this field existed.
      */
     private String parserName;
 
     /**
      * Version of the parser that produced this report — the constant
-     * {@code ParserEnvironment.PARSER_VERSION} ("1.7.0") on reports written by
-     * this application version, or {@code "Unknown"} on reports written before
-     * this field existed.
+     * {@code ParserInfoExtractor.PARSER_VERSION} ("1.7.0") on reports written
+     * by this application version, or {@code "Unknown"} on reports written
+     * before this field existed.
      */
     private String parserVersion;
 
     /**
-     * Display name of the log format the parser supports — the constant
-     * {@code ParserEnvironment.LOG_FORMAT} ("HotSpot LogCompilation") on
-     * reports written by this application version, or {@code "Unknown"} on
-     * reports written before this field existed.
+     * Display name of the log format actually used to parse this log
+     * ("HotSpot LogCompilation" — the format is selected per request via the
+     * {@code logFormat} upload field and defaults to HotSpot), or
+     * {@code "Unknown"} on reports written before this field existed.
      */
     private String logFormat;
 
@@ -286,6 +286,7 @@ public class ParserInfo implements Serializable {
      * </ul>
      * Keep this in sync when adding further fields.
      */
+    @Serial
     private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
         in.defaultReadObject();
         if (modelClasses == null) modelClasses = new ArrayList<>();

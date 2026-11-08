@@ -4,15 +4,33 @@ import com.observe.domain.analysis.report.ParserInfoExtractor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("ParserInfoExtractor classpath parsing")
+@DisplayName("ParserInfoExtractor classpath parsing and parser metadata")
 class ParserInfoExtractorTest {
 
     private static final String WINDOWS_CLASSPATH =
         "C:\\app\\application.jar;C:\\Program Files\\app\\lib\\dependency.jar;D:\\data\\classes";
+
+    @Test
+    @DisplayName("PARSER_VERSION matches the jitwatch dependency version declared in pom.xml")
+    void test_parser_version_matches_the_jitwatch_dependency_version() throws IOException {
+        String pom = Files.readString(Path.of("pom.xml"));
+
+        Matcher matcher = Pattern.compile("<jitwatch\\.version>([^<]+)</jitwatch\\.version>").matcher(pom);
+        assertThat(matcher.find()).as("a <jitwatch.version> property in pom.xml").isTrue();
+
+        assertThat(ParserInfoExtractor.PARSER_VERSION)
+            .as("ParserInfoExtractor.PARSER_VERSION must match the jitwatch.version property in pom.xml")
+            .isEqualTo(matcher.group(1).trim());
+    }
 
     @Test
     @DisplayName("a Windows classpath keeps spaces and splits on semicolons on any platform")
