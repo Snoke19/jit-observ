@@ -56,9 +56,11 @@ mvn -q -DskipTests compile
     up under `jdkHome` (or the server's `java.home`) and added to the source
     locations when found.
   - `jdkHome` — omitted means the server's `java.home`.
-    Configuration gaps never fail the parse: they are recorded per session on
-    `ParserInfo.configurationWarnings` (kept separate from the JITWatch
-    diagnostics) and drive the session's WARN status.
+    Configuration problems never fail the parse: they are recorded per
+    session on `ParserInfo.configurationWarnings` (kept separate from the
+    JITWatch diagnostics) and drive the session's WARN status. Current
+    warnings: no class locations configured, or JDK sources requested but
+    not resolvable — sources that were simply not requested warn nothing.
 - JITWatch 1.7 keeps parser state in static fields, so
   `SessionAnalysis.parse` is `synchronized`: parsing is serialized
   process-wide. Do not parallelize upload parsing.

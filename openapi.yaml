@@ -1040,9 +1040,11 @@ components:
             Server-side source locations configured for this parse via the
             request's sourceLocations field, plus the JDK src.zip when the
             optional JDK-source enrichment found one. Empty when none were
-            configured - source viewing is unavailable, which is a missing
-            optional configuration, not a parse failure. Empty on reports
-            written by an earlier application version.
+            configured - source viewing is simply unavailable, which is not a
+            parse failure and does not warn on its own: source lookup is
+            opt-in. Only when JDK sources were requested but could not be
+            resolved does a warning appear on configurationWarnings. Empty on
+            reports written by an earlier application version.
         configurationWarnings:
           type: array
           items: { type: string }

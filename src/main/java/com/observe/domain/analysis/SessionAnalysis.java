@@ -108,10 +108,12 @@ public final class SessionAnalysis {
     /**
      * Combines everything that warrants a WARN status, read exclusively from
      * the finished {@link ParserInfo} so the status always agrees with the
-     * diagnostics the report exposes: the configuration warnings (missing
-     * optional class/source configuration), the hidden-class warning and the
-     * count of the parser's non-fatal diagnostic entries. Message text is
-     * never inspected to classify severity.
+     * diagnostics the report exposes: the configuration warnings — currently
+     * no class locations configured, or JDK sources requested but not
+     * resolvable —, the hidden-class warning and the count of the parser's
+     * non-fatal diagnostic entries. Merely unrequested source locations do
+     * not warn: source lookup is opt-in. Message text is never inspected to
+     * classify severity.
      */
     private static String computeWarning(ParserInfo info) {
         Set<String> warnings = new LinkedHashSet<>(info.getConfigurationWarnings());

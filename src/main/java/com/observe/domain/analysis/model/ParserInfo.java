@@ -252,8 +252,10 @@ public class ParserInfo implements Serializable {
      * {@code sourceLocations} field plus the JDK {@code src.zip}, when the
      * optional JDK-source enrichment found one
      * ({@code SessionParserConfigurer.ResolvedLocations.sourceLocations()}).
-     * Empty when none were configured — source viewing is unavailable, which
-     * is a missing optional configuration, not a parse failure.
+     * Empty when none were configured — source viewing is simply unavailable,
+     * which is not a parse failure and does not warn on its own: source lookup
+     * is opt-in. Only when JDK sources were requested but could not be
+     * resolved does a warning appear on {@link #configurationWarnings}.
      */
     private List<String> configuredSourceLocations = new ArrayList<>();
 
