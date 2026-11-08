@@ -71,7 +71,7 @@ public final class AnalysisPropertiesConfiguration {
     }
 
     public boolean isIncludeJdkSources() {
-        return configuration.getBoolean("includeJdkSources", false);
+        return configuration.getBoolean("includeJdkSources", true);
     }
 
     public String getJdkHome() {

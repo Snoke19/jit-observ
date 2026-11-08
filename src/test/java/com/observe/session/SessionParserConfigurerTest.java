@@ -12,9 +12,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,12 +36,17 @@ class SessionParserConfigurerTest {
     Path tempDir;
 
     @Test
-    void shouldUseEmptyLocationsWhenConfigurationIsEmpty() throws SessionParseException, IOException {
+    void shouldUseEmptyLocationsWhenNoLocationsAreConfigured() throws SessionParseException, IOException {
         when(parser.getConfig()).thenReturn(jitWatchConfig);
 
         Path logFile = createLogFile();
 
-        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, AnalysisPropertiesConfiguration.empty());
+        // Explicit includeJdkSources=false keeps this independent of the
+        // running JVM's java.home (the missing-property default is true).
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+            List.of(), List.of(), null, null, false, null);
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
 
         assertThat(result.classLocations()).isEmpty();
         assertThat(result.sourceLocations()).isEmpty();
@@ -163,7 +171,15 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
         Path lib = Files.createDirectory(jdkHome.resolve("lib"));
-        Path sourceArchive = Files.createFile(lib.resolve("src.zip"));
+        Path sourceArchive = lib.resolve("src.zip");
+        // A real, valid ZIP archive with one harmless entry, not just an empty
+        // file — ZipOutputStream produces a readable archive on close.
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(sourceArchive))) {
+            zip.putNextEntry(new ZipEntry("java/lang/Object.java"));
+            zip.write("package java.lang;\n".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        assertThat(Files.size(sourceArchive)).isPositive();
 
         Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
@@ -288,12 +304,15 @@ class SessionParserConfigurerTest {
     }
 
     @Test
-    void shouldThrowWhenJdkHomeDoesNotExist() throws IOException {
+    void shouldWarnInsteadOfFailingWhenConfiguredJdkHomeDoesNotExist() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
         Path logFile = createLogFile();
         Path missingJdk = tempDir.resolve("missing-jdk");
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
         AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
-            List.of(),
+            List.of(classes.toString()),
             List.of(),
             null,
             null,
@@ -301,9 +320,129 @@ class SessionParserConfigurerTest {
             missingJdk.toString()
         );
 
-        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, logFile, configuration))
-            .isInstanceOf(SessionParseException.class)
-            .hasMessageContaining("JDK home is not a readable directory");
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.sourceLocations()).isEmpty();
+        assertThat(result.warnings())
+            .anySatisfy(warning -> assertThat(warning)
+                .contains("JDK sources requested")
+                .contains("not a readable directory")
+                .contains(missingJdk.toString()));
+    }
+
+    @Test
+    void shouldWarnInsteadOfFailingWhenConfiguredJdkHomeIsNotADirectory() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path invalidJdkHome = Files.createFile(tempDir.resolve("invalid-jdk-home.txt"));
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+            List.of(classes.toString()),
+            List.of(),
+            null,
+            null,
+            true,
+            invalidJdkHome.toString()
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.sourceLocations()).isEmpty();
+        assertThat(result.warnings())
+            .anySatisfy(warning -> assertThat(warning)
+                .contains("JDK sources requested")
+                .contains("not a readable directory"));
+    }
+
+    @Test
+    void shouldWarnInsteadOfFailingWhenConfiguredJdkHomeIsNotAValidPath() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        // A NUL character is illegal in paths on Windows and Unix alike, so
+        // Path.of(...) throws InvalidPathException on every OS.
+        String malformedJdkHome = "jdk" + '\u0000' + "home";
+
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+            List.of(classes.toString()),
+            List.of(),
+            null,
+            null,
+            true,
+            malformedJdkHome
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.sourceLocations()).isEmpty();
+        assertThat(result.warnings())
+            .anySatisfy(warning -> assertThat(warning)
+                .contains("JDK sources requested")
+                .contains("not a valid path")
+                .contains(malformedJdkHome));
+    }
+
+    @Test
+    void shouldNotInspectJdkHomeWhenJdkSourcesAreNotRequested() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path missingJdk = tempDir.resolve("missing-jdk");
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+            List.of(classes.toString()),
+            List.of(),
+            null,
+            null,
+            false,
+            missingJdk.toString()
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.sourceLocations()).isEmpty();
+        assertThat(result.classLocations()).containsExactly(classes.toString());
+        assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void shouldUseRunningJvmHomeWhenJdkHomeIsBlank() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+            List.of(classes.toString()),
+            List.of(),
+            null,
+            null,
+            true,
+            null
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        // Environment-dependent outcome, both of which are valid: the running
+        // JVM's java.home either yields a readable src.zip or a descriptive
+        // warning — it must never fail the configuration.
+        if (result.sourceLocations().isEmpty()) {
+            assertThat(result.warnings()).anySatisfy(
+                warning -> assertThat(warning).contains("no readable src.zip was found"));
+        } else {
+            assertThat(result.sourceLocations()).allSatisfy(
+                location -> assertThat(location).endsWith("src.zip"));
+        }
+    }
+
+    @Test
+    void missingIncludeJdkSourcesPropertyDefaultsToTrue() {
+        assertThat(AnalysisPropertiesConfiguration.empty().isIncludeJdkSources()).isTrue();
     }
 
     @Test
@@ -413,7 +552,12 @@ class SessionParserConfigurerTest {
 
         Path logFile = createLogFile();
 
-        SessionParserConfigurer.configure(parser, logFile, AnalysisPropertiesConfiguration.empty());
+        // Explicit includeJdkSources=false keeps this independent of the
+        // running JVM's java.home (the missing-property default is true).
+        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+            List.of(), List.of(), null, null, false, null);
+
+        SessionParserConfigurer.configure(parser, logFile, configuration);
 
         verify(jitWatchConfig).setClassLocations(List.of());
         verify(jitWatchConfig).setSourceLocations(List.of());

@@ -448,22 +448,25 @@ paths:
                     sessionName: hotspot.log
                     parserInfo:
                       logFile: hotspot.log
-                      vmCommand: null
+                      mainClass: com.example.Main
+                      vmVersion: null
+                      parserName: JITWatch
+                      parserVersion: '1.7.0'
+                      logFormat: HotSpot LogCompilation
                       jdkMajorVersion: 17
                       baseTimestamp: 0
-                      locatedClasses: [ ]
-                      modelParseErrors: [ ]
-                      hasParseError: false
-                      hiddenClassWarningNeeded: false
-                      hiddenClassWarning: ''
-                      classLocations: [ ]
-                      parseErrors: [ ]
-                      logMessages: [ ]
+                      parseCompleted: true
                       headerLines: 0
                       classLoaderLines: 0
                       compilationLines: 0
                       assemblyLines: 0
-                      header: [ ]
+                      classLocations: [ ]
+                      modelClasses: [ ]
+                      hasParseError: false
+                      hiddenClassWarningNeeded: false
+                      hiddenClassWarning: ''
+                      parseErrors: [ ]
+                      logMessages: [ ]
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -683,54 +686,122 @@ components:
           description: Display name of the session.
         parserInfo:
           $ref: '#/components/schemas/ParserInfo'
-    HeaderLine:
-      type: object
-      description: >
-        Mirrors the HeaderLine record (lineNumber, line). lineNumber is
-        JITWatch's 0-based parser line index; the HotSpot splitter skips blank
-        lines, so it is not necessarily the physical file line. line is the
-        retained text without a line terminator.
-      required: [ lineNumber, line ]
-      properties:
-        lineNumber: { type: integer, format: int64 }
-        line:
-          type: string
-          nullable: true
-          description: Null only when JITWatch retained no text for the line.
     ParserInfo:
       type: object
-      description: Mirrors com.observe.analysis.model.ParserInfo (all fields always present; strings/lists as below).
+      description: >
+        Mirrors com.observe.domain.analysis.model.ParserInfo (all fields always
+        present; strings/lists as below). General information about the parsed
+        log: log metadata, JVM metadata, classpath overview, parsing
+        diagnostics, log statistics and parser environment. Carries no
+        compilation-, inlining-, code-cache-, timeline- or assembly-level data.
+        Raw header lines are never returned: the header contains the producer's
+        JVM arguments, system properties and filesystem paths.
       required:
-        [ logFile, vmCommand, jdkMajorVersion, baseTimestamp, locatedClasses,
-          modelParseErrors, hasParseError, hiddenClassWarningNeeded,
-          hiddenClassWarning, classLocations, parseErrors, logMessages,
-          headerLines, classLoaderLines, compilationLines, assemblyLines, header ]
+        [ logFile, mainClass, vmVersion, parserName, parserVersion, logFormat,
+          jdkMajorVersion, baseTimestamp, parseCompleted, headerLines,
+          classLoaderLines, compilationLines, assemblyLines, classLocations,
+          modelClasses, hasParseError, hiddenClassWarningNeeded,
+          hiddenClassWarning, parseErrors, logMessages ]
       properties:
         logFile:
           type: string
           nullable: true
           description: Parsed log filename; null when unknown.
-        vmCommand:
+        mainClass:
           type: string
           nullable: true
-          description: Reconstructed java command line; null when the header has none.
+          description: >
+            Main class / launcher target recorded in the log header's
+            <vm_arguments><command> element. This is not the full java command
+            line; JVM arguments are never exposed. Null when the header has no
+            <command> element (e.g. trimmed or hand-made logs).
+        vmVersion:
+          type: string
+          nullable: true
+          description: >
+            <release> text from the header's <vm_version> block (the exact JVM
+            build that produced the log, e.g. '27.0.1.0.3+1-2'); null when the
+            header carries no release.
+        parserName:
+          type: string
+          description: >
+            Name of the parser that produced this report ("JITWatch"), or
+            "Unknown" on reports written by an earlier application version that
+            did not record parser metadata yet.
+        parserVersion:
+          type: string
+          description: >
+            Version of the parser that produced this report ("1.7.0"), or
+            "Unknown" on reports written by an earlier application version that
+            did not record parser metadata yet.
+        logFormat:
+          type: string
+          description: >
+            Log format the parser supports ("HotSpot LogCompilation"), or
+            "Unknown" on reports written by an earlier application version that
+            did not record parser metadata yet.
         jdkMajorVersion:
           type: integer
           description: JDK major version (8, 11, 17, ...); 0 when the log carries none.
         baseTimestamp:
           type: integer
           format: int64
-          description: Log wall-clock start, seconds since epoch (hotspot_log time_ms / 1000); 0 when absent.
-        locatedClasses:
+          description: Log wall-clock start in epoch milliseconds, taken from the hotspot_log time_ms attribute; 0 when absent. Event stamps are relative to this moment.
+        parseCompleted:
+          type: boolean
+          description: >
+            True when the model contains the log's <hotspot_log_done> tag - the
+            marker the JVM writes at the end of a complete log. False means the
+            marker is absent, which may indicate a truncated log but is not
+            proof of truncation (other reasons the marker was never written
+            exist). It does NOT imply hasParseError: a truncated log can still
+            parse cleanly up to the truncation. The two flags are independent.
+        headerLines:
+          type: integer
+          description: >
+            Count of header lines retained by the parser (the preamble from the
+            XML declaration to the <tty> tag, including the <vm_version> and
+            <vm_arguments> blocks). Only the count is returned; the lines
+            themselves are never exposed.
+        classLoaderLines:
+          type: integer
+          description: >
+            Count of class-loading records found in the log. Zero is normal on
+            JDK 9+ logs (-XX:+TraceClassLoading no longer exists) and is not a
+            parse problem.
+        compilationLines:
+          type: integer
+          description: Count of lines in JITWatch's compilation category; not a count of compilations.
+        assemblyLines:
+          type: integer
+          description: Count of lines in JITWatch's assembly category; not a count of decoded instructions.
+        classLocations:
           type: array
           items: { type: string }
           description: >
-            Sorted fully-qualified names of classes JITWatch resolved and loaded while parsing,
-            including the default package. These are class names, not file or JAR locations.
-        modelParseErrors:
+            Classpath locations originating from the producer-side JVM/log.
+            Entries may be absolute or relative paths; absolute entries can
+            reveal details of the producer's filesystem and environment
+            (usernames, directory layout), so removing the raw header from the
+            API does not remove every filesystem path from the response. The
+            values are not verified to exist on the analysis server and never
+            include server-configured locations. Two sources: (1) locations
+            JITWatch parsed from the log's [Loaded <class> from <url>] lines
+            (URL-decoded; only logs that recorded class loading have these) -
+            JITWatch deduplicates these and returns them alphabetically
+            sorted; or (2) when those are empty, the java.class.path property
+            read from the header's <properties> block - this fallback preserves
+            the java.class.path source order, trims surrounding whitespace,
+            drops blank entries and '.', and skips duplicates keeping the
+            first occurrence.
+        modelClasses:
           type: array
           items: { type: string }
-          description: Always empty in JITWatch 1.7.0; its model exposes no parse-error list.
+          description: >
+            Sorted fully-qualified names of every class JITWatch registered in
+            its model while parsing, including the default package. Registration
+            does not imply bytecode was found for the class. These are class
+            names, not file or JAR locations.
         hasParseError:
           type: boolean
           description: True when the log did not parse cleanly; expect parseErrors entries.
@@ -739,14 +810,6 @@ components:
           type: string
           nullable: true
           description: Warning text when hiddenClassWarningNeeded; null when JITWatch does not expose the message.
-        classLocations:
-          type: array
-          items: { type: string }
-          description: >
-            Producer-side classpath entries (paths are not verified on the analysis server).
-            Taken from parsed class-loader lines; when the log has none, entries are read from
-            the header java.class.path with surrounding whitespace trimmed, empty entries and
-            '.' dropped, and duplicates skipped.
         parseErrors:
           type: array
           items: { type: string }
@@ -755,15 +818,6 @@ components:
           type: array
           items: { type: string }
           description: ILogListener entries (e.g. 'No compiler thread set'); empty when none.
-        headerLines: { type: integer, description: Count of lines in header (header.size()); includes XML header content, not only the preamble. }
-        classLoaderLines: { type: integer, description: Count of lines JITWatch classified as class-loader output. }
-        compilationLines: { type: integer, description: Count of lines in JITWatch's compilation category; not a count of compilations. }
-        assemblyLines: { type: integer, description: Count of lines in JITWatch's assembly category; not a count of decoded instructions. }
-        header:
-          type: array
-          description: Header lines with positions; headerLines is the count of this list.
-          items:
-            $ref: '#/components/schemas/HeaderLine'
     Error:
       type: object
       description: >

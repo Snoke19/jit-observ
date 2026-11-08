@@ -12,6 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -34,6 +35,49 @@ class ApiIntegrationTest {
         <vm_version>
         <name>OpenJDK 64-Bit Server VM</name>
         </vm_version>
+        </hotspot_log>
+        """;
+
+    /**
+     * A complete, realistic log shaped like real JVM output (multi-line
+     * <vm_version> children — the single-line shape mis-nests in JITWatch 1.7.0),
+     * with deliberately sensitive producer-side content in <args> and
+     * <properties> that must never reach the API response.
+     */
+    private static final String FULL_LOG = """
+        <?xml version='1.0' encoding='UTF-8'?>
+        <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+        <vm_version>
+        <name>
+        OpenJDK 64-Bit Server VM
+        </name>
+        <release>
+        27.0.1.0.3+1-2
+        </release>
+        <info>
+        OpenJDK 64-Bit Server VM (27.0.1.0.3+1-2) for windows-amd64 JRE (27.0.1.0.3+1-2), built on 2026-10-24T00:09:05Z
+        </info>
+        </vm_version>
+        <vm_arguments>
+        <args>
+        -XX:+UnlockDiagnosticVMOptions -XX:+LogCompilation -Ddb.password=hunter2 -javaagent:C:/Users/somebody/agent.jar
+        </args>
+        <command>
+        com.observe.demo.Test
+        </command>
+        <launcher>
+        SUN_STANDARD
+        </launcher>
+        <properties>
+        sun.boot.library.path=C:/Users/somebody/jdk/bin
+        java.class.path=target/classes;target/classes;.;libs/dep.jar
+        db.token=letmein
+        </properties>
+        </vm_arguments>
+        <tty>
+        [Loaded com.example.Foo from file:/C:/app/classes/]
+        </tty>
+        <hotspot_log_done method_count='0' stamps='0.10'/>
         </hotspot_log>
         """;
 
@@ -373,8 +417,87 @@ class ApiIntegrationTest {
         assertThat(parser.get("logFile").asText()).doesNotContain("\\").doesNotContain("/");
         assertThat(parser.get("jdkMajorVersion").asInt()).isZero();
         assertThat(parser.get("headerLines").asInt()).isPositive();
-        assertThat(parser.get("header").isArray()).isTrue();
-        assertThat(parser.size()).isEqualTo(17);
+        assertThat(parser.get("parserName").asText()).isEqualTo("JITWatch");
+        assertThat(parser.get("parserVersion").asText()).isEqualTo("1.7.0");
+        assertThat(parser.get("logFormat").asText()).isEqualTo("HotSpot LogCompilation");
+        assertThat(parser.get("hasParseError").isBoolean()).isTrue();
+        assertThat(parser.get("parseCompleted").isBoolean()).isTrue();
+        assertThat(parser.get("hiddenClassWarningNeeded").isBoolean()).isTrue();
+        for (String listField : new String[]{"classLocations", "modelClasses", "parseErrors", "logMessages"}) {
+            assertThat(parser.get(listField).isArray()).as(listField).isTrue();
+        }
+        assertThat(parser.get("mainClass").isNull()).isTrue();
+        assertThat(parser.get("vmVersion").isNull()).isTrue();
+        assertThat(parser.has("header")).as("raw header lines are not exposed").isFalse();
+        assertThat(parser.size()).isEqualTo(20);
+    }
+
+    @Test
+    @DisplayName("parser-info carries the general contract fields and no sensitive header content")
+    void test_parser_info_contract_and_no_sensitive_header_data() throws Exception {
+        String workspaceId = createWorkspace("parser-info-" + UUID.randomUUID());
+        String sessionId = createSessionAndUpload(workspaceId, FULL_LOG.getBytes(StandardCharsets.UTF_8), "hotspot.log", "test");
+
+        HttpResponse<String> resp = get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info");
+        assertThat(resp.statusCode()).isEqualTo(200);
+        String body = resp.body();
+        JsonNode parser = jsonBody(resp).get("parserInfo");
+
+        // General contract fields, populated from the log header.
+        assertThat(parser.get("mainClass").asText()).isEqualTo("com.observe.demo.Test");
+        assertThat(parser.get("vmVersion").asText()).isEqualTo("27.0.1.0.3+1-2");
+        assertThat(parser.get("jdkMajorVersion").asInt()).isEqualTo(27);
+        assertThat(parser.get("baseTimestamp").asLong()).isEqualTo(1791305269617L);
+        assertThat(parser.get("parseCompleted").asBoolean()).isTrue();
+        assertThat(parser.get("hasParseError").asBoolean()).isFalse();
+        assertThat(parser.get("classLoaderLines").asInt()).isEqualTo(1);
+        assertThat(parser.get("classLocations").toString()).contains("/C:/app/classes/");
+
+        // Sensitive producer-side data from <args> and <properties> is not in the response.
+        assertThat(body).doesNotContain("hunter2");
+        assertThat(body).doesNotContain("letmein");
+        assertThat(body).doesNotContain("sun.boot.library.path");
+        assertThat(body).doesNotContain("java.class.path=target");
+        assertThat(body).doesNotContain("-javaagent");
+        assertThat(body).doesNotContain("-XX:+LogCompilation");
+        assertThat(body).doesNotContain("somebody");
+        assertThat(body).doesNotContain("hotspot_log_done");
+    }
+
+    @Test
+    @DisplayName("a legacy report serves normalized parser metadata matching the contract")
+    void test_legacy_report_parser_metadata_is_normalized() throws Exception {
+        String workspaceId = createWorkspace("legacy-" + UUID.randomUUID());
+        String sessionId = createSessionAndUpload(workspaceId, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "hotspot.log", "legacy");
+
+        // Replace the freshly written report with the pre-refactor fixture
+        // (serialized by the model that still had vmCommand/locatedClasses/
+        // modelParseErrors/header), then read it back through the API.
+        Path reportFile = storeRoot.resolve(sessionId).resolve("report.ser");
+        assertThat(reportFile).exists();
+        try (InputStream legacy = getClass().getResourceAsStream("/legacy/v1-parser-info-report.ser")) {
+            assertThat(legacy).as("legacy fixture on the test classpath").isNotNull();
+            Files.write(reportFile, legacy.readAllBytes());
+        }
+
+        HttpResponse<String> resp = get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info");
+        assertThat(resp.statusCode()).isEqualTo(200);
+        JsonNode parser = jsonBody(resp).get("parserInfo");
+
+        // Fields required non-null by the OpenAPI contract are normalized, not null.
+        assertThat(parser.get("parserName").asText()).isEqualTo("Unknown");
+        assertThat(parser.get("parserVersion").asText()).isEqualTo("Unknown");
+        assertThat(parser.get("logFormat").asText()).isEqualTo("Unknown");
+        assertThat(parser.get("parserName").isNull()).isFalse();
+        assertThat(parser.get("parserVersion").isNull()).isFalse();
+        assertThat(parser.get("logFormat").isNull()).isFalse();
+
+        // Preserved legacy values keep their meaning; nullable fields stay nullable.
+        assertThat(parser.get("baseTimestamp").asLong()).isEqualTo(1728211200000L);
+        assertThat(parser.get("classLocations").toString()).contains("/app/app.jar");
+        assertThat(parser.get("mainClass").isNull()).isTrue();
+        assertThat(parser.get("vmVersion").isNull()).isTrue();
+        assertThat(parser.has("header")).as("raw header lines are not exposed").isFalse();
     }
 
     @Test

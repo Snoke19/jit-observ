@@ -63,19 +63,22 @@ public final class SessionParserConfigurer {
         }
 
         if (configuration.isIncludeJdkSources()) {
+            // Optional enrichment: a broken JDK home or a missing src.zip must
+            // not prevent a valid log from being parsed — warn instead.
             String home = specified(configuration.getJdkHome()) ? configuration.getJdkHome() : System.getProperty("java.home");
 
-            Path jdkHome = resolve(home, projectDirectory, "JDK home");
-            requireDirectory(jdkHome, "JDK home");
+            Path jdkHome = resolveJdkHome(home, projectDirectory, warnings);
 
-            Path archive = findJdkSourceZip(jdkHome);
+            if (jdkHome != null) {
+                Path archive = findJdkSourceZip(jdkHome);
 
-            if (archive == null) {
-                warnings.add("JDK sources requested, but no readable src.zip was found under " + jdkHome
-                    + ". JDK source viewing is unavailable unless sources are supplied separately."
-                );
-            } else {
-                sources.add(archive.toString());
+                if (archive == null) {
+                    warnings.add("JDK sources requested, but no readable src.zip was found under " + jdkHome
+                        + ". JDK source viewing is unavailable unless sources are supplied separately."
+                    );
+                } else {
+                    sources.add(archive.toString());
+                }
             }
         }
 
@@ -130,6 +133,33 @@ public final class SessionParserConfigurer {
         if (!Files.isDirectory(path) || !Files.isReadable(path)) {
             throw new SessionParseException(label + " is not a readable directory: " + path);
         }
+    }
+
+    /**
+     * Resolves the JDK home for the optional source enrichment, recording a
+     * descriptive warning and returning null instead of failing when the home
+     * is not a valid, readable directory. Relative values resolve against the
+     * project directory, like every other configured location.
+     *
+     * @return the resolved JDK home, or null when it is unusable (warning added)
+     */
+    private static Path resolveJdkHome(String home, Path base, List<String> warnings) {
+        final String remedy = ". JDK source viewing is unavailable unless sources are supplied separately.";
+
+        Path resolved;
+        try {
+            resolved = base.resolve(Path.of(home)).toAbsolutePath().normalize();
+        } catch (InvalidPathException e) {
+            warnings.add("JDK sources requested, but the JDK home '" + home + "' is not a valid path" + remedy);
+            return null;
+        }
+
+        if (!Files.isDirectory(resolved) || !Files.isReadable(resolved)) {
+            warnings.add("JDK sources requested, but the JDK home is not a readable directory: " + resolved + remedy);
+            return null;
+        }
+
+        return resolved;
     }
 
     private static boolean specified(String value) {
