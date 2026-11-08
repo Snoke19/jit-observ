@@ -434,13 +434,20 @@ paths:
         session and upload the log again.
       responses:
         '200':
-          description: The persisted parser report with session metadata
+          description: >
+            The persisted parser report with session metadata. Every
+            ParserInfo field is always present; the examples show the three
+            shapes a client will encounter: a clean report of a complete log, a
+            report with parser/configuration diagnostics (session status WARN),
+            and a report written by an earlier application version whose parser
+            metadata was normalized to "Unknown" on read.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/SessionParseInfo'
               examples:
                 basic:
+                  summary: Clean parse of a complete, realistic log
                   value:
                     sessionId: 22222222-2222-2222-2222-222222222222
                     state: DONE
@@ -448,25 +455,87 @@ paths:
                     sessionName: hotspot.log
                     parserInfo:
                       logFile: hotspot.log
-                      mainClass: com.example.Main
-                      vmVersion: null
+                      mainClass: com.observe.demo.Test
+                      vmVersion: '27.0.1.0.3+1-2'
                       parserName: JITWatch
                       parserVersion: '1.7.0'
                       logFormat: HotSpot LogCompilation
-                      jdkMajorVersion: 17
-                      baseTimestamp: 0
+                      jdkMajorVersion: 27
+                      baseTimestamp: 1791305269617
                       parseCompleted: true
-                      headerLines: 0
-                      classLoaderLines: 0
-                      compilationLines: 0
+                      headerLines: 23
+                      classLoaderLines: 1
+                      compilationLines: 2
                       assemblyLines: 0
-                      classLocations: [ ]
-                      modelClasses: [ ]
+                      classLocations: [ '/C:/app/classes/' ]
+                      modelClasses: [ 'com.example.Foo' ]
                       hasParseError: false
                       hiddenClassWarningNeeded: false
                       hiddenClassWarning: ''
                       parseErrors: [ ]
                       logMessages: [ ]
+                withDiagnostics:
+                  summary: Truncated-marker and hidden-class diagnostics (status WARN)
+                  value:
+                    sessionId: 22222222-2222-2222-2222-222222222222
+                    state: DONE
+                    status: WARN
+                    sessionName: my-session
+                    parserInfo:
+                      logFile: hotspot.log
+                      mainClass: com.observe.demo.Test
+                      vmVersion: '21.0.5+11-LTS'
+                      parserName: JITWatch
+                      parserVersion: '1.7.0'
+                      logFormat: HotSpot LogCompilation
+                      jdkMajorVersion: 21
+                      baseTimestamp: 1762357210000
+                      parseCompleted: false
+                      headerLines: 25
+                      classLoaderLines: 0
+                      compilationLines: 4
+                      assemblyLines: 118
+                      classLocations: [ 'target/classes', 'libs/dep.jar' ]
+                      modelClasses: [ 'com.example.Bar' ]
+                      hasParseError: false
+                      hiddenClassWarningNeeded: true
+                      hiddenClassWarning: >-
+                        Lambda proxy classes (JDK 21, hidden-class backed) could
+                        not be located; rerun with
+                        -Djdk.invoke.LambdaMetafactory.dumpProxyClassFiles and
+                        make the dump directory available to the analyzer.
+                      parseErrors: [ ]
+                      logMessages:
+                        - 'ERR: Hidden/dynamic class files could not be located; see parse log for details.'
+                        - 'ERR: Missing Compiler attribute <nmethod compile_id=''7'' compile_kind=''cnt'' .../>'
+                legacyReport:
+                  summary: Report written by an earlier application version
+                  value:
+                    sessionId: 22222222-2222-2222-2222-222222222222
+                    state: DONE
+                    status: OK
+                    sessionName: hotspot.log
+                    parserInfo:
+                      logFile: hotspot.log
+                      mainClass: null
+                      vmVersion: null
+                      parserName: Unknown
+                      parserVersion: Unknown
+                      logFormat: Unknown
+                      jdkMajorVersion: 17
+                      baseTimestamp: 1728211200000
+                      parseCompleted: false
+                      headerLines: 2
+                      classLoaderLines: 5
+                      compilationLines: 7
+                      assemblyLines: 11
+                      classLocations: [ '/app/app.jar' ]
+                      modelClasses: [ ]
+                      hasParseError: false
+                      hiddenClassWarningNeeded: false
+                      hiddenClassWarning: ''
+                      parseErrors: [ 'old: parse error' ]
+                      logMessages: [ 'No compiler thread set' ]
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
