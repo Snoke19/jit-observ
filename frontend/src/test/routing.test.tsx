@@ -1,0 +1,834 @@
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {BrowserRouter, MemoryRouter, useLocation, useNavigate} from 'react-router';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import type {ParserInfo, Session, SessionParseInfo, SessionSummary, WorkspaceSummary,} from '@/lib/api';
+import App from '../app/App.tsx';
+
+const fetchMock = vi.fn();
+
+function jsonResponse(data: unknown, status = 200): Response {
+    return new Response(JSON.stringify(data), {
+        status,
+        headers: {'Content-Type': 'application/json'},
+    });
+}
+
+const alpha: WorkspaceSummary = {
+    id: 'ws-1',
+    name: 'alpha',
+    description: 'first workspace',
+    createdAt: '2026-10-06T10:00:00Z',
+    sessionCount: 2,
+};
+
+const beta: WorkspaceSummary = {
+    id: 'ws-2',
+    name: 'beta',
+    description: 'second workspace',
+    createdAt: '2026-10-06T11:00:00Z',
+    sessionCount: 1,
+};
+
+function seedSession(overrides: Partial<SessionSummary> = {}): SessionSummary {
+    return {
+        id: 'sess-1',
+        name: 'session-one',
+        state: 'DONE',
+        status: 'OK',
+        ...overrides,
+    };
+}
+
+const alphaSession = seedSession();
+const betaSession = seedSession({id: 'sess-2', name: 'session-two'});
+
+function seedCreatedSession(overrides: Partial<Session> = {}): Session {
+    return {
+        id: 'sess-new',
+        name: 'fresh-run',
+        workspaceId: 'ws-1',
+        state: 'DONE',
+        status: 'OK',
+        createdAt: '2026-10-06T12:00:00Z',
+        reportSize: 4096,
+        done: true,
+        ...overrides,
+    };
+}
+
+function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const url = String(input);
+    if (url.endsWith('/api/workspaces') && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({
+            id: 'ws-1',
+            name: 'alpha-recreated',
+            description: null,
+            createdAt: '2026-10-06T13:00:00Z',
+            sessionCount: 0,
+        }, 201));
+    }
+    if (url.endsWith('/api/workspaces')) {
+        return Promise.resolve(jsonResponse([alpha, beta]));
+    }
+    if (url.endsWith('/api/workspaces/ws-1/sessions') && init?.method === 'POST') {
+        // Create-and-upload parses synchronously: the response is a DONE session.
+        return Promise.resolve(jsonResponse(seedCreatedSession(), 201));
+    }
+    if (url.endsWith('/api/workspaces/ws-1/sessions')) {
+        return Promise.resolve(jsonResponse([alphaSession]));
+    }
+    if (url.endsWith('/api/workspaces/ws-2/sessions')) {
+        return Promise.resolve(jsonResponse([betaSession]));
+    }
+    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/parser-info')) {
+        return Promise.resolve(jsonResponse(seedSessionParseInfo({
+            sessionId: 'sess-1',
+            sessionName: 'session-one',
+        })));
+    }
+    if (url.endsWith('/workspaces/ws-2/sessions/sess-2/parser-info')) {
+        return Promise.resolve(jsonResponse(seedSessionParseInfo({
+            sessionId: 'sess-2',
+            sessionName: 'session-two',
+        })));
+    }
+    if (url.endsWith('/parser-info')) {
+        // The workbench only calls parser-info; it reports unknown or foreign
+        // sessions itself.
+        return Promise.resolve(
+            jsonResponse({code: 'SESSION_NOT_FOUND', message: 'session not found'}, 404),
+        );
+    }
+    return Promise.resolve(
+        jsonResponse({code: 'WORKSPACE_NOT_FOUND', message: 'workspace not found'}, 404),
+    );
+}
+
+function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
+    return {
+        logFile: 'hotspot.log',
+        mainClass: 'com.observe.demo.Test',
+        vmVersion: '17.0.20.1+10-LTS',
+        parserName: 'JITWatch',
+        parserVersion: '1.7.0',
+        logFormat: 'HotSpot LogCompilation',
+        jdkMajorVersion: 21,
+        baseTimestamp: 1_700_000_000_000,
+        parseCompleted: true,
+        headerLines: 3,
+        classLoaderLines: 2,
+        compilationLines: 10,
+        assemblyLines: 40,
+        totalClassifiedLines: 55,
+        loggedClassLocations: ['/app/classes'],
+        configuredClassLocations: [],
+        configuredSourceLocations: [],
+        configurationWarnings: [],
+        modelClasses: ['example.Foo'],
+        hasParseError: false,
+        hiddenClassWarningNeeded: false,
+        hiddenClassWarning: null,
+        parseErrors: [],
+        parserWarnings: [],
+        parserMessages: [],
+        ...overrides,
+    };
+}
+
+function seedSessionParseInfo(overrides: Partial<SessionParseInfo> = {}): SessionParseInfo {
+    return {
+        sessionId: 'sess-1',
+        state: 'DONE',
+        status: 'OK',
+        sessionName: 'session-one',
+        parserInfo: seedParserInfo(),
+        ...overrides,
+    };
+}
+
+function LocationProbe() {
+    const location = useLocation();
+    return <output data-testid="pathname">{location.pathname}</output>;
+}
+
+function HistoryControls() {
+    const navigate = useNavigate();
+    return (
+        <div>
+            <button type="button" onClick={() => navigate(-1)}>history back</button>
+            <button type="button" onClick={() => navigate(1)}>history forward</button>
+        </div>
+    );
+}
+
+function NavigateButton({to, label}: { to: string; label: string }) {
+    const navigate = useNavigate();
+    return <button type="button" onClick={() => navigate(to)}>{label}</button>;
+}
+
+function renderRoute(path: string) {
+    return render(
+        <MemoryRouter initialEntries={[path]}>
+            <App/>
+            <LocationProbe/>
+            <HistoryControls/>
+        </MemoryRouter>,
+    );
+}
+
+function currentPath(): string {
+    return screen.getByTestId('pathname').textContent ?? '';
+}
+
+function requestsFor(path: string): number {
+    return fetchMock.mock.calls.filter(([url]) => String(url).endsWith(path)).length;
+}
+
+function openWorkspace(index: number) {
+    fireEvent.click(screen.getAllByRole('button', {name: 'Open Workspace'})[index]);
+}
+
+function clickBreadcrumb() {
+    fireEvent.click(
+        within(screen.getByRole('navigation')).getByRole('link', {name: /workspaces/i}),
+    );
+}
+
+beforeEach(() => {
+    fetchMock.mockImplementation(defaultFetch);
+    vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+    window.history.replaceState(null, '', '/');
+});
+
+describe('routes', () => {
+    it('redirects / to /workspaces', async () => {
+        renderRoute('/');
+
+        expect(await screen.findByText('alpha')).not.toBeNull();
+        expect(screen.getByText('beta')).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces');
+    });
+
+    it('renders the workspace list at /workspaces without a breadcrumb', async () => {
+        renderRoute('/workspaces');
+
+        expect(await screen.findByText('alpha')).not.toBeNull();
+        expect(screen.getByRole('textbox', {name: 'Filter workspaces'})).not.toBeNull();
+        expect(screen.queryByRole('navigation')).toBeNull();
+    });
+
+    it('aborts collection loading on route exit and starts fresh on re-entry', async () => {
+        let firstResolve!: (response: Response) => void;
+        let secondResolve!: (response: Response) => void;
+        fetchMock.mockImplementation((input: RequestInfo | URL) => {
+            if (String(input).endsWith('/api/workspaces')) {
+                const requestIndex = fetchMock.mock.calls.filter(([url]) =>
+                    String(url).endsWith('/api/workspaces'),
+                ).length;
+                return new Promise<Response>((resolve) => {
+                    if (requestIndex === 1) {
+                        firstResolve = resolve;
+                    } else {
+                        secondResolve = resolve;
+                    }
+                });
+            }
+            return defaultFetch(input);
+        });
+
+        render(
+            <MemoryRouter initialEntries={['/workspaces']}>
+                <App/>
+                <NavigateButton to="/does-not-exist" label="leave collection"/>
+            </MemoryRouter>,
+        );
+
+        expect(screen.getByText(/Loading Workspaces/i)).not.toBeNull();
+        const firstSignal = (fetchMock.mock.calls[0][1] as RequestInit).signal as AbortSignal;
+
+        fireEvent.click(screen.getByRole('button', {name: 'leave collection'}));
+        expect(await screen.findByText('Page not found.')).not.toBeNull();
+        expect(firstSignal.aborted).toBe(true);
+
+        fireEvent.click(screen.getByRole('button', {name: 'Back to Workspaces'}));
+        expect(screen.getByText(/Loading Workspaces/i)).not.toBeNull();
+        await waitFor(() => expect(requestsFor('/api/workspaces')).toBe(2));
+        const secondSignal = (fetchMock.mock.calls[1][1] as RequestInit).signal as AbortSignal;
+        expect(secondSignal.aborted).toBe(false);
+
+        await act(async () => {
+            secondResolve(jsonResponse([alpha]));
+        });
+        expect(await screen.findByText('alpha')).not.toBeNull();
+
+        await act(async () => {
+            firstResolve(jsonResponse([beta]));
+        });
+        expect(screen.queryByText('beta')).toBeNull();
+    });
+
+    it('navigates to the workspace sessions URL when a workspace is opened', async () => {
+        renderRoute('/workspaces');
+        await screen.findByText('alpha');
+
+        openWorkspace(0);
+
+        expect(await screen.findByText('session-one')).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions');
+        expect(
+            within(screen.getByRole('navigation')).getByText('alpha (ID: ws-1)'),
+        ).not.toBeNull();
+
+        // The session list is state/status only: no "Loaded At" column.
+        const table = screen.getByRole('table', {name: 'Sessions'});
+        for (const heading of ['Name', 'State', 'Status', 'Diagnostics', 'Actions']) {
+            expect(within(table).getByText(heading)).not.toBeNull();
+        }
+        expect(within(table).queryByText('Loaded At')).toBeNull();
+        expect(within(table).getByText('Clean compilation log parse.')).not.toBeNull();
+    });
+
+    it('loads a workspace sessions URL directly and resolves the workspace name after a fresh load', async () => {
+        renderRoute('/workspaces/ws-2/sessions');
+
+        expect(await screen.findByText('session-two')).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-2/sessions');
+        expect(requestsFor('/api/workspaces')).toBe(1);
+        expect(
+            fetchMock.mock.calls.some(([url]) => String(url).endsWith('/workspaces/ws-2/sessions')),
+        ).toBe(true);
+        expect(
+            await within(screen.getByRole('navigation')).findByText('beta (ID: ws-2)'),
+        ).not.toBeNull();
+    });
+
+    it('refetches sessions and workspaces when returning to a workspace', async () => {
+        renderRoute('/workspaces/ws-1/sessions');
+        await screen.findByText('session-one');
+        expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(1);
+
+        clickBreadcrumb();
+        await screen.findByText('alpha');
+        openWorkspace(0);
+        await screen.findByText('session-one');
+
+        await waitFor(() =>
+            expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2),
+        );
+        expect(requestsFor('/api/workspaces')).toBe(2);
+    });
+
+    it('navigates back to the workspace list from the breadcrumb', async () => {
+        renderRoute('/workspaces/ws-1/sessions');
+        await screen.findByText('session-one');
+
+        clickBreadcrumb();
+
+        expect(await screen.findByText('alpha')).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces');
+    });
+
+    it('supports browser-style back and forward navigation', async () => {
+        renderRoute('/workspaces');
+        await screen.findByText('alpha');
+        openWorkspace(0);
+        await screen.findByText('session-one');
+
+        fireEvent.click(screen.getByRole('button', {name: 'history back'}));
+        expect(await screen.findByText('alpha')).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces');
+
+        fireEvent.click(screen.getByRole('button', {name: 'history forward'}));
+        expect(await screen.findByText('session-one')).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions');
+    });
+
+    it.each([
+        '/workspaces/10feb23f-7c0f-4ab3-8649-ab976054a6f7',
+        '/invalid-path',
+        '/workspaces/123/invalid',
+        '/workspaces/123/sessions/456/invalid',
+    ])('renders the not-found page for invalid URL %s', async (path) => {
+        renderRoute(path);
+
+        expect(await screen.findByText('Page not found.')).not.toBeNull();
+        expect(currentPath()).toBe(path);
+        expect(requestsFor('/api/workspaces')).toBe(0);
+    });
+
+    it('returns to the workspace list from the not-found page', async () => {
+        renderRoute('/workspaces/ws-1');
+
+        expect(await screen.findByText('Page not found.')).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1');
+
+        fireEvent.click(screen.getByRole('button', {name: 'Back to Workspaces'}));
+        expect(await screen.findByText('alpha')).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces');
+    });
+
+    it('lets the sessions endpoint report an unknown workspace while the collection loads for the breadcrumb', async () => {
+        renderRoute('/workspaces/missing/sessions');
+
+        expect(await screen.findByText(/Failed to load sessions: workspace not found/i)).not.toBeNull();
+        expect(requestsFor('/api/workspaces')).toBe(1);
+        expect(
+            fetchMock.mock.calls.some(([url]) => String(url).endsWith('/workspaces/missing/sessions')),
+        ).toBe(true);
+    });
+
+    it('does not show sessions from a previously viewed workspace', async () => {
+        renderRoute('/workspaces/ws-1/sessions');
+        await screen.findByText('session-one');
+
+        clickBreadcrumb();
+        await screen.findByText('beta');
+        openWorkspace(1);
+
+        expect(await screen.findByText('session-two')).not.toBeNull();
+        expect(screen.queryByText('session-one')).toBeNull();
+        expect(within(screen.getByRole('navigation')).getByText(/beta/)).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-2/sessions');
+    });
+
+    it('drops cached sessions when a workspace is deleted', async () => {
+        let sessionsRequests = 0;
+        let resolveRecreatedSessions!: (response: Response) => void;
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url.endsWith('/api/workspaces/ws-1') && init?.method === 'DELETE') {
+                return Promise.resolve(new Response(null, {status: 204}));
+            }
+            if (url.endsWith('/api/workspaces/ws-1/sessions') && !init?.method) {
+                sessionsRequests += 1;
+                if (sessionsRequests === 1) {
+                    return Promise.resolve(jsonResponse([alphaSession]));
+                }
+                return new Promise<Response>((resolve) => {
+                    resolveRecreatedSessions = resolve;
+                });
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/ws-1/sessions');
+        await screen.findByText('session-one');
+
+        clickBreadcrumb();
+        await screen.findByText('alpha');
+
+        fireEvent.click(screen.getAllByRole('button', {name: 'Delete Workspace'})[0]);
+        const deleteDialog = await screen.findByRole('dialog', {name: 'Delete Workspace'});
+        fireEvent.click(
+            within(deleteDialog).getByRole('button', {name: 'Delete Workspace'}),
+        );
+        await waitFor(() =>
+            expect(within(screen.getByRole('table')).queryByText('alpha')).toBeNull(),
+        );
+
+        fireEvent.click(screen.getByRole('button', {name: /Create Workspace/i}));
+        const createDialog = await screen.findByRole('dialog', {name: 'Create New Workspace'});
+        fireEvent.change(screen.getByLabelText(/workspace name/i), {
+            target: {value: 'alpha-recreated'},
+        });
+        fireEvent.click(
+            within(createDialog).getByRole('button', {name: /Create Workspace/i}),
+        );
+        await waitFor(() =>
+            expect(screen.getAllByRole('button', {name: 'Open Workspace'})).toHaveLength(2),
+        );
+
+        fireEvent.click(screen.getAllByRole('button', {name: 'Open Workspace'})[0]);
+
+        expect(await screen.findByText(/Loading sessions.../i)).not.toBeNull();
+        expect(screen.queryByText('session-one')).toBeNull();
+
+        resolveRecreatedSessions(jsonResponse([]));
+        expect(await screen.findByText('No sessions yet')).not.toBeNull();
+    });
+
+    it('opens session details from the sessions table', async () => {
+        renderRoute('/workspaces/ws-1/sessions');
+        await screen.findByText('session-one');
+
+        fireEvent.click(screen.getByRole('button', {name: 'Open session session-one'}));
+
+        // The workbench does not refetch the session list: the header metadata
+        // rides on the parser-info response.
+        expect(await screen.findByRole('heading', {name: 'session-one'})).not.toBeNull();
+        expect(screen.getByText('State:')).not.toBeNull();
+        expect(screen.getByText('DONE')).not.toBeNull();
+        expect(screen.getByText('Status:')).not.toBeNull();
+        expect(screen.getByText('OK')).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1');
+        expect(screen.queryByRole('table', {name: 'Sessions'})).toBeNull();
+
+        const navigation = screen.getByRole('navigation');
+        expect(within(navigation).getByText('alpha (ID: ws-1)')).not.toBeNull();
+        expect(within(navigation).getByText('session-one')).not.toBeNull();
+        expect(await screen.findByText('hotspot.log')).not.toBeNull();
+        expect(screen.getByText(/Raw log contents are not exposed by the API/)).not.toBeNull();
+        expect(requestsFor('/api/workspaces')).toBe(1);
+        expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(1);
+        expect(requestsFor('/parser-info')).toBe(1);
+    });
+
+    it('loads session details from a direct nested URL', async () => {
+        renderRoute('/workspaces/ws-2/sessions/sess-2');
+
+        // The workbench header metadata rides on the parser-info response, so
+        // it resolves even on a fresh page load without the provider cache.
+        expect(await screen.findByRole('heading', {name: 'session-two'})).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-2/sessions/sess-2');
+
+        const navigation = screen.getByRole('navigation');
+        expect(await within(navigation).findByText('beta (ID: ws-2)')).not.toBeNull();
+        expect(await within(navigation).findByText('session-two')).not.toBeNull();
+        expect(requestsFor('/api/workspaces')).toBe(1);
+        // No session-list request: the workbench only fetches the report.
+        expect(requestsFor('/api/workspaces/ws-2/sessions')).toBe(0);
+        expect(
+            fetchMock.mock.calls.some(([url]) => String(url).endsWith('/parser-info')),
+        ).toBe(true);
+    });
+
+    it('navigates back to the sessions list from session details', async () => {
+        renderRoute('/workspaces/ws-1/sessions');
+        await screen.findByText('session-one');
+        fireEvent.click(screen.getByRole('button', {name: 'Open session session-one'}));
+        await screen.findByRole('heading', {name: 'session-one'});
+
+        fireEvent.click(
+            within(screen.getByRole('navigation')).getByRole('link', {name: 'alpha (ID: ws-1)'}),
+        );
+
+        expect(await screen.findByRole('table', {name: 'Sessions'})).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions');
+    });
+
+    it('reports an unknown session instead of loading forever', async () => {
+        renderRoute('/workspaces/ws-1/sessions/missing');
+
+        expect(await screen.findByText('Session not found.')).not.toBeNull();
+        expect(screen.queryByRole('heading', {name: 'session-one'})).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', {name: /Back to Sessions/i}));
+        expect(await screen.findByRole('table', {name: 'Sessions'})).not.toBeNull();
+    });
+
+    it('hides retry for a malformed session id', async () => {
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url.endsWith('/sessions/not-a-uuid/parser-info')) {
+                return Promise.resolve(
+                    jsonResponse({code: 'INVALID_REQUEST', message: 'malformed path id'}, 400),
+                );
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/ws-1/sessions/not-a-uuid');
+
+        expect(await screen.findByText(/Failed to load parser info/)).not.toBeNull();
+        expect(screen.getByText(/malformed path id \(HTTP 400\)/)).not.toBeNull();
+        // The URL cannot fix itself, so Retry is pointless — only the way back.
+        expect(screen.queryByRole('button', {name: 'Retry'})).toBeNull();
+        expect(screen.getByRole('button', {name: /Back to Sessions/i})).not.toBeNull();
+    });
+
+    it('does not render a session that belongs to another workspace', async () => {
+        renderRoute('/workspaces/ws-2/sessions/sess-1');
+
+        expect(await screen.findByText('Session not found.')).not.toBeNull();
+        expect(screen.queryByRole('heading', {name: 'session-one'})).toBeNull();
+    });
+
+    it('shows the unavailable parser panel for a not-yet-parsed session', async () => {
+        // The workbench always requests parser-info; a session without a
+        // persisted report answers 404 REPORT_READ_FAILED, which surfaces as
+        // "unavailable" rather than an error.
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url.endsWith('/api/workspaces/ws-1/sessions') && init?.method !== 'POST') {
+                return Promise.resolve(jsonResponse([
+                    seedSession({
+                        id: 'sess-pending',
+                        name: 'session-pending',
+                        state: 'PENDING',
+                        status: null,
+                    }),
+                ]));
+            }
+            if (url.endsWith('/parser-info')) {
+                return Promise.resolve(
+                    jsonResponse({code: 'REPORT_READ_FAILED', message: 'report unreadable'}, 404),
+                );
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/ws-1/sessions/sess-pending');
+
+        expect(await screen.findByRole('heading', {name: 'sess-pending'})).not.toBeNull();
+        expect(
+            await screen.findByText(/Parser info becomes available after the compilation log is processed/),
+        ).not.toBeNull();
+        expect(
+            fetchMock.mock.calls.some(([url]) =>
+                String(url).endsWith('/sessions/sess-pending/parser-info'),
+            ),
+        ).toBe(true);
+    });
+
+    it('refreshes session details each time the details page is entered', async () => {
+        renderRoute('/workspaces/ws-1/sessions');
+        await screen.findByText('session-one');
+
+        fireEvent.click(screen.getByRole('button', {name: 'Open session session-one'}));
+        expect(await screen.findByText('hotspot.log')).not.toBeNull();
+        // One list request from the sessions page; the workbench only fetches
+        // the report.
+        expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(1);
+        expect(requestsFor('/parser-info')).toBe(1);
+
+        fireEvent.click(
+            within(screen.getByRole('navigation')).getByRole('link', {name: 'alpha (ID: ws-1)'}),
+        );
+        expect(await screen.findByRole('table', {name: 'Sessions'})).not.toBeNull();
+        await waitFor(() => expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2));
+        fireEvent.click(screen.getByRole('button', {name: 'Open session session-one'}));
+        expect(await screen.findByText('hotspot.log')).not.toBeNull();
+        expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2);
+        expect(requestsFor('/parser-info')).toBe(2);
+    });
+
+    it('retries a failed parser-info request', async () => {
+        let parserRequests = 0;
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url.endsWith('/parser-info')) {
+                parserRequests += 1;
+                return Promise.resolve(
+                    parserRequests === 1
+                        ? jsonResponse({code: 'INTERNAL_ERROR', message: 'parser exploded'}, 500)
+                        : jsonResponse(seedSessionParseInfo()),
+                );
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/ws-1/sessions/sess-1');
+
+        expect(await screen.findByText(/Failed to load parser info/)).not.toBeNull();
+        expect(screen.getByText(/parser exploded \(HTTP 500\)/)).not.toBeNull();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Retry'}));
+
+        expect(await screen.findByText('hotspot.log')).not.toBeNull();
+        expect(parserRequests).toBe(2);
+    });
+
+    it('caps long parser lists and reports the full count', async () => {
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url.endsWith('/parser-info')) {
+                return Promise.resolve(jsonResponse(seedSessionParseInfo({
+                    parserInfo: seedParserInfo({
+                        modelClasses: Array.from({length: 150}, (_, index) => `Class${index}`),
+                    }),
+                })));
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/ws-1/sessions/sess-1');
+
+        const heading = await screen.findByRole('heading', {name: 'Model classes (150)'});
+        expect(screen.queryByText(/Show \d+ more/)).toBeNull();
+        expect(heading.parentElement?.querySelectorAll('li')).toHaveLength(150);
+    });
+
+    it('summarizes application classes and JVM details from parser info', async () => {
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url.endsWith('/parser-info')) {
+                return Promise.resolve(jsonResponse(seedSessionParseInfo({
+                    parserInfo: seedParserInfo({
+                        logFile: 'log1',
+                        mainClass: 'com.observe.demo.Test',
+                        vmVersion: '17.0.20.1+10-LTS',
+                        baseTimestamp: 1_791_305_269_617,
+                        modelClasses: [
+                            'com.observe.demo.Test',
+                            'java.lang.String',
+                            'jdk.internal.misc.Unsafe',
+                        ],
+                        loggedClassLocations: [
+                            String.raw`C:\observe\target\classes`,
+                            String.raw`C:\observe\lib\demo.jar`,
+                        ],
+                        compilationLines: 48_845,
+                        assemblyLines: 126_152,
+                    }),
+                })));
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/ws-1/sessions/sess-1');
+
+        expect(await screen.findByText('Main-class package')).not.toBeNull();
+        expect(screen.getByText('Main-class')).not.toBeNull();
+        expect(screen.getByText('demo.jar')).not.toBeNull();
+        expect(screen.getByText('HotSpot LogCompilation')).not.toBeNull();
+        expect(screen.getByText('17.0.20.1+10-LTS')).not.toBeNull();
+        expect(screen.getByText('JITWatch 1.7.0')).not.toBeNull();
+        expect(screen.getByText('com.observe.demo.Test')).not.toBeNull();
+        // 1_791_305_269_617 ms epoch -> 2026-10-06 12:47 in America/New_York.
+        expect(screen.getByText('Base timestamp')).not.toBeNull();
+        expect(screen.getByText('2026-10-06 12:47')).not.toBeNull();
+        expect(screen.queryByText(/ms\)/)).toBeNull();
+        expect(screen.getByText('Complete')).not.toBeNull();
+
+        fireEvent.click(screen.getByRole('button', {name: /Main-class package/}));
+
+        expect(screen.queryByText('String')).toBeNull();
+        expect(screen.getByText('Test')).not.toBeNull();
+    });
+
+    it('does not keep a breadcrumb name from another workspace', async () => {
+        render(
+            <MemoryRouter initialEntries={['/workspaces/ws-1/sessions/sess-1']}>
+                <App/>
+                <LocationProbe/>
+                <NavigateButton to="/workspaces/ws-2/sessions/sess-1"
+                                label="open other workspace session"/>
+            </MemoryRouter>,
+        );
+
+        expect(await screen.findByText('hotspot.log')).not.toBeNull();
+
+        fireEvent.click(screen.getByRole('button', {name: 'open other workspace session'}));
+
+        expect(await screen.findByText('Session not found.')).not.toBeNull();
+        const navigation = screen.getByRole('navigation');
+        expect(within(navigation).queryByText('session-one')).toBeNull();
+        expect(await within(navigation).findByText('beta (ID: ws-2)')).not.toBeNull();
+    });
+
+    it('does not navigate when a session action button is used', async () => {
+        renderRoute('/workspaces/ws-1/sessions');
+        await screen.findByText('session-one');
+        // Delete button click opens the delete dialog without navigating away.
+        // (There is no Upload action per the one-upload-per-session rule.)
+        const deleteButton = screen.getByRole('button', {
+            name: 'Delete session session-one',
+        });
+        await waitFor(() => expect(deleteButton).toHaveProperty('disabled', false));
+
+        fireEvent.click(deleteButton);
+
+        expect(await screen.findByRole('dialog', {name: /Delete Session/})).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions');
+    });
+
+    it('keeps the workspace session count in sync after creating a session', async () => {
+        renderRoute('/workspaces/ws-1/sessions');
+        await screen.findByText('session-one');
+
+        fireEvent.click(screen.getByRole('button', {name: 'New Session'}));
+        fireEvent.change(screen.getByLabelText(/session name/i), {
+            target: {value: 'fresh-run'},
+        });
+        fireEvent.change(
+            document.querySelector('#session-log-file-input') as HTMLInputElement,
+            {target: {files: [new File(['x'], 'fresh-run.log')]}},
+        );
+        fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
+
+        expect(
+            await within(await screen.findByRole('table', {name: 'Sessions'})).findByText('fresh-run'),
+        ).not.toBeNull();
+
+        clickBreadcrumb();
+
+        const alphaRow = await screen.findByRole('row', {name: /alpha/});
+        expect(within(alphaRow).getByText('2')).not.toBeNull();
+    });
+
+    it('keeps a single shared shell across routes', async () => {
+        renderRoute('/workspaces/ws-1/sessions');
+        await screen.findByText('session-one');
+
+        const banner = screen.getByRole('banner');
+        const main = screen.getByRole('main');
+        expect(screen.getAllByText('JIT Observatory')).toHaveLength(1);
+
+        clickBreadcrumb();
+        await screen.findByText('alpha');
+
+        expect(screen.getByRole('banner')).toBe(banner);
+        expect(screen.getByRole('main')).toBe(main);
+        expect(screen.getAllByText('JIT Observatory')).toHaveLength(1);
+    });
+
+    it('retries a failed sessions request without refetching the workspace collection', async () => {
+        let sessionRequests = 0;
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url.endsWith('/api/workspaces/ws-1/sessions') && init?.method !== 'POST') {
+                sessionRequests += 1;
+                return sessionRequests === 1
+                    ? Promise.reject(new TypeError('connection refused'))
+                    : defaultFetch(input, init);
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/ws-1/sessions');
+
+        const alert = await screen.findByRole('alert');
+        expect(alert.textContent).toContain('Failed to load sessions');
+        expect(requestsFor('/api/workspaces')).toBe(1);
+
+        fireEvent.click(within(alert).getByRole('button', {name: /Retry/i}));
+
+        expect(await screen.findByText('session-one')).not.toBeNull();
+        expect(sessionRequests).toBe(2);
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions');
+    });
+});
+
+describe('browser history', () => {
+    it('handles window back and forward navigation', async () => {
+        window.history.replaceState(null, '', '/workspaces');
+        render(
+            <BrowserRouter>
+                <App/>
+            </BrowserRouter>,
+        );
+
+        await screen.findByText('alpha');
+        openWorkspace(0);
+        expect(await screen.findByText('session-one')).not.toBeNull();
+        expect(window.location.pathname).toBe('/workspaces/ws-1/sessions');
+
+        act(() => window.history.back());
+        expect(await screen.findByText('alpha')).not.toBeNull();
+        expect(window.location.pathname).toBe('/workspaces');
+
+        act(() => window.history.forward());
+        expect(await screen.findByText('session-one')).not.toBeNull();
+        expect(window.location.pathname).toBe('/workspaces/ws-1/sessions');
+        await waitFor(() => {
+            expect(requestsFor('/api/workspaces')).toBe(2);
+            expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2);
+        });
+    });
+});
