@@ -4,13 +4,14 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * One line of the log header, together with its position in the file.
- * Produced by {@code ParserInfoExtractor} from JITWatch's {@code NumberedLine}
- * entries in {@code SplitLog.getHeaderLines()}.
+ * One line of a log header, together with its position in the file.
  *
- * <p>Immutable value object: fields are private final and read through the
- * Lombok-generated {@link #lineNumber ()} / {@link #line ()} accessors;
- * {@code equals}/{@code hashCode}/{@code toString} are generated as well.</p>
+ * <p>Current reports no longer carry raw header lines (the header contains the
+ * producer's JVM arguments, system properties and filesystem paths), so nothing
+ * writes this type anymore. It is kept as a serializable class solely so
+ * {@code report.ser} files written by earlier application versions can still be
+ * deserialized: their streams reference this class, and the
+ * {@code JavaReportSerializer} input filter must keep allowing it.</p>
  *
  * @param lineNumber 0-based line number within the log file (JITWatch numbers lines from 0,
  *                   see {@code AbstractLogParser.parseLineNumber}).

@@ -571,22 +571,29 @@ defaults to loopback.
 
 ## Configuration
 
-`src/main/resources/application.properties` is read on every upload by
-`SessionAnalysis.loadDefaults()` to configure JITWatch class and source resolution.
-It ships blank, meaning no project/artifact/JDK paths and no class/source resolution (sessions parse with a WARN).
+`application.properties` holds application-level settings only (storage, database, server).
+Parsing is configured **per request**: the upload endpoint accepts optional multipart form
+fields — `logFormat`, `projectDirectory`, `classLocations`, `sourceLocations`,
+`artifactsDirectory`, `includeJdkSources`, `jdkHome` — alongside the `log` file and `name`
+parts. Omitted fields
+mean "use the defaults": the staged log's directory as project/artifact base, no
+class/source resolution (sessions parse with a WARN), and JDK sources resolved from the
+running JVM's `java.home`.
 
-| Property             | Description                                        | Default                   |
-|----------------------|----------------------------------------------------|---------------------------|
-| `projectDirectory`   | Project root for artifact resolution               | blank                     |
-| `classLocations`     | Comma-separated list of compiled class directories | blank                     |
-| `sourceLocations`    | Comma-separated list of source directories         | blank                     |
-| `artifactsDirectory` | Directory for JITWatch artifacts (e.g., `.hprof`)  | blank                     |
-| `includeJdkSources`  | Include JDK sources in resolution                  | `true`                    |
-| `jdkHome`            | JDK installation path for source resolution        | running JVM's `java.home` |
+| Field                | Description                                                                                                | Default (when omitted)    |
+|----------------------|------------------------------------------------------------------------------------------------------------|---------------------------|
+| `logFormat`          | Log format used to parse the log (unknown keys → 400; known-but-unregistered keys, e.g. `j9`, → 422)       | `hotspot`                 |
+| `projectDirectory`   | Base directory relative config paths resolve against                                                       | staged log's directory    |
+| `classLocations`     | Directories or JAR/ZIP archives for bytecode resolution; repeated fields or a single comma-separated value | none                      |
+| `sourceLocations`    | Directories or JAR/ZIP archives for source lookup                                                          | none                      |
+| `artifactsDirectory` | Directory searched for the JITWatch `DUMP_*` dump directories                                              | staged log's directory    |
+| `includeJdkSources`  | Resolve the JDK's `src.zip` for source viewing (`true`/`false`)                                            | `true`                    |
+| `jdkHome`            | JDK installation path for source resolution                                                                | running JVM's `java.home` |
 
-A configured path that does not exist makes every upload fail as `422 INVALID_LOG`.
-Run `mvn compile`, set `projectDirectory` to the repository root, and then set
-`classLocations=target/classes` to enable class resolution.
+Invalid `projectDirectory`/`classLocations`/`sourceLocations`/`artifactsDirectory` values fail
+the upload with `422 INVALID_LOG`; a non-boolean `includeJdkSources` answers `400
+INVALID_REQUEST`; an invalid optional `jdkHome` only records a session warning. See
+`openapi.yaml` for the full contract.
 
 ## Building
 

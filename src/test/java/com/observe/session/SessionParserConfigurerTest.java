@@ -2,7 +2,7 @@ package com.observe.session;
 
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.parser.AnalysisPropertiesConfiguration;
+import com.observe.domain.analysis.parser.ParseConfiguration;
 import com.observe.domain.analysis.parser.SessionParserConfigurer;
 import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.Test;
@@ -12,9 +12,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,12 +36,17 @@ class SessionParserConfigurerTest {
     Path tempDir;
 
     @Test
-    void shouldUseEmptyLocationsWhenConfigurationIsEmpty() throws SessionParseException, IOException {
+    void shouldUseEmptyLocationsWhenNoLocationsAreConfigured() throws SessionParseException, IOException {
         when(parser.getConfig()).thenReturn(jitWatchConfig);
 
         Path logFile = createLogFile();
 
-        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, AnalysisPropertiesConfiguration.empty());
+        // Explicit includeJdkSources=false keeps this independent of the
+        // running JVM's java.home (the missing-property default is true).
+        ParseConfiguration configuration = config(
+            List.of(), List.of(), null, null, false, null);
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
 
         assertThat(result.classLocations()).isEmpty();
         assertThat(result.sourceLocations()).isEmpty();
@@ -61,7 +69,7 @@ class SessionParserConfigurerTest {
         Path classes = Files.createDirectory(projectDirectory.resolve("classes"));
         Path sources = Files.createDirectory(projectDirectory.resolve("sources"));
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(classes.toString()),
             List.of(sources.toString()),
             projectDirectory.toString(),
@@ -90,7 +98,7 @@ class SessionParserConfigurerTest {
         Path classes = Files.createDirectories(projectDirectory.resolve("target/classes"));
         Path sources = Files.createDirectories(projectDirectory.resolve("src/main/java"));
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of("target/classes"),
             List.of("src/main/java"),
             projectDirectory.toString(),
@@ -118,7 +126,7 @@ class SessionParserConfigurerTest {
         Path classDump = Files.createDirectory(artifactsDirectory.resolve("DUMP_CLASS_FILES"));
         Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(classes.toString()),
             List.of(),
             null,
@@ -141,7 +149,7 @@ class SessionParserConfigurerTest {
         Path artifactsDirectory = Files.createDirectory(tempDir.resolve("artifacts"));
         Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(classes.toString()),
             List.of(),
             null,
@@ -163,11 +171,19 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
         Path lib = Files.createDirectory(jdkHome.resolve("lib"));
-        Path sourceArchive = Files.createFile(lib.resolve("src.zip"));
+        Path sourceArchive = lib.resolve("src.zip");
+        // A real, valid ZIP archive with one harmless entry, not just an empty
+        // file — ZipOutputStream produces a readable archive on close.
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(sourceArchive))) {
+            zip.putNextEntry(new ZipEntry("java/lang/Object.java"));
+            zip.write("package java.lang;\n".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        assertThat(Files.size(sourceArchive)).isPositive();
 
         Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(classes.toString()),
             List.of(),
             null,
@@ -190,7 +206,7 @@ class SessionParserConfigurerTest {
         Path jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
         Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(classes.toString()),
             List.of(),
             null,
@@ -212,7 +228,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(classes.toString(), classes.toString()),
             List.of(),
             null,
@@ -234,7 +250,7 @@ class SessionParserConfigurerTest {
         Path jar = Files.createFile(tempDir.resolve("application.jar"));
         Path zip = Files.createFile(tempDir.resolve("sources.zip"));
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(jar.toString()),
             List.of(zip.toString()),
             null,
@@ -254,7 +270,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path missingDirectory = tempDir.resolve("missing-project");
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(),
             List.of(),
             missingDirectory.toString(),
@@ -273,7 +289,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path missingDirectory = tempDir.resolve("missing-artifacts");
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(),
             List.of(),
             null,
@@ -288,12 +304,15 @@ class SessionParserConfigurerTest {
     }
 
     @Test
-    void shouldThrowWhenJdkHomeDoesNotExist() throws IOException {
+    void shouldWarnInsteadOfFailingWhenConfiguredJdkHomeDoesNotExist() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
         Path logFile = createLogFile();
         Path missingJdk = tempDir.resolve("missing-jdk");
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
-            List.of(),
+        ParseConfiguration configuration = config(
+            List.of(classes.toString()),
             List.of(),
             null,
             null,
@@ -301,9 +320,169 @@ class SessionParserConfigurerTest {
             missingJdk.toString()
         );
 
-        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, logFile, configuration))
-            .isInstanceOf(SessionParseException.class)
-            .hasMessageContaining("JDK home is not a readable directory");
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.sourceLocations()).isEmpty();
+        assertThat(result.warnings())
+            .anySatisfy(warning -> assertThat(warning)
+                .contains("JDK sources requested")
+                .contains("not a readable directory")
+                .contains(missingJdk.toString()));
+    }
+
+    @Test
+    void shouldWarnInsteadOfFailingWhenConfiguredJdkHomeIsNotADirectory() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path invalidJdkHome = Files.createFile(tempDir.resolve("invalid-jdk-home.txt"));
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        ParseConfiguration configuration = config(
+            List.of(classes.toString()),
+            List.of(),
+            null,
+            null,
+            true,
+            invalidJdkHome.toString()
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.sourceLocations()).isEmpty();
+        assertThat(result.warnings())
+            .anySatisfy(warning -> assertThat(warning)
+                .contains("JDK sources requested")
+                .contains("not a readable directory"));
+    }
+
+    @Test
+    void shouldWarnInsteadOfFailingWhenConfiguredJdkHomeIsNotAValidPath() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        // A NUL character is illegal in paths on Windows and Unix alike, so
+        // Path.of(...) throws InvalidPathException on every OS.
+        String malformedJdkHome = "jdk" + '\u0000' + "home";
+
+        ParseConfiguration configuration = config(
+            List.of(classes.toString()),
+            List.of(),
+            null,
+            null,
+            true,
+            malformedJdkHome
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.sourceLocations()).isEmpty();
+        assertThat(result.warnings())
+            .anySatisfy(warning -> assertThat(warning)
+                .contains("JDK sources requested")
+                .contains("not a valid path")
+                .contains(malformedJdkHome));
+    }
+
+    @Test
+    void shouldNotInspectJdkHomeWhenJdkSourcesAreNotRequested() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path missingJdk = tempDir.resolve("missing-jdk");
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        ParseConfiguration configuration = config(
+            List.of(classes.toString()),
+            List.of(),
+            null,
+            null,
+            false,
+            missingJdk.toString()
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        assertThat(result.sourceLocations()).isEmpty();
+        assertThat(result.classLocations()).containsExactly(classes.toString());
+        assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void shouldUseRunningJvmHomeWhenJdkHomeIsBlank() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        Path logFile = createLogFile();
+        Path classes = Files.createDirectory(tempDir.resolve("classes"));
+
+        ParseConfiguration configuration = config(
+            List.of(classes.toString()),
+            List.of(),
+            null,
+            null,
+            true,
+            null
+        );
+
+        SessionParserConfigurer.ResolvedLocations result = SessionParserConfigurer.configure(parser, logFile, configuration);
+
+        // Environment-dependent outcome, both of which are valid: the running
+        // JVM's java.home either yields a readable src.zip or a descriptive
+        // warning — it must never fail the configuration.
+        if (result.sourceLocations().isEmpty()) {
+            assertThat(result.warnings()).anySatisfy(
+                warning -> assertThat(warning).contains("no readable src.zip was found"));
+        } else {
+            assertThat(result.sourceLocations()).allSatisfy(
+                location -> assertThat(location).endsWith("src.zip"));
+        }
+    }
+
+    @Test
+    void omittedIncludeJdkSourcesDefaultsToTrueAndStaysDistinguishableFromExplicitFalse() {
+        assertThat(new ParseConfiguration(null, null, null, null, null, null, null).includeJdkSourcesOrDefault()).isTrue();
+        assertThat(new ParseConfiguration(null, null, null, null, null, true, null).includeJdkSourcesOrDefault()).isTrue();
+        assertThat(new ParseConfiguration(null, null, null, null, null, false, null).includeJdkSourcesOrDefault()).isFalse();
+    }
+
+    @Test
+    void parsingConfigurationIsNoLongerLoadedFromApplicationProperties() {
+        // The properties file was removed entirely, so nothing on the runtime
+        // classpath can act as a hidden global source of parsing configuration.
+        // If application.properties is ever restored, this test fails and forces
+        // a deliberate decision about what it may contain.
+        assertThat(getClass().getResourceAsStream("/application.properties"))
+            .as("application.properties must not exist on the runtime classpath")
+            .isNull();
+    }
+
+    @Test
+    void twoParsingOperationsWithDifferentConfigurationsDoNotShareConfiguration() throws IOException, SessionParseException {
+        when(parser.getConfig()).thenReturn(jitWatchConfig);
+
+        ILogParser secondParser = mock(ILogParser.class);
+        JITWatchConfig secondConfig = mock(JITWatchConfig.class);
+        when(secondParser.getConfig()).thenReturn(secondConfig);
+
+        Path logFile = createLogFile();
+        Path firstClasses = Files.createDirectory(tempDir.resolve("classes-first"));
+        Path secondClasses = Files.createDirectory(tempDir.resolve("classes-second"));
+
+        ParseConfiguration first = config(List.of(firstClasses.toString()), List.of(), null, null, false, null);
+        ParseConfiguration second = config(List.of(secondClasses.toString()), List.of(), null, null, false, null);
+
+        SessionParserConfigurer.ResolvedLocations firstResolved = SessionParserConfigurer.configure(parser, logFile, first);
+        SessionParserConfigurer.ResolvedLocations secondResolved = SessionParserConfigurer.configure(secondParser, logFile, second);
+
+        // Each parser received exactly its own request's configuration.
+        verify(jitWatchConfig).setClassLocations(List.of(firstClasses.toString()));
+        verify(secondConfig).setClassLocations(List.of(secondClasses.toString()));
+        verify(jitWatchConfig, never()).setClassLocations(List.of(secondClasses.toString()));
+        verify(secondConfig, never()).setClassLocations(List.of(firstClasses.toString()));
+        assertThat(firstResolved.classLocations()).containsExactly(firstClasses.toString());
+        assertThat(secondResolved.classLocations()).containsExactly(secondClasses.toString());
     }
 
     @Test
@@ -311,7 +490,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path missingClasses = tempDir.resolve("missing-classes");
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(missingClasses.toString()),
             List.of(),
             null,
@@ -330,7 +509,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path missingSources = tempDir.resolve("missing-sources");
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(),
             List.of(missingSources.toString()),
             null,
@@ -349,7 +528,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path invalidFile = Files.createFile(tempDir.resolve("invalid.txt"));
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(invalidFile.toString()),
             List.of(),
             null,
@@ -368,7 +547,7 @@ class SessionParserConfigurerTest {
         Path logFile = createLogFile();
         Path invalidFile = Files.createFile(tempDir.resolve("invalid.txt"));
 
-        AnalysisPropertiesConfiguration configuration = AnalysisPropertiesConfiguration.of(
+        ParseConfiguration configuration = config(
             List.of(),
             List.of(invalidFile.toString()),
             null,
@@ -395,14 +574,14 @@ class SessionParserConfigurerTest {
     void shouldThrowWhenParserIsNull() throws IOException {
         Path logFile = createLogFile();
 
-        assertThatThrownBy(() -> SessionParserConfigurer.configure(null, logFile, AnalysisPropertiesConfiguration.empty()))
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(null, logFile, new ParseConfiguration(null, null, null, null, null, null, null)))
             .isInstanceOf(NullPointerException.class)
             .hasMessage("parser");
     }
 
     @Test
     void shouldThrowWhenLogFileIsNull() {
-        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, null, AnalysisPropertiesConfiguration.empty()))
+        assertThatThrownBy(() -> SessionParserConfigurer.configure(parser, null, new ParseConfiguration(null, null, null, null, null, null, null)))
             .isInstanceOf(NullPointerException.class)
             .hasMessage("logFile");
     }
@@ -413,10 +592,27 @@ class SessionParserConfigurerTest {
 
         Path logFile = createLogFile();
 
-        SessionParserConfigurer.configure(parser, logFile, AnalysisPropertiesConfiguration.empty());
+        // Explicit includeJdkSources=false keeps this independent of the
+        // running JVM's java.home (the missing-property default is true).
+        ParseConfiguration configuration = config(
+            List.of(), List.of(), null, null, false, null);
+
+        SessionParserConfigurer.configure(parser, logFile, configuration);
 
         verify(jitWatchConfig).setClassLocations(List.of());
         verify(jitWatchConfig).setSourceLocations(List.of());
+    }
+
+    /**
+     * Test-local factory keeping the argument order of the former
+     * AnalysisPropertiesConfiguration.of(...) so existing call sites stay
+     * readable: (classLocations, sourceLocations, projectDirectory,
+     * artifactsDirectory, includeJdkSources, jdkHome).
+     */
+    private static ParseConfiguration config(List<String> classLocations, List<String> sourceLocations,
+                                             String projectDirectory, String artifactsDirectory,
+                                             Boolean includeJdkSources, String jdkHome) {
+        return new ParseConfiguration(null, projectDirectory, classLocations, sourceLocations, artifactsDirectory, includeJdkSources, jdkHome);
     }
 
     private Path createLogFile() throws IOException {

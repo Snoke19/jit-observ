@@ -13,7 +13,6 @@ import lombok.extern.slf4j.Slf4j;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 
 @Slf4j
@@ -22,20 +21,35 @@ public final class SessionAnalysis {
     private SessionAnalysis() {
     }
 
-    public static SessionAnalysisResult parse(String id, String name, Path logFile) throws SessionParseException {
-        try {
-            return parse(id, name, logFile, AnalysisPropertiesConfiguration.loadDefaults());
-        } catch (Exception e) {
-            throw new SessionParseException("Failed to load session analysis configuration", e);
-        }
-    }
-
+    /**
+     * Parses the staged log with the request-supplied configuration. There is
+     * deliberately no configuration-free overload: every parsing operation
+     * receives its own {@link ParseConfiguration} explicitly, so nothing is
+     * read from a global properties file and concurrent requests cannot share
+     * or overwrite each other's configuration.
+     *
+     * <p><strong>Synchronized on purpose.</strong> Although each invocation
+     * gets its own {@link ParseCollector}, {@link ILogParser} and
+     * configuration, JITWatch 1.7.0 carries shared mutable state across
+     * parser instances: {@code HotSpotLogParser} holds a private static
+     * {@code Architecture} field that {@code handleVmVersion} overwrites from
+     * every parsed log and that assembly parsing of the same log reads back.
+     * Two concurrent parses would race on that field (one log's architecture
+     * applied to the other log's assembly), so parsing is serialized
+     * process-wide. JITWatch 1.7.0 also exposes no automatic log-format
+     * detection — the format comes from the request via
+     * {@link ParseConfiguration#logFormatOrDefault()}.</p>
+     */
     public static synchronized SessionAnalysisResult parse(String id,
                                                            String name,
                                                            Path logFile,
-                                                           AnalysisPropertiesConfiguration configuration) throws SessionParseException {
+                                                           ParseConfiguration configuration) throws SessionParseException {
         if (id == null || id.isBlank()) {
             throw new SessionParseException("session id is null or blank");
+        }
+
+        if (configuration == null) {
+            throw new SessionParseException("configuration is null");
         }
 
         if (logFile == null) {
@@ -48,25 +62,29 @@ public final class SessionAnalysis {
         }
 
         ParseCollector collected = new ParseCollector();
-        ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, collected);
-        SessionParserConfigurer.ResolvedLocations locations = SessionParserConfigurer.configure(parser, input, configuration);
-
-        log.info("Session analysis configuration: id={}, classes={}, sources={}", id, locations.classLocations(), locations.sourceLocations());
-        for (String warning : locations.warnings()) {
-            log.warn("Session configuration warning: id={}, warning={}", id, warning);
-        }
+        LogFormat format = configuration.logFormatOrDefault();
+        SessionParserConfigurer.ResolvedLocations locations;
 
         final AnalysisReport report;
         try {
+            ILogParser parser = ParserFactory.create(format, collected);
+            locations = SessionParserConfigurer.configure(parser, input, configuration);
+
+            log.info("Session analysis configuration: id={}, format={}, classes={}, sources={}",
+                id, format.displayName(), locations.classLocations(), locations.sourceLocations());
+            for (String warning : locations.warnings()) {
+                log.warn("Session configuration warning: id={}, warning={}", id, warning);
+            }
+
             parser.processLogFile(input.toFile(), collected);
-            report = new AnalysisReportFactory(new ParserInfoExtractor(parser), name, collected).build();
+            report = new AnalysisReportFactory(new ParserInfoExtractor(parser, format), name, collected, locations).build();
         } catch (Exception e) {
             throw new SessionParseException("Failed to parse/build report for " + input, e);
         }
 
         ParserInfo info = report.parserInfo();
-        String warning = computeWarning(info, locations.warnings(), collected.messages());
-        boolean reportedError = info.isHasParseError() || !collected.errors().isEmpty() || !info.getParseErrors().isEmpty();
+        String warning = computeWarning(info);
+        boolean reportedError = info.isHasParseError() || !info.getParseErrors().isEmpty();
         Session.Status status = reportedError ? Session.Status.ERROR : (warning == null ? Session.Status.OK : Session.Status.WARN);
 
         log.info("Session parsed: id={}, name={}, status={}, warning={}, jdk={}, lines=[header={}, classLoader={}, " +
@@ -87,16 +105,26 @@ public final class SessionAnalysis {
         return new SessionAnalysisResult(status, report);
     }
 
-    private static String computeWarning(ParserInfo info, List<String> configurationWarnings, List<String> messages) {
-        Set<String> warnings = new LinkedHashSet<>(configurationWarnings);
+    /**
+     * Combines everything that warrants a WARN status, read exclusively from
+     * the finished {@link ParserInfo} so the status always agrees with the
+     * diagnostics the report exposes: the configuration warnings — currently
+     * no class locations configured, or JDK sources requested but not
+     * resolvable —, the hidden-class warning and the count of the parser's
+     * non-fatal diagnostic entries. Merely unrequested source locations do
+     * not warn: source lookup is opt-in. Message text is never inspected to
+     * classify severity.
+     */
+    private static String computeWarning(ParserInfo info) {
+        Set<String> warnings = new LinkedHashSet<>(info.getConfigurationWarnings());
         if (info.isHiddenClassWarningNeeded()) {
             String message = info.getHiddenClassWarning();
             warnings.add(message == null || message.isBlank() ? "Hidden/dynamic class files could not be located." : message);
         }
 
-        long errorEntries = messages.stream().filter(message -> message != null && message.startsWith("ERR:")).count();
-        if (errorEntries > 0) {
-            warnings.add("Parser reported " + errorEntries + " error/log entries; inspect session diagnostics for details.");
+        int parserWarnings = info.getParserWarnings().size();
+        if (parserWarnings > 0) {
+            warnings.add("Parser reported " + parserWarnings + " warning(s); inspect session diagnostics for details.");
         }
 
         return warnings.isEmpty() ? null : String.join(System.lineSeparator(), warnings);

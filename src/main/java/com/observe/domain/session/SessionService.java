@@ -3,6 +3,8 @@ package com.observe.domain.session;
 import com.observe.domain.analysis.SessionAnalysis;
 import com.observe.domain.analysis.SessionAnalysisResult;
 import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.analysis.parser.ParseConfiguration;
+import com.observe.domain.session.dto.SessionParseInfo;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.dto.SessionSummaryResponse;
 import com.observe.domain.session.file_store.FileSlot;
@@ -42,9 +44,11 @@ public class SessionService {
         return Path.of(System.getProperty("java.io.tmpdir"), "jit-observ-uploads");
     }
 
-    public SessionResponse createAndUpload(String workspaceId, String name, InputStream logInputStream, String originalFilename) {
+    public SessionResponse createAndUpload(String workspaceId, String name, InputStream logInputStream, String originalFilename,
+                                           ParseConfiguration configuration) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         Objects.requireNonNull(logInputStream, "logInputStream");
+        Objects.requireNonNull(configuration, "configuration");
         workspaceId = workspaceId.toLowerCase(Locale.ROOT);
 
         Session session = Session.builder()
@@ -65,7 +69,7 @@ public class SessionService {
             throw exception;
         }
 
-        return processUpload(session, logInputStream, originalFilename);
+        return processUpload(session, logInputStream, originalFilename, configuration);
     }
 
     private static String sessionName(String requestedName, String originalFilename) {
@@ -109,7 +113,7 @@ public class SessionService {
             .toList();
     }
 
-    public ParserInfo findReportParserInfo(String workspaceId, String sessionId) {
+    public SessionParseInfo findReportParserInfo(String workspaceId, String sessionId) {
         Session session = find(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
@@ -122,15 +126,18 @@ public class SessionService {
             .orElseThrow(() -> new ReportFileNotFoundException(id));
 
         try (InputStream reportInputStream = new BufferedInputStream(Files.newInputStream(reportFile))) {
-            return Optional.ofNullable(reportSerializer.read(reportInputStream).parserInfo())
+            ParserInfo parserInfo = Optional.ofNullable(reportSerializer.read(reportInputStream).parserInfo())
                 .orElseThrow(() -> new ReportFileNotFoundException(sessionId));
+
+            return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
         } catch (IOException exception) {
             log.error("Failed to load report: sessionId={}", id, exception);
             throw new SerializeReadException("Report could not be read", exception);
         }
     }
 
-    private SessionResponse processUpload(Session session, InputStream logInputStream, String originalFilename) {
+    private SessionResponse processUpload(Session session, InputStream logInputStream, String originalFilename,
+                                          ParseConfiguration configuration) {
         String sessionId = session.getId().toString();
         String analysisSessionName = session.getName() != null ? session.getName() : originalFilename;
         Path stagedLogFile = null;
@@ -140,7 +147,7 @@ public class SessionService {
             Files.createDirectories(temporaryUploadDirectory);
             stagedLogFile = Files.createTempFile(temporaryUploadDirectory, "upload-", ".log");
             Files.copy(logInputStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
-            SessionAnalysisResult analysisResult = SessionAnalysis.parse(sessionId, originalFilename, stagedLogFile);
+            SessionAnalysisResult analysisResult = SessionAnalysis.parse(sessionId, originalFilename, stagedLogFile, configuration);
 
             return saveReportAndUpdateSession(session, analysisSessionName, analysisResult);
         } catch (IOException ioException) {

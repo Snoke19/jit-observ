@@ -3,6 +3,7 @@ package com.observe.session;
 import com.observe.domain.analysis.SessionAnalysis;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.analysis.parser.ParseConfiguration;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.dto.SessionSummaryResponse;
@@ -148,7 +149,7 @@ class SessionServiceOwnershipTest {
     @Test
     @DisplayName("create-and-upload creates the session and parses the log in one transactional call")
     void test_create_and_upload_for_existing_workspace() {
-        SessionResponse created = service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "a.log");
+        SessionResponse created = service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "a.log", defaultParseConfiguration());
 
         assertThat(created.workspaceId()).isEqualTo(workspaceA);
         assertThat(created.state()).isEqualTo("DONE");
@@ -164,7 +165,7 @@ class SessionServiceOwnershipTest {
     @Test
     @DisplayName("create-and-upload prefers the requested name over the uploaded filename")
     void test_create_and_upload_uses_requested_name() {
-        SessionResponse created = service.createAndUpload(workspaceA, "my-session", new ByteArrayInputStream(MINIMAL_LOG), "hotspot.log");
+        SessionResponse created = service.createAndUpload(workspaceA, "my-session", new ByteArrayInputStream(MINIMAL_LOG), "hotspot.log", defaultParseConfiguration());
 
         assertThat(created.name()).isEqualTo("my-session");
 
@@ -176,7 +177,7 @@ class SessionServiceOwnershipTest {
     @DisplayName("session operations accept uppercase workspace and session UUIDs")
     void accepts_uppercase_uuids() {
         String upperWorkspaceId = workspaceA.toUpperCase(Locale.ROOT);
-        SessionResponse created = service.createAndUpload(upperWorkspaceId, null, new ByteArrayInputStream(MINIMAL_LOG), "a.log");
+        SessionResponse created = service.createAndUpload(upperWorkspaceId, null, new ByteArrayInputStream(MINIMAL_LOG), "a.log", defaultParseConfiguration());
         String sessionId = created.id();
         String upperSessionId = sessionId.toUpperCase(Locale.ROOT);
 
@@ -193,7 +194,7 @@ class SessionServiceOwnershipTest {
     @Test
     @DisplayName("create-and-upload for an unknown workspace is rejected")
     void test_create_and_upload_for_unknown_workspace_is_rejected() {
-        assertThatThrownBy(() -> service.createAndUpload(UUID.randomUUID().toString(), null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+        assertThatThrownBy(() -> service.createAndUpload(UUID.randomUUID().toString(), null, new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()))
             .isInstanceOf(WorkspaceMissingException.class);
     }
 
@@ -206,7 +207,7 @@ class SessionServiceOwnershipTest {
                     + "BEGIN SELECT RAISE(ABORT, 'simulated database failure'); END");
         }
 
-        assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+        assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()))
             .isInstanceOf(PersistenceException.class);
     }
 
@@ -219,7 +220,7 @@ class SessionServiceOwnershipTest {
                     + "BEGIN DELETE FROM sessions WHERE id = NEW.id; END");
         }
 
-        assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+        assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()))
             .isInstanceOf(SessionNotFoundException.class);
 
         try (var entries = Files.list(store.root())) {
@@ -238,10 +239,10 @@ class SessionServiceOwnershipTest {
         }
 
         try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
-            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
                 .thenThrow(new SessionParseException("invalid log"));
 
-            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()))
                 .isInstanceOf(InvalidLogFileException.class)
                 .isNotInstanceOf(SessionNotFoundException.class)
                 .satisfies(e -> assertThat(e.getSuppressed()).isEmpty());
@@ -258,12 +259,12 @@ class SessionServiceOwnershipTest {
         }
 
         try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
-            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
                 .thenThrow(new SessionParseException("invalid log"));
 
             InvalidLogFileException failure = catchThrowableOfType(
                 InvalidLogFileException.class,
-                () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"));
+                () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()));
 
             assertThat(failure.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class);
         }
@@ -286,7 +287,7 @@ class SessionServiceOwnershipTest {
         }) {
             StorageFailedException failure = catchThrowableOfType(
                 StorageFailedException.class,
-                () -> service.createAndUpload(workspaceA, null, broken, "x.log"));
+                () -> service.createAndUpload(workspaceA, null, broken, "x.log", defaultParseConfiguration()));
 
             assertThat(failure.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class);
         }
@@ -303,7 +304,7 @@ class SessionServiceOwnershipTest {
 
         serializer.failWritesWithRuntimeException = true;
         try {
-            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log"))
+            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()))
                 .isInstanceOf(IllegalStateException.class)
                 .satisfies(e -> assertThat(e.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class));
         } finally {
@@ -323,14 +324,14 @@ class SessionServiceOwnershipTest {
         }) {
             failure = catchThrowableOfType(
                 StorageFailedException.class,
-                () -> service.createAndUpload(workspaceA, null, broken, "x.log"));
+                () -> service.createAndUpload(workspaceA, null, broken, "x.log", defaultParseConfiguration()));
         }
 
         Session failedRow = sessions.findByIdAndWorkspaceId(failure.getSessionId(), workspaceA).orElseThrow();
         assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
         assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
 
-        SessionResponse retried = service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "y.log");
+        SessionResponse retried = service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "y.log", defaultParseConfiguration());
 
         assertThat(retried.done()).isTrue();
         assertThat(retried.id()).isNotEqualTo(failure.getSessionId());
@@ -350,7 +351,7 @@ class SessionServiceOwnershipTest {
                 throw new IOException("broken upload");
             }
         }) {
-            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, broken, "broken.log"))
+            assertThatThrownBy(() -> service.createAndUpload(workspaceA, null, broken, "broken.log", defaultParseConfiguration()))
                 .isInstanceOf(StorageFailedException.class);
         }
         try (var paths = Files.list(uploads)) {
@@ -364,7 +365,7 @@ class SessionServiceOwnershipTest {
 
         StorageFailedException failure = catchThrowableOfType(
             StorageFailedException.class,
-            () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log"));
+            () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log", defaultParseConfiguration()));
 
         String failedSessionId = failure.getSessionId();
 
@@ -374,7 +375,7 @@ class SessionServiceOwnershipTest {
         assertThat(store.root().resolve(failedSessionId)).doesNotExist();
 
         serializer.failWritesWithIOException = false;
-        SessionResponse retried = service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log");
+        SessionResponse retried = service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log", defaultParseConfiguration());
         assertThat(retried.done()).isTrue();
         assertThat(retried.workspaceId()).isEqualTo(workspaceA);
         assertThat(retried.id()).isNotEqualTo(failedSessionId);
@@ -390,12 +391,12 @@ class SessionServiceOwnershipTest {
     void parseFailureRemainsInvalidLogAndNewUploadSucceeds() {
         String failedSessionId;
         try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
-            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
                 .thenThrow(new SessionParseException("invalid log"));
 
             InvalidLogFileException failure = catchThrowableOfType(
                 InvalidLogFileException.class,
-                () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log"));
+                () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log", defaultParseConfiguration()));
 
             failedSessionId = failure.getSessionId();
             assertThat(failure.getReason()).isEqualTo("invalid log");
@@ -405,7 +406,7 @@ class SessionServiceOwnershipTest {
         assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
         assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
 
-        SessionResponse retried = service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log");
+        SessionResponse retried = service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log", defaultParseConfiguration());
         assertThat(retried.done()).isTrue();
         assertThat(retried.id()).isNotEqualTo(failedSessionId);
     }
@@ -413,12 +414,12 @@ class SessionServiceOwnershipTest {
     @Test
     void parserReadIOExceptionIsAStorageFailure() {
         try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
-            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class)))
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
                 .thenThrow(new SessionParseException("parser failed", new IOException("disk error")));
 
             StorageFailedException failure = catchThrowableOfType(
                 StorageFailedException.class,
-                () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log"));
+                () -> service.createAndUpload(workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "test.log", defaultParseConfiguration()));
 
             assertThat(sessions.findByIdAndWorkspaceId(failure.getSessionId(), workspaceA).orElseThrow().getState())
                 .isEqualTo(Session.State.FAILED);
@@ -431,7 +432,7 @@ class SessionServiceOwnershipTest {
         serializer.failWritesWithRuntimeException = true;
 
         assertThatThrownBy(() -> service.createAndUpload(workspaceA, null,
-            new ByteArrayInputStream(new byte[0]), "x.log"))
+            new ByteArrayInputStream(new byte[0]), "x.log", defaultParseConfiguration()))
             .isInstanceOf(IllegalStateException.class);
 
         List<Session> rows = sessions.findByWorkspaceId(workspaceA);
@@ -470,13 +471,13 @@ class SessionServiceOwnershipTest {
             }
         }) {
             Future<SessionResponse> first = executor.submit(
-                () -> service.createAndUpload(workspaceA, null, blocking, "first.log")
+                () -> service.createAndUpload(workspaceA, null, blocking, "first.log", defaultParseConfiguration())
             );
 
             assertThat(copyStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
             Future<SessionResponse> second = executor.submit(
-                () -> service.createAndUpload(workspaceA, "second", new ByteArrayInputStream(MINIMAL_LOG), "second.log")
+                () -> service.createAndUpload(workspaceA, "second", new ByteArrayInputStream(MINIMAL_LOG), "second.log", defaultParseConfiguration())
             );
 
             SessionResponse secondResult = second.get(10, TimeUnit.SECONDS);
@@ -649,5 +650,9 @@ class SessionServiceOwnershipTest {
         Session session = newPendingSession();
         sessions.save(session, workspaceId);
         return session;
+    }
+
+    private static ParseConfiguration defaultParseConfiguration() {
+        return new ParseConfiguration(null, null, null, null, null, null, null);
     }
 }

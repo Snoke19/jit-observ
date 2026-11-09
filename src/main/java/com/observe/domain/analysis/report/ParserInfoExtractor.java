@@ -2,8 +2,10 @@ package com.observe.domain.analysis.report;
 
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.model.HeaderLine;
 import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.analysis.parser.LogFormat;
+import com.observe.domain.analysis.parser.ParseCollector;
+import com.observe.domain.analysis.parser.SessionParserConfigurer;
 import lombok.Getter;
 
 import java.util.ArrayList;
@@ -13,8 +15,15 @@ import java.util.Objects;
 
 /**
  * Builds the ParserInfo piece of the report: everything about the parse itself
- * (VM command, classpath, split-log line counts, header lines, disassembler
- * availability, warnings) plus model-level scalars (JDK version, base timestamp).
+ * (main class, JVM version, classpath, split-log line counts, warnings) plus
+ * model-level scalars (JDK version, base timestamp, end-of-log tag, registered
+ * classes).
+ *
+ * <p>The raw log header is deliberately not copied into the report: its
+ * {@code <args>} and {@code <properties>} content carries the producer's JVM
+ * arguments, system properties and filesystem paths. Only the safe facts this
+ * page needs are extracted from it here ({@code <vm_version><release>} and the
+ * {@code java.class.path} fallback).</p>
  *
  * <p>The model is encapsulated, so this builder writes through the ParserInfo
  * setters and mutates the final list fields through their getters.</p>
@@ -25,29 +34,46 @@ import java.util.Objects;
 @Getter
 public class ParserInfoExtractor {
 
+    public static final String PARSER_NAME = "JITWatch";
+    public static final String PARSER_VERSION = "1.7.0";
+
     private final IReadOnlyJITDataModel model;
     private final ILogParser parser;
+    private final LogFormat logFormat;
 
-    public ParserInfoExtractor(ILogParser parser) {
+    /**
+     * @param logFormat the format actually selected for this parse (from the
+     *                  request configuration); recorded on
+     *                  {@code ParserInfo.logFormat} so the report reflects
+     *                  what parsed the log, not a hardcoded assumption
+     */
+    public ParserInfoExtractor(ILogParser parser, LogFormat logFormat) {
         this.parser = Objects.requireNonNull(parser, "parser");
         this.model = parser.getModel();
+        this.logFormat = Objects.requireNonNull(logFormat, "logFormat");
     }
 
     /**
-     * @param logFilePath display name of the parsed log, recorded on the piece
-     *                    (never a server-local path; may be null when unknown)
-     * @param parseErrors errors reported by the ILogParseErrorListener during parsing
-     *                    (may be null)
-     * @param logMessages entries reported by the parser's ILogListener during parsing
-     *                    (may be null)
+     * @param logFilePath         display name of the parsed log, recorded on the piece
+     *                            (never a server-local path; may be null when unknown)
+     * @param configuredLocations server-side class/source locations the parser was
+     *                            configured with for this parse (may be null when unknown)
+     * @param collected           diagnostics collected from the parse-time listeners
+     *                            (may be null when unknown)
      */
-    public ParserInfo buildParserInfo(String logFilePath, List<String> parseErrors, List<String> logMessages) {
+    public ParserInfo buildParserInfo(String logFilePath,
+                                      SessionParserConfigurer.ResolvedLocations configuredLocations,
+                                      ParseCollector collected) {
         ParserInfo info = new ParserInfo();
         info.setLogFile(logFilePath);
-        info.setVmCommand(parser.getVMCommand());
+        info.setMainClass(parser.getVMCommand());
         info.setHasParseError(parser.hasParseError());
         info.setJdkMajorVersion(model.getJDKMajorVersion());
         info.setBaseTimestamp(model.getBaseTimestamp());
+        info.setParseCompleted(model.getEndOfLogTag() != null);
+        info.setParserName(PARSER_NAME);
+        info.setParserVersion(PARSER_VERSION);
+        info.setLogFormat(logFormat.displayName());
         try {
             info.setHiddenClassWarningNeeded(parser.isHiddenClassWarningNeeded());
             info.setHiddenClassWarning(parser.getHiddenClassWarningMessage());
@@ -58,7 +84,7 @@ public class ParserInfoExtractor {
 
         ParsedClasspath classpath = parser.getParsedClasspath();
         if (classpath != null && classpath.getClassLocations() != null) {
-            info.getClassLocations().addAll(classpath.getClassLocations());
+            info.getLoggedClassLocations().addAll(classpath.getClassLocations());
         }
 
         SplitLog splitLog = parser.getSplitLog();
@@ -67,45 +93,35 @@ public class ParserInfoExtractor {
             info.setClassLoaderLines(size(splitLog.getClassLoaderLines()));
             info.setCompilationLines(size(splitLog.getCompilationLines()));
             info.setAssemblyLines(size(splitLog.getAssemblyLines()));
-            copyNumbered(info.getHeader(), splitLog.getHeaderLines());
-            if (info.getClassLocations().isEmpty()) {
-                extractHeaderClasspath(info.getClassLocations(), splitLog.getHeaderLines());
+            if (info.getLoggedClassLocations().isEmpty()) {
+                extractHeaderClasspath(info.getLoggedClassLocations(), splitLog.getHeaderLines());
+            }
+            if (info.getVmVersion() == null) {
+                info.setVmVersion(extractVmVersion(headerLinesAsStrings(splitLog.getHeaderLines())));
             }
         }
 
-        // Populate locatedClasses by walking PackageManager's root packages:
-        // every class JITWatch resolved and loaded via buildAndGetMetaClass(...)
-        // is registered in its MetaPackage under model.getPackageManager().
-        collectLocatedClasses(info.getLocatedClasses(), model.getPackageManager());
+        collectModelClasses(info.getModelClasses(), model.getPackageManager());
 
-        // modelParseErrors stays empty: IReadOnlyJITDataModel in 1.7.0 exposes no
-        // error list (parser errors go through ILogParseErrorListener -> parseErrors
-        // and ILogListener.handleErrorEntry -> logMessages).
-
-        // parseErrors / logMessages are collected by the listeners during parsing,
-        // before this builder runs, so they are handed in from the outside.
-        if (parseErrors != null) {
-            info.getParseErrors().addAll(parseErrors);
+        if (configuredLocations != null) {
+            info.getConfiguredClassLocations().addAll(configuredLocations.classLocations());
+            info.getConfiguredSourceLocations().addAll(configuredLocations.sourceLocations());
+            info.getConfigurationWarnings().addAll(configuredLocations.warnings());
         }
-        if (logMessages != null) {
-            info.getLogMessages().addAll(logMessages);
+        if (collected != null) {
+            info.getParseErrors().addAll(collected.parseErrors());
+            info.getParserWarnings().addAll(collected.warnings());
+            info.getParserMessages().addAll(collected.messages());
         }
         return info;
     }
 
-    private void copyNumbered(List<HeaderLine> target, List<NumberedLine> lines) {
-        if (lines == null) return;
-        for (NumberedLine nl : lines) {
-            target.add(new HeaderLine(nl.getLineNumber(), nl.getLine()));
-        }
-    }
-
     /**
      * Walks {@code PackageManager.getRootPackages()} recursively and collects the
-     * fully-qualified name of every {@code MetaClass} that JITWatch resolved and
-     * loaded into the model during parsing, sorted alphabetically.
+     * fully-qualified name of every {@code MetaClass} that JITWatch registered in
+     * the model during parsing, sorted alphabetically.
      */
-    private void collectLocatedClasses(List<String> target, PackageManager packageManager) {
+    private void collectModelClasses(List<String> target, PackageManager packageManager) {
         if (packageManager == null || packageManager.getRootPackages() == null) return;
 
         for (MetaPackage root : packageManager.getRootPackages()) {
@@ -163,6 +179,64 @@ public class ParserInfoExtractor {
                 }
             }
         }
+    }
+
+    /**
+     * Extracts the {@code <release>} value from the {@code <vm_version>} block of
+     * the raw header lines. Handles both the multi-line form the JVM writes
+     * ({@code <release>} on its own line, value on the next, {@code </release>}
+     * on the last) and a single-line {@code <release>value</release>}.
+     * Lines outside the {@code <vm_version>} block are never considered.
+     *
+     * @return the release text, or null when the header has no
+     * {@code <vm_version><release>} block or it carries no value
+     */
+    public static String extractVmVersion(List<String> headerLines) {
+        if (headerLines == null) return null;
+
+        final String openTag = "<release>";
+        final String closeTag = "</release>";
+
+        boolean inVmVersion = false;
+        boolean inRelease = false;
+        StringBuilder release = new StringBuilder();
+
+        for (String line : headerLines) {
+            if (line == null) continue;
+            String trimmed = line.trim();
+
+            if (inRelease) {
+                if (trimmed.equals(closeTag)) {
+                    return release.isEmpty() ? null : release.toString();
+                }
+                if (!trimmed.isEmpty()) {
+                    if (!release.isEmpty()) release.append(' ');
+                    release.append(trimmed);
+                }
+            } else if (inVmVersion) {
+                if (trimmed.startsWith("</vm_version")) {
+                    inVmVersion = false;
+                } else if (trimmed.equals(openTag)) {
+                    inRelease = true;
+                    release = new StringBuilder();
+                } else if (trimmed.startsWith(openTag) && trimmed.endsWith(closeTag)
+                    && trimmed.length() > openTag.length() + closeTag.length()) {
+                    return trimmed.substring(openTag.length(), trimmed.length() - closeTag.length()).trim();
+                }
+            } else if (trimmed.startsWith("<vm_version")) {
+                inVmVersion = true;
+            }
+        }
+        return null;
+    }
+
+    private static List<String> headerLinesAsStrings(List<NumberedLine> lines) {
+        List<String> result = new ArrayList<>();
+        if (lines == null) return result;
+        for (NumberedLine nl : lines) {
+            result.add(nl.getLine());
+        }
+        return result;
     }
 
     /**

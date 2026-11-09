@@ -258,6 +258,16 @@ paths:
         A missing or blank `name`, a missing `log` part, a malformed multipart body,
         or a `log` filename longer than 255 characters or containing control
         characters answers 400 INVALID_REQUEST; a blank log filename is accepted.
+        Per-request parsing configuration is passed as optional multipart form
+        fields (logFormat, projectDirectory, classLocations, sourceLocations,
+        artifactsDirectory, includeJdkSources, jdkHome - see the field
+        descriptions below); omitted fields mean "use the defaults". A
+        non-boolean `includeJdkSources` value or an unknown `logFormat` key
+        answers 400 INVALID_REQUEST.
+        Configuration values are validated before parsing starts: an invalid
+        `classLocations`/`sourceLocations`/`artifactsDirectory`/`projectDirectory`
+        fails the parse with 422 INVALID_LOG, while an invalid optional `jdkHome`
+        only produces a warning.
         The total multipart request is limited to 100 MiB including headers and
         boundaries; each individual file is also limited to 100 MiB, and parts
         up to 10 MiB stay in memory (larger parts spill to the temp cache).
@@ -298,6 +308,100 @@ paths:
                     all parts, boundaries, and headers, so the log must be smaller.
                     The client filename is limited to 255 characters and must not
                     contain control characters; it is never used as the session name.
+                projectDirectory:
+                  type: string
+                  description: >
+                    Base directory other relative configuration paths are
+                    resolved against. Absolute paths in the other fields ignore
+                    it. Omitted or blank: the staged upload log's directory is
+                    used. Must be an existing, readable directory when supplied.
+                classLocations:
+                  type: array
+                  items: { type: string }
+                  description: >
+                    Directories or JAR/ZIP archives used for bytecode/class
+                    resolution (NOT the class locations extracted from the log
+                    itself; those are reported separately in
+                    ParserInfo.classLocations). Send as one or more repeated
+                    classLocations fields, or as a single comma-separated value;
+                    entries are trimmed and blanks are dropped. Relative paths
+                    resolve against projectDirectory. Validated strictly: a
+                    location that is not a readable directory or JAR/ZIP
+                    archive fails the parse with 422 INVALID_LOG. Omitted: no
+                    application class locations.
+                sourceLocations:
+                  type: array
+                  items: { type: string }
+                  description: >
+                    Directories or JAR/ZIP archives used for source-code lookup
+                    (not bytecode lookup); same repeated/comma-separated and
+                    relative-path rules as classLocations. Validated strictly
+                    like classLocations. Omitted: no source locations (in
+                    addition to any JDK sources included below).
+                artifactsDirectory:
+                  type: string
+                  description: >
+                    Directory searched for the JITWatch class dump directories
+                    DUMP_LAMBDA_PROXY_CLASS_FILES and DUMP_CLASS_FILES; each
+                    directory found there and readable is added to the class
+                    locations. Relative paths resolve against projectDirectory.
+                    Omitted or blank: the staged upload log's directory is
+                    searched. Must be an existing, readable directory when
+                    supplied.
+                includeJdkSources:
+                  type: boolean
+                  default: true
+                  description: >
+                    Whether to resolve the JDK's src.zip for JDK source viewing.
+                    Sent as the string 'true' or 'false'; any other value
+                    answers 400 INVALID_REQUEST. Omitted: true (an explicit
+                    false stays false - omission is distinguishable from an
+                    explicit false). When false, jdkHome is not inspected at all.
+                jdkHome:
+                  type: string
+                  description: >
+                    JDK installation used for JDK source resolution. Omitted or
+                    blank: the running JVM's java.home. Optional enrichment: a
+                    missing, unreadable, or malformed jdkHome does not fail the
+                    parse - it records a session warning and parsing continues
+                    without JDK sources; the same applies when no readable
+                    src.zip exists under the home.
+                logFormat:
+                  type: string
+                  default: hotspot
+                  description: >
+                    Log format used to parse the uploaded log. JITWatch 1.7.0
+                    exposes no automatic log-format detection, so the format is
+                    chosen per request; omitting the field selects HotSpot
+                    LogCompilation (the only format this build registers a
+                    parser for). Unknown keys answer 400 INVALID_REQUEST with
+                    the known keys listed; a known key without a registered
+                    parser (j9, graal) fails the parse with 422 INVALID_LOG.
+                    The selected format is reported back in
+                    ParserInfo.logFormat.
+            examples:
+              minimal:
+                summary: Only the required parts (all parsing defaults)
+                description: >
+                  `name` text part and `log` file part. No configuration
+                  fields: parsing uses the defaults - the staged log's
+                  directory as project/artifact base, no application
+                  class/source locations, and JDK sources resolved from the
+                  running JVM's java.home (includeJdkSources defaults to
+                  true).
+              withConfiguration:
+                summary: Request-level parsing configuration fields
+                description: >
+                  Optional multipart form fields alongside `name` and `log`:
+                  logFormat=hotspot,
+                  projectDirectory=/path/to/project,
+                  classLocations=/path/to/classes (repeat the field or send
+                  one comma-separated value),
+                  sourceLocations=/path/to/sources,
+                  artifactsDirectory=/path/to/artifacts,
+                  includeJdkSources=true, jdkHome=/path/to/jdk.
+                  All fields are optional; see the field descriptions above
+                  for the per-field defaults and validation behavior.
       responses:
         '201':
           description: Session created and log parsed; returns the finished session
@@ -361,8 +465,13 @@ paths:
                   value: { code: PAYLOAD_TOO_LARGE, message: 'Uploaded file exceeds the allowed size' }
         '422':
           description: >
-            The log could not be parsed (code INVALID_LOG). The session is
-            marked FAILED and remains retryable when the state update succeeds.
+            The log could not be parsed (code INVALID_LOG). Causes: the log
+            itself is unparseable; an invalid `projectDirectory`,
+            `classLocations`, `sourceLocations` or `artifactsDirectory`
+            configuration field; or a known but unregistered `logFormat` (j9,
+            graal - this build registers a parser for HotSpot only). The
+            session is marked FAILED and remains retryable when the state
+            update succeeds.
           content:
             application/json:
               schema:
@@ -372,10 +481,10 @@ paths:
                   value: { code: INVALID_LOG, message: 'Invalid log file' }
         '500':
           $ref: '#/components/responses/ServerError'
-  /api/workspaces/{workspaceId}/sessions/{id}:
+  /api/workspaces/{workspaceId}/sessions/{sessionId}:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
-      - name: id
+      - name: sessionId
         in: path
         required: true
         description: Session UUID, matched case-insensitively within the given workspace.
@@ -404,10 +513,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
-  /api/workspaces/{workspaceId}/sessions/{id}/parser-info:
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
-      - name: id
+      - name: sessionId
         in: path
         required: true
         description: Session UUID, matched case-insensitively within the given workspace.
@@ -417,9 +526,11 @@ paths:
       tags: [ Sessions ]
       summary: Get the parsed ParserInfo report of a session
       description: >
-        Returns only the parser-info section of the persisted report; the rest
-        of the report model is not exposed over HTTP. Lookup is scoped to the
-        owning workspace, and both ids are matched case-insensitively.
+        Returns the parser-info section of the persisted report wrapped in a
+        SessionParseInfo object that also carries session metadata (id, state,
+        status, name). The rest of the report model is not exposed over HTTP.
+        Lookup is scoped to the owning workspace, and both ids are matched
+        case-insensitively.
         Answers 400 INVALID_REQUEST when either path id is malformed. Answers
         404 SESSION_NOT_FOUND when the session does not exist or belongs to
         another workspace. Answers 404
@@ -432,31 +543,126 @@ paths:
         session and upload the log again.
       responses:
         '200':
-          description: The persisted parser report
+          description: >
+            The persisted parser report with session metadata. Every
+            ParserInfo field is always present; the examples show the three
+            shapes a client will encounter: a clean report of a complete log, a
+            report with parser/configuration diagnostics (session status WARN),
+            and a report written by an earlier application version whose parser
+            metadata was normalized to "Unknown" on read.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ParserInfo'
+                $ref: '#/components/schemas/SessionParseInfo'
               examples:
                 basic:
+                  summary: Clean parse of a complete, realistic log
                   value:
-                    logFile: hotspot.log
-                    vmCommand: null
-                    jdkMajorVersion: 17
-                    baseTimestamp: 0
-                    locatedClasses: [ ]
-                    modelParseErrors: [ ]
-                    hasParseError: false
-                    hiddenClassWarningNeeded: false
-                    hiddenClassWarning: ''
-                    classLocations: [ ]
-                    parseErrors: [ ]
-                    logMessages: [ ]
-                    headerLines: 0
-                    classLoaderLines: 0
-                    compilationLines: 0
-                    assemblyLines: 0
-                    header: [ ]
+                    sessionId: 22222222-2222-2222-2222-222222222222
+                    state: DONE
+                    status: OK
+                    sessionName: hotspot.log
+                    parserInfo:
+                      logFile: hotspot.log
+                      mainClass: com.observe.demo.Test
+                      vmVersion: '27.0.1.0.3+1-2'
+                      parserName: JITWatch
+                      parserVersion: '1.7.0'
+                      logFormat: HotSpot LogCompilation
+                      jdkMajorVersion: 27
+                      baseTimestamp: 1791305269617
+                      parseCompleted: true
+                      headerLines: 23
+                      classLoaderLines: 1
+                      compilationLines: 2
+                      assemblyLines: 0
+                      totalClassifiedLines: 26
+                      loggedClassLocations: [ '/C:/app/classes/' ]
+                      configuredClassLocations: [ '/app/target/classes' ]
+                      configuredSourceLocations: [ ]
+                      configurationWarnings: [ ]
+                      modelClasses: [ 'com.example.Foo' ]
+                      hasParseError: false
+                      hiddenClassWarningNeeded: false
+                      hiddenClassWarning: ''
+                      parseErrors: [ ]
+                      parserWarnings: [ ]
+                      parserMessages:
+                        - 'Adding configured classpath: file:/app/target/classes/'
+                withDiagnostics:
+                  summary: Truncated-marker and hidden-class diagnostics (status WARN)
+                  value:
+                    sessionId: 22222222-2222-2222-2222-222222222222
+                    state: DONE
+                    status: WARN
+                    sessionName: my-session
+                    parserInfo:
+                      logFile: hotspot.log
+                      mainClass: com.observe.demo.Test
+                      vmVersion: '21.0.5+11-LTS'
+                      parserName: JITWatch
+                      parserVersion: '1.7.0'
+                      logFormat: HotSpot LogCompilation
+                      jdkMajorVersion: 21
+                      baseTimestamp: 1762357210000
+                      parseCompleted: false
+                      headerLines: 25
+                      classLoaderLines: 0
+                      compilationLines: 4
+                      assemblyLines: 118
+                      totalClassifiedLines: 147
+                      loggedClassLocations: [ ]
+                      configuredClassLocations: [ 'target/classes', 'libs/dep.jar' ]
+                      configuredSourceLocations: [ '/usr/lib/jvm/jdk/src.zip' ]
+                      configurationWarnings: [ ]
+                      modelClasses: [ 'com.example.Bar' ]
+                      hasParseError: false
+                      hiddenClassWarningNeeded: true
+                      hiddenClassWarning: >-
+                        Lambda proxy classes (JDK 21, hidden-class backed) could
+                        not be located; rerun with
+                        -Djdk.invoke.LambdaMetafactory.dumpProxyClassFiles and
+                        make the dump directory available to the analyzer.
+                      parseErrors: [ ]
+                      parserWarnings:
+                        - 'Hidden/dynamic class files could not be located; see parse log for details.'
+                        - 'Missing Compiler attribute <nmethod compile_id=''7'' compile_kind=''cnt'' .../>'
+                      parserMessages:
+                        - 'Adding configured classpath: file:/app/target/classes/'
+                        - 'Adding parsed classpath: file:/app/libs/dep.jar'
+                legacyReport:
+                  summary: Report written by an earlier application version
+                  value:
+                    sessionId: 22222222-2222-2222-2222-222222222222
+                    state: DONE
+                    status: OK
+                    sessionName: hotspot.log
+                    parserInfo:
+                      logFile: hotspot.log
+                      mainClass: null
+                      vmVersion: null
+                      parserName: Unknown
+                      parserVersion: Unknown
+                      logFormat: Unknown
+                      jdkMajorVersion: 17
+                      baseTimestamp: 1728211200000
+                      parseCompleted: false
+                      headerLines: 2
+                      classLoaderLines: 5
+                      compilationLines: 7
+                      assemblyLines: 11
+                      totalClassifiedLines: 25
+                      loggedClassLocations: [ ]
+                      configuredClassLocations: [ ]
+                      configuredSourceLocations: [ ]
+                      configurationWarnings: [ ]
+                      modelClasses: [ ]
+                      hasParseError: false
+                      hiddenClassWarningNeeded: false
+                      hiddenClassWarning: ''
+                      parseErrors: [ 'old: parse error' ]
+                      parserWarnings: [ ]
+                      parserMessages: [ ]
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -649,54 +855,220 @@ components:
         OK: Parsed cleanly.
         WARN: Parsed with warnings.
         ERROR: Parser reported recoverable errors (DONE), or parse/upload failed (FAILED).
-    HeaderLine:
+    SessionParseInfo:
       type: object
       description: >
-        Mirrors the HeaderLine record (lineNumber, line). lineNumber is
-        JITWatch's 0-based parser line index; the HotSpot splitter skips blank
-        lines, so it is not necessarily the physical file line. line is the
-        retained text without a line terminator.
-      required: [ lineNumber, line ]
+        Mirrors com.observe.domain.session.dto.SessionParseInfo. Wraps the
+        ParserInfo report with session metadata so the client can correlate
+        the report with the session that produced it without a separate lookup.
+      required: [ sessionId, state, status, sessionName, parserInfo ]
       properties:
-        lineNumber: { type: integer, format: int64 }
-        line:
+        sessionId:
+          type: string
+          format: uuid
+          description: Session id that produced this report.
+        state:
+          $ref: '#/components/schemas/SessionState'
+        status:
+          allOf:
+            - $ref: '#/components/schemas/SessionStatus'
+          description: >-
+            OK/WARN/ERROR after parse. ERROR is also possible with state DONE
+            when the parser reported recoverable errors (the report is still
+            available), and is always the status when state is FAILED.
+        sessionName:
           type: string
           nullable: true
-          description: Null only when JITWatch retained no text for the line.
+          description: Display name of the session.
+        parserInfo:
+          $ref: '#/components/schemas/ParserInfo'
     ParserInfo:
       type: object
-      description: Mirrors com.observe.analysis.model.ParserInfo (all fields always present; strings/lists as below).
+      description: >
+        Mirrors com.observe.domain.analysis.model.ParserInfo (all fields always
+        present; strings/lists as below). General information about the parsed
+        log: log metadata, JVM metadata, classpath overview, parsing
+        diagnostics, log statistics and parser environment. Carries no
+        compilation-, inlining-, code-cache-, timeline- or assembly-level data.
+        Raw header lines are never returned: the header contains the producer's
+        JVM arguments, system properties and filesystem paths.
       required:
-        [ logFile, vmCommand, jdkMajorVersion, baseTimestamp, locatedClasses,
-          modelParseErrors, hasParseError, hiddenClassWarningNeeded,
-          hiddenClassWarning, classLocations, parseErrors, logMessages,
-          headerLines, classLoaderLines, compilationLines, assemblyLines, header ]
+        [ logFile, mainClass, vmVersion, parserName, parserVersion, logFormat,
+          jdkMajorVersion, baseTimestamp, parseCompleted, headerLines,
+          classLoaderLines, compilationLines, assemblyLines,
+          totalClassifiedLines, loggedClassLocations, configuredClassLocations,
+          configuredSourceLocations, configurationWarnings, modelClasses,
+          hasParseError, hiddenClassWarningNeeded, hiddenClassWarning,
+          parseErrors, parserWarnings, parserMessages ]
       properties:
         logFile:
           type: string
           nullable: true
           description: Parsed log filename; null when unknown.
-        vmCommand:
+        mainClass:
           type: string
           nullable: true
-          description: Reconstructed java command line; null when the header has none.
+          description: >
+            Main class / launcher target recorded in the log header's
+            <vm_arguments><command> element. This is not the full java command
+            line; JVM arguments are never exposed. Null when the header has no
+            <command> element (e.g. trimmed or hand-made logs).
+        vmVersion:
+          type: string
+          nullable: true
+          description: >
+            <release> text from the header's <vm_version> block (the exact JVM
+            build that produced the log, e.g. '27.0.1.0.3+1-2'); null when the
+            header carries no release.
+        parserName:
+          type: string
+          description: >
+            Name of the parser that produced this report ("JITWatch"), or
+            "Unknown" on reports written by an earlier application version that
+            did not record parser metadata yet.
+        parserVersion:
+          type: string
+          description: >
+            Version of the parser that produced this report ("1.7.0"), or
+            "Unknown" on reports written by an earlier application version that
+            did not record parser metadata yet.
+        logFormat:
+          type: string
+          description: >
+            Display name of the log format actually used to parse this log
+            ("HotSpot LogCompilation" - the format is selected per request via
+            the logFormat upload field and defaults to HotSpot), or "Unknown"
+            on reports written by an earlier application version that did not
+            record parser metadata yet.
         jdkMajorVersion:
           type: integer
           description: JDK major version (8, 11, 17, ...); 0 when the log carries none.
         baseTimestamp:
           type: integer
           format: int64
-          description: Log wall-clock start, seconds since epoch (hotspot_log time_ms / 1000); 0 when absent.
-        locatedClasses:
+          description: Log wall-clock start in epoch milliseconds, taken from the hotspot_log time_ms attribute; 0 when absent. Event stamps are relative to this moment.
+        parseCompleted:
+          type: boolean
+          description: >
+            True when the model contains the log's <hotspot_log_done> tag - the
+            marker the JVM writes at the end of a complete log. False means the
+            marker is absent, which may indicate a truncated log but is not
+            proof of truncation (other reasons the marker was never written
+            exist). It does NOT imply hasParseError: a truncated log can still
+            parse cleanly up to the truncation. The two flags are independent.
+        headerLines:
+          type: integer
+          description: >
+            Count of header lines retained by the parser (the preamble from the
+            XML declaration to the <tty> tag, including the <vm_version> and
+            <vm_arguments> blocks). Only the count is returned; the lines
+            themselves are never exposed. One of the four mutually exclusive
+            line categories summed by totalClassifiedLines.
+        classLoaderLines:
+          type: integer
+          description: >
+            Count of class-loading records found in the log (lines starting
+            with '[Loaded'). Zero is normal on JDK 9+ logs
+            (-XX:+TraceClassLoading no longer exists) and is not a parse
+            problem. One of the four mutually exclusive line categories summed
+            by totalClassifiedLines.
+        compilationLines:
+          type: integer
+          description: >
+            Count of XML tag lines in JITWatch's compilation category - every
+            post-header line starting with '<', including non-compilation tags
+            such as <writer and the closing </hotspot_log>. A classified-line
+            count: neither a count of compilations nor of <task> elements. One
+            of the four mutually exclusive line categories summed by
+            totalClassifiedLines.
+        assemblyLines:
+          type: integer
+          description: >
+            Count of lines inside decoded-nmethod blocks in JITWatch's assembly
+            category. A classified-line count; not a count of decoded
+            instructions. One of the four mutually exclusive line categories
+            summed by totalClassifiedLines.
+        totalClassifiedLines:
+          type: integer
+          description: >
+            Total number of log lines the parser classified into one of its
+            four mutually exclusive categories: headerLines +
+            classLoaderLines + compilationLines + assemblyLines. Always
+            arithmetically consistent with the four counts. Lines the parser
+            did not classify (blank lines, CDATA scaffolding, '@'-prefixed
+            stamps, unmatched tty lines) are not counted.
+        loggedClassLocations:
           type: array
           items: { type: string }
           description: >
-            Sorted fully-qualified names of classes JITWatch resolved and loaded while parsing,
-            including the default package. These are class names, not file or JAR locations.
-        modelParseErrors:
+            Classpath locations derived from the log content itself - paths of
+            the machine that produced the log, not of the analysis server.
+            Entries may be absolute or relative paths; absolute entries can
+            reveal details of the producer's filesystem and environment
+            (usernames, directory layout), so removing the raw header from the
+            API does not remove every filesystem path from the response. The
+            values are not verified to exist on the analysis server and never
+            include server-configured locations (see
+            configuredClassLocations). Two sources: (1) locations JITWatch
+            parsed from the log's [Loaded <class> from <url>] lines
+            (URL-decoded; only logs that recorded class loading have these) -
+            JITWatch deduplicates these and returns them alphabetically
+            sorted; or (2) when those are empty, the java.class.path property
+            read from the header's <properties> block - this fallback preserves
+            the java.class.path source order, trims surrounding whitespace,
+            drops blank entries and '.', and skips duplicates keeping the
+            first occurrence. Empty when neither source yields entries. Empty
+            on reports written by an earlier application version (the field
+            did not exist yet).
+        configuredClassLocations:
           type: array
           items: { type: string }
-          description: Always empty in JITWatch 1.7.0; its model exposes no parse-error list.
+          description: >
+            Server-side class locations configured for this parse via the
+            request's classLocations field, plus class-dump directories
+            discovered under the artifacts directory. Already validated,
+            resolved and deduplicated; these are the locations JITWatch was
+            told to resolve application bytecode from on the analysis server.
+            Empty when none were configured - which usually means application
+            classes could not be resolved (the session carries a warning), not
+            a parse error. Empty on reports written by an earlier application
+            version.
+        configuredSourceLocations:
+          type: array
+          items: { type: string }
+          description: >
+            Server-side source locations configured for this parse via the
+            request's sourceLocations field, plus the JDK src.zip when the
+            optional JDK-source enrichment found one. Empty when none were
+            configured - source viewing is simply unavailable, which is not a
+            parse failure and does not warn on its own: source lookup is
+            opt-in. Only when JDK sources were requested but could not be
+            resolved does a warning appear on configurationWarnings. Empty on
+            reports written by an earlier application version.
+        configurationWarnings:
+          type: array
+          items: { type: string }
+          description: >
+            Warnings generated while resolving the parser configuration for
+            this parse, e.g. 'No class locations were configured...' or 'JDK
+            sources requested, but no readable src.zip was found...'. These
+            describe the analysis configuration, not the parse, and are kept
+            separate from the JITWatch diagnostics (parserWarnings,
+            parseErrors) so the two origins stay distinguishable. The session
+            status is derived from exactly these values plus the parser
+            diagnostics, so a WARN status always has a matching entry in this
+            list. Empty when the configuration resolved without warnings, and
+            on reports written by an earlier application version.
+        modelClasses:
+          type: array
+          items: { type: string }
+          description: >
+            Sorted fully-qualified names of every class JITWatch registered in
+            its model while parsing, including the default package. Registration
+            does not imply bytecode was found for the class. These are class
+            names, not file or JAR locations. A clean parse does not imply
+            application classes were registered: with no configured class
+            locations the model usually contains JDK classes only.
         hasParseError:
           type: boolean
           description: True when the log did not parse cleanly; expect parseErrors entries.
@@ -705,31 +1077,33 @@ components:
           type: string
           nullable: true
           description: Warning text when hiddenClassWarningNeeded; null when JITWatch does not expose the message.
-        classLocations:
-          type: array
-          items: { type: string }
-          description: >
-            Producer-side classpath entries (paths are not verified on the analysis server).
-            Taken from parsed class-loader lines; when the log has none, entries are read from
-            the header java.class.path with surrounding whitespace trimmed, empty entries and
-            '.' dropped, and duplicates skipped.
         parseErrors:
           type: array
           items: { type: string }
-          description: 'One "title: body" string per ILogParseErrorListener error; empty when clean.'
-        logMessages:
+          description: >
+            Parse errors (severity ERROR): one "title: body" string reported
+            through the ILogParseErrorListener. In JITWatch 1.7.0 this fires at
+            most once and only when hasParseError is true. Empty when clean.
+        parserWarnings:
           type: array
           items: { type: string }
-          description: ILogListener entries (e.g. 'No compiler thread set'); empty when none.
-        headerLines: { type: integer, description: Count of lines in header (header.size()); includes XML header content, not only the preamble. }
-        classLoaderLines: { type: integer, description: Count of lines JITWatch classified as class-loader output. }
-        compilationLines: { type: integer, description: Count of lines in JITWatch's compilation category; not a count of compilations. }
-        assemblyLines: { type: integer, description: Count of lines in JITWatch's assembly category; not a count of decoded instructions. }
-        header:
+          description: >
+            Non-fatal parser diagnostics (severity WARNING) collected through
+            the ILogListener error channel while the parser continued parsing:
+            unresolvable members, ClassNotFoundException /
+            NoClassDefFoundError during model building, unexpected/missing
+            Compiler attributes, the hidden-class notice. Stored verbatim, no
+            prefix. These are resolution/analysis limitations, not parse
+            errors. Empty when none; empty on reports written by an earlier
+            application version.
+        parserMessages:
           type: array
-          description: Header lines with positions; headerLines is the count of this list.
-          items:
-            $ref: '#/components/schemas/HeaderLine'
+          items: { type: string }
+          description: >
+            Informational parser messages (severity INFO), e.g. 'Adding
+            configured classpath: ...'. Normal progress entries, not parsing
+            problems. Empty when none; empty on reports written by an earlier
+            application version.
     Error:
       type: object
       description: >
@@ -775,7 +1149,7 @@ components:
         WORKSPACE_NOT_FOUND: No workspace with that id.
         SESSION_NOT_FOUND: No session with that id in that workspace.
         SESSION_NOT_PENDING: Reserved for compatibility; the upload claim flow was removed, so this code is not currently emitted.
-        INVALID_REQUEST: Blank or over-long workspace name/description, malformed path id, malformed JSON, malformed multipart body or missing boundary, missing `log` part, or `log` filename over 255 characters or containing control characters.
+        INVALID_REQUEST: Blank or over-long workspace name/description, malformed path id, malformed JSON, malformed multipart body or missing boundary, missing `log` part, `log` filename over 255 characters or containing control characters, an unknown `logFormat` key, or a non-boolean `includeJdkSources` value.
         PAYLOAD_TOO_LARGE: Multipart file or request exceeds the configured size limit.
         INVALID_LOG: Log parsing failed; the session was marked FAILED when the state update succeeded.
         REPORT_READ_FAILED: No report for the session, or the report could not be read.
@@ -788,8 +1162,9 @@ components:
         Invalid request (code INVALID_REQUEST): blank name, name over 128
         characters, description over 1024 characters, malformed path id,
         malformed JSON, malformed multipart body or missing boundary, missing
-        `log` part, or `log` filename over 255 characters or containing control
-        characters.
+        `log` part, `log` filename over 255 characters or containing control
+        characters, an unknown `logFormat` key, or a non-boolean
+        `includeJdkSources` value.
       content:
         application/json:
           schema:

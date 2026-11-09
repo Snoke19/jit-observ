@@ -22,7 +22,7 @@ public final class SessionParserConfigurer {
         }
     }
 
-    public static ResolvedLocations configure(ILogParser parser, Path logFile, AnalysisPropertiesConfiguration configuration) throws SessionParseException {
+    public static ResolvedLocations configure(ILogParser parser, Path logFile, ParseConfiguration configuration) throws SessionParseException {
         Objects.requireNonNull(parser, "parser");
         Objects.requireNonNull(logFile, "logFile");
 
@@ -38,19 +38,19 @@ public final class SessionParserConfigurer {
         Path workingDirectory = Path.of("").toAbsolutePath().normalize();
         Path projectDirectory = logDirectory;
 
-        if (specified(configuration.getProjectDirectory())) {
-            projectDirectory = resolve(configuration.getProjectDirectory(), workingDirectory, "Project directory");
+        if (specified(configuration.projectDirectory())) {
+            projectDirectory = resolve(configuration.projectDirectory(), workingDirectory, "Project directory");
             requireDirectory(projectDirectory, "Project directory");
         }
 
-        Set<String> classes = validateLocations(configuration.getClassLocations(), projectDirectory, "Class location");
-        Set<String> sources = validateLocations(configuration.getSourceLocations(), projectDirectory, "Source location");
+        Set<String> classes = validateLocations(configuration.classLocations(), projectDirectory, "Class location");
+        Set<String> sources = validateLocations(configuration.sourceLocations(), projectDirectory, "Source location");
 
         List<String> warnings = new ArrayList<>();
         Path artifactsDirectory = logDirectory;
 
-        if (specified(configuration.getArtifactsDirectory())) {
-            artifactsDirectory = resolve(configuration.getArtifactsDirectory(), projectDirectory, "Artifacts directory");
+        if (specified(configuration.artifactsDirectory())) {
+            artifactsDirectory = resolve(configuration.artifactsDirectory(), projectDirectory, "Artifacts directory");
             requireDirectory(artifactsDirectory, "Artifacts directory");
         }
 
@@ -62,20 +62,21 @@ public final class SessionParserConfigurer {
             }
         }
 
-        if (configuration.isIncludeJdkSources()) {
-            String home = specified(configuration.getJdkHome()) ? configuration.getJdkHome() : System.getProperty("java.home");
+        if (configuration.includeJdkSourcesOrDefault()) {
+            String home = specified(configuration.jdkHome()) ? configuration.jdkHome() : System.getProperty("java.home");
 
-            Path jdkHome = resolve(home, projectDirectory, "JDK home");
-            requireDirectory(jdkHome, "JDK home");
+            Path jdkHome = resolveJdkHome(home, projectDirectory, warnings);
 
-            Path archive = findJdkSourceZip(jdkHome);
+            if (jdkHome != null) {
+                Path archive = findJdkSourceZip(jdkHome);
 
-            if (archive == null) {
-                warnings.add("JDK sources requested, but no readable src.zip was found under " + jdkHome
-                    + ". JDK source viewing is unavailable unless sources are supplied separately."
-                );
-            } else {
-                sources.add(archive.toString());
+                if (archive == null) {
+                    warnings.add("JDK sources requested, but no readable src.zip was found under " + jdkHome
+                        + ". JDK source viewing is unavailable unless sources are supplied separately."
+                    );
+                } else {
+                    sources.add(archive.toString());
+                }
             }
         }
 
@@ -130,6 +131,33 @@ public final class SessionParserConfigurer {
         if (!Files.isDirectory(path) || !Files.isReadable(path)) {
             throw new SessionParseException(label + " is not a readable directory: " + path);
         }
+    }
+
+    /**
+     * Resolves the JDK home for the optional source enrichment, recording a
+     * descriptive warning and returning null instead of failing when the home
+     * is not a valid, readable directory. Relative values resolve against the
+     * project directory, like every other configured location.
+     *
+     * @return the resolved JDK home, or null when it is unusable (warning added)
+     */
+    private static Path resolveJdkHome(String home, Path base, List<String> warnings) {
+        final String remedy = ". JDK source viewing is unavailable unless sources are supplied separately.";
+
+        Path resolved;
+        try {
+            resolved = base.resolve(Path.of(home)).toAbsolutePath().normalize();
+        } catch (InvalidPathException e) {
+            warnings.add("JDK sources requested, but the JDK home '" + home + "' is not a valid path" + remedy);
+            return null;
+        }
+
+        if (!Files.isDirectory(resolved) || !Files.isReadable(resolved)) {
+            warnings.add("JDK sources requested, but the JDK home is not a readable directory: " + resolved + remedy);
+            return null;
+        }
+
+        return resolved;
     }
 
     private static boolean specified(String value) {
