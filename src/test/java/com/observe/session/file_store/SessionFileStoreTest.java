@@ -80,7 +80,7 @@ class SessionFileStoreTest {
         ParserInfo info = new ParserInfo();
         info.setLogFile("hotspot.log");
         info.getParseErrors().add("unrecognized tag");
-        AnalysisReport report = new AnalysisReport(info);
+        AnalysisReport report = AnalysisReport.builder().parserInfo(info).build();
 
         JavaReportSerializer serializer = new JavaReportSerializer();
         Path file = sessionFileStore.write("session-ser", FileSlot.REPORT,
@@ -92,11 +92,11 @@ class SessionFileStoreTest {
             // The in-memory report has null parser metadata until the extractor
             // fills it; readObject normalizes the required non-null fields, so
             // compare the stored values field-by-field instead of by equality.
-            assertEquals("hotspot.log", restored.parserInfo().getLogFile());
-            assertEquals(List.of("unrecognized tag"), restored.parserInfo().getParseErrors());
-            assertEquals("Unknown", restored.parserInfo().getParserName());
-            assertEquals("Unknown", restored.parserInfo().getParserVersion());
-            assertEquals("Unknown", restored.parserInfo().getLogFormat());
+            assertEquals("hotspot.log", restored.getParserInfo().getLogFile());
+            assertEquals(List.of("unrecognized tag"), restored.getParserInfo().getParseErrors());
+            assertEquals("Unknown", restored.getParserInfo().getParserName());
+            assertEquals("Unknown", restored.getParserInfo().getParserVersion());
+            assertEquals("Unknown", restored.getParserInfo().getLogFormat());
         }
     }
 

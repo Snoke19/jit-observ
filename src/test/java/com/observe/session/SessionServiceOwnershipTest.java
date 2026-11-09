@@ -98,7 +98,9 @@ class SessionServiceOwnershipTest {
         @Override
         public AnalysisReport read(InputStream in) {
             reads++;
-            return new AnalysisReport(new ParserInfo());
+            return AnalysisReport.builder()
+                .parserInfo(new ParserInfo())
+                .build();
         }
     }
 
@@ -511,7 +513,7 @@ class SessionServiceOwnershipTest {
         store.write(
             session.getId().toString(),
             FileSlot.REPORT,
-            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+            out -> serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out)
         );
 
         Session done = sessions.update(Session.builder()
@@ -536,7 +538,7 @@ class SessionServiceOwnershipTest {
         store.write(
             session.getId().toString(),
             FileSlot.REPORT,
-            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+            out -> serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out)
         );
         for (Session.State state : new Session.State[]{Session.State.PENDING, Session.State.RUNNING, Session.State.FAILED}) {
             Session current = sessions.update(Session.builder()
@@ -560,7 +562,7 @@ class SessionServiceOwnershipTest {
         store.write(
             session.getId().toString(),
             FileSlot.REPORT,
-            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+            out -> serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out)
         );
         assertThat(store.find(session.getId().toString(), FileSlot.REPORT)).isPresent();
 
@@ -588,7 +590,7 @@ class SessionServiceOwnershipTest {
         store.write(
             session.getId().toString(),
             FileSlot.REPORT,
-            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+            out -> serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out)
         );
 
         assertThatThrownBy(() -> service.delete(session.getId().toString(), workspaceB))
@@ -606,9 +608,12 @@ class SessionServiceOwnershipTest {
         Session first = savePendingSession(workspaceA);
         Session second = savePendingSession(workspaceA);
         Session other = savePendingSession(workspaceB);
-        store.write(first.getId().toString(), FileSlot.REPORT, out -> serializer.write(new AnalysisReport(new ParserInfo()), out));
-        store.write(second.getId().toString(), FileSlot.REPORT, out -> serializer.write(new AnalysisReport(new ParserInfo()), out));
-        store.write(other.getId().toString(), FileSlot.REPORT, out -> serializer.write(new AnalysisReport(new ParserInfo()), out));
+        store.write(first.getId().toString(), FileSlot.REPORT, out ->
+            serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out));
+        store.write(second.getId().toString(), FileSlot.REPORT, out ->
+            serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out));
+        store.write(other.getId().toString(), FileSlot.REPORT, out ->
+            serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out));
 
         workspaceService.deleteById(workspaceA);
 

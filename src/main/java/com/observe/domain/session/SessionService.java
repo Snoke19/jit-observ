@@ -126,7 +126,7 @@ public class SessionService {
             .orElseThrow(() -> new ReportFileNotFoundException(id));
 
         try (InputStream reportInputStream = new BufferedInputStream(Files.newInputStream(reportFile))) {
-            ParserInfo parserInfo = Optional.ofNullable(reportSerializer.read(reportInputStream).parserInfo())
+            ParserInfo parserInfo = Optional.ofNullable(reportSerializer.read(reportInputStream).getParserInfo())
                 .orElseThrow(() -> new ReportFileNotFoundException(sessionId));
 
             return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);

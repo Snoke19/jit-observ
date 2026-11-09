@@ -652,7 +652,7 @@ class ApiIntegrationTest {
             workspaceId, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "hotspot.log", "test");
         Path report = storeRoot.resolve(sessionId).resolve("report.ser");
         try (OutputStream out = Files.newOutputStream(report)) {
-            new JavaReportSerializer().write(new AnalysisReport(null), out);
+            new JavaReportSerializer().write(AnalysisReport.builder().parserInfo(null).build(), out);
         }
 
         assertError(get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info"),

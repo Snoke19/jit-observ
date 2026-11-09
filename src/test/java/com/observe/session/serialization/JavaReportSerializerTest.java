@@ -69,7 +69,7 @@ class JavaReportSerializerTest {
 
         @Test
         void test_every_field_survives_serialization() throws IOException {
-            AnalysisReport original = new AnalysisReport(completeParserInfo());
+            AnalysisReport original = AnalysisReport.builder().parserInfo(completeParserInfo()).build();
 
             byte[] bytes = serializedBytes(original);
             assertThat(bytes).startsWith((byte) 0xAC, (byte) 0xED);
@@ -78,47 +78,47 @@ class JavaReportSerializerTest {
 
         @Test
         void test_parser_environment_scalars_are_exact() throws IOException {
-            AnalysisReport restored = roundTrip(new AnalysisReport(completeParserInfo()));
+            AnalysisReport restored = roundTrip(AnalysisReport.builder().parserInfo(completeParserInfo()).build());
 
-            assertThat(restored.parserInfo().getParserName()).isEqualTo("JITWatch");
-            assertThat(restored.parserInfo().getParserVersion()).isEqualTo("1.7.0");
-            assertThat(restored.parserInfo().getLogFormat()).isEqualTo("HotSpot LogCompilation");
-            assertThat(restored.parserInfo().isParseCompleted()).isTrue();
-            assertThat(restored.parserInfo().getVmVersion()).isEqualTo("17.0.2+8");
+            assertThat(restored.getParserInfo().getParserName()).isEqualTo("JITWatch");
+            assertThat(restored.getParserInfo().getParserVersion()).isEqualTo("1.7.0");
+            assertThat(restored.getParserInfo().getLogFormat()).isEqualTo("HotSpot LogCompilation");
+            assertThat(restored.getParserInfo().isParseCompleted()).isTrue();
+            assertThat(restored.getParserInfo().getVmVersion()).isEqualTo("17.0.2+8");
         }
 
         @Test
         void test_timestamp_and_version_scalars_are_exact() throws IOException {
-            AnalysisReport restored = roundTrip(new AnalysisReport(completeParserInfo()));
+            AnalysisReport restored = roundTrip(AnalysisReport.builder().parserInfo(completeParserInfo()).build());
 
-            assertThat(restored.parserInfo().getJdkMajorVersion()).isEqualTo(17);
-            assertThat(restored.parserInfo().getBaseTimestamp()).isEqualTo(1728211200000L);
-            assertThat(restored.parserInfo().getHeaderLines()).isEqualTo(3);
-            assertThat(restored.parserInfo().getClassLoaderLines()).isEqualTo(5);
-            assertThat(restored.parserInfo().getCompilationLines()).isEqualTo(7);
-            assertThat(restored.parserInfo().getAssemblyLines()).isEqualTo(11);
+            assertThat(restored.getParserInfo().getJdkMajorVersion()).isEqualTo(17);
+            assertThat(restored.getParserInfo().getBaseTimestamp()).isEqualTo(1728211200000L);
+            assertThat(restored.getParserInfo().getHeaderLines()).isEqualTo(3);
+            assertThat(restored.getParserInfo().getClassLoaderLines()).isEqualTo(5);
+            assertThat(restored.getParserInfo().getCompilationLines()).isEqualTo(7);
+            assertThat(restored.getParserInfo().getAssemblyLines()).isEqualTo(11);
         }
 
         @Test
         void test_parser_errors_and_log_messages_are_preserved() throws IOException {
-            AnalysisReport restored = roundTrip(new AnalysisReport(completeParserInfo()));
+            AnalysisReport restored = roundTrip(AnalysisReport.builder().parserInfo(completeParserInfo()).build());
 
-            assertThat(restored.parserInfo().getParseErrors()).containsExactly(
+            assertThat(restored.getParserInfo().getParseErrors()).containsExactly(
                 "tag error: unrecognized <task> attribute",
                 "truncation: unexpected end of file");
-            assertThat(restored.parserInfo().getParserWarnings()).containsExactly("No compiler thread set");
-            assertThat(restored.parserInfo().getParserMessages())
+            assertThat(restored.getParserInfo().getParserWarnings()).containsExactly("No compiler thread set");
+            assertThat(restored.getParserInfo().getParserMessages())
                 .containsExactly("Adding configured classpath: file:/app/target/classes/");
-            assertThat(restored.parserInfo().getLoggedClassLocations())
+            assertThat(restored.getParserInfo().getLoggedClassLocations())
                 .containsExactly("/app/app.jar", "/app/lib/dep.jar");
-            assertThat(restored.parserInfo().getConfiguredClassLocations()).containsExactly("target/classes");
-            assertThat(restored.parserInfo().getConfiguredSourceLocations()).containsExactly("jdk/lib/src.zip");
-            assertThat(restored.parserInfo().getConfigurationWarnings())
+            assertThat(restored.getParserInfo().getConfiguredClassLocations()).containsExactly("target/classes");
+            assertThat(restored.getParserInfo().getConfiguredSourceLocations()).containsExactly("jdk/lib/src.zip");
+            assertThat(restored.getParserInfo().getConfigurationWarnings())
                 .containsExactly("No class locations were configured. JDK classes may still resolve, "
                     + "but application classes may be missing unless available to the analyzer through another classpath.");
-            assertThat(restored.parserInfo().isHasParseError()).isTrue();
+            assertThat(restored.getParserInfo().isHasParseError()).isTrue();
             // The derived total is not serialized but always matches the counts.
-            assertThat(restored.parserInfo().getTotalClassifiedLines()).isEqualTo(3 + 5 + 7 + 11);
+            assertThat(restored.getParserInfo().getTotalClassifiedLines()).isEqualTo(3 + 5 + 7 + 11);
         }
     }
 
@@ -132,18 +132,18 @@ class JavaReportSerializerTest {
             // extractor fills it; readObject normalizes the required non-null
             // fields on the way back in. Normalization is stable: a second
             // round-trip of the restored report is byte-for-byte equal.
-            AnalysisReport first = roundTrip(new AnalysisReport(new ParserInfo()));
+            AnalysisReport first = roundTrip(AnalysisReport.builder().parserInfo(new ParserInfo()).build());
             AnalysisReport second = roundTrip(first);
 
             assertThat(second).isEqualTo(first);
-            assertThat(second.parserInfo().getParserName()).isEqualTo("Unknown");
-            assertThat(second.parserInfo().getParserVersion()).isEqualTo("Unknown");
-            assertThat(second.parserInfo().getLogFormat()).isEqualTo("Unknown");
+            assertThat(second.getParserInfo().getParserName()).isEqualTo("Unknown");
+            assertThat(second.getParserInfo().getParserVersion()).isEqualTo("Unknown");
+            assertThat(second.getParserInfo().getLogFormat()).isEqualTo("Unknown");
         }
 
         @Test
         void test_empty_collections_stay_empty() throws IOException {
-            ParserInfo info = roundTrip(new AnalysisReport(new ParserInfo())).parserInfo();
+            ParserInfo info = roundTrip(AnalysisReport.builder().parserInfo(new ParserInfo()).build()).getParserInfo();
 
             assertThat(info.getModelClasses()).isEmpty();
             assertThat(info.getParseErrors()).isEmpty();
@@ -168,7 +168,7 @@ class JavaReportSerializerTest {
             info.setVmVersion(null);
             info.setHiddenClassWarning(null);
 
-            ParserInfo restored = roundTrip(new AnalysisReport(info)).parserInfo();
+            ParserInfo restored = roundTrip(AnalysisReport.builder().parserInfo(info).build()).getParserInfo();
 
             assertThat(restored.getLogFile()).isNull();
             assertThat(restored.getMainClass()).isNull();
@@ -183,7 +183,7 @@ class JavaReportSerializerTest {
             info.setMainClass("");
             info.setVmVersion("");
 
-            ParserInfo restored = roundTrip(new AnalysisReport(info)).parserInfo();
+            ParserInfo restored = roundTrip(AnalysisReport.builder().parserInfo(info).build()).getParserInfo();
 
             assertThat(restored.getLogFile()).isEmpty();
             assertThat(restored.getMainClass()).isEmpty();
@@ -192,7 +192,7 @@ class JavaReportSerializerTest {
 
         @Test
         void test_null_parser_info_piece_stays_null() throws IOException {
-            assertThat(roundTrip(new AnalysisReport(null)).parserInfo()).isNull();
+            assertThat(roundTrip(AnalysisReport.builder().parserInfo(null).build()).getParserInfo()).isNull();
         }
     }
 
@@ -213,7 +213,7 @@ class JavaReportSerializerTest {
 
         @Test
         void test_stream_over_the_configured_maxbytes_is_rejected() throws IOException {
-            byte[] bytes = serializedBytes(new AnalysisReport(completeParserInfo()));
+            byte[] bytes = serializedBytes(AnalysisReport.builder().parserInfo(completeParserInfo()).build());
             ObjectInputFilter smallLimit = JavaReportSerializer.createFilter(8);
             ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes));
             in.setObjectInputFilter(smallLimit);
@@ -239,11 +239,11 @@ class JavaReportSerializerTest {
             info.getModelClasses().addAll(List.of("com.example.Outer", "com.example.Outer$Inner"));
             info.getParseErrors().add("path: C:\\Program Files\\app");
 
-            AnalysisReport restored = roundTrip(new AnalysisReport(info));
+            AnalysisReport restored = roundTrip(AnalysisReport.builder().parserInfo(info).build());
 
-            assertThat(restored.parserInfo().getModelClasses())
+            assertThat(restored.getParserInfo().getModelClasses())
                 .containsExactly("com.example.Outer", "com.example.Outer$Inner");
-            assertThat(restored.parserInfo().getParseErrors())
+            assertThat(restored.getParserInfo().getParseErrors())
                 .containsExactly("path: C:\\Program Files\\app");
         }
     }
@@ -254,7 +254,7 @@ class JavaReportSerializerTest {
 
         @Test
         void test_normal_report_round_trips_under_the_limit() throws IOException {
-            AnalysisReport original = new AnalysisReport(completeParserInfo());
+            AnalysisReport original = AnalysisReport.builder().parserInfo(completeParserInfo()).build();
             long limit = serializedBytes(original).length + 64L;
 
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -266,7 +266,7 @@ class JavaReportSerializerTest {
 
         @Test
         void test_report_at_the_size_limit_is_accepted_and_readable() throws IOException {
-            AnalysisReport original = new AnalysisReport(completeParserInfo());
+            AnalysisReport original = AnalysisReport.builder().parserInfo(completeParserInfo()).build();
             int exactSize = serializedBytes(original).length;
             JavaReportSerializer atLimit = new JavaReportSerializer(exactSize);
 
@@ -279,7 +279,7 @@ class JavaReportSerializerTest {
 
         @Test
         void test_serialization_rejects_a_report_over_the_limit() throws IOException {
-            AnalysisReport report = new AnalysisReport(completeParserInfo());
+            AnalysisReport report = AnalysisReport.builder().parserInfo(completeParserInfo()).build();
             long tooSmall = serializedBytes(report).length - 1L;
 
             assertThatThrownBy(() -> new JavaReportSerializer(tooSmall).write(report, new ByteArrayOutputStream()))
@@ -289,7 +289,7 @@ class JavaReportSerializerTest {
 
         @Test
         void test_deserialization_rejects_oversized_input() throws IOException {
-            byte[] bytes = serializedBytes(new AnalysisReport(completeParserInfo()));
+            byte[] bytes = serializedBytes(AnalysisReport.builder().parserInfo(completeParserInfo()).build());
             JavaReportSerializer smallLimit = new JavaReportSerializer(bytes.length / 2L);
 
             assertThatThrownBy(() -> smallLimit.read(new ByteArrayInputStream(bytes)))
@@ -318,36 +318,36 @@ class JavaReportSerializerTest {
                 AnalysisReport restored = serializer.read(in);
 
                 // Fields that existed in both versions are preserved.
-                assertThat(restored.parserInfo().getLogFile()).isEqualTo("hotspot.log");
-                assertThat(restored.parserInfo().getJdkMajorVersion()).isEqualTo(17);
-                assertThat(restored.parserInfo().getBaseTimestamp()).isEqualTo(1728211200000L);
-                assertThat(restored.parserInfo().isHasParseError()).isFalse();
-                assertThat(restored.parserInfo().isHiddenClassWarningNeeded()).isFalse();
-                assertThat(restored.parserInfo().getHiddenClassWarning()).isEmpty();
-                assertThat(restored.parserInfo().getParseErrors()).containsExactly("old: parse error");
-                assertThat(restored.parserInfo().getHeaderLines()).isEqualTo(2);
-                assertThat(restored.parserInfo().getClassLoaderLines()).isEqualTo(5);
-                assertThat(restored.parserInfo().getCompilationLines()).isEqualTo(7);
-                assertThat(restored.parserInfo().getAssemblyLines()).isEqualTo(11);
+                assertThat(restored.getParserInfo().getLogFile()).isEqualTo("hotspot.log");
+                assertThat(restored.getParserInfo().getJdkMajorVersion()).isEqualTo(17);
+                assertThat(restored.getParserInfo().getBaseTimestamp()).isEqualTo(1728211200000L);
+                assertThat(restored.getParserInfo().isHasParseError()).isFalse();
+                assertThat(restored.getParserInfo().isHiddenClassWarningNeeded()).isFalse();
+                assertThat(restored.getParserInfo().getHiddenClassWarning()).isEmpty();
+                assertThat(restored.getParserInfo().getParseErrors()).containsExactly("old: parse error");
+                assertThat(restored.getParserInfo().getHeaderLines()).isEqualTo(2);
+                assertThat(restored.getParserInfo().getClassLoaderLines()).isEqualTo(5);
+                assertThat(restored.getParserInfo().getCompilationLines()).isEqualTo(7);
+                assertThat(restored.getParserInfo().getAssemblyLines()).isEqualTo(11);
 
                 // Removed fields are discarded; renamed ones do not carry over.
-                assertThat(restored.parserInfo().getMainClass()).isNull();
-                assertThat(restored.parserInfo().getModelClasses()).isEmpty();
-                assertThat(restored.parserInfo().getLoggedClassLocations()).isEmpty();
-                assertThat(restored.parserInfo().getParserWarnings()).isEmpty();
-                assertThat(restored.parserInfo().getParserMessages()).isEmpty();
+                assertThat(restored.getParserInfo().getMainClass()).isNull();
+                assertThat(restored.getParserInfo().getModelClasses()).isEmpty();
+                assertThat(restored.getParserInfo().getLoggedClassLocations()).isEmpty();
+                assertThat(restored.getParserInfo().getParserWarnings()).isEmpty();
+                assertThat(restored.getParserInfo().getParserMessages()).isEmpty();
 
                 // Fields added by this model version come back at their defaults,
                 // except the parser environment fields required non-null by the
                 // API contract, which readObject normalizes to the fallback.
-                assertThat(restored.parserInfo().isParseCompleted()).isFalse();
-                assertThat(restored.parserInfo().getVmVersion()).isNull();
-                assertThat(restored.parserInfo().getParserName()).isEqualTo("Unknown");
-                assertThat(restored.parserInfo().getParserVersion()).isEqualTo("Unknown");
-                assertThat(restored.parserInfo().getLogFormat()).isEqualTo("Unknown");
-                assertThat(restored.parserInfo().getConfiguredClassLocations()).isEmpty();
-                assertThat(restored.parserInfo().getConfiguredSourceLocations()).isEmpty();
-                assertThat(restored.parserInfo().getConfigurationWarnings()).isEmpty();
+                assertThat(restored.getParserInfo().isParseCompleted()).isFalse();
+                assertThat(restored.getParserInfo().getVmVersion()).isNull();
+                assertThat(restored.getParserInfo().getParserName()).isEqualTo("Unknown");
+                assertThat(restored.getParserInfo().getParserVersion()).isEqualTo("Unknown");
+                assertThat(restored.getParserInfo().getLogFormat()).isEqualTo("Unknown");
+                assertThat(restored.getParserInfo().getConfiguredClassLocations()).isEmpty();
+                assertThat(restored.getParserInfo().getConfiguredSourceLocations()).isEmpty();
+                assertThat(restored.getParserInfo().getConfigurationWarnings()).isEmpty();
             }
         }
 
@@ -355,12 +355,12 @@ class JavaReportSerializerTest {
         void test_normalization_never_overwrites_present_values() throws IOException {
             // A current-version stream carries real parser metadata; readObject
             // must leave it untouched.
-            AnalysisReport restored = roundTrip(new AnalysisReport(completeParserInfo()));
+            AnalysisReport restored = roundTrip(AnalysisReport.builder().parserInfo(completeParserInfo()).build());
 
-            assertThat(restored.parserInfo().getParserName()).isEqualTo("JITWatch");
-            assertThat(restored.parserInfo().getParserVersion()).isEqualTo("1.7.0");
-            assertThat(restored.parserInfo().getLogFormat()).isEqualTo("HotSpot LogCompilation");
-            assertThat(restored.parserInfo().isParseCompleted()).isTrue();
+            assertThat(restored.getParserInfo().getParserName()).isEqualTo("JITWatch");
+            assertThat(restored.getParserInfo().getParserVersion()).isEqualTo("1.7.0");
+            assertThat(restored.getParserInfo().getLogFormat()).isEqualTo("HotSpot LogCompilation");
+            assertThat(restored.getParserInfo().isParseCompleted()).isTrue();
         }
     }
 
