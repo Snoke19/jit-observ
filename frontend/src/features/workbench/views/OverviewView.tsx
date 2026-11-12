@@ -25,9 +25,10 @@ export function OverviewView({sessionId, session, parser}: OverviewViewProps) {
                 <div className="bg-muted/50 px-3 py-3 sm:px-4">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                         <div className="flex min-w-0 items-start gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-card text-primary">
-                <ChartNoAxesCombined aria-hidden="true" size={20}/>
-              </span>
+                            <span
+                                className="flex size-9 shrink-0 items-center justify-center rounded-md bg-card text-primary">
+                                <ChartNoAxesCombined aria-hidden="true" size={20}/>
+                            </span>
                             <div className="min-w-0">
                                 <p className="font-mono text-xs font-medium tracking-wider text-muted-foreground uppercase">
                                     JIT compilation log report
