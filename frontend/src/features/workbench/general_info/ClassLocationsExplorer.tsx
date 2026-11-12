@@ -108,16 +108,7 @@ export function ClassLocationsExplorer({title, locations, applicationPackage}: C
     const showSearch = locations.length > 12;
 
     if (locations.length === 0) {
-        return (
-            <div className="min-w-0">
-                <h4 className="font-mono text-xs font-medium tracking-wider text-muted-foreground uppercase">
-                    {title} (0)
-                </h4>
-                <p className="mt-2 rounded-lg bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-                    List is empty!
-                </p>
-            </div>
-        );
+        return null;
     }
 
     return (
