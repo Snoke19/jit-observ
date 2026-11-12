@@ -85,15 +85,24 @@ export function ClassLocationsExplorer({title, locations, applicationPackage}: C
         ];
     }, [locations, applicationPackage]);
 
+    const activeKind = kindOptions.some(option => option.value === selectedKind)
+        ? selectedKind
+        : CLASS_LOCATION_KIND.ALL;
+
     const filteredLocations = useMemo(() => {
         const normalizedQuery = query.trim().toLowerCase();
+
         return locations.filter(location => {
-            if (selectedKind !== CLASS_LOCATION_KIND.ALL && getClassLocationKind(location, applicationPackage) !== selectedKind) {
+            if (
+                activeKind !== CLASS_LOCATION_KIND.ALL &&
+                getClassLocationKind(location, applicationPackage) !== activeKind
+            ) {
                 return false;
             }
+
             return !normalizedQuery || location.toLowerCase().includes(normalizedQuery);
         });
-    }, [locations, query, selectedKind, applicationPackage]);
+    }, [locations, query, activeKind, applicationPackage]);
 
     const showKindFilters = kindOptions.length > 2;
     const showSearch = locations.length > 12;
@@ -126,7 +135,7 @@ export function ClassLocationsExplorer({title, locations, applicationPackage}: C
                                     key={option.value}
                                     label={option.label}
                                     count={option.count}
-                                    pressed={selectedKind === option.value}
+                                    pressed={activeKind === option.value}
                                     accentClassName={option.value === CLASS_LOCATION_KIND.ALL ? undefined : kindBadgeStyles[option.value]}
                                     onClick={() => setSelectedKind(option.value)}
                                 />
@@ -252,7 +261,7 @@ function getClassLocationKind(location: string, applicationPackage: string | nul
     if (applicationPackage && (location === applicationPackage || location.startsWith(`${applicationPackage}.`))) {
         return CLASS_LOCATION_KIND.MAIN_CLASS_PACKAGE;
     }
-    if (location.startsWith("java.") || location.startsWith("javax.")) {
+    if (location.startsWith("java.")) {
         return CLASS_LOCATION_KIND.JAVA_PLATFORM;
     }
     if (location.startsWith("jdk.") || location.startsWith("sun.") || location.startsWith("com.sun.")) {

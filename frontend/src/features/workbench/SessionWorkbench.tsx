@@ -51,7 +51,7 @@ function SessionWorkbenchContent({workspaceId, sessionId, onSessionLoaded}: Sess
                     status={{state: 'error', message: state.message, onRetry: reload}}
                     onBack={onBackToSessions}
                     backLabel="Back to Sessions"
-                    showRetry={!state.notFound}
+                    showRetry={state.retryable}
                 />
             </PageContainer>
         );

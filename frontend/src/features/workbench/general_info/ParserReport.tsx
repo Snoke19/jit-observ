@@ -20,11 +20,17 @@ type StatItemProps = {
 }
 
 export function ParserReport({info}: { info: ParserInfo }) {
+    const parseErrorItems = info.parseErrors.length > 0
+        ? info.parseErrors
+        : info.hasParseError
+            ? ['The parser reported a parse error, but no error details were provided.']
+            : [];
+
     const totalClassifiedLines = info.totalClassifiedLines;
-    const errorCount = info.parseErrors.length;
+    const errorCount = parseErrorItems.length;
     const configWarningCount = info.configurationWarnings.length;
     const parserWarningCount = info.parserWarnings.length;
-    const hasErrors = info.hasParseError || errorCount > 0;
+    const hasErrors = errorCount > 0;
     const hasHiddenClassWarning = info.hiddenClassWarningNeeded || Boolean(info.hiddenClassWarning);
     const hasDiagnostics = hasErrors || configWarningCount > 0 || parserWarningCount > 0 || hasHiddenClassWarning || info.parserMessages.length > 0;
     const applicationPackage = info.mainClass && info.mainClass.lastIndexOf('.') >= 0 ?
@@ -89,7 +95,7 @@ export function ParserReport({info}: { info: ParserInfo }) {
                 {hasDiagnostics ? (
                     <div className="flex flex-col gap-4">
                         {errorCount > 0 && (
-                            <InfoList label="Parse errors" items={info.parseErrors} tone="error"/>
+                            <InfoList label="Parse errors" items={parseErrorItems} tone="error"/>
                         )}
                         {configWarningCount > 0 && (
                             <InfoList label="Configuration warnings" items={info.configurationWarnings} tone="warning"/>
@@ -98,7 +104,7 @@ export function ParserReport({info}: { info: ParserInfo }) {
                             <InfoList label="Parser warnings" items={info.parserWarnings} tone="warning"/>
                         )}
                         {info.parserMessages.length > 0 && (
-                            <ParserMessagesList items={info.parserMessages}/>
+                            <InfoList label="Parser messages" items={info.parserMessages}/>
                         )}
                     </div>
                 ) : (
@@ -225,24 +231,5 @@ function FactRow({label, value}: { label: string; value: string }) {
                 {value}
             </span>
         </div>
-    );
-}
-
-function ParserMessagesList({items}: { items: string[] }) {
-    return (
-        <details className="rounded-lg bg-muted/40 px-3 py-2">
-            <summary
-                className="cursor-pointer select-none font-mono text-xs font-medium tracking-wider text-muted-foreground uppercase">
-                Parser messages ({formatNumber(items.length)})
-            </summary>
-            <ul className="mt-2 flex max-h-80 flex-col gap-0.5 overflow-auto rounded-lg bg-background/60 p-1.5 font-mono text-xs text-muted-foreground">
-                {items.map((item, index) => (
-                    <li key={`${index}-${item}`}
-                        className="rounded-md px-2 py-1 leading-relaxed break-all hover:bg-accent/60 hover:text-accent-foreground">
-                        {item}
-                    </li>
-                ))}
-            </ul>
-        </details>
     );
 }

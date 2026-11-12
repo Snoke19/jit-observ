@@ -27,7 +27,7 @@ export type ParserState =
 
 export type SessionWorkbenchState =
     | { status: 'loading' }
-    | { status: 'error'; message: string; notFound: boolean }
+    | { status: 'error'; message: string; retryable: boolean }
     | { status: 'success'; session: SessionHeader | null; parser: ParserState };
 
 export function useSessionWorkbench(
@@ -73,7 +73,7 @@ export function useSessionWorkbench(
 
                 if (error instanceof ApiError) {
                     if (error.code === 'SESSION_NOT_FOUND') {
-                        setState({status: 'error', message: 'Session not found.', notFound: true});
+                        setState({status: 'error', message: 'Session not found.', retryable: false,});
                         return;
                     }
 
@@ -81,13 +81,8 @@ export function useSessionWorkbench(
                         setState({
                             status: 'error',
                             message: formatApiRequestError('Failed to load parser info', error),
-                            notFound: true,
+                            retryable: false,
                         });
-                        return;
-                    }
-
-                    if (error.code === 'REPORT_READ_FAILED') {
-                        setState({status: 'success', session: null, parser: {status: 'unavailable'}});
                         return;
                     }
                 }
@@ -95,7 +90,7 @@ export function useSessionWorkbench(
                 setState({
                     status: 'error',
                     message: formatApiRequestError('Failed to load parser info', error),
-                    notFound: false,
+                    retryable: true,
                 });
             });
 

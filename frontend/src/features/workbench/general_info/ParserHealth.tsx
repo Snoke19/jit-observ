@@ -16,7 +16,9 @@ const toneClassName = {
     error: 'bg-destructive/10 text-destructive',
 } as const;
 
-const bannerConfig: Record<string, BannerConfig> = {
+type ParserHealthKey = `${boolean}|${boolean}`;
+
+const bannerConfig: Record<ParserHealthKey, BannerConfig> = {
     'true|false': {
         tone: 'success', icon: CheckCircle2,
         title: 'Parsing completed without reported errors',
@@ -41,7 +43,9 @@ const bannerConfig: Record<string, BannerConfig> = {
 };
 
 export function ParserHealth({info, hasErrors}: { info: ParserInfo; hasErrors: boolean }) {
-    const {tone, icon: Icon, title, detail} = bannerConfig[`${info.parseCompleted}|${hasErrors}`];
+    const key: ParserHealthKey = `${info.parseCompleted}|${hasErrors}`;
+    const {tone, icon: Icon, title, detail} = bannerConfig[key];
+
     return (
         <div className={`flex items-start gap-2.5 rounded-lg p-3 ${toneClassName[tone]}`}>
             <Icon size={18} className="mt-0.5 shrink-0"/>

@@ -22,7 +22,7 @@ export function ConfiguredLocationList({label, locations, emptyNote}: Configured
             </h4>
 
             {showList ? (
-                <ul className="mt-1.5 flex flex-col gap-1">
+                <ul className="mt-1.5 flex max-h-80 flex-col gap-1 overflow-auto">
                     {locations.map((location, index) => (
                         <li key={`${index}-${location}`}
                             className="rounded-md bg-muted/40 px-2 py-1 font-mono text-xs leading-relaxed break-all text-foreground">
