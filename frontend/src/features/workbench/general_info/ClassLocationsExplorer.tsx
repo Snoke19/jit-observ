@@ -1,9 +1,10 @@
 import {type ReactNode, useMemo, useState} from "react";
-import {FilterChip} from "@/features/workbench/views/FilterChip.tsx";
 import {ScrollArea} from "@/components/ui/scroll-area.tsx";
 import {Search} from "lucide-react";
 import {Input} from "@/components/ui/input.tsx";
 import {cn} from "cn";
+import {formatNumber} from "@/lib/format.ts";
+import {Button} from "@/components/ui/button.tsx";
 
 export const CLASS_LOCATION_KIND = {
     ALL: 'All',
@@ -22,6 +23,14 @@ type ListSearchInput = {
     onValueChange: (value: string) => void;
     placeholder: string;
 }
+
+type FilterChipProps = {
+    label: string;
+    count: number;
+    pressed: boolean;
+    onClick: () => void;
+    accentClassName?: string;
+};
 
 type ClassLocationKind = Exclude<(typeof CLASS_LOCATION_KIND)[keyof typeof CLASS_LOCATION_KIND], typeof CLASS_LOCATION_KIND.ALL>;
 type ClassLocationFilter = (typeof CLASS_LOCATION_KIND)[keyof typeof CLASS_LOCATION_KIND];
@@ -86,10 +95,21 @@ export function ClassLocationsExplorer({title, locations, applicationPackage}: C
         });
     }, [locations, query, selectedKind, applicationPackage]);
 
-    if (locations.length === 0) return null;
-
     const showKindFilters = kindOptions.length > 2;
     const showSearch = locations.length > 12;
+
+    if (locations.length === 0) {
+        return (
+            <div className="min-w-0">
+                <h4 className="font-mono text-xs font-medium tracking-wider text-muted-foreground uppercase">
+                    {title} (0)
+                </h4>
+                <p className="mt-2 rounded-lg bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+                    List is empty!
+                </p>
+            </div>
+        );
+    }
 
     return (
         <div className="min-w-0">
@@ -194,6 +214,29 @@ function ListSearchInput({label, value, onValueChange, placeholder}: ListSearchI
                 className="h-9 border-transparent bg-muted/50 pl-8"
             />
         </div>
+    );
+}
+
+function FilterChip({label, count, pressed, onClick, accentClassName}: FilterChipProps) {
+    const tinted = Boolean(accentClassName);
+
+    return (
+        <Button
+            type="button"
+            variant={tinted ? 'ghost' : pressed ? 'secondary' : 'ghost'}
+            size="sm"
+            onClick={onClick}
+            className={cn(
+                'h-7 px-2 text-xs',
+                tinted && accentClassName,
+                tinted && pressed && 'ring-1 ring-inset ring-current/40',
+            )}
+        >
+            {label}
+            <span className={cn('tabular-nums', tinted ? 'opacity-70' : 'text-muted-foreground')}>
+                {formatNumber(count)}
+            </span>
+        </Button>
     );
 }
 

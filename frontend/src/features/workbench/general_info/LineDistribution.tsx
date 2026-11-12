@@ -1,7 +1,6 @@
 import type {ParserInfo} from "@/lib/api";
 import {cn} from 'cn';
-
-const numberFormatter = new Intl.NumberFormat('en-US');
+import {formatNumber, formatPercent} from "@/lib/format.ts";
 
 export function LineDistribution({info, total}: { info: ParserInfo; total: number }) {
     const categories = [
@@ -13,11 +12,9 @@ export function LineDistribution({info, total}: { info: ParserInfo; total: numbe
 
     return (
         <section className="rounded-lg bg-card">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="font-mono text-xs font-medium tracking-wider text-muted-foreground uppercase">
-                    Classified line distribution
-                </h4>
-            </div>
+            <h4 className="font-mono text-xs font-medium tracking-wider text-muted-foreground uppercase">
+                Classified line distribution
+            </h4>
             <div role="img" className="mt-3 flex h-3 overflow-hidden rounded-full bg-muted">
                 {categories.map((category) => {
                     const percentage = total > 0 ? Math.max(0, Math.min((category.value / total) * 100, 100)) : 0;
@@ -53,17 +50,4 @@ export function LineDistribution({info, total}: { info: ParserInfo; total: numbe
             </ul>
         </section>
     );
-}
-
-function formatNumber(value: number): string {
-    return numberFormatter.format(value);
-}
-
-function formatPercent(value: number, total: number): string {
-    if (total <= 0) {
-        return '0.00%';
-    }
-
-    const percent = (value / total) * 100;
-    return `${percent.toFixed(2)}%`;
 }

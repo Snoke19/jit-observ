@@ -1,10 +1,10 @@
+import {formatNumber} from "@/lib/format.ts";
+
 type ConfiguredLocationListProps = {
     label: string;
     locations: string[];
     emptyNote: string;
 };
-
-const numberFormatter = new Intl.NumberFormat('en-US');
 
 export function ConfiguredLocationList({label, locations, emptyNote}: ConfiguredLocationListProps) {
     const showList = locations.length > 0;
@@ -37,8 +37,4 @@ export function ConfiguredLocationList({label, locations, emptyNote}: Configured
             )}
         </div>
     );
-}
-
-function formatNumber(value: number): string {
-    return numberFormatter.format(value);
 }

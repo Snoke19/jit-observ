@@ -4,26 +4,19 @@ import {Binary, Boxes, CheckCircle2, Cpu, FileText, type LucideIcon, TriangleAle
 
 import {InfoList} from '../components/MetadataGrid.tsx';
 import {Separator} from "@/components/ui/separator.tsx";
-import {ParserHealth} from "@/features/workbench/views/ParserHealth.tsx";
-import {ConfiguredLocationList} from "@/features/workbench/views/ConfiguredLocationList.tsx";
-import {ClassLocationsExplorer} from "@/features/workbench/views/ClassLocationsExplorer.tsx";
-import {LineDistribution} from "@/features/workbench/views/LineDistribution.tsx";
+import {ParserHealth} from "@/features/workbench/general_info/ParserHealth.tsx";
+import {ConfiguredLocationList} from "@/features/workbench/general_info/ConfiguredLocationList.tsx";
+import {ClassLocationsExplorer} from "@/features/workbench/general_info/ClassLocationsExplorer.tsx";
+import {LineDistribution} from "@/features/workbench/general_info/LineDistribution.tsx";
 import type {ReactNode} from "react";
-import {formatLocalTimestamp} from '@/lib/format.ts';
-
-const numberFormatter = new Intl.NumberFormat('en-US');
+import {formatBaseTimestamp, formatNumber, formatPercent} from "@/lib/format.ts";
+import {ReportSection} from "@/features/workbench/components/ReportSection.tsx";
 
 type StatItemProps = {
     icon?: LucideIcon;
     label: string;
     value: string;
     detail?: string;
-}
-
-type ReportSectionProps = {
-    title: string;
-    description: string;
-    children: ReactNode;
 }
 
 export function ParserReport({info}: { info: ParserInfo }) {
@@ -33,12 +26,9 @@ export function ParserReport({info}: { info: ParserInfo }) {
     const parserWarningCount = info.parserWarnings.length;
     const hasErrors = info.hasParseError || errorCount > 0;
     const hasHiddenClassWarning = info.hiddenClassWarningNeeded || Boolean(info.hiddenClassWarning);
-    const hasDiagnostics =
-        hasErrors || configWarningCount > 0 || parserWarningCount > 0 || hasHiddenClassWarning
-        || info.parserMessages.length > 0;
-    const applicationPackage = info.mainClass && info.mainClass.lastIndexOf('.') >= 0
-        ? info.mainClass.slice(0, info.mainClass.lastIndexOf('.'))
-        : null;
+    const hasDiagnostics = hasErrors || configWarningCount > 0 || parserWarningCount > 0 || hasHiddenClassWarning || info.parserMessages.length > 0;
+    const applicationPackage = info.mainClass && info.mainClass.lastIndexOf('.') >= 0 ?
+        info.mainClass.slice(0, info.mainClass.lastIndexOf('.')) : null;
 
     return (
         <div className="flex flex-col gap-3">
@@ -189,17 +179,6 @@ export function ParserReport({info}: { info: ParserInfo }) {
     );
 }
 
-function ReportSection({title, description, children}: ReportSectionProps) {
-    return (
-        <section className="flex flex-col gap-3">
-            <div>
-                <h3 className="font-mono text-xs font-semibold tracking-wider text-foreground uppercase">{title}</h3>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>
-            </div>
-            {children}
-        </section>
-    );
-}
 
 function StatItem({icon: Icon, label, value, detail}: StatItemProps) {
     return (
@@ -266,27 +245,4 @@ function ParserMessagesList({items}: { items: string[] }) {
             </ul>
         </details>
     );
-}
-
-function formatNumber(value: number): string {
-    return numberFormatter.format(value);
-}
-
-function formatPercent(value: number, total: number): string {
-    if (total <= 0) {
-        return '0.00%';
-    }
-
-    const percent = (value / total) * 100;
-    return `${percent.toFixed(2)}%`;
-}
-
-function formatBaseTimestamp(value: number): string {
-    if (value > 0) {
-        const date = new Date(value);
-        if (!Number.isNaN(date.getTime())) {
-            return formatLocalTimestamp(date.toISOString());
-        }
-    }
-    return '-';
 }
