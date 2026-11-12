@@ -1,9 +1,9 @@
-import {ChartNoAxesCombined} from 'lucide-react';
+import {ChartNoAxesCombined, Hourglass} from 'lucide-react';
 import {Badge} from '@/components/ui/badge.tsx';
 import {cn} from 'cn';
 import type {ParserState, SessionHeader} from '../hooks/useSessionWorkbench.ts';
 import {Panel} from '../components/Panel.tsx';
-import {ParserReportView} from './ParserReportView.tsx';
+import {ParserReport} from "@/features/workbench/views/ParserReport.tsx";
 
 type OverviewViewProps = {
     sessionId: string;
@@ -11,23 +11,24 @@ type OverviewViewProps = {
     parser: ParserState;
 };
 
+type ParserReportViewProps = {
+    parser: ParserState;
+};
+
 export function OverviewView({sessionId, session, parser}: OverviewViewProps) {
     const sessionDisplayName = session?.name ?? sessionId;
     const logFileName = parser.status === 'success' ? parser.info.logFile : null;
-    const logFormat = parser.status === 'success' && parser.info.logFormat !== 'Unknown'
-        ? parser.info.logFormat
-        : null;
+    const logFormat = parser.status === 'success' && parser.info.logFormat !== 'Unknown' ? parser.info.logFormat : null;
 
     return (
         <div className="flex flex-col gap-3">
-            <section aria-labelledby="session-report-heading"
-                     className="overflow-hidden rounded-lg border bg-card text-card-foreground shadow-sm">
+            <section className="overflow-hidden rounded-lg border bg-card text-card-foreground shadow-sm">
                 <div className="bg-muted/50 px-3 py-3 sm:px-4">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                         <div className="flex min-w-0 items-start gap-3">
                             <span
                                 className="flex size-9 shrink-0 items-center justify-center rounded-md bg-card text-primary">
-                                <ChartNoAxesCombined aria-hidden="true" size={20}/>
+                                <ChartNoAxesCombined size={20}/>
                             </span>
                             <div className="min-w-0">
                                 <p className="font-mono text-xs font-medium tracking-wider text-muted-foreground uppercase">
@@ -45,8 +46,7 @@ export function OverviewView({sessionId, session, parser}: OverviewViewProps) {
                         </div>
 
                         {session && (
-                            <div role="group" aria-label="Session and parser status"
-                                 className="flex flex-wrap items-center gap-1.5">
+                            <div role="group" className="flex flex-wrap items-center gap-1.5">
                                 <StateBadge state={session.state}/>
                                 <StatusBadge status={session.status}/>
                             </div>
@@ -58,8 +58,8 @@ export function OverviewView({sessionId, session, parser}: OverviewViewProps) {
             <div className="grid items-start gap-3 xl:grid-cols-1">
                 <Panel title="JIT Parser Report"
                        headingId="parser-report-heading"
-                       description="Raw log contents are not exposed by the API. This page organizes the persisted parser
-               report returned for this session.">
+                       description="Raw log contents are not exposed by the API. This page organizes the persisted
+                       parser report returned for this session.">
                     <ParserReportView parser={parser}/>
                 </Panel>
             </div>
@@ -68,8 +68,24 @@ export function OverviewView({sessionId, session, parser}: OverviewViewProps) {
 }
 
 function StatusDot({className}: { className: string }) {
-    return <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', className)}/>;
+    return <span className={cn('size-1.5 shrink-0 rounded-full', className)}/>;
 }
+
+function ParserReportView({parser}: ParserReportViewProps) {
+    if (parser.status === 'unavailable') {
+        return (
+            <div className="flex items-start gap-2 rounded-lg bg-muted/40 p-4 text-sm text-muted-foreground">
+                <Hourglass aria-hidden="true" size={18} className="mt-0.5 shrink-0"/>
+                <p>
+                    Parser info becomes available after the compilation log is processed.
+                </p>
+            </div>
+        );
+    }
+
+    return <ParserReport info={parser.info}/>;
+}
+
 
 function StateBadge({state}: { state: SessionHeader['state'] }) {
     switch (state) {

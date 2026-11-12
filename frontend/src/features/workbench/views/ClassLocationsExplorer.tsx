@@ -1,8 +1,9 @@
-import {useMemo, useState} from "react";
+import {type ReactNode, useMemo, useState} from "react";
 import {FilterChip} from "@/features/workbench/views/FilterChip.tsx";
-import {ListSearchInput} from "@/features/workbench/views/ListSearchInput.tsx";
 import {ScrollArea} from "@/components/ui/scroll-area.tsx";
-import {TintedBadge} from "@/features/workbench/views/TintedBadge.tsx";
+import {Search} from "lucide-react";
+import {Input} from "@/components/ui/input.tsx";
+import {cn} from "cn";
 
 export const CLASS_LOCATION_KIND = {
     ALL: 'All',
@@ -14,6 +15,13 @@ export const CLASS_LOCATION_KIND = {
     JDK_INTERNAL: 'JDK internal',
     OTHER: 'Other'
 } as const;
+
+type ListSearchInput = {
+    label: string;
+    value: string;
+    onValueChange: (value: string) => void;
+    placeholder: string;
+}
 
 type ClassLocationKind = Exclude<(typeof CLASS_LOCATION_KIND)[keyof typeof CLASS_LOCATION_KIND], typeof CLASS_LOCATION_KIND.ALL>;
 type ClassLocationFilter = (typeof CLASS_LOCATION_KIND)[keyof typeof CLASS_LOCATION_KIND];
@@ -153,6 +161,38 @@ export function ClassLocationsExplorer({title, locations, applicationPackage}: C
                     No entries match your filter.
                 </p>
             )}
+        </div>
+    );
+}
+
+function TintedBadge({className, children}: { className: string; children: ReactNode }) {
+    return (
+        <span
+            className={cn(
+                'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tracking-wide whitespace-nowrap uppercase',
+                className
+            )}>
+      {children}
+    </span>
+    );
+}
+
+function ListSearchInput({label, value, onValueChange, placeholder}: ListSearchInput) {
+    return (
+        <div className="relative">
+            <Search
+                aria-hidden="true"
+                size={16}
+                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+                type="search"
+                aria-label={label}
+                value={value}
+                onChange={(event) => onValueChange(event.target.value)}
+                placeholder={placeholder}
+                className="h-9 border-transparent bg-muted/50 pl-8"
+            />
         </div>
     );
 }

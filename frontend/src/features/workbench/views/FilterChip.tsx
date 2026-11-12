@@ -19,7 +19,6 @@ export function FilterChip({label, count, pressed, onClick, accentClassName}: Fi
             type="button"
             variant={tinted ? 'ghost' : pressed ? 'secondary' : 'ghost'}
             size="sm"
-            aria-pressed={pressed}
             onClick={onClick}
             className={cn(
                 'h-7 px-2 text-xs',

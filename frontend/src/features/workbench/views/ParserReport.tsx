@@ -5,15 +5,26 @@ import {Binary, Boxes, CheckCircle2, Cpu, FileText, type LucideIcon, TriangleAle
 import {InfoList} from '../components/MetadataGrid.tsx';
 import {Separator} from "@/components/ui/separator.tsx";
 import {ParserHealth} from "@/features/workbench/views/ParserHealth.tsx";
-import {ReportSection} from "@/features/workbench/views/ReportSection.tsx";
 import {ConfiguredLocationList} from "@/features/workbench/views/ConfiguredLocationList.tsx";
 import {ClassLocationsExplorer} from "@/features/workbench/views/ClassLocationsExplorer.tsx";
-import {StatItem} from "@/features/workbench/views/StatItem.tsx";
 import {LineDistribution} from "@/features/workbench/views/LineDistribution.tsx";
 import type {ReactNode} from "react";
 import {formatLocalTimestamp} from '@/lib/format.ts';
 
 const numberFormatter = new Intl.NumberFormat('en-US');
+
+type StatItemProps = {
+    icon?: LucideIcon;
+    label: string;
+    value: string;
+    detail?: string;
+}
+
+type ReportSectionProps = {
+    title: string;
+    description: string;
+    children: ReactNode;
+}
 
 export function ParserReport({info}: { info: ParserInfo }) {
     const totalClassifiedLines = info.totalClassifiedLines;
@@ -77,12 +88,11 @@ export function ParserReport({info}: { info: ParserInfo }) {
                 </div>
 
                 {hasHiddenClassWarning && (
-                    <p
-                        className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs leading-relaxed text-warning">
-                        <TriangleAlert aria-hidden="true" size={16} className="mt-0.5 shrink-0"/>
+                    <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs leading-relaxed text-warning">
+                        <TriangleAlert size={16} className="mt-0.5 shrink-0"/>
                         <span>
-              Warning: {info.hiddenClassWarning || 'A hidden-class warning was reported for this log.'}
-            </span>
+                            Warning: {info.hiddenClassWarning || 'A hidden-class warning was reported for this log.'}
+                        </span>
                     </p>
                 )}
 
@@ -103,7 +113,7 @@ export function ParserReport({info}: { info: ParserInfo }) {
                     </div>
                 ) : (
                     <p className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-xs text-success">
-                        <CheckCircle2 aria-hidden="true" size={16} className="shrink-0"/>
+                        <CheckCircle2 size={16} className="shrink-0"/>
                         No diagnostics were reported. A clean parse does not imply the analysis is
                         complete — check the configuration and location sections below.
                     </p>
@@ -136,9 +146,9 @@ export function ParserReport({info}: { info: ParserInfo }) {
             <ReportSection
                 title="Classes and locations"
                 description="Logged locations are derived from the log and may refer to paths on the machine that
-        produced it. Configured class/source locations are server-side paths used for analysis; empty
-        source locations only mean source lookup was not configured. Model classes are class names, not
-        filesystem locations."
+                produced it. Configured class/source locations are server-side paths used for analysis; empty
+                source locations only mean source lookup was not configured. Model classes are class names, not
+                filesystem locations."
             >
                 <div className="grid items-start gap-4 xl:grid-cols-2">
                     <div className="flex min-w-0 flex-col gap-2">
@@ -151,7 +161,6 @@ export function ParserReport({info}: { info: ParserInfo }) {
                             </EmptyListNote>
                         )}
                     </div>
-
                     <div className="flex min-w-0 flex-col gap-2">
                         <ClassLocationsExplorer title="Logged class locations"
                                                 locations={info.loggedClassLocations}
@@ -163,7 +172,6 @@ export function ParserReport({info}: { info: ParserInfo }) {
                         )}
                     </div>
                 </div>
-
                 <div className="grid items-start gap-4 xl:grid-cols-2">
                     <ConfiguredLocationList
                         label="Configured class locations"
@@ -181,6 +189,31 @@ export function ParserReport({info}: { info: ParserInfo }) {
     );
 }
 
+function ReportSection({title, description, children}: ReportSectionProps) {
+    return (
+        <section className="flex flex-col gap-3">
+            <div>
+                <h3 className="font-mono text-xs font-semibold tracking-wider text-foreground uppercase">{title}</h3>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>
+            </div>
+            {children}
+        </section>
+    );
+}
+
+function StatItem({icon: Icon, label, value, detail}: StatItemProps) {
+    return (
+        <div className="rounded-lg bg-muted/40 p-2.5">
+            <div className="flex items-center gap-1.5 font-mono text-xs tracking-wider text-muted-foreground uppercase">
+                {Icon && <Icon size={14} className="shrink-0"/>}
+                <span>{label}</span>
+            </div>
+            <p className="mt-1 text-lg font-semibold text-foreground tabular-nums">{value}</p>
+            {detail && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{detail}</p>}
+        </div>
+    );
+}
+
 function EmptyListNote({children}: { children: ReactNode }) {
     return (
         <p className="rounded-lg bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
@@ -193,7 +226,7 @@ function FactGroup({icon: Icon, title, children}: { icon: LucideIcon; title: str
     return (
         <div className="flex flex-col rounded-lg bg-muted/35 p-3">
             <p className="flex items-center gap-1.5 font-mono text-xs font-semibold tracking-wider text-foreground uppercase">
-                <Icon aria-hidden="true" size={14} className="shrink-0 text-primary"/>
+                <Icon size={14} className="shrink-0 text-primary"/>
                 {title}
             </p>
             <div className="mt-1.5 flex flex-col">
@@ -255,5 +288,5 @@ function formatBaseTimestamp(value: number): string {
             return formatLocalTimestamp(date.toISOString());
         }
     }
-    return '—';
+    return '-';
 }

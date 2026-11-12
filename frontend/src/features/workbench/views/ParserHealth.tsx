@@ -1,18 +1,18 @@
 import type {ParserInfo} from "@/lib/api";
-import {CheckCircle2, CircleAlert, TriangleAlert} from "lucide-react";
-import {HealthBanner} from "@/features/workbench/views/HealthBanner.tsx";
+import {CheckCircle2, CircleAlert, type LucideIcon, TriangleAlert} from "lucide-react";
 
 type ParserHealthProp = {
     info: ParserInfo;
     hasErrors: boolean;
 }
 
-/**
- * Parser health from the two independent report flags: `parseCompleted`
- * (the log's end-of-complete-log marker was found) and `hasParseError`.
- * They are deliberately not conflated with each other, with the session
- * state/status, or with analysis completeness.
- */
+type HealthBannerProps = {
+    tone: keyof typeof healthBannerToneClassName;
+    icon: LucideIcon;
+    title: string;
+    detail: string;
+}
+
 export function ParserHealth({info, hasErrors}: ParserHealthProp) {
     if (info.parseCompleted && !hasErrors) {
         return (
@@ -49,3 +49,21 @@ export function ParserHealth({info, hasErrors}: ParserHealthProp) {
             detail="No completion marker was found in the log (it may be truncated) and the parser reported parse errors — see Diagnostics below."/>
     );
 }
+
+function HealthBanner({tone, icon: Icon, title, detail}: HealthBannerProps) {
+    return (
+        <div className={`flex items-start gap-2.5 rounded-lg p-3 ${healthBannerToneClassName[tone]}`}>
+            <Icon size={18} className="mt-0.5 shrink-0"/>
+            <div>
+                <p className="text-sm font-semibold">{title}</p>
+                <p className="mt-0.5 text-xs leading-relaxed">{detail}</p>
+            </div>
+        </div>
+    );
+}
+
+const healthBannerToneClassName = {
+    success: 'bg-success/10 text-success',
+    warning: 'bg-warning/10 text-warning',
+    error: 'bg-destructive/10 text-destructive',
+} as const;
