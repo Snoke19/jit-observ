@@ -20,6 +20,7 @@ public final class SessionController {
         routes.post("/api/workspaces/{workspaceId}/sessions", this::createAndUpload);
         routes.get("/api/workspaces/{workspaceId}/sessions", this::getAll);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info", this::getParserInfo);
+        routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods", this::getMethods);
         routes.delete("/api/workspaces/{workspaceId}/sessions/{sessionId}", this::deleteById);
     }
 
@@ -47,6 +48,13 @@ public final class SessionController {
         String sessionId = validateId(ctx.pathParam("sessionId"));
 
         ctx.json(sessionService.findReportParserInfo(workspaceId, sessionId));
+    }
+
+    private void getMethods(Context ctx) {
+        String workspaceId = validateId(ctx.pathParam("workspaceId"));
+        String sessionId = validateId(ctx.pathParam("sessionId"));
+
+        ctx.json(sessionService.findReportMethods(workspaceId, sessionId));
     }
 
     private void deleteById(Context ctx) {

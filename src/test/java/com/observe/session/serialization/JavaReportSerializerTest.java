@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.io.*;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -209,6 +210,21 @@ class JavaReportSerializerTest {
 
             assertThatThrownBy(() -> serializer.read(new ByteArrayInputStream(out.toByteArray())))
                 .isInstanceOf(IOException.class);
+        }
+
+        @Test
+        void test_boxed_scalars_used_by_the_report_model_are_allowed() throws IOException, ClassNotFoundException {
+            // CompiledMethodInfo/CompilationEntry/LifecycleView store nullable
+            // numbers and flags as boxed types; the allowlist must cover all of them.
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (ObjectOutputStream objectOut = new ObjectOutputStream(out)) {
+                objectOut.writeObject(new ArrayList<>(List.of(1, 1L, 1.0, true)));
+            }
+
+            ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(out.toByteArray()));
+            in.setObjectInputFilter(JavaReportSerializer.createFilter(4096));
+
+            assertThat(in.readObject()).isEqualTo(List.of(1, 1L, 1.0, true));
         }
 
         @Test

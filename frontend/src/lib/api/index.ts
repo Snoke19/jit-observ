@@ -1,6 +1,7 @@
 export {API_BASE_URL, ApiError, apiFetch} from './client';
 export type {ApiFetchOptions} from './client';
 export {formatApiRequestError} from './errors';
+export {getCompiledMethods} from './methods';
 export {
     createAndUploadSession,
     deleteSession,
@@ -9,10 +10,15 @@ export {
 } from './sessions';
 export {getHealth} from './system';
 export type {
+    CompilationEntry,
+    CompiledMethod,
+    CompiledMethodsReport,
     ErrorBody,
     ErrorCode,
     Health,
     HealthStatus,
+    InlineSummary,
+    LifecycleView,
     ParserInfo,
     Session,
     SessionParseInfo,

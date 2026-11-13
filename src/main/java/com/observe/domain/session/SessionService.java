@@ -2,7 +2,9 @@ package com.observe.domain.session;
 
 import com.observe.domain.analysis.SessionAnalysis;
 import com.observe.domain.analysis.SessionAnalysisResult;
+import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
 import com.observe.domain.analysis.parser.ParseConfiguration;
 import com.observe.domain.session.dto.SessionParseInfo;
 import com.observe.domain.session.dto.SessionResponse;
@@ -117,6 +119,17 @@ public class SessionService {
         Session session = find(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
+        ParserInfo parserInfo = findAnalysisReport(session, sessionId).getParserInfo();
+        return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
+    }
+
+    public CompiledMethodsInfo findReportMethods(String workspaceId, String sessionId) {
+        Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
+
+        return findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
+    }
+
+    public AnalysisReport findAnalysisReport(Session session, String sessionId) {
         String id = session.getId().toString();
         if (!session.isDone()) {
             throw new ReportFileNotFoundException(id);
@@ -126,10 +139,8 @@ public class SessionService {
             .orElseThrow(() -> new ReportFileNotFoundException(id));
 
         try (InputStream reportInputStream = new BufferedInputStream(Files.newInputStream(reportFile))) {
-            ParserInfo parserInfo = Optional.ofNullable(reportSerializer.read(reportInputStream).getParserInfo())
+            return Optional.ofNullable(reportSerializer.read(reportInputStream))
                 .orElseThrow(() -> new ReportFileNotFoundException(sessionId));
-
-            return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
         } catch (IOException exception) {
             log.error("Failed to load report: sessionId={}", id, exception);
             throw new SerializeReadException("Report could not be read", exception);
