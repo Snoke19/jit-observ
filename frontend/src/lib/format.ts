@@ -17,11 +17,32 @@ export function formatLocalTimestamp(isoOrFormatted: string): string {
         return isoOrFormatted;
     }
 
-    // Local getters are intentional: UTC instants are shown in the user's timezone.
     const yyyy = parsed.getFullYear();
     const mm = String(parsed.getMonth() + 1).padStart(2, '0');
     const dd = String(parsed.getDate()).padStart(2, '0');
     const hh = String(parsed.getHours()).padStart(2, '0');
     const min = String(parsed.getMinutes()).padStart(2, '0');
     return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+}
+
+export function formatBaseTimestamp(value: number): string {
+    if (value > 0) {
+        const date = new Date(value);
+        if (!Number.isNaN(date.getTime())) {
+            return formatLocalTimestamp(date.toISOString());
+        }
+    }
+    return '-';
+}
+
+
+const numberFormatter = new Intl.NumberFormat('en-US');
+
+export function formatNumber(value: number): string {
+    return numberFormatter.format(value);
+}
+
+export function formatPercent(value: number, total: number): string {
+    if (total <= 0) return '0.00%';
+    return `${((value / total) * 100).toFixed(2)}%`;
 }
