@@ -1,24 +1,12 @@
-import {Outlet, useLoaderData, useNavigate, useRevalidator, useRouteError} from 'react-router';
+import {Outlet, useNavigate, useRevalidator, useRouteError} from 'react-router';
 import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
-import {useSessionRouteData} from '@/features/workbench/overview/sessionLoader.ts';
 import {formatApiRequestError} from '@/lib/api';
-import {
-    type WorkspaceContextLoaderData,
-    WorkspaceNotFoundError,
-    WorkspaceResolveError
-} from '@/features/sessions/sessionsLoader.ts';
-import {WorkspaceBreadcrumb} from './WorkspaceBreadcrumb.tsx';
+import {WorkspaceNotFoundError, WorkspaceResolveError} from '@/features/sessions/sessionsLoader.ts';
 import * as React from "react";
 
 export default function WorkspaceLayout() {
-    const {workspace} = useLoaderData() as WorkspaceContextLoaderData;
-    const sessionName = useSessionRouteData()?.session?.name ?? null;
-
     return (
         <div className="flex min-h-0 flex-1 flex-col">
-            <div className="border-b bg-muted/50 px-4 py-2 font-mono text-xs">
-                <WorkspaceBreadcrumb workspace={workspace} sessionName={sessionName}/>
-            </div>
             <Outlet/>
         </div>
     );

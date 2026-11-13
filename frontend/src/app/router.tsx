@@ -1,5 +1,6 @@
 import {redirect, type RouteObject} from 'react-router';
 import App from './App.tsx';
+import type {BreadcrumbHandle} from './layout/RouteBreadcrumb.tsx';
 import RootErrorBoundary from './layout/RootErrorBoundary.tsx';
 import RootFallback from './layout/RootFallback.tsx';
 import RootLayout from './layout/RootLayout.tsx';
@@ -8,10 +9,14 @@ import WorkspacesPage from '@/features/workspaces/WorkspacesPage.tsx';
 import WorkspaceLayout, {WorkspaceLayoutErrorBoundary} from '@/features/workspaces/WorkspaceLayout.tsx';
 import {workspacesLoader} from '@/features/workspaces/workspacesLoader.ts';
 import SessionsPage from '@/features/sessions/SessionsPage.tsx';
-import {sessionsLoader, workspaceContextLoader} from '@/features/sessions/sessionsLoader.ts';
+import {
+    sessionsLoader,
+    workspaceContextLoader,
+    type WorkspaceContextLoaderData,
+} from '@/features/sessions/sessionsLoader.ts';
 import SessionWorkbench from '@/features/workbench/overview/SessionWorkbench.tsx';
 import SessionErrorBoundary from '@/features/workbench/overview/SessionErrorBoundary.tsx';
-import {SESSION_ROUTE_ID, sessionLoader} from '@/features/workbench/overview/sessionLoader.ts';
+import {SESSION_ROUTE_ID, sessionLoader, type SessionLoaderData,} from '@/features/workbench/overview/sessionLoader.ts';
 import {OverviewSection} from '@/features/workbench/overview/views/OverviewSection.tsx';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
 import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
@@ -27,7 +32,9 @@ import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
  *   (workspaceContextLoader). loadWorkspaceCollection shares only the parallel
  *   fetches of one navigation and caches nothing. Mutations revalidate the
  *   active loaders.
- * - WorkspaceLayout renders the breadcrumb bar above the nested routes; the
+ * - RootLayout renders the route-driven breadcrumb (RouteBreadcrumb) from the
+ *   `handle.breadcrumb` metadata of the matched routes.
+ * - WorkspaceLayout wraps the nested routes; the
  *   index route loads the session list (sessionsLoader) with its own route
  *   boundary for unknown workspaces and list failures.
  * - The session workbench route owns its data loading (sessionLoader) and
@@ -53,37 +60,59 @@ export function appRoutes(): RouteObject[] {
                             Component: () => null,
                         },
                         {
-                            path: 'workspaces',
-                            loader: workspacesLoader,
-                            Component: WorkspacesPage,
-                        },
-                        {
-                            path: 'workspaces/:workspaceId/sessions',
-                            loader: workspaceContextLoader,
-                            Component: WorkspaceLayout,
-                            ErrorBoundary: WorkspaceLayoutErrorBoundary,
+                            handle: {
+                                breadcrumb: {label: 'WORKSPACES', to: '/workspaces'},
+                            } satisfies BreadcrumbHandle,
                             children: [
                                 {
-                                    index: true,
-                                    loader: sessionsLoader,
-                                    Component: SessionsPage,
+                                    path: 'workspaces',
+                                    loader: workspacesLoader,
+                                    Component: WorkspacesPage,
                                 },
                                 {
-                                    path: ':sessionId',
-                                    id: SESSION_ROUTE_ID,
-                                    loader: sessionLoader,
-                                    Component: SessionWorkbench,
-                                    ErrorBoundary: SessionErrorBoundary,
+                                    path: 'workspaces/:workspaceId/sessions',
+                                    loader: workspaceContextLoader,
+                                    Component: WorkspaceLayout,
+                                    ErrorBoundary: WorkspaceLayoutErrorBoundary,
+                                    handle: {
+                                        breadcrumb: {
+                                            label: (data) => data ? `${data.workspace.name} (ID: ${data.workspace.id})` : null,
+                                            to: '/workspaces/:workspaceId/sessions',
+                                        },
+                                    } satisfies BreadcrumbHandle<WorkspaceContextLoaderData>,
                                     children: [
                                         {
                                             index: true,
-                                            Component: OverviewSection,
+                                            loader: sessionsLoader,
+                                            Component: SessionsPage,
                                         },
                                         {
-                                            path: 'methods',
-                                            loader: methodsLoader,
-                                            Component: MethodsSection,
-                                            ErrorBoundary: MethodsErrorBoundary,
+                                            path: ':sessionId',
+                                            id: SESSION_ROUTE_ID,
+                                            loader: sessionLoader,
+                                            Component: SessionWorkbench,
+                                            ErrorBoundary: SessionErrorBoundary,
+                                            handle: {
+                                                breadcrumb: {
+                                                    label: (data) => data?.session?.name ?? null,
+                                                    to: '/workspaces/:workspaceId/sessions/:sessionId',
+                                                },
+                                            } satisfies BreadcrumbHandle<SessionLoaderData>,
+                                            children: [
+                                                {
+                                                    index: true,
+                                                    Component: OverviewSection,
+                                                },
+                                                {
+                                                    path: 'methods',
+                                                    loader: methodsLoader,
+                                                    Component: MethodsSection,
+                                                    ErrorBoundary: MethodsErrorBoundary,
+                                                    handle: {
+                                                        breadcrumb: {label: 'Compiled Methods'},
+                                                    } satisfies BreadcrumbHandle,
+                                                },
+                                            ],
                                         },
                                     ],
                                 },

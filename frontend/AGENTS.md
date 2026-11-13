@@ -25,7 +25,7 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   full-height views (the session workbench) manage their own layout. Routes:
   `/` redirects to `/workspaces` (index `redirect` loader), `/workspaces`
   loads the workspace collection with its own loader (fresh on every entry),
-  `/workspaces/:workspaceId/sessions` renders the breadcrumb layout whose
+  `/workspaces/:workspaceId/sessions` is the workspace layout whose
   loader resolves the URL workspace (`workspaceContextLoader`) and whose
   index route loads the session list (`sessionsLoader`), and
   `/workspaces/:workspaceId/sessions/:sessionId` the session workbench (route
@@ -53,10 +53,15 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
     index loaders) — it caches nothing.
   - `WorkspaceTable` stays controlled (`workspaces`, `loading`, `loadError`,
     `onRetry`); its dialogs show request errors and mutations revalidate.
-  - `WorkspaceLayout` gets the resolved workspace from the layout route's
-    loader and renders the breadcrumb bar. The breadcrumb's session name comes
-    from the session route's loader data (`useSessionRouteData()`), so it
-    reflects exactly the session that loaded for the current URL.
+  - Breadcrumbs are route-driven: every route that appears in the trail
+    defines `handle.breadcrumb` (`{label, to?}`) in `src/app/router.tsx`, and
+    `RouteBreadcrumb` (`src/app/layout/RouteBreadcrumb.tsx`, rendered by
+    `RootLayout`) reads them with `useMatches()`. A function `label` gets the
+    matched route's loader data (and returns null to drop the crumb); `to` is
+    a route pattern resolved with `generatePath` and becomes a link only for
+    ancestors. `/workspaces` (`WORKSPACES`), the workspace (name + id), the
+    session (its name), and `methods` (`Compiled Methods`) carry metadata;
+    index routes, `*` and error-only routes do not.
   - Sessions: the layout route's `workspaceContextLoader`
     (`features/sessions/sessionsLoader.ts`) resolves the URL workspace (unknown
     id → `WorkspaceNotFoundError`) and the index route's `sessionsLoader`

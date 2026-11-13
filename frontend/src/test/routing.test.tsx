@@ -335,12 +335,18 @@ describe('routes', () => {
         expect(currentPath()).toBe('/workspaces');
     });
 
-    it('renders the workspace list at /workspaces without a breadcrumb', async () => {
+    it('renders a single current breadcrumb on the workspace list', async () => {
         renderRoute('/workspaces');
 
         expect(await screen.findByText('alpha')).not.toBeNull();
         expect(screen.getByRole('textbox', {name: 'Filter workspaces'})).not.toBeNull();
-        expect(screen.queryByRole('navigation')).toBeNull();
+
+        // Static label from the route handle; the current page is plain text.
+        const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
+        const crumbs = within(navigation).getAllByRole('listitem');
+        expect(crumbs.map((item) => item.textContent)).toEqual(['WORKSPACES']);
+        expect(navigation.querySelector('a')).toBeNull();
+        expect(within(navigation).getByText('WORKSPACES').getAttribute('aria-current')).toBe('page');
     });
 
     it('aborts collection loading on route exit and starts fresh on re-entry', async () => {
@@ -491,6 +497,8 @@ describe('routes', () => {
         expect(await screen.findByText('Page not found.')).not.toBeNull();
         expect(currentPath()).toBe(path);
         expect(requestsFor('/api/workspaces')).toBe(0);
+        // Routes without breadcrumb metadata add no crumb.
+        expect(screen.queryByRole('navigation', {name: 'breadcrumb'})).toBeNull();
     });
 
     it('returns to the workspace list from the not-found page', async () => {
@@ -718,6 +726,52 @@ describe('routes', () => {
         expect(
             fetchMock.mock.calls.some(([url]) => String(url).endsWith('/sessions/sess-1/methods')),
         ).toBe(true);
+    });
+
+    it('derives the breadcrumb trail from the matched routes', async () => {
+        renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
+
+        expect(await screen.findByRole('heading', {name: 'Compiled Methods'})).not.toBeNull();
+
+        // One crumb per route with a handle, in hierarchy order. The workspace
+        // and session labels come from their loader data.
+        const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
+        const crumbs = within(navigation).getAllByRole('listitem');
+        expect(crumbs.map((item) => item.textContent)).toEqual([
+            'WORKSPACES',
+            'alpha (ID: ws-1)',
+            'session-one',
+            'Compiled Methods',
+        ]);
+
+        // Ancestors link to the route pattern resolved with the URL params.
+        expect(crumbs.slice(0, -1).map((item) => item.querySelector('a')?.getAttribute('href'))).toEqual([
+            '/workspaces',
+            '/workspaces/ws-1/sessions',
+            '/workspaces/ws-1/sessions/sess-1',
+        ]);
+
+        // The current page is plain text, not a link.
+        const current = within(crumbs[crumbs.length - 1]).getByText('Compiled Methods');
+        expect(current.getAttribute('aria-current')).toBe('page');
+        expect(current.closest('a')).toBeNull();
+    });
+
+    it('drops the session crumb when the report is unavailable', async () => {
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).endsWith('/parser-info')) {
+                return Promise.resolve(jsonResponse({code: 'REPORT_READ_FAILED', message: 'not ready'}, 422));
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
+
+        expect(await screen.findByRole('heading', {name: 'Compiled Methods'})).not.toBeNull();
+        const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
+        expect(within(navigation).getByText('alpha (ID: ws-1)')).not.toBeNull();
+        expect(within(navigation).queryByText('session-one')).toBeNull();
+        expect(within(navigation).getByText('Compiled Methods')).not.toBeNull();
     });
 
     it('switches between analysis sections through the sidebar', async () => {
@@ -1205,7 +1259,7 @@ describe('routes', () => {
         // and the workspace-level breadcrumb stay mounted.
         expect(within(screen.getByRole('banner')).getByText('JIT Observatory')).not.toBeNull();
         const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
-        expect(within(navigation).getByText('alpha (ID: ws-1)')).not.toBeNull();
+        expect(within(navigation).getByText('alpha (ID: ws-1)').getAttribute('aria-current')).toBe('page');
         expect(within(navigation).queryByText('session-one')).toBeNull();
 
         expect(screen.getByRole('button', {name: /Back to Sessions/i})).not.toBeNull();

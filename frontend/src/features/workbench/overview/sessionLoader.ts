@@ -1,5 +1,4 @@
 import type {LoaderFunctionArgs} from 'react-router';
-import {useRouteLoaderData} from 'react-router';
 import {ApiError, getParserInfo, type ParserInfo, type SessionState, type SessionStatus,} from '@/lib/api';
 
 export const SESSION_ROUTE_ID = 'session';
@@ -44,8 +43,4 @@ export async function sessionLoader({params, request}: LoaderFunctionArgs): Prom
         }
         throw error;
     }
-}
-
-export function useSessionRouteData(): SessionLoaderData | undefined {
-    return useRouteLoaderData(SESSION_ROUTE_ID) as SessionLoaderData | undefined;
 }

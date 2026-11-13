@@ -1,4 +1,5 @@
 import {Outlet, useNavigation} from 'react-router';
+import {RouteBreadcrumb} from './RouteBreadcrumb.tsx';
 import Topbar from './Topbar.tsx';
 
 export default function RootLayout() {
@@ -17,6 +18,7 @@ export default function RootLayout() {
                         <div className="h-full w-1/3 animate-pulse bg-primary"/>
                     </div>
                 )}
+                <RouteBreadcrumb/>
                 <Outlet/>
             </main>
         </div>
