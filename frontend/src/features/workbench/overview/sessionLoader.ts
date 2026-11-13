@@ -1,13 +1,6 @@
 import type {LoaderFunctionArgs} from 'react-router';
 import {useRouteLoaderData} from 'react-router';
-import {
-    ApiError,
-    formatApiRequestError,
-    getParserInfo,
-    type ParserInfo,
-    type SessionState,
-    type SessionStatus,
-} from '@/lib/api';
+import {ApiError, getParserInfo, type ParserInfo, type SessionState, type SessionStatus,} from '@/lib/api';
 
 export const SESSION_ROUTE_ID = 'session';
 
@@ -55,26 +48,4 @@ export async function sessionLoader({params, request}: LoaderFunctionArgs): Prom
 
 export function useSessionRouteData(): SessionLoaderData | undefined {
     return useRouteLoaderData(SESSION_ROUTE_ID) as SessionLoaderData | undefined;
-}
-
-type SessionErrorView = {
-    message: string;
-    retryable: boolean;
-};
-
-export function classifySessionError(error: unknown, action: string): SessionErrorView {
-    if (error instanceof ApiError) {
-        if (error.code === 'SESSION_NOT_FOUND') {
-            return {message: 'Session not found.', retryable: false};
-        }
-
-        if (error.code === 'INVALID_REQUEST') {
-            return {
-                message: formatApiRequestError(`Failed to ${action}`, error),
-                retryable: false,
-            };
-        }
-    }
-
-    return {message: formatApiRequestError(`Failed to ${action}`, error), retryable: true};
 }
