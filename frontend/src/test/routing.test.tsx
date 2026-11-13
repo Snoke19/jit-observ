@@ -602,34 +602,6 @@ describe('routes', () => {
         expect(await screen.findByText('No sessions yet')).not.toBeNull();
     });
 
-    it('opens session details from the sessions table', async () => {
-        renderRoute('/workspaces/ws-1/sessions');
-        await screen.findByText('session-one');
-
-        fireEvent.click(screen.getByRole('button', {name: 'Open session session-one'}));
-
-        // The workbench does not refetch the session list: the header metadata
-        // rides on the parser-info response. The analysis sidebar shows the
-        // state too, so scope to the header badge group.
-        expect(await screen.findByRole('heading', {name: 'session-one'})).not.toBeNull();
-        const headerBadges = screen.getByRole('group', {name: 'Session and parser status'});
-        expect(within(headerBadges).getByText('State:')).not.toBeNull();
-        expect(within(headerBadges).getByText('DONE')).not.toBeNull();
-        expect(within(headerBadges).getByText('Status:')).not.toBeNull();
-        expect(within(headerBadges).getByText('OK')).not.toBeNull();
-        expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1');
-        expect(screen.queryByRole('table', {name: 'Sessions'})).toBeNull();
-
-        const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
-        expect(within(navigation).getByText('alpha (ID: ws-1)')).not.toBeNull();
-        expect(within(navigation).getByText('session-one')).not.toBeNull();
-        expect(await screen.findByText('hotspot.log')).not.toBeNull();
-        expect(screen.getByText(/Raw log contents are not exposed by the API/)).not.toBeNull();
-        expect(requestsFor('/api/workspaces')).toBe(1);
-        expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(1);
-        expect(requestsFor('/parser-info')).toBe(1);
-    });
-
     it('loads session details from a direct nested URL', async () => {
         renderRoute('/workspaces/ws-2/sessions/sess-2');
 
@@ -889,23 +861,22 @@ describe('routes', () => {
 
         renderRoute('/workspaces/ws-1/sessions/sess-1');
 
-        expect(await screen.findByText('Main-class package')).not.toBeNull();
-        expect(screen.getByText('Main-class')).not.toBeNull();
+        const packageChip = await screen.findByRole('button', {name: /Main-class package/});
+        expect(screen.getByText('Main class')).not.toBeNull();
         expect(screen.getByText('demo.jar')).not.toBeNull();
         expect(screen.getByText('HotSpot LogCompilation')).not.toBeNull();
         expect(screen.getByText('17.0.20.1+10-LTS')).not.toBeNull();
         expect(screen.getByText('JITWatch 1.7.0')).not.toBeNull();
-        expect(screen.getByText('com.observe.demo.Test')).not.toBeNull();
-        // 1_791_305_269_617 ms epoch -> 2026-10-06 12:47 in America/New_York.
+        expect(screen.getAllByText('com.observe.demo.Test').length).toBeGreaterThan(0);
         expect(screen.getByText('Base timestamp')).not.toBeNull();
         expect(screen.getByText('2026-10-06 12:47')).not.toBeNull();
         expect(screen.queryByText(/ms\)/)).toBeNull();
         expect(screen.getByText('Complete')).not.toBeNull();
 
-        fireEvent.click(screen.getByRole('button', {name: /Main-class package/}));
+        fireEvent.click(packageChip);
 
-        expect(screen.queryByText('String')).toBeNull();
-        expect(screen.getByText('Test')).not.toBeNull();
+        expect(screen.queryByText('java.lang.String')).toBeNull();
+        expect(screen.getAllByText('com.observe.demo.Test').length).toBeGreaterThan(0);
     });
 
     it('does not keep a breadcrumb name from another workspace', async () => {

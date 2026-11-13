@@ -71,7 +71,7 @@ export function OverviewView({sessionId, session, parser}: OverviewViewProps) {
             </section>
 
 
-            <Panel title="JIT Parser Report" headingId="parser-report-heading" description="...">
+            <Panel title="JIT Parser Report" headingId="parser-report-heading">
                 {parser.status === 'unavailable' ? (
                     <div
                         className="flex items-start gap-2 rounded-lg bg-muted/40 p-4 text-sm text-muted-foreground">

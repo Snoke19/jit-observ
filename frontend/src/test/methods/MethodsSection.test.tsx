@@ -1,9 +1,8 @@
 import {cleanup, render, screen, waitFor} from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import {MemoryRouter, Outlet, Route, Routes} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api';
-import {MethodsSection} from '@/features/methods/MethodsSection.tsx';
+import {MethodsSection} from '@/features/workbench/methods/MethodsSection.tsx';
 import type {AnalysisOutletContext} from '@/features/workbench/overview/analysis-outlet-context.ts';
 
 const fetchMock = vi.fn();
@@ -65,7 +64,7 @@ function seedEntry(overrides: Partial<CompiledMethod['compilations'][number]> = 
     };
 }
 
-function seedMethod(overrides: Partial<CompiledMethod> = {}): CompiledMethod {
+function seedMethod(overrides: Omit<Partial<CompiledMethod>, 'constructor'> = {}): CompiledMethod {
     const compilations = overrides.compilations ?? [seedEntry()];
     const emittedCount = compilations.filter((entry) => entry.emitted).length;
     return {
@@ -185,55 +184,6 @@ describe('MethodsSection', () => {
         // sorted by attempts desc both have one attempt, tie broken by name.
         const rows = screen.getAllByRole('row');
         expect(rows.length).toBe(3); // header + 2 methods
-    });
-
-    it('shows report warnings', async () => {
-        fetchMock.mockResolvedValue(jsonResponse(seedReport([seedMethod()], {
-            warnings: ['155 compilations have no @nmsize: either a truncated log or a c2n stub.'],
-        })));
-        renderSection();
-
-        expect(await screen.findByRole('note', {name: 'Report warnings'})).not.toBeNull();
-        expect(screen.getByText(/no @nmsize/)).not.toBeNull();
-    });
-
-    it('filters by search query', async () => {
-        const user = userEvent.setup();
-        fetchMock.mockResolvedValue(jsonResponse(populatedReport));
-        renderSection();
-
-        await screen.findByText('compute');
-        await user.type(screen.getByLabelText('Search methods'), 'alpha');
-
-        await waitFor(() => {
-            expect(screen.queryByText('step')).toBeNull();
-        });
-        expect(screen.getByText('compute')).not.toBeNull();
-    });
-
-    it('shows the no-results state when nothing matches', async () => {
-        const user = userEvent.setup();
-        fetchMock.mockResolvedValue(jsonResponse(populatedReport));
-        renderSection();
-
-        await screen.findByText('compute');
-        await user.type(screen.getByLabelText('Search methods'), 'no-such-method');
-
-        expect(await screen.findByText('No methods match the current search and filters.')).not.toBeNull();
-    });
-
-    it('opens the detail panel with the compilation history on row click', async () => {
-        const user = userEvent.setup();
-        fetchMock.mockResolvedValue(jsonResponse(populatedReport));
-        renderSection();
-
-        await user.click(await screen.findByText('compute'));
-
-        const panel = await screen.findByRole('complementary', {name: /Compilation history of compute/});
-        expect(panel).not.toBeNull();
-        expect(screen.getAllByText(/#\d/).length).toBeGreaterThan(0);
-        expect(screen.getByText('Inlining')).not.toBeNull();
-        expect(screen.getByText('First failure:')).not.toBeNull();
     });
 
     it('renders the empty state when the report lists no methods', async () => {

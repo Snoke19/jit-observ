@@ -6,14 +6,14 @@ import {
     deriveMethodSummaries,
     methodKey,
     summarizeMethod,
-} from '@/features/methods/method-summary.ts';
+} from '@/features/workbench/methods/method-summary.ts';
 
 let nextCompileId = 1;
 
 /** Minimal compilation entry with backend-computed convenience fields. */
 function seedEntry(overrides: Partial<CompilationEntry> = {}): CompilationEntry {
     const compileId = String(nextCompileId++);
-    const base: CompilationEntry = {
+    return {
         compileId,
         compiler: 'c2',
         compileKind: 'normal',
@@ -60,10 +60,9 @@ function seedEntry(overrides: Partial<CompilationEntry> = {}): CompilationEntry 
         unfinished: false,
         ...overrides,
     };
-    return base;
 }
 
-function seedMethod(compilations: CompilationEntry[], overrides: Partial<CompiledMethod> = {}): CompiledMethod {
+function seedMethod(compilations: CompilationEntry[], overrides: Omit<Partial<CompiledMethod>, 'constructor'> = {}): CompiledMethod {
     const emittedCount = compilations.filter((entry) => entry.emitted).length;
     const emitSeconds = compilations.map((entry) => entry.emitSeconds).filter((value): value is number => value !== null);
     return {

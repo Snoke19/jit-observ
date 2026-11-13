@@ -1,10 +1,10 @@
-import {useMemo, useState} from 'react';
+import {useMemo} from 'react';
 import {GitMerge} from 'lucide-react';
 import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
 import {Badge} from '@/components/ui/badge.tsx';
 import {formatCount} from '@/lib/format.ts';
 import {useCompiledMethods} from './hooks/useCompiledMethods.ts';
-import {availableLevels, deriveMethodSummaries, methodKey, type MethodSummary} from './method-summary.ts';
+import {availableLevels, deriveMethodSummaries} from './method-summary.ts';
 import {useMethodsQuery} from './hooks/useMethodsQuery.ts';
 import {MethodsStats} from './components/MethodsStats.tsx';
 import {MethodsTable} from './components/MethodsTable.tsx';
@@ -15,7 +15,6 @@ import {useAnalysisOutletContext} from "@/features/workbench/overview/analysis-o
 export function MethodsSection() {
     const {workspaceId, sessionId} = useAnalysisOutletContext();
     const {state, reload} = useCompiledMethods(workspaceId, sessionId);
-    const [selected, setSelected] = useState<MethodSummary | null>(null);
 
     const summaries = useMemo(
         () => (state.status === 'success' ? deriveMethodSummaries(state.report) : []),
@@ -122,13 +121,7 @@ export function MethodsSection() {
                             No methods match the current search and filters.
                         </div>
                     ) : (
-                        <MethodsTable
-                            summaries={visibleSummaries}
-                            sort={sort}
-                            onSortToggle={toggleSort}
-                            selectedKey={selected ? methodKey(selected.method) : null}
-                            onSelect={setSelected}
-                        />
+                        <MethodsTable summaries={visibleSummaries} sort={sort} onSortToggle={toggleSort}/>
                     )}
                 </div>
             </TableCard>

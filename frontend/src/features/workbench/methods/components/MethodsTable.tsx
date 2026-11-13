@@ -22,8 +22,6 @@ type MethodsTableProps = {
     summaries: MethodSummary[];
     sort: SortState;
     onSortToggle: (key: SortKey) => void;
-    selectedKey: string | null;
-    onSelect: (summary: MethodSummary) => void;
 };
 
 type Column = {
@@ -43,7 +41,7 @@ const COLUMNS: Column[] = [
     {key: 'status', label: 'Status'},
 ];
 
-export function MethodsTable({summaries, sort, onSortToggle, selectedKey, onSelect}: MethodsTableProps) {
+export function MethodsTable({summaries, sort, onSortToggle}: MethodsTableProps) {
     const [page, setPage] = useState(0);
     const pageCount = Math.max(1, Math.ceil(summaries.length / PAGE_SIZE));
     const currentPage = Math.min(page, pageCount - 1);
@@ -69,12 +67,7 @@ export function MethodsTable({summaries, sort, onSortToggle, selectedKey, onSele
                 </TableHeader>
                 <TableBody className={dataTableBodyClassName}>
                     {visible.map((summary) => (
-                        <MethodRow
-                            key={methodKey(summary.method)}
-                            summary={summary}
-                            selected={methodKey(summary.method) === selectedKey}
-                            onSelect={onSelect}
-                        />
+                        <MethodRow key={methodKey(summary.method)} summary={summary}/>
                     ))}
                 </TableBody>
             </Table>
@@ -136,17 +129,13 @@ function SortableHead({column, sort, onSortToggle}: SortableHeadProps) {
 
 type MethodRowProps = {
     summary: MethodSummary;
-    selected: boolean;
-    onSelect: (summary: MethodSummary) => void;
 };
 
-function MethodRow({summary, selected, onSelect}: MethodRowProps) {
+function MethodRow({summary}: MethodRowProps) {
     const {method} = summary;
 
     return (
-        <TableRow onClick={() => onSelect(summary)}
-                  data-state={selected ? 'selected' : undefined}
-                  className="cursor-pointer">
+        <TableRow>
             <TableCell className="max-w-md">
                 <div className="flex min-w-0 items-baseline gap-2">
                     <span className="truncate font-mono text-xs font-semibold text-foreground"
