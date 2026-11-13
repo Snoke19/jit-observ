@@ -1,5 +1,6 @@
 import {useLoaderData, useNavigate, useParams, useRevalidator} from 'react-router';
 import {PageContainer} from '@/app/layout/PageContainer.tsx';
+import {sessionPath} from './sessionPath.ts';
 import SessionTable from './SessionTable.tsx';
 import type {SessionSummary} from '@/lib/api';
 
@@ -17,9 +18,7 @@ export default function SessionsPage() {
                 sessions={sessions}
                 loading={revalidate.state !== 'idle'}
                 onOpenSession={(session) =>
-                    navigate(
-                        `/workspaces/${encodeURIComponent(workspaceId ?? '')}/sessions/${encodeURIComponent(session.id)}`,
-                    )
+                    navigate(sessionPath(workspaceId ?? '', session.id))
                 }
             />
         </PageContainer>

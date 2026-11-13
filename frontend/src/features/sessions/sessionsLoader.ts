@@ -10,6 +10,13 @@ export class WorkspaceNotFoundError extends Error {
     }
 }
 
+export class WorkspaceResolveError extends Error {
+    constructor(cause: unknown) {
+        super('Failed to resolve the workspace.', {cause});
+        this.name = 'WorkspaceResolveError';
+    }
+}
+
 export type WorkspaceContextLoaderData = {
     workspace: WorkspaceSummary;
 };
@@ -23,7 +30,9 @@ export async function workspaceContextLoader({
         throw new ApiError('INVALID_REQUEST', 'Missing workspace id.', 400);
     }
 
-    const collection = await loadWorkspaceCollection(request.signal);
+    const collection = await loadWorkspaceCollection(request.signal).catch((error: unknown) => {
+        throw new WorkspaceResolveError(error);
+    });
     const workspace = collection.find((candidate) => candidate.id === workspaceId);
     if (!workspace) {
         throw new WorkspaceNotFoundError(workspaceId);

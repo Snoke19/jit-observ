@@ -8,13 +8,19 @@ export type WorkspacesLoaderData = {
     error: string | null;
 };
 
-let inflight: Promise<WorkspaceSummary[]> | null = null;
+let inflight: { signal?: AbortSignal; promise: Promise<WorkspaceSummary[]> } | null = null;
 
 export function loadWorkspaceCollection(signal?: AbortSignal): Promise<WorkspaceSummary[]> {
-    inflight ??= listWorkspaces(signal).finally(() => {
-        inflight = null;
-    });
-    return inflight;
+    if (inflight && inflight.signal === signal) {
+        return inflight.promise;
+    }
+
+    const entry = {signal, promise: listWorkspaces(signal)};
+    entry.promise.finally(() => {
+        if (inflight === entry) inflight = null;
+    }).catch(() => undefined);
+    inflight = entry;
+    return entry.promise;
 }
 
 export async function workspacesLoader({request}: LoaderFunctionArgs): Promise<WorkspacesLoaderData> {

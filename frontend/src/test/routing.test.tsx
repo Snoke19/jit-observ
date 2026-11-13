@@ -536,10 +536,8 @@ describe('routes', () => {
 
         renderRoute('/workspaces/ws-2/sessions');
 
-        // On a deep link the collection failure surfaces through the sessions
-        // route boundary (the workspace guard cannot resolve either).
         const alert = await screen.findByRole('alert');
-        expect(alert.textContent).toContain('Failed to load sessions');
+        expect(alert.textContent).toContain('Failed to load workspace');
 
         fireEvent.click(within(alert).getByRole('button', {name: /Retry/i}));
 
@@ -737,6 +735,160 @@ describe('routes', () => {
 
         expect(await screen.findByRole('heading', {name: 'session-one'})).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1');
+    });
+
+    it('reports a methods loader failure in the section and retries it', async () => {
+        let methodsRequests = 0;
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).endsWith('/sessions/sess-1/methods')) {
+                methodsRequests += 1;
+                return Promise.resolve(
+                    methodsRequests === 1
+                        ? jsonResponse({code: 'INTERNAL_ERROR', message: 'methods exploded'}, 500)
+                        : jsonResponse(seedMethodsReport()),
+                );
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/ws-1/sessions/sess-1');
+        await screen.findByRole('heading', {name: 'session-one'});
+        fireEvent.click(within(screen.getByRole('complementary', {name: 'Session analysis'}))
+            .getByRole('link', {name: 'Compiled Methods'}));
+
+        // The methods boundary reports the methods request, not a parser-info
+        // failure, and only replaces the section: the workbench shell stays.
+        expect(await screen.findByText(/Failed to load compiled methods/)).not.toBeNull();
+        expect(screen.getByText(/methods exploded \(HTTP 500\)/)).not.toBeNull();
+        expect(screen.queryByText(/Failed to load parser info/)).toBeNull();
+        expect(screen.getByRole('complementary', {name: 'Session analysis'})).not.toBeNull();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Retry'}));
+
+        expect(await screen.findByRole('heading', {name: 'Compiled Methods'})).not.toBeNull();
+        expect(methodsRequests).toBe(2);
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
+    });
+
+    it('returns to the overview from a methods loader failure', async () => {
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).endsWith('/sessions/sess-1/methods')) {
+                return Promise.reject(new TypeError('connection refused'));
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
+
+        const alert = await screen.findByRole('alert');
+        expect(alert.textContent).toContain('Failed to load compiled methods: Network request failed');
+
+        fireEvent.click(within(alert).getByRole('button', {name: /Back to Overview/i}));
+
+        expect(await screen.findByRole('heading', {name: 'session-one'})).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1');
+    });
+
+    it('shows a progress indicator while a navigation loader is pending', async () => {
+        let resolveSessions!: (response: Response) => void;
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).endsWith('/api/workspaces/ws-1/sessions') && !init?.method) {
+                return new Promise<Response>((resolve) => {
+                    resolveSessions = resolve;
+                });
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces');
+        await screen.findByText('alpha');
+
+        openWorkspace(0);
+
+        // Ordinary navigation is indicated without replacing the current page.
+        expect(await screen.findByRole('progressbar', {name: 'Loading page'})).not.toBeNull();
+        expect(screen.getByText('alpha')).not.toBeNull();
+
+        await act(async () => {
+            resolveSessions(jsonResponse([alphaSession]));
+        });
+
+        expect(await screen.findByText('session-one')).not.toBeNull();
+        expect(screen.queryByRole('progressbar')).toBeNull();
+    });
+
+    it('hides the progress indicator when a pending navigation is cancelled', async () => {
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).endsWith('/api/workspaces/ws-1/sessions') && !init?.method) {
+                // Never settles: only leaving the route aborts this navigation.
+                return new Promise<Response>(() => {
+                });
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces');
+        await screen.findByText('alpha');
+
+        openWorkspace(0);
+        expect(await screen.findByRole('progressbar', {name: 'Loading page'})).not.toBeNull();
+
+        fireEvent.click(screen.getByRole('button', {name: 'leave collection'}));
+
+        expect(await screen.findByText('Page not found.')).not.toBeNull();
+        expect(screen.queryByRole('progressbar')).toBeNull();
+    });
+
+    it('does not reuse an aborted shared collection request', async () => {
+        let collectionRequests = 0;
+        let firstSignal: AbortSignal | undefined;
+        let secondSignal: AbortSignal | undefined;
+        let resolveSecond!: (response: Response) => void;
+
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).endsWith('/api/workspaces')) {
+                collectionRequests += 1;
+                if (collectionRequests === 1) {
+                    // The initial /workspaces entry loads normally.
+                    return defaultFetch(input, init);
+                }
+                const signal = init?.signal as AbortSignal | undefined;
+                if (collectionRequests === 2) {
+                    firstSignal = signal;
+                    // Ignores its abort and never settles: the next navigation
+                    // must not join this request.
+                    return new Promise<Response>(() => {
+                    });
+                }
+                secondSignal = signal;
+                return new Promise<Response>((resolve) => {
+                    resolveSecond = resolve;
+                });
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces');
+        await screen.findByText('alpha');
+
+        openWorkspace(0);
+        await waitFor(() => expect(requestsFor('/api/workspaces')).toBe(2));
+
+        fireEvent.click(screen.getByRole('button', {name: 'leave collection'}));
+        await waitFor(() => expect(firstSignal?.aborted).toBe(true));
+
+        // The next navigation starts a fresh request and resolves normally.
+        fireEvent.click(screen.getByRole('button', {name: 'open other session'}));
+        await waitFor(() => expect(requestsFor('/api/workspaces')).toBe(3));
+        expect(secondSignal).not.toBe(firstSignal);
+        expect(secondSignal?.aborted).toBe(false);
+
+        await act(async () => {
+            resolveSecond(jsonResponse([alpha, beta]));
+        });
+
+        expect(await screen.findByRole('heading', {name: 'session-two'})).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-2/sessions/sess-2');
     });
 
     it('reports an unknown session instead of loading forever', async () => {

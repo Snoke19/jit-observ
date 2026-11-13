@@ -6,7 +6,7 @@ import {cn} from "cn";
 import {formatNumber} from "@/lib/format.ts";
 import {Button} from "@/components/ui/button.tsx";
 
-export const CLASS_LOCATION_KIND = {
+const CLASS_LOCATION_KIND = {
     ALL: 'All',
     MAVEN_JAR: 'Maven JAR',
     JAR: 'JAR',

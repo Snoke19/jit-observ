@@ -1,6 +1,7 @@
 import {NavLink} from 'react-router';
 import {Activity, Braces, ChartNoAxesCombined, GitMerge, type LucideIcon, Undo2,} from 'lucide-react';
 import {cn} from 'cn';
+import {sessionPath} from '@/features/sessions/sessionPath.ts';
 import {ANALYSIS_SECTIONS, type AnalysisSection} from '../analysis-sections.ts';
 
 type AnalysisSidebarProps = {
@@ -18,7 +19,7 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
 };
 
 export function AnalysisSidebar({workspaceId, sessionId, sessionName}: AnalysisSidebarProps) {
-    const sessionBase = `/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}`;
+    const sessionBase = sessionPath(workspaceId, sessionId);
 
     return (
         <aside aria-label="Session analysis"

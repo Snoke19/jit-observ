@@ -14,6 +14,7 @@ import SessionErrorBoundary from '@/features/workbench/overview/SessionErrorBoun
 import {SESSION_ROUTE_ID, sessionLoader} from '@/features/workbench/overview/sessionLoader.ts';
 import {OverviewSection} from '@/features/workbench/overview/views/OverviewSection.tsx';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
+import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
 
 import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
 
@@ -21,19 +22,19 @@ import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
  * Route tree:
  * - App is the root route element: global providers around the routed tree.
  * - RootLayout is the permanent frame (top bar + content area).
- * - The pathless `workspaces` layout route owns the workspace collection
- *   (workspacesLoader): it is fetched once when entering the /workspaces…
- *   subtree and reused while navigating within it. The collection is shared
- *   with the sessions loader (workspace guard) via a deduplicated fetch.
- * - `/workspaces` renders the list from the collection loader; mutations
- *   invalidate the collection and revalidate the active loaders.
+ * - `/workspaces` renders the list from its own loader (workspacesLoader);
+ *   the sessions routes re-fetch the collection through the workspace guard
+ *   (workspaceContextLoader). loadWorkspaceCollection shares only the parallel
+ *   fetches of one navigation and caches nothing. Mutations revalidate the
+ *   active loaders.
  * - WorkspaceLayout renders the breadcrumb bar above the nested routes; the
  *   index route loads the session list (sessionsLoader) with its own route
  *   boundary for unknown workspaces and list failures.
  * - The session workbench route owns its data loading (sessionLoader) and
  *   error handling (SessionErrorBoundary); the analysis shell renders the
  *   sidebar plus the section routes: the index shows the overview, the
- *   methods section loads its report through methodsLoader when entered.
+ *   methods section loads its report through methodsLoader when entered and
+ *   reports its own failures through MethodsErrorBoundary.
  */
 export function appRoutes(): RouteObject[] {
     return [
@@ -82,6 +83,7 @@ export function appRoutes(): RouteObject[] {
                                             path: 'methods',
                                             loader: methodsLoader,
                                             Component: MethodsSection,
+                                            ErrorBoundary: MethodsErrorBoundary,
                                         },
                                     ],
                                 },

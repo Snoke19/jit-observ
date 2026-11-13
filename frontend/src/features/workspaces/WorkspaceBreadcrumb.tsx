@@ -8,6 +8,7 @@ import {
     BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 import type {WorkspaceSummary} from '@/lib/api';
+import {sessionPath} from '@/features/sessions/sessionPath.ts';
 
 type WorkspaceBreadcrumbProps = {
     workspace: Pick<WorkspaceSummary, 'id' | 'name'>;
@@ -26,7 +27,7 @@ export function WorkspaceBreadcrumb({
                                         sessionName,
                                     }: WorkspaceBreadcrumbProps) {
     const workspaceLabel = `${workspace.name} (ID: ${workspace.id})`;
-    const workspacePath = `/workspaces/${encodeURIComponent(workspace.id)}/sessions`;
+    const workspacePath = sessionPath(workspace.id);
 
     return (
         <Breadcrumb>

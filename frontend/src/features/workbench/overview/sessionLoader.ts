@@ -9,7 +9,6 @@ import {
     type SessionStatus,
 } from '@/lib/api';
 
-/** Route id of the session workbench route in the router configuration. */
 export const SESSION_ROUTE_ID = 'session';
 
 export type SessionHeader = {
@@ -23,20 +22,11 @@ export type ParserState =
     | { status: 'unavailable' }
     | { status: 'success'; info: ParserInfo };
 
-/** What the session route loader provides to the workbench and the breadcrumb. */
 export type SessionLoaderData = {
-    /** Null when the session exists but has no readable report (not parsed yet). */
     session: SessionHeader | null;
     parser: ParserState;
 };
 
-/**
- * Loads the session's parser-info report for the workbench route. The report
- * rides with session metadata (id, name, state, status), so no session-list
- * request is made. A missing or unreadable report is a supported state — the
- * workbench renders the unavailable-report panel — while every other failure
- * (unknown session, network, storage) throws for the route error boundary.
- */
 export async function sessionLoader({params, request}: LoaderFunctionArgs): Promise<SessionLoaderData> {
     const workspaceId = params.workspaceId;
     const sessionId = params.sessionId;
@@ -63,7 +53,6 @@ export async function sessionLoader({params, request}: LoaderFunctionArgs): Prom
     }
 }
 
-/** Typed accessor for the session route's loader data (undefined on failure). */
 export function useSessionRouteData(): SessionLoaderData | undefined {
     return useRouteLoaderData(SESSION_ROUTE_ID) as SessionLoaderData | undefined;
 }
@@ -73,24 +62,19 @@ type SessionErrorView = {
     retryable: boolean;
 };
 
-/**
- * Classifies a session route failure. Expected cases are handled by their
- * API error code, never by message text; anything unexpected stays retryable.
- */
-export function classifySessionError(error: unknown): SessionErrorView {
+export function classifySessionError(error: unknown, action: string): SessionErrorView {
     if (error instanceof ApiError) {
         if (error.code === 'SESSION_NOT_FOUND') {
             return {message: 'Session not found.', retryable: false};
         }
 
         if (error.code === 'INVALID_REQUEST') {
-            // A malformed session id cannot fix itself, so Retry is pointless.
             return {
-                message: formatApiRequestError('Failed to load parser info', error),
+                message: formatApiRequestError(`Failed to ${action}`, error),
                 retryable: false,
             };
         }
     }
 
-    return {message: formatApiRequestError('Failed to load parser info', error), retryable: true};
+    return {message: formatApiRequestError(`Failed to ${action}`, error), retryable: true};
 }

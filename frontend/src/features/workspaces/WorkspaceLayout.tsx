@@ -2,7 +2,11 @@ import {Outlet, useLoaderData, useNavigate, useRevalidator, useRouteError} from 
 import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
 import {useSessionRouteData} from '@/features/workbench/overview/sessionLoader.ts';
 import {formatApiRequestError} from '@/lib/api';
-import {type WorkspaceContextLoaderData, WorkspaceNotFoundError} from '@/features/sessions/sessionsLoader.ts';
+import {
+    type WorkspaceContextLoaderData,
+    WorkspaceNotFoundError,
+    WorkspaceResolveError
+} from '@/features/sessions/sessionsLoader.ts';
 import {WorkspaceBreadcrumb} from './WorkspaceBreadcrumb.tsx';
 import * as React from "react";
 
@@ -39,12 +43,17 @@ export function WorkspaceLayoutErrorBoundary() {
         );
     }
 
+    const workspaceFailure = error instanceof WorkspaceResolveError;
+
     return (
         <ErrorContainer>
             <ListStatus
                 status={{
                     state: 'error',
-                    message: formatApiRequestError('Failed to load sessions', error),
+                    message: formatApiRequestError(
+                        workspaceFailure ? 'Failed to load workspace' : 'Failed to load sessions',
+                        workspaceFailure ? error.cause : error,
+                    ),
                     onRetry: revalidate,
                 }}
                 onBack={goToWorkspaces}

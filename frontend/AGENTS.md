@@ -32,7 +32,8 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   id `session`, data via `sessionLoader` in
   `features/workbench/overview/sessionLoader.ts`, errors via `SessionErrorBoundary`
   retrying with `useRevalidator`) with the `methods` child route loading its
-  report through `methodsLoader`; bare `/workspaces/:workspaceId` and `*`
+  report through `methodsLoader` and errors via `MethodsErrorBoundary`; bare
+  `/workspaces/:workspaceId` and `*`
   render the not-found page. The root route also carries the root
   `ErrorBoundary` (`RootErrorBoundary`) and `HydrateFallback` (`RootFallback`)
   shown while deep-link loaders are pending.
@@ -77,7 +78,8 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
     (`features/workbench/methods/methodsLoader.ts`) when entered; the report
     is not fetched when opening the workbench overview. `REPORT_READ_FAILED`
     becomes the in-section unavailable panel (retry revalidates); other
-    failures throw into `SessionErrorBoundary`. Filtering/sorting stay
+    failures throw into `MethodsErrorBoundary` (retry revalidates, back goes
+    to the overview). Filtering/sorting stay
     client-side in `useMethodsQuery`.
   - `request.signal` is passed into every loader API call, so React Router
     aborts interrupted navigations.
