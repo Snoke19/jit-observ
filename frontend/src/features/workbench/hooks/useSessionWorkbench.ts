@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {
     ApiError,
     formatApiRequestError,
@@ -21,18 +21,13 @@ export type SessionHeader = {
     status: SessionStatus | null;
 };
 
-/**
- * Report panel state. A failed parser-info request surfaces as the
- * page-level error state, so the panel itself only ever shows a loaded
- * report or the "unavailable" notice.
- */
 export type ParserState =
     | { status: 'unavailable' }
     | { status: 'success'; info: ParserInfo };
 
 export type SessionWorkbenchState =
     | { status: 'loading' }
-    | { status: 'error'; message: string; notFound: boolean }
+    | { status: 'error'; message: string; retryable: boolean }
     | { status: 'success'; session: SessionHeader | null; parser: ParserState };
 
 export function useSessionWorkbench(
@@ -42,6 +37,11 @@ export function useSessionWorkbench(
 ) {
     const [state, setState] = useState<SessionWorkbenchState>({status: 'loading'});
     const [reloadToken, setReloadToken] = useState(0);
+
+    const onSessionLoadedRef = useRef(onSessionLoaded);
+    useEffect(() => {
+        onSessionLoadedRef.current = onSessionLoaded;
+    });
 
     const reload = useCallback(() => {
         setState({status: 'loading'});
@@ -73,7 +73,7 @@ export function useSessionWorkbench(
 
                 if (error instanceof ApiError) {
                     if (error.code === 'SESSION_NOT_FOUND') {
-                        setState({status: 'error', message: 'Session not found.', notFound: true});
+                        setState({status: 'error', message: 'Session not found.', retryable: false,});
                         return;
                     }
 
@@ -81,13 +81,8 @@ export function useSessionWorkbench(
                         setState({
                             status: 'error',
                             message: formatApiRequestError('Failed to load parser info', error),
-                            notFound: true,
+                            retryable: false,
                         });
-                        return;
-                    }
-
-                    if (error.code === 'REPORT_READ_FAILED') {
-                        setState({status: 'success', session: null, parser: {status: 'unavailable'}});
                         return;
                     }
                 }
@@ -95,7 +90,7 @@ export function useSessionWorkbench(
                 setState({
                     status: 'error',
                     message: formatApiRequestError('Failed to load parser info', error),
-                    notFound: false,
+                    retryable: true,
                 });
             });
 
@@ -104,13 +99,13 @@ export function useSessionWorkbench(
 
     useEffect(() => {
         if (state.status === 'success') {
-            onSessionLoaded({
+            onSessionLoadedRef.current({
                 workspaceId,
                 id: state.session?.id ?? sessionId,
                 name: state.session?.name ?? null,
             });
         }
-    }, [state, onSessionLoaded, workspaceId, sessionId]);
+    }, [state, workspaceId, sessionId]);
 
     return {state, reload};
 }

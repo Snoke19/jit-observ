@@ -11,10 +11,7 @@ import {OverviewView} from './views/OverviewView.tsx';
 export default function SessionWorkbench() {
     const {sessionId} = useParams();
     const {workspace, onSessionLoaded} = useWorkspaceOutletContext();
-
-    if (!sessionId) {
-        return null;
-    }
+    if (!sessionId) return null;
 
     return (
         <SessionWorkbenchContent
@@ -36,7 +33,8 @@ function SessionWorkbenchContent({workspaceId, sessionId, onSessionLoaded}: Sess
     const navigate = useNavigate();
     const {state, reload} = useSessionWorkbench(workspaceId, sessionId, onSessionLoaded);
 
-    const onBackToSessions = () => navigate(`/workspaces/${encodeURIComponent(workspaceId)}/sessions`);
+    const onBackToSessions = () =>
+        navigate(`/workspaces/${encodeURIComponent(workspaceId)}/sessions`);
 
     if (state.status === 'loading') {
         return (
@@ -53,7 +51,7 @@ function SessionWorkbenchContent({workspaceId, sessionId, onSessionLoaded}: Sess
                     status={{state: 'error', message: state.message, onRetry: reload}}
                     onBack={onBackToSessions}
                     backLabel="Back to Sessions"
-                    showRetry={!state.notFound}
+                    showRetry={state.retryable}
                 />
             </PageContainer>
         );
