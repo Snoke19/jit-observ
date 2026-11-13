@@ -1,13 +1,5 @@
 import type {CompilationEntry, CompiledMethod, CompiledMethodsReport} from '@/lib/api';
 
-/**
- * Derived, per-method view model for the methods table. Everything here is
- * computed from the compilation records the backend already returns — no
- * data is duplicated or re-fetched. "Latest" always means by log timestamp
- * (JVM uptime seconds) with record order as the tiebreaker.
- */
-
-/** Compiler actually responsible for an attempt; c2n records the kind, not the compiler field. */
 export type CompilerKey = 'c1' | 'c2' | 'c2n' | 'unknown';
 
 export const COMPILER_LABELS: Record<CompilerKey, string> = {
@@ -29,7 +21,6 @@ export function compilerOf(entry: CompilationEntry): CompilerKey {
     return 'unknown';
 }
 
-/** HotSpot tiered-compilation level names for display next to the number. */
 export const LEVEL_LABELS: Record<number, string> = {
     0: 'no tier',
     1: 'C1 simple',
@@ -38,12 +29,6 @@ export const LEVEL_LABELS: Record<number, string> = {
     4: 'C2',
 };
 
-/**
- * Factual lifecycle state of a method, derived from what the log can
- * establish. "Emitted" does NOT claim the code is currently active — the
- * log may simply end before an invalidation. Statuses describe either the
- * latest emission or, when nothing was emitted, the attempts.
- */
 export type MethodStatus =
     | 'emitted'
     | 'invalidated'
@@ -82,7 +67,6 @@ export type MethodSummary = {
     hasOsr: boolean;
 };
 
-/** First defined timestamp of an attempt; null when the log carries none. */
 function attemptTime(entry: CompilationEntry): number | null {
     return entry.queuedSeconds ?? entry.startSeconds ?? entry.emitSeconds ?? null;
 }
@@ -153,22 +137,17 @@ export function summarizeMethod(method: CompiledMethod): MethodSummary | null {
     };
 }
 
-/** Summaries for every listed method, in the backend's (class, member) order. */
 export function deriveMethodSummaries(report: CompiledMethodsReport): MethodSummary[] {
     return report.methods
         .map(summarizeMethod)
         .filter((summary): summary is MethodSummary => summary !== null);
 }
 
-/**
- * Stable identity of a listed method. memberSignature alone is not unique —
- * overloads share the fully qualified name and differ only in parameters.
- */
+
 export function methodKey(method: CompiledMethod): string {
     return `${method.memberSignature}(${method.paramTypeNames?.join(',') ?? ''})`;
 }
 
-/** Distinct tiers present in the summaries, ascending; null tiers excluded. */
 export function availableLevels(summaries: MethodSummary[]): number[] {
     const levels = new Set<number>();
     for (const summary of summaries) {

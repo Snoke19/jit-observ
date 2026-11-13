@@ -12,12 +12,6 @@ import {MethodsTable} from './components/MethodsTable.tsx';
 import {MethodsToolbar} from './components/MethodsToolbar.tsx';
 import {TableCard} from '@/components/common/table/TableCard.tsx';
 
-/**
- * Compiled Methods section: aggregates from the methods report plus the
- * searchable/sortable/filterable method explorer with a compilation-history
- * detail panel. The report is fetched per section — the workbench shell only
- * provides the session identity.
- */
 export function MethodsSection() {
     const {workspaceId, sessionId} = useAnalysisOutletContext();
     const {state, reload} = useCompiledMethods(workspaceId, sessionId);
@@ -77,7 +71,7 @@ export function MethodsSection() {
                     <div className="flex items-center gap-2">
                         <span
                             className="flex size-8 shrink-0 items-center justify-center rounded-md bg-card text-primary">
-                            <GitMerge aria-hidden="true" size={18}/>
+                            <GitMerge size={18}/>
                         </span>
                         <h1 className="text-lg font-semibold">Compiled Methods</h1>
                         <Badge variant="secondary" className="font-mono"
@@ -92,7 +86,7 @@ export function MethodsSection() {
 
             {report.warnings.length > 0 && (
                 <div className="flex flex-col gap-1.5 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2.5"
-                     role="note" aria-label="Report warnings">
+                     role="note">
                     {report.warnings.map((warning, index) => (
                         <p key={`${index}-${warning.slice(0, 24)}`} className="text-xs leading-relaxed text-warning">
                             {warning}

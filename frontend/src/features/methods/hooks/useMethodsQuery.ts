@@ -34,7 +34,6 @@ function compareNames(a: MethodSummary, b: MethodSummary): number {
     return aClass.localeCompare(bClass) || a.method.memberSignature.localeCompare(b.method.memberSignature);
 }
 
-/** Orders unknown (null) values after known ones, independent of direction. */
 function nullPosition(a: number | null, b: number | null): number {
     if (a === null && b === null) return 0;
     if (a === null) return 1;
@@ -42,11 +41,6 @@ function nullPosition(a: number | null, b: number | null): number {
     return 0;
 }
 
-/**
- * Search, filters and column sorting over the derived method summaries.
- * The default order (attempts descending, then class/member) surfaces the
- * most-recompiled methods first.
- */
 export function useMethodsQuery(summaries: MethodSummary[]) {
     const [query, setQuery] = useState('');
     const [compiler, setCompiler] = useState<CompilerFilter>('all');
@@ -81,11 +75,7 @@ export function useMethodsQuery(summaries: MethodSummary[]) {
                 return false;
             }
 
-            if (status !== 'all' && summary.status !== status) {
-                return false;
-            }
-
-            return true;
+            return !(status !== 'all' && summary.status !== status);
         });
 
         const direction = sort.direction === 'asc' ? 1 : -1;
@@ -117,7 +107,6 @@ export function useMethodsQuery(summaries: MethodSummary[]) {
                     break;
             }
 
-            // Class/member name is the deterministic tiebreaker for every column.
             return comparison || compareNames(a, b);
         });
     }, [summaries, query, compiler, level, status, sort]);

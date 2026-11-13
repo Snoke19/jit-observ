@@ -45,7 +45,6 @@ export function MethodsToolbar({
                 <InputGroupInput
                     value={query}
                     onChange={(event) => onQueryChange(event.target.value)}
-                    aria-label="Search methods"
                     placeholder="Search method or class..."
                 />
                 <InputGroupAddon>
@@ -58,7 +57,6 @@ export function MethodsToolbar({
 
             <FilterSelect
                 label="Compiler"
-                ariaLabel="Filter by compiler"
                 value={compiler}
                 onChange={onCompilerChange}
                 options={[
@@ -71,7 +69,6 @@ export function MethodsToolbar({
 
             <FilterSelect
                 label="Level"
-                ariaLabel="Filter by compilation level"
                 value={level === 'all' ? 'all' : String(level)}
                 onChange={(next) => onLevelChange(next === 'all' ? 'all' : Number(next))}
                 options={[
@@ -85,7 +82,6 @@ export function MethodsToolbar({
 
             <FilterSelect
                 label="Status"
-                ariaLabel="Filter by lifecycle status"
                 value={status}
                 onChange={onStatusChange}
                 options={[
@@ -107,18 +103,17 @@ export function MethodsToolbar({
 
 type FilterSelectProps<T extends string> = {
     label: string;
-    ariaLabel: string;
     value: T;
     onChange: (value: T) => void;
     options: Array<{ value: T; label: string }>;
 };
 
-function FilterSelect<T extends string>({label, ariaLabel, value, onChange, options}: FilterSelectProps<T>) {
+function FilterSelect<T extends string>({label, value, onChange, options}: FilterSelectProps<T>) {
     const active = options.find((option) => option.value === value);
 
     return (
         <Select value={value} onValueChange={(next) => next !== null && onChange(next)}>
-            <SelectTrigger aria-label={ariaLabel} className={selectTriggerClassName}>
+            <SelectTrigger className={selectTriggerClassName}>
                 <span className="text-muted-foreground">{label}:</span>
                 <SelectValue>{active?.label ?? value}</SelectValue>
             </SelectTrigger>

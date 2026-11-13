@@ -144,11 +144,9 @@ function MethodRow({summary, selected, onSelect}: MethodRowProps) {
     const {method} = summary;
 
     return (
-        <TableRow
-            onClick={() => onSelect(summary)}
-            data-state={selected ? 'selected' : undefined}
-            className="cursor-pointer"
-        >
+        <TableRow onClick={() => onSelect(summary)}
+                  data-state={selected ? 'selected' : undefined}
+                  className="cursor-pointer">
             <TableCell className="max-w-md">
                 <div className="flex min-w-0 items-baseline gap-2">
                     <span className="truncate font-mono text-xs font-semibold text-foreground"
