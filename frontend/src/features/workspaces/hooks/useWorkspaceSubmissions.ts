@@ -1,16 +1,9 @@
 import {useRef} from 'react';
-import type {WorkspaceRequest, WorkspaceSummary} from '@/lib/api';
+import {useRevalidator} from 'react-router';
+import type {WorkspaceRequest} from '@/lib/api';
 import {createWorkspace, updateWorkspace} from '@/lib/api/workspaces';
 import type {WorkspaceFormValues} from '../WorkspaceDialog.tsx';
 import {toast} from '@/components/ui/toast.tsx';
-
-export type WorkspaceUpdater =
-    | WorkspaceSummary[]
-    | ((previous: WorkspaceSummary[]) => WorkspaceSummary[]);
-
-type UseWorkspaceSubmissionsOptions = {
-    setWorkspaces: (updater: WorkspaceUpdater) => void;
-};
 
 function toWorkspaceRequest(values: WorkspaceFormValues): WorkspaceRequest {
     return {
@@ -19,20 +12,14 @@ function toWorkspaceRequest(values: WorkspaceFormValues): WorkspaceRequest {
     };
 }
 
-/**
- * Create/update operations for the workspace list. Failures are rethrown so the
- * open dialog can show the detailed error while keeping the user's input.
- */
-export function useWorkspaceSubmissions({
-                                            setWorkspaces,
-                                        }: UseWorkspaceSubmissionsOptions) {
+export function useWorkspaceSubmissions() {
     const submittingRef = useRef(false);
+    const revalidate = useRevalidator();
 
     const handleDialogSubmit = async (
         id: string | null,
         values: WorkspaceFormValues,
     ) => {
-        // State alone cannot close the same-tick double-submit window.
         if (submittingRef.current) {
             return;
         }
@@ -43,7 +30,7 @@ export function useWorkspaceSubmissions({
             if (id === null) {
                 const created = await createWorkspace(toWorkspaceRequest(values));
 
-                setWorkspaces((previous) => [created, ...previous]);
+                void revalidate.revalidate();
 
                 toast.add({
                     type: 'success',
@@ -53,11 +40,7 @@ export function useWorkspaceSubmissions({
             } else {
                 const updated = await updateWorkspace(id, toWorkspaceRequest(values));
 
-                setWorkspaces((previous) =>
-                    previous.map((workspace) =>
-                        workspace.id === id ? updated : workspace,
-                    ),
-                );
+                void revalidate.revalidate();
 
                 toast.add({
                     type: 'success',

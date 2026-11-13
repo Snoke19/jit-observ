@@ -17,28 +17,24 @@ import WorkspaceToolbar from './WorkspaceToolbar.tsx';
 import {useDeleteWorkspace} from './hooks/useDeleteWorkspace.ts';
 import {useWorkspaceDialogState} from './hooks/useWorkspaceDialogState.ts';
 import {useWorkspaceFilter} from './hooks/useWorkspaceFilter.ts';
-import {useWorkspaceSubmissions, type WorkspaceUpdater} from './hooks/useWorkspaceSubmissions.ts';
+import {useWorkspaceSubmissions} from './hooks/useWorkspaceSubmissions.ts';
 import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from "@/components/ui/empty.tsx";
 import {Table, TableBody, TableHead, TableHeader, TableRow} from "@/components/ui/table.tsx";
 import {WorkspaceRow} from "@/features/workspaces/WorkspaceRow.tsx";
 
 type WorkspaceListProps = {
     workspaces: WorkspaceSummary[];
-    onWorkspacesChange: (updater: WorkspaceUpdater) => void;
     loading: boolean;
     loadError: string | null;
     onRetry: () => void;
-    onDeleted?: (workspace: WorkspaceSummary) => void | Promise<void>;
     onOpenWorkspace: (workspace: WorkspaceSummary) => void;
 };
 
 export default function WorkspaceTable({
                                            workspaces,
-                                           onWorkspacesChange,
                                            loading,
                                            loadError,
                                            onRetry,
-                                           onDeleted,
                                            onOpenWorkspace,
                                        }: WorkspaceListProps) {
 
@@ -46,17 +42,13 @@ export default function WorkspaceTable({
     const dialog = useWorkspaceDialogState();
     const {filterQuery, setFilterQuery, visibleWorkspaces} = useWorkspaceFilter(workspaces);
 
-    const {handleDialogSubmit} = useWorkspaceSubmissions({
-        setWorkspaces: onWorkspacesChange,
-    });
+    const {handleDialogSubmit} = useWorkspaceSubmissions();
 
     const closeDeletedWorkspace = useCallback((id: string) => {
         setDeletingWorkspace((current) => current?.id === id ? null : current);
     }, []);
 
     const {handleDeleteConfirm} = useDeleteWorkspace({
-        setWorkspaces: onWorkspacesChange,
-        onDeleted,
         onDeleteSuccess: closeDeletedWorkspace,
         clearDialogWorkspace: dialog.clearWorkspace,
     });

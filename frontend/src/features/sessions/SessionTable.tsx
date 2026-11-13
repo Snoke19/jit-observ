@@ -1,4 +1,3 @@
-import {useSessionLoader} from '@/features/sessions/hooks/useSessionLoader.ts';
 import {useSessionFilter} from '@/features/sessions/hooks/useSessionFilter.ts';
 import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.tsx';
 import {useSessionDialog} from '@/features/sessions/hooks/useSessionDialog.ts';
@@ -20,27 +19,23 @@ import SessionTableRow from './SessionTableRow.tsx';
 import SessionToolbar from './SessionToolbar.tsx';
 import type {SessionSummary} from '@/lib/api';
 
-export type SessionUpdater = | SessionSummary[] | ((previous: SessionSummary[]) => SessionSummary[]);
-
 type SessionTableProps = {
     workspaceId: string;
     sessions: SessionSummary[];
-    onSessionsChange: (updater: SessionUpdater) => void;
+    /** True while a navigation or revalidation refreshes the list. */
+    loading: boolean;
     onOpenSession: (session: SessionSummary) => void;
 };
 
-export default function SessionTable({workspaceId, sessions, onSessionsChange, onOpenSession}: SessionTableProps) {
+export default function SessionTable({workspaceId, sessions, loading, onOpenSession}: SessionTableProps) {
     const navigate = useNavigate();
-    const {loading, loadError, reload} = useSessionLoader(workspaceId, onSessionsChange);
     const {filterQuery, setFilterQuery, visibleSessions} = useSessionFilter(sessions);
     const countSessions = visibleSessions.length;
     const {status, showTable} = useSessionStatus({
-        loadError, loading, isEmpty: sessions.length === 0, countSessions, onRetry: reload
+        loading, isEmpty: sessions.length === 0, countSessions,
     });
     const dialog = useSessionDialog();
-    const {handleCreateSubmit, handleDeleteConfirm} = useSessionActions({
-        workspaceId, onSessionsChange, reload
-    });
+    const {handleCreateSubmit, handleDeleteConfirm} = useSessionActions({workspaceId});
 
     return (
         <>

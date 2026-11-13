@@ -1,11 +1,11 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
-import {RouterProvider} from 'react-router';
-import {router} from './app/router.tsx';
+import {createBrowserRouter, RouterProvider} from 'react-router';
+import {appRoutes} from './app/router.tsx';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
     <StrictMode>
-        <RouterProvider router={router}/>
+        <RouterProvider router={createBrowserRouter(appRoutes())}/>
     </StrictMode>,
 )

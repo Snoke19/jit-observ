@@ -45,7 +45,8 @@ describe('workspace loading', () => {
         }));
         renderApp();
 
-        expect(screen.getByText(/loading workspaces/i)).not.toBeNull();
+        // Initial loader navigations are held by the shell fallback.
+        expect(screen.getByText('Loading...')).not.toBeNull();
         expect(screen.queryByText('No workspaces yet')).toBeNull();
     });
 
@@ -95,18 +96,13 @@ describe('workspace loading', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
-    it('keeps the backend session count until the session list loads', async () => {
+    it('keeps the backend session count while the session list loads', async () => {
         fetchMock
             .mockResolvedValueOnce(
                 jsonResponse([seedSummary({sessionCount: 3})]),
             )
             .mockReturnValueOnce(new Promise<Response>(() => {
-            }))
-            // Re-entering the collection page refetches the workspaces list;
-            // the pending session list keeps the backend count in place.
-            .mockResolvedValueOnce(
-                jsonResponse([seedSummary({sessionCount: 3})]),
-            );
+            }));
 
         renderApp();
 
@@ -114,12 +110,12 @@ describe('workspace loading', () => {
         await act(async () => {
             fireEvent.click(screen.getByRole('button', {name: /open workspace/i}));
         });
-        await screen.findByText('Loading Sessions...');
 
-        fireEvent.click(screen.getByRole('link', {name: 'WORKSPACES'}));
-
+        // The session-list navigation is blocked by its pending loader; the
+        // workspace page keeps showing the backend count meanwhile.
         const row = await screen.findByRole('row', {name: /alpha/});
         expect(within(row).getByText('3')).not.toBeNull();
+        expect(screen.queryByText('session-one')).toBeNull();
     });
 
     it('does not update state after unmount aborts the request', async () => {
@@ -129,15 +125,20 @@ describe('workspace loading', () => {
                 resolveLoad = resolve;
             }),
         );
-        const {unmount} = renderApp();
+        const router = createMemoryRouter(appRoutes(), {initialEntries: ['/workspaces']});
+        const {unmount} = render(<RouterProvider router={router}/>);
         const init = fetchMock.mock.calls[0][1] as RequestInit | undefined;
         const signal = init?.signal as AbortSignal | undefined;
 
+        // RouterProvider does not own the router lifecycle; disposing aborts
+        // the pending loader request.
         unmount();
+        router.dispose();
         expect(signal?.aborted).toBe(true);
         resolveLoad(jsonResponse([seedSummary()]));
         await act(async () => {
         });
+        expect(screen.queryByText('alpha')).toBeNull();
     });
 });
 

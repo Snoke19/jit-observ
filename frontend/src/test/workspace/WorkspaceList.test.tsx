@@ -1,5 +1,6 @@
-import {type ComponentProps, useState} from 'react';
+import {type ReactElement} from 'react';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {WorkspaceSummary} from '@/lib/api';
 import WorkspaceTable from '../../features/workspaces/WorkspaceTable.tsx';
@@ -15,13 +16,23 @@ function seedSummary(overrides: Partial<WorkspaceSummary> = {}): WorkspaceSummar
     };
 }
 
-type WorkspaceListProps = ComponentProps<typeof WorkspaceTable>;
+type WorkspaceListProps = React.ComponentProps<typeof WorkspaceTable>;
+
+// The table renders inside a data router because its mutation hooks use the
+// router's revalidator. Loading/error transitions against the real loaders
+// are covered end-to-end in src/test/routing.test.tsx.
+function renderInRouter(ui: ReactElement) {
+    const router = createMemoryRouter(
+        [{path: '*', Component: () => ui}],
+        {initialEntries: ['/x']},
+    );
+    return render(<RouterProvider router={router}/>);
+}
 
 function renderList(props: Partial<WorkspaceListProps> = {}) {
-    return render(
+    return renderInRouter(
         <WorkspaceTable
             workspaces={[]}
-            onWorkspacesChange={vi.fn()}
             loading={false}
             loadError={null}
             onRetry={vi.fn()}
@@ -78,7 +89,6 @@ describe('controlled rendering', () => {
         expect(
             screen.getByText('No workspaces yet'),
         ).not.toBeNull();
-        expect(screen.queryByText('No workspaces found.')).toBeNull();
     });
 
     it('shows the loading state instead of an empty message while loading', () => {
@@ -86,15 +96,7 @@ describe('controlled rendering', () => {
 
         expect(screen.getByText(/loading workspaces/i)).not.toBeNull();
         expect(screen.queryByText('No workspaces yet')).toBeNull();
-    });
-
-    it('hides cached rows and counts while loading', () => {
-        renderList({loading: true, workspaces: [seedSummary()]});
-
-        expect(screen.getByText(/Loading workspaces.../i)).not.toBeNull();
-        expect(screen.queryByText('alpha')).toBeNull();
         expect(screen.queryByRole('table')).toBeNull();
-        expect(screen.getByText('0 results')).not.toBeNull();
     });
 
     it('hides cached rows after a failed workspace refresh', () => {
@@ -121,157 +123,10 @@ describe('controlled rendering', () => {
         fireEvent.click(screen.getByRole('button', {name: /retry/i}));
         expect(onRetry).toHaveBeenCalledTimes(1);
     });
-});
-
-describe('status transitions', () => {
-    function StatefulList({initialWorkspaces = []}: { initialWorkspaces?: WorkspaceSummary[] }) {
-        const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>(initialWorkspaces);
-        const [loading, setLoading] = useState(false);
-        const [loadError, setLoadError] = useState<string | null>(null);
-        return (
-            <WorkspaceTable
-                workspaces={workspaces}
-                onWorkspacesChange={setWorkspaces}
-                loading={loading}
-                loadError={loadError}
-                onRetry={() => {
-                    setLoadError(null);
-                    setLoading(true);
-                }}
-                onOpenWorkspace={vi.fn()}
-            />
-        );
-    }
-
-    it('initial loading state shows spinner and hides empty content', () => {
-        render(
-            <WorkspaceTable
-                workspaces={[]}
-                onWorkspacesChange={vi.fn()}
-                loading={true}
-                loadError={null}
-                onRetry={vi.fn()}
-                onOpenWorkspace={vi.fn()}
-            />,
-        );
-        expect(screen.getByText(/loading workspaces/i)).not.toBeNull();
-        expect(screen.queryByText('No workspaces yet')).toBeNull();
-        expect(screen.queryByRole('table')).toBeNull();
-    });
-
-    it('initial loading -> error shows the alert with Retry, not empty content', () => {
-        const onRetry = vi.fn();
-        const {rerender} = render(
-            <WorkspaceTable
-                workspaces={[]}
-                onWorkspacesChange={vi.fn()}
-                loading={true}
-                loadError={null}
-                onRetry={onRetry}
-                onOpenWorkspace={vi.fn()}
-            />,
-        );
-        expect(screen.getByText(/loading workspaces/i)).not.toBeNull();
-
-        rerender(
-            <WorkspaceTable
-                workspaces={[]}
-                onWorkspacesChange={vi.fn()}
-                loading={false}
-                loadError="Failed to load workspaces: server unreachable (HTTP 500)"
-                onRetry={onRetry}
-                onOpenWorkspace={vi.fn()}
-            />,
-        );
-
-        expect(screen.queryByText(/loading workspaces/i)).toBeNull();
-        expect(screen.getByRole('alert')).not.toBeNull();
-        expect(screen.getByText(/server unreachable \(HTTP 500\)/)).not.toBeNull();
-        expect(screen.queryByText('No workspaces yet')).toBeNull();
-        expect(screen.queryByRole('table')).toBeNull();
-
-        fireEvent.click(screen.getByRole('button', {name: /retry/i}));
-        expect(onRetry).toHaveBeenCalledTimes(1);
-    });
-
-    it('error -> retry -> successful data renders rows and clears error', () => {
-        const onRetry = vi.fn();
-        const {rerender} = render(
-            <WorkspaceTable
-                workspaces={[]}
-                onWorkspacesChange={vi.fn()}
-                loading={false}
-                loadError="Failed to load workspaces: boom"
-                onRetry={onRetry}
-                onOpenWorkspace={vi.fn()}
-            />,
-        );
-        expect(screen.getByRole('alert')).not.toBeNull();
-
-        // Retry triggers loading.
-        fireEvent.click(screen.getByRole('button', {name: /retry/i}));
-        expect(onRetry).toHaveBeenCalledTimes(1);
-        rerender(
-            <WorkspaceTable
-                workspaces={[]}
-                onWorkspacesChange={vi.fn()}
-                loading={true}
-                loadError={null}
-                onRetry={onRetry}
-                onOpenWorkspace={vi.fn()}
-            />,
-        );
-        expect(screen.queryByRole('alert')).toBeNull();
-        expect(screen.getByText(/loading workspaces/i)).not.toBeNull();
-
-        // Request resolves with data.
-        rerender(
-            <WorkspaceTable
-                workspaces={[seedSummary()]}
-                onWorkspacesChange={vi.fn()}
-                loading={false}
-                loadError={null}
-                onRetry={onRetry}
-                onOpenWorkspace={vi.fn()}
-            />,
-        );
-        expect(screen.queryByText(/loading workspaces/i)).toBeNull();
-        expect(screen.queryByRole('alert')).toBeNull();
-        expect(screen.getByRole('table')).not.toBeNull();
-        expect(screen.getByText('alpha')).not.toBeNull();
-    });
-
-    it('existing data -> refresh failure keeps the error panel and hides cached rows (current design)', () => {
-        const {rerender} = render(
-            <WorkspaceTable
-                workspaces={[seedSummary()]}
-                onWorkspacesChange={vi.fn()}
-                loading={false}
-                loadError={null}
-                onRetry={vi.fn()}
-                onOpenWorkspace={vi.fn()}
-            />,
-        );
-        expect(screen.getByRole('table')).not.toBeNull();
-
-        rerender(
-            <WorkspaceTable
-                workspaces={[seedSummary()]}
-                onWorkspacesChange={vi.fn()}
-                loading={false}
-                loadError="Failed to load workspaces: store unavailable (HTTP 500)"
-                onRetry={vi.fn()}
-                onOpenWorkspace={vi.fn()}
-            />,
-        );
-        // Current design: loadError hides cached rows and shows the error panel.
-        expect(screen.getByRole('alert')).not.toBeNull();
-        expect(screen.queryByRole('table')).toBeNull();
-        expect(screen.queryByText('alpha')).toBeNull();
-    });
 
     it('successful response with no records shows the empty state, not loading or error', () => {
-        render(<StatefulList initialWorkspaces={[]}/>);
+        renderList();
+
         expect(screen.getByText('No workspaces yet')).not.toBeNull();
         expect(screen.queryByText(/loading workspaces/i)).toBeNull();
         expect(screen.queryByRole('alert')).toBeNull();
@@ -279,9 +134,9 @@ describe('status transitions', () => {
     });
 
     it('filter with no matches shows no-results with a Clear filter action', async () => {
-        render(<StatefulList initialWorkspaces={[seedSummary()]}/>);
+        renderList({workspaces: [seedSummary()]});
 
-        expect(await screen.findByText('alpha')).not.toBeNull();
+        await screen.findByText('alpha');
 
         fireEvent.change(screen.getByRole('textbox', {name: 'Filter workspaces'}), {
             target: {value: 'does-not-exist'},
@@ -294,9 +149,9 @@ describe('status transitions', () => {
     });
 
     it('clearing the filter from no-results restores the rows', async () => {
-        render(<StatefulList initialWorkspaces={[seedSummary(), seedSummary({id: 'ws-2', name: 'beta'})]}/>);
+        renderList({workspaces: [seedSummary(), seedSummary({id: 'ws-2', name: 'beta'})]});
 
-        expect(await screen.findByText('alpha')).not.toBeNull();
+        await screen.findByText('alpha');
         expect(screen.getByText('beta')).not.toBeNull();
 
         fireEvent.change(screen.getByRole('textbox', {name: 'Filter workspaces'}), {

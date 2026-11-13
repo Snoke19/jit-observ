@@ -38,7 +38,7 @@ src/
   app/          App root, router (router.tsx), layout (RootLayout, Topbar,
                 PageContainer), top-level pages (NotFound)
   features/
-    workspaces/ Workspace list, provider + layout for /workspaces/:id routes
+    workspaces/ Workspace list, collection loader + layout for /workspaces/:id routes
     sessions/   Session list for a workspace
     workbench/  Session workbench (JIT analysis views) — the product core
   components/

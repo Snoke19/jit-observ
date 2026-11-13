@@ -1,35 +1,19 @@
 import {useState} from 'react';
-import type {Session, SessionSummary} from '@/lib/api';
+import {useRevalidator} from 'react-router';
+import type {SessionSummary} from '@/lib/api';
 import {createAndUploadSession, deleteSession, formatApiRequestError} from '@/lib/api';
 import {toast} from '@/components/ui/toast.tsx';
 import type {CreateSessionValues} from '../dialog/CreateSessionDialog.tsx';
 import type {DeleteResult} from '@/components/common/dialog/DeleteDialog.tsx';
-import type {SessionUpdater} from '../SessionTable.tsx';
 
 type UseSessionActionsProps = {
     workspaceId: string;
-    onSessionsChange: (updater: SessionUpdater) => void;
-    reload: () => void;
 };
 
-function toSessionSummary(session: Session): SessionSummary {
-    return {
-        id: session.id,
-        name: session.name,
-        state: session.state,
-        status: session.status,
-    };
-}
-
-export function useSessionActions({workspaceId, onSessionsChange, reload}: UseSessionActionsProps) {
+export function useSessionActions({workspaceId}: UseSessionActionsProps) {
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const revalidate = useRevalidator();
 
-    /**
-     * Create a new session and upload its compilation log in one request;
-     * parsing completes synchronously and the response is the finished
-     * session. Existing sessions cannot be re-uploaded; each compilation log
-     * is its own session snapshot.
-     */
     const handleCreateSubmit = async (values: CreateSessionValues) => {
         setIsSubmitting(true);
         const name = values.name || values.file?.name || '';
@@ -37,7 +21,7 @@ export function useSessionActions({workspaceId, onSessionsChange, reload}: UseSe
         try {
             try {
                 const created = await createAndUploadSession(workspaceId, name, values.file, values.config);
-                onSessionsChange((previous) => [toSessionSummary(created), ...previous]);
+                void revalidate.revalidate();
                 toast.add({
                     type: 'success',
                     title: 'Session uploaded',
@@ -49,10 +33,8 @@ export function useSessionActions({workspaceId, onSessionsChange, reload}: UseSe
                     title: 'Failed to create session',
                     description: formatApiRequestError('Failed', error)
                 });
-                // A rejected upload may still have created a FAILED session
-                // row server-side (e.g. 422 INVALID_LOG); reload so the list
-                // is reconciled with the server.
-                reload();
+
+                void revalidate.revalidate();
             }
         } finally {
             setIsSubmitting(false);
@@ -63,7 +45,7 @@ export function useSessionActions({workspaceId, onSessionsChange, reload}: UseSe
         setIsSubmitting(true);
         try {
             await deleteSession(workspaceId, session.id);
-            onSessionsChange((previous) => previous.filter((current) => current.id !== session.id));
+            void revalidate.revalidate();
             toast.add({
                 type: 'success',
                 title: 'Session deleted',

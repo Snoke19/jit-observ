@@ -1,25 +1,24 @@
 import {useMemo} from 'react';
+import {useLoaderData, useRevalidator} from 'react-router';
 import {GitMerge} from 'lucide-react';
 import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
 import {Badge} from '@/components/ui/badge.tsx';
 import {formatCount} from '@/lib/format.ts';
-import {useCompiledMethods} from './hooks/useCompiledMethods.ts';
 import {availableLevels, deriveMethodSummaries} from './method-summary.ts';
+import type {MethodsLoaderData} from './methodsLoader.ts';
 import {useMethodsQuery} from './hooks/useMethodsQuery.ts';
 import {MethodsStats} from './components/MethodsStats.tsx';
 import {MethodsTable} from './components/MethodsTable.tsx';
 import {MethodsToolbar} from './components/MethodsToolbar.tsx';
 import {TableCard} from '@/components/common/table/TableCard.tsx';
-import {useAnalysisOutletContext} from "@/features/workbench/overview/analysis-outlet-context.ts";
 
-export function MethodsSection() {
-    const {workspaceId, sessionId} = useAnalysisOutletContext();
-    const {state, reload} = useCompiledMethods(workspaceId, sessionId);
+/** Route page for the methods section: data comes from the methods loader. */
+export default function MethodsSection() {
+    const data = useLoaderData() as MethodsLoaderData;
+    const revalidator = useRevalidator();
 
-    const summaries = useMemo(
-        () => (state.status === 'success' ? deriveMethodSummaries(state.report) : []),
-        [state],
-    );
+    const report = data.kind === 'report' ? data.report : null;
+    const summaries = useMemo(() => (report ? deriveMethodSummaries(report) : []), [report]);
     const levels = useMemo(() => availableLevels(summaries), [summaries]);
 
     const {
@@ -31,29 +30,20 @@ export function MethodsSection() {
         visibleSummaries,
     } = useMethodsQuery(summaries);
 
-    if (state.status === 'loading') {
-        return <ListStatus status={{state: 'loading', loadingText: 'Loading compiled methods...'}}/>;
-    }
-
-    if (state.status === 'error') {
+    if (data.kind === 'unavailable') {
         return (
             <ListStatus
-                status={{state: 'error', message: state.message, onRetry: reload}}
-                showRetry={!state.notFound}
-            />
-        );
-    }
-
-    if (state.status === 'unavailable') {
-        return (
-            <ListStatus
-                status={{state: 'error', message: state.message, onRetry: reload}}
+                status={{
+                    state: 'error',
+                    message: 'The compiled-methods analysis needs a completed session report.',
+                    onRetry: () => revalidator.revalidate(),
+                }}
                 showRetry
             />
         );
     }
 
-    const report = state.report;
+    const loadedReport = data.report;
     const hasActiveFilters = query.trim() !== '' || compiler !== 'all' || level !== 'all' || status !== 'all';
 
     const clearFilters = () => {
@@ -75,18 +65,18 @@ export function MethodsSection() {
                         <h1 className="text-lg font-semibold">Compiled Methods</h1>
                         <Badge variant="secondary" className="font-mono"
                                title="Distinct methods with at least one emitted nmethod">
-                            {formatCount(report.compiledMemberCount)}
+                            {formatCount(loadedReport.compiledMemberCount)}
                         </Badge>
                     </div>
                 </div>
             </header>
 
-            <MethodsStats report={report}/>
+            <MethodsStats report={loadedReport}/>
 
-            {report.warnings.length > 0 && (
+            {loadedReport.warnings.length > 0 && (
                 <div className="flex flex-col gap-1.5 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2.5"
-                     role="note">
-                    {report.warnings.map((warning, index) => (
+                     role="note" aria-label="Report warnings">
+                    {loadedReport.warnings.map((warning, index) => (
                         <p key={`${index}-${warning.slice(0, 24)}`} className="text-xs leading-relaxed text-warning">
                             {warning}
                         </p>

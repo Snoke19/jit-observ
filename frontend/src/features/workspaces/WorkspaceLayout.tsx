@@ -1,67 +1,63 @@
-import {Outlet, useNavigate, useParams} from 'react-router';
+import {Outlet, useLoaderData, useNavigate, useRevalidator, useRouteError} from 'react-router';
 import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
 import {useSessionRouteData} from '@/features/workbench/overview/sessionLoader.ts';
-import type {WorkspaceSummary} from '@/lib/api';
+import {formatApiRequestError} from '@/lib/api';
+import {type WorkspaceContextLoaderData, WorkspaceNotFoundError} from '@/features/sessions/sessionsLoader.ts';
 import {WorkspaceBreadcrumb} from './WorkspaceBreadcrumb.tsx';
-import {useWorkspaces} from './workspaces-context.ts';
-import type {WorkspaceOutletContext} from './workspace-outlet-context.ts';
+import * as React from "react";
 
 export default function WorkspaceLayout() {
-    const {workspaceId} = useParams();
-    const navigate = useNavigate();
-    const {workspaces, loading, loadError, onRetryWorkspaces} = useWorkspaces();
-
-    const workspace: WorkspaceSummary | undefined = workspaces.find(
-        (candidate) => candidate.id === workspaceId,
-    );
-
+    const {workspace} = useLoaderData() as WorkspaceContextLoaderData;
     const sessionName = useSessionRouteData()?.session?.name ?? null;
-
-    if (!workspace) {
-        return (
-            <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-                <WorkspaceFallback
-                    loading={loading}
-                    loadError={loadError}
-                    onRetry={onRetryWorkspaces}
-                    onBack={() => navigate('/workspaces')}
-                />
-            </div>
-        );
-    }
-
-    const context: WorkspaceOutletContext = {workspace};
 
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="border-b bg-muted/50 px-4 py-2 font-mono text-xs">
                 <WorkspaceBreadcrumb workspace={workspace} sessionName={sessionName}/>
             </div>
-            <Outlet context={context}/>
+            <Outlet/>
         </div>
     );
 }
 
-type WorkspaceFallbackProps = {
-    loading: boolean;
-    loadError: string | null;
-    onRetry: () => void;
-    onBack: () => void;
-};
+export function WorkspaceLayoutErrorBoundary() {
+    const navigate = useNavigate();
+    const {revalidate} = useRevalidator();
+    const error = useRouteError();
 
-function WorkspaceFallback({loading, loadError, onRetry, onBack}: WorkspaceFallbackProps) {
-    if (loading) {
-        return <ListStatus status={{state: 'loading', loadingText: 'Loading workspace...'}}/>;
-    }
+    const goToWorkspaces = () => navigate('/workspaces');
 
-    if (loadError) {
+    if (error instanceof WorkspaceNotFoundError) {
         return (
-            <ListStatus status={{state: 'error', message: loadError, onRetry}} onBack={onBack}/>
+            <ErrorContainer>
+                <ListStatus
+                    status={{state: 'error', message: 'Workspace not found.', onRetry: () => undefined}}
+                    showRetry={false}
+                    onBack={goToWorkspaces}
+                />
+            </ErrorContainer>
         );
     }
 
     return (
-        <ListStatus status={{state: 'error', message: 'Workspace not found.', onRetry}} onBack={onBack}
-                    showRetry={false}/>
+        <ErrorContainer>
+            <ListStatus
+                status={{
+                    state: 'error',
+                    message: formatApiRequestError('Failed to load sessions', error),
+                    onRetry: revalidate,
+                }}
+                onBack={goToWorkspaces}
+            />
+        </ErrorContainer>
+    );
+}
+
+
+function ErrorContainer({children}: { children: React.ReactNode }) {
+    return (
+        <div className="flex min-h-0 flex-1 items-center justify-center p-4">
+            {children}
+        </div>
     );
 }

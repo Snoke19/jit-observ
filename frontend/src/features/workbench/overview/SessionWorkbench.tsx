@@ -1,18 +1,16 @@
 import {Outlet, useLoaderData, useParams} from 'react-router';
-import {useWorkspaceOutletContext} from '@/features/workspaces/workspace-outlet-context.ts';
 import {AnalysisSidebar} from '@/features/workbench/overview/components/AnalysisSidebar.tsx';
 import type {AnalysisOutletContext} from './analysis-outlet-context.ts';
 import {sessionLoader} from './sessionLoader.ts';
 
 export default function SessionWorkbench() {
-    const {sessionId} = useParams();
-    const {workspace} = useWorkspaceOutletContext();
-    if (!sessionId) return null;
+    const {workspaceId, sessionId} = useParams();
+    if (!workspaceId || !sessionId) return null;
 
     return (
         <SessionWorkbenchContent
-            key={`${workspace.id}:${sessionId}`}
-            workspaceId={workspace.id}
+            key={`${workspaceId}:${sessionId}`}
+            workspaceId={workspaceId}
             sessionId={sessionId}
         />
     );

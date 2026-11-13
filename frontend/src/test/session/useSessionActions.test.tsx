@@ -1,6 +1,8 @@
+import type {ReactNode} from 'react';
 import {act, cleanup, renderHook, waitFor} from '@testing-library/react';
+import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {Session, SessionSummary} from '@/lib/api';
+import type {Session} from '@/lib/api';
 import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.tsx';
 
 const {toastAddMock} = vi.hoisted(() => ({
@@ -33,17 +35,6 @@ function createdSession(overrides: Partial<Session> = {}): Session {
     };
 }
 
-/** The summary useSessionActions derives from the created session. */
-function createdSummary(overrides: Partial<SessionSummary> = {}): SessionSummary {
-    const session = createdSession(overrides);
-    return {
-        id: session.id,
-        name: session.name,
-        state: session.state,
-        status: session.status,
-    };
-}
-
 function jsonResponse(data: unknown, status = 200): Response {
     return new Response(JSON.stringify(data), {
         status,
@@ -51,24 +42,37 @@ function jsonResponse(data: unknown, status = 200): Response {
     });
 }
 
-function setup() {
-    const onSessionsChange = vi.fn();
-    const reload = vi.fn();
-    const hook = renderHook(() =>
-        useSessionActions({workspaceId, onSessionsChange, reload}),
-    );
-    return {onSessionsChange, reload, ...hook};
-}
+let loaderRuns = 0;
+let router!: ReturnType<typeof createMemoryRouter>;
+const childrenRef: { current: ReactNode } = {current: null};
 
-/** Applies the updater passed to onSessionsChange against a base list. */
-function appliedSessions(
-    onSessionsChange: ReturnType<typeof vi.fn>,
-    previous: SessionSummary[] = [],
-): SessionSummary[] {
-    const updater = onSessionsChange.mock.calls[0][0] as
-        | SessionSummary[]
-        | ((prev: SessionSummary[]) => SessionSummary[]);
-    return typeof updater === 'function' ? updater(previous) : updater;
+/**
+ * The hook revalidates the active loaders after mutations; a counting loader
+ * makes the revalidation observable without a full route tree.
+ */
+async function setup() {
+    loaderRuns = 0;
+    const wrapper = ({children}: { children: ReactNode }) => {
+        childrenRef.current = children;
+        router ??= createMemoryRouter(
+            [{
+                path: '*',
+                loader: () => {
+                    loaderRuns += 1;
+                    return null;
+                },
+                Component: () => childrenRef.current,
+                HydrateFallback: () => null,
+            }],
+            {initialEntries: ['/x']},
+        );
+        return <RouterProvider router={router}/>;
+    };
+    const hook = renderHook(() => useSessionActions({workspaceId}), {wrapper});
+    // Router initialization (and the counting loader) resolves asynchronously.
+    await act(async () => {
+    });
+    return {...hook, baselineRuns: loaderRuns};
 }
 
 beforeEach(() => {
@@ -78,14 +82,15 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    router = undefined as unknown as ReturnType<typeof createMemoryRouter>;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
 });
 
 describe('useSessionActions — create-and-upload flow', () => {
-    it('submits one multipart POST and inserts the returned summary without reloading', async () => {
+    it('submits one multipart POST and revalidates the loaders', async () => {
         fetchMock.mockResolvedValue(jsonResponse(createdSession(), 201));
-        const {result, reload, onSessionsChange} = setup();
+        const {result} = await setup();
 
         await act(async () => {
             await result.current.handleCreateSubmit({name: 'run', file, config: {}});
@@ -108,26 +113,20 @@ describe('useSessionActions — create-and-upload flow', () => {
         expect(form.has('classLocations')).toBe(false);
         expect(form.has('includeJdkSources')).toBe(false);
 
-        // The summary derived from the finished session is prepended.
-        expect(onSessionsChange).toHaveBeenCalledTimes(1);
-        expect(appliedSessions(onSessionsChange, [{id: 'sess-old'} as SessionSummary])).toEqual([
-            createdSummary(),
-            {id: 'sess-old'} as SessionSummary,
-        ]);
+        // No optimistic update: the list is refreshed by revalidating.
+        expect(loaderRuns).toBe(2);
 
         expect(toastAddMock).toHaveBeenCalledWith({
             type: 'success',
             title: 'Session uploaded',
             description: 'run.log was uploaded and parsed successfully.',
         });
-        // Parsing completed inside the request; no reload is needed.
-        expect(reload).not.toHaveBeenCalled();
         expect(result.current.isSubmitting).toBe(false);
     });
 
     it('falls back to the file name for the multipart name part when the form name is blank', async () => {
         fetchMock.mockResolvedValue(jsonResponse(createdSession({name: 'run.log'}), 201));
-        const {result} = setup();
+        const {result} = await setup();
 
         await act(async () => {
             await result.current.handleCreateSubmit({name: '', file, config: {}});
@@ -146,7 +145,7 @@ describe('useSessionActions — create-and-upload flow', () => {
 
     it('appends parsing configuration fields to the multipart body', async () => {
         fetchMock.mockResolvedValue(jsonResponse(createdSession(), 201));
-        const {result} = setup();
+        const {result} = await setup();
 
         await act(async () => {
             await result.current.handleCreateSubmit({
@@ -176,7 +175,7 @@ describe('useSessionActions — create-and-upload flow', () => {
 
     it('sends includeJdkSources as the literal string true when enabled', async () => {
         fetchMock.mockResolvedValue(jsonResponse(createdSession(), 201));
-        const {result} = setup();
+        const {result} = await setup();
 
         await act(async () => {
             await result.current.handleCreateSubmit({name: 'run', file, config: {includeJdkSources: true}});
@@ -186,11 +185,11 @@ describe('useSessionActions — create-and-upload flow', () => {
         expect(form.get('includeJdkSources')).toBe('true');
     });
 
-    it('422 INVALID_LOG failure: error toast, no insert, and reload to pick up the FAILED row', async () => {
+    it('422 INVALID_LOG failure: error toast and revalidation to pick up the FAILED row', async () => {
         fetchMock.mockResolvedValue(
             jsonResponse({code: 'INVALID_LOG', message: 'not a hotspot log'}, 422),
         );
-        const {result, reload, onSessionsChange} = setup();
+        const {result} = await setup();
 
         await act(async () => {
             await result.current.handleCreateSubmit({name: 'run', file, config: {}});
@@ -198,9 +197,8 @@ describe('useSessionActions — create-and-upload flow', () => {
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(fetchMock.mock.calls[0][0]).toBe(createSessionUrl);
-        // No optimistic insert: the session (if any) is reconciled via reload.
-        expect(onSessionsChange).not.toHaveBeenCalled();
-        expect(reload).toHaveBeenCalledTimes(1);
+        // No optimistic insert: the session (if any) is reconciled via revalidation.
+        expect(loaderRuns).toBe(2);
         expect(toastAddMock).toHaveBeenCalledWith({
             type: 'error',
             title: 'Failed to create session',
@@ -215,7 +213,7 @@ describe('useSessionActions — create-and-upload flow', () => {
                 rejectRequest = reject;
             }),
         );
-        const {result} = setup();
+        const {result} = await setup();
 
         expect(result.current.isSubmitting).toBe(false);
         let pending!: Promise<void>;

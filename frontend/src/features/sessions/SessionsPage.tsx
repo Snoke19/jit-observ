@@ -1,25 +1,24 @@
-import {useNavigate} from 'react-router';
+import {useLoaderData, useNavigate, useParams, useRevalidator} from 'react-router';
 import {PageContainer} from '@/app/layout/PageContainer.tsx';
-import {useWorkspaceOutletContext} from '@/features/workspaces/workspace-outlet-context.ts';
-import {useWorkspaces} from '@/features/workspaces/workspaces-context.ts';
 import SessionTable from './SessionTable.tsx';
+import type {SessionSummary} from '@/lib/api';
 
-/** Route page for /workspaces/:workspaceId/sessions — the session list. */
 export default function SessionsPage() {
     const navigate = useNavigate();
-    const {workspace} = useWorkspaceOutletContext();
-    const {sessionsForWorkspace, onSessionsChange} = useWorkspaces();
+    const revalidate = useRevalidator();
+    const {workspaceId} = useParams();
+    const sessions = useLoaderData() as SessionSummary[];
 
     return (
         <PageContainer>
             <SessionTable
-                key={workspace.id}
-                workspaceId={workspace.id}
-                sessions={sessionsForWorkspace(workspace.id)}
-                onSessionsChange={(updater) => onSessionsChange(workspace.id, updater)}
+                key={workspaceId}
+                workspaceId={workspaceId ?? ''}
+                sessions={sessions}
+                loading={revalidate.state !== 'idle'}
                 onOpenSession={(session) =>
                     navigate(
-                        `/workspaces/${encodeURIComponent(workspace.id)}/sessions/${encodeURIComponent(session.id)}`,
+                        `/workspaces/${encodeURIComponent(workspaceId ?? '')}/sessions/${encodeURIComponent(session.id)}`,
                     )
                 }
             />

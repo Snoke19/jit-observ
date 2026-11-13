@@ -1,8 +1,10 @@
 import {cleanup, render, screen, waitFor} from '@testing-library/react';
-import {MemoryRouter, Outlet, Route, Routes} from 'react-router';
+import {createMemoryRouter, Outlet, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api';
-import {MethodsSection} from '@/features/workbench/methods/MethodsSection.tsx';
+import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
+import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
+import SessionErrorBoundary from '@/features/workbench/overview/SessionErrorBoundary.tsx';
 import type {AnalysisOutletContext} from '@/features/workbench/overview/analysis-outlet-context.ts';
 
 const fetchMock = vi.fn();
@@ -126,23 +128,36 @@ const populatedReport = seedReport([
     }),
 ]);
 
-function renderSection() {
+function SessionStub() {
     const context: AnalysisOutletContext = {
         workspaceId: 'ws-1',
         sessionId: 'sess-1',
         session: {id: 'sess-1', name: 'demo run', state: 'DONE', status: 'OK'},
         parser: {status: 'unavailable'},
     };
+    return <Outlet context={context}/>;
+}
 
-    render(
-        <MemoryRouter initialEntries={['/workspaces/ws-1/sessions/sess-1/methods']}>
-            <Routes>
-                <Route path="/workspaces/:workspaceId/sessions/:sessionId" element={<Outlet context={context}/>}>
-                    <Route path="methods" element={<MethodsSection/>}/>
-                </Route>
-            </Routes>
-        </MemoryRouter>,
-    );
+function renderSection() {
+    // The methods section renders inside the real route shape: its data comes
+    // from methodsLoader and its thrown errors land in the session boundary.
+    const router = createMemoryRouter([
+        {
+            path: '/workspaces/:workspaceId/sessions/:sessionId',
+            Component: SessionStub,
+            HydrateFallback: () => null,
+            children: [
+                {index: true, Component: () => null},
+                {
+                    path: 'methods',
+                    loader: methodsLoader,
+                    Component: MethodsSection,
+                    ErrorBoundary: SessionErrorBoundary,
+                },
+            ],
+        },
+    ], {initialEntries: ['/workspaces/ws-1/sessions/sess-1/methods']});
+    render(<RouterProvider router={router}/>);
 }
 
 beforeEach(() => {
@@ -219,6 +234,8 @@ describe('MethodsSection', () => {
         fetchMock.mockRejectedValue(new TypeError('Network request failed'));
         renderSection();
 
-        expect(await screen.findByText(/Failed to load compiled methods/)).not.toBeNull();
+        // Loader failures surface through the session route boundary.
+        expect(await screen.findByText(/Failed to load parser info/)).not.toBeNull();
+        expect(screen.getByRole('button', {name: 'Retry'})).not.toBeNull();
     });
 });
