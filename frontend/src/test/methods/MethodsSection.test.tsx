@@ -4,7 +4,7 @@ import {MemoryRouter, Outlet, Route, Routes} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api';
 import {MethodsSection} from '@/features/methods/MethodsSection.tsx';
-import type {AnalysisOutletContext} from '@/features/workbench/analysis-outlet-context.ts';
+import type {AnalysisOutletContext} from '@/features/workbench/overview/analysis-outlet-context.ts';
 
 const fetchMock = vi.fn();
 

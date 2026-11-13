@@ -4,13 +4,13 @@ import {Binary, Boxes, CheckCircle2, Cpu, FileText, type LucideIcon, TriangleAle
 
 import {InfoList} from '../components/MetadataGrid.tsx';
 import {Separator} from "@/components/ui/separator.tsx";
-import {ParserHealth} from "@/features/workbench/general_info/ParserHealth.tsx";
-import {ConfiguredLocationList} from "@/features/workbench/general_info/ConfiguredLocationList.tsx";
-import {ClassLocationsExplorer} from "@/features/workbench/general_info/ClassLocationsExplorer.tsx";
-import {LineDistribution} from "@/features/workbench/general_info/LineDistribution.tsx";
+import {ParserHealth} from "@/features/workbench/overview/general_info/ParserHealth.tsx";
+import {ConfiguredLocationList} from "@/features/workbench/overview/general_info/ConfiguredLocationList.tsx";
+import {ClassLocationsExplorer} from "@/features/workbench/overview/general_info/ClassLocationsExplorer.tsx";
+import {LineDistribution} from "@/features/workbench/overview/general_info/LineDistribution.tsx";
 import type {ReactNode} from "react";
 import {formatBaseTimestamp, formatNumber, formatPercent} from "@/lib/format.ts";
-import {ReportSection} from "@/features/workbench/components/ReportSection.tsx";
+import {ReportSection} from "@/features/workbench/overview/components/ReportSection.tsx";
 
 type StatItemProps = {
     icon?: LucideIcon;

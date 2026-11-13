@@ -1,17 +1,14 @@
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
-import {MemoryRouter} from 'react-router';
+import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {WorkspaceSummary} from '@/lib/api';
-import App from '../app/App.tsx';
+import {appRoutes} from '../app/router.tsx';
 
 const fetchMock = vi.fn();
 
 function renderApp() {
-    return render(
-        <MemoryRouter initialEntries={['/workspaces']}>
-            <App/>
-        </MemoryRouter>,
-    );
+    const router = createMemoryRouter(appRoutes(), {initialEntries: ['/workspaces']});
+    return render(<RouterProvider router={router}/>);
 }
 
 function jsonResponse(data: unknown, status = 200): Response {

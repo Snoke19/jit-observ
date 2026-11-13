@@ -35,7 +35,7 @@ Verify in order: **lint → typecheck → test**.
 
 ```
 src/
-  app/          App root, route tree (routes.tsx), layout (RootLayout, Topbar,
+  app/          App root, router (router.tsx), layout (RootLayout, Topbar,
                 PageContainer), top-level pages (NotFound)
   features/
     workspaces/ Workspace list, provider + layout for /workspaces/:id routes

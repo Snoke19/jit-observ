@@ -1,0 +1,46 @@
+import {Outlet, useLoaderData, useParams} from 'react-router';
+import {useWorkspaceOutletContext} from '@/features/workspaces/workspace-outlet-context.ts';
+import {AnalysisSidebar} from '@/features/workbench/overview/components/AnalysisSidebar.tsx';
+import type {AnalysisOutletContext} from './analysis-outlet-context.ts';
+import {sessionLoader} from './sessionLoader.ts';
+
+export default function SessionWorkbench() {
+    const {sessionId} = useParams();
+    const {workspace} = useWorkspaceOutletContext();
+    if (!sessionId) return null;
+
+    return (
+        <SessionWorkbenchContent
+            key={`${workspace.id}:${sessionId}`}
+            workspaceId={workspace.id}
+            sessionId={sessionId}
+        />
+    );
+}
+
+type SessionWorkbenchContentProps = {
+    workspaceId: string;
+    sessionId: string;
+};
+
+function SessionWorkbenchContent({workspaceId, sessionId}: SessionWorkbenchContentProps) {
+    const {session, parser} = useLoaderData<typeof sessionLoader>();
+
+    const outletContext: AnalysisOutletContext = {
+        workspaceId,
+        sessionId,
+        session,
+        parser,
+    };
+
+    return (
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+            <AnalysisSidebar workspaceId={workspaceId} sessionId={sessionId}/>
+            <main className="min-w-0 flex-1 overflow-auto px-3 py-3 sm:px-4 sm:py-4">
+                <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
+                    <Outlet context={outletContext}/>
+                </div>
+            </main>
+        </div>
+    );
+}

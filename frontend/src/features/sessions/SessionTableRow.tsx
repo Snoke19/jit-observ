@@ -16,6 +16,10 @@ export default function SessionTableRow({session, disabled, onOpen, onDelete}: S
     const sessionName = session.name ?? session.id;
 
     const handleOpenSession = () => onOpen(session);
+    const handleOpenClick = (event: MouseEvent<HTMLButtonElement>) => {
+        event.stopPropagation();
+        onOpen(session);
+    };
     const handleDeleteClick = (event: MouseEvent<HTMLButtonElement>) => {
         event.stopPropagation();
         onDelete(session);
@@ -45,7 +49,7 @@ export default function SessionTableRow({session, disabled, onOpen, onDelete}: S
                             aria-label={`Open session ${sessionName}`}
                             title="Open Session"
                             className="hover:bg-success/10 hover:text-success"
-                            onClick={handleOpenSession}
+                            onClick={handleOpenClick}
                             disabled={disabled}>
                         <ExternalLink/>
                     </Button>

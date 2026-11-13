@@ -3,7 +3,6 @@ import {GitMerge} from 'lucide-react';
 import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
 import {Badge} from '@/components/ui/badge.tsx';
 import {formatCount} from '@/lib/format.ts';
-import {useAnalysisOutletContext} from '../workbench/analysis-outlet-context.ts';
 import {useCompiledMethods} from './hooks/useCompiledMethods.ts';
 import {availableLevels, deriveMethodSummaries, methodKey, type MethodSummary} from './method-summary.ts';
 import {useMethodsQuery} from './hooks/useMethodsQuery.ts';
@@ -11,6 +10,7 @@ import {MethodsStats} from './components/MethodsStats.tsx';
 import {MethodsTable} from './components/MethodsTable.tsx';
 import {MethodsToolbar} from './components/MethodsToolbar.tsx';
 import {TableCard} from '@/components/common/table/TableCard.tsx';
+import {useAnalysisOutletContext} from "@/features/workbench/overview/analysis-outlet-context.ts";
 
 export function MethodsSection() {
     const {workspaceId, sessionId} = useAnalysisOutletContext();

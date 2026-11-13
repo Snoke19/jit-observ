@@ -1,5 +1,5 @@
 import {useOutletContext} from 'react-router';
-import type {ParserState, SessionHeader} from './hooks/useSessionWorkbench.ts';
+import type {ParserState, SessionHeader} from './sessionLoader.ts';
 
 export type AnalysisOutletContext = {
     workspaceId: string;

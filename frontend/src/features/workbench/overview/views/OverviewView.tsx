@@ -1,9 +1,9 @@
 import {ChartNoAxesCombined, Hourglass} from 'lucide-react';
 import {Badge} from '@/components/ui/badge.tsx';
 import {cn} from 'cn';
-import type {ParserState, SessionHeader} from '../hooks/useSessionWorkbench.ts';
-import {Panel} from '../components/Panel.tsx';
-import {ParserReport} from "@/features/workbench/general_info/ParserReport.tsx";
+import type {ParserState, SessionHeader} from '../sessionLoader.ts';
+import {Panel} from '@/features/workbench/overview/components/Panel.tsx';
+import {ParserReport} from "@/features/workbench/overview/general_info/ParserReport.tsx";
 
 type OverviewViewProps = {
     sessionId: string;
