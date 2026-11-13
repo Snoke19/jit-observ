@@ -248,3 +248,26 @@ export function isSessionParseInfo(value: unknown,): value is {
         isRecord(value.parserInfo)
     );
 }
+
+/**
+ * Structural check for the methods report: the mapped-over `methods` array
+ * with its nested `compilations` arrays, plus the headline counters the
+ * statistics header renders. Per-compilation fields are trusted to the
+ * TypeScript types against a trusted backend.
+ */
+export function isCompiledMethodsReport(value: unknown,): value is {
+    methods: unknown[];
+    compilationCount: number
+} {
+    return (
+        isRecord(value) &&
+        typeof value.compilationCount === 'number' &&
+        Array.isArray(value.methods) &&
+        value.methods.every(
+            (method) =>
+                isRecord(method) &&
+                hasString(method, 'memberSignature') &&
+                Array.isArray(method.compilations),
+        )
+    );
+}

@@ -3,6 +3,7 @@ package com.observe.domain.analysis;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.analysis.model.methods.CompiledMethodsExtractor;
 import com.observe.domain.analysis.parser.*;
 import com.observe.domain.analysis.report.AnalysisReportFactory;
 import com.observe.domain.analysis.report.ParserInfoExtractor;
@@ -77,12 +78,22 @@ public final class SessionAnalysis {
             }
 
             parser.processLogFile(input.toFile(), collected);
-            report = new AnalysisReportFactory(new ParserInfoExtractor(parser, format), name, collected, locations).build();
+
+            AnalysisReportFactory factory = AnalysisReportFactory.builder()
+                .parserInfoExtractor(new ParserInfoExtractor(parser, format))
+                .compiledMethodsExtractor(new CompiledMethodsExtractor(parser))
+                .logFile(name)
+                .collected(collected)
+                .configuredLocations(locations)
+                .build();
+
+            report = factory.analysisReport();
+
         } catch (Exception e) {
             throw new SessionParseException("Failed to parse/build report for " + input, e);
         }
 
-        ParserInfo info = report.parserInfo();
+        ParserInfo info = report.getParserInfo();
         String warning = computeWarning(info);
         boolean reportedError = info.isHasParseError() || !info.getParseErrors().isEmpty();
         Session.Status status = reportedError ? Session.Status.ERROR : (warning == null ? Session.Status.OK : Session.Status.WARN);

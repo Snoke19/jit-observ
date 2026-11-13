@@ -5,6 +5,7 @@ import com.observe.domain.analysis.SessionAnalysis;
 import com.observe.domain.analysis.SessionAnalysisResult;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.analysis.model.methods.CompiledMethodsExtractor;
 import com.observe.domain.analysis.parser.*;
 import com.observe.domain.analysis.report.AnalysisReportFactory;
 import com.observe.domain.analysis.report.ParserInfoExtractor;
@@ -119,8 +120,16 @@ class ParserInfoExtractionTest {
             throw new SessionParseException("JITWatch failed to process the log", e);
         }
 
-        AnalysisReport report = new AnalysisReportFactory(new ParserInfoExtractor(parser, LogFormat.HOTSPOT), "hotspot.log", collected, configuredLocations).build();
-        return report.parserInfo();
+        AnalysisReportFactory reportFactory = AnalysisReportFactory.builder()
+            .parserInfoExtractor(new ParserInfoExtractor(parser, LogFormat.HOTSPOT))
+            .compiledMethodsExtractor(new CompiledMethodsExtractor(parser))
+            .logFile("hotspot.log")
+            .collected(collected)
+            .configuredLocations(configuredLocations)
+            .build();
+
+        AnalysisReport report = reportFactory.analysisReport();
+        return report.getParserInfo();
     }
 
     @Nested
@@ -645,9 +654,9 @@ class ParserInfoExtractionTest {
                     List.of(tempDir.resolve("target/classes").toString()), null, null, false, null));
 
             assertThat(result.status()).isEqualTo(Session.Status.WARN);
-            assertThat(result.report().parserInfo().isHasParseError()).isFalse();
-            assertThat(result.report().parserInfo().getParseErrors()).isEmpty();
-            assertThat(result.report().parserInfo().getParserWarnings()).isNotEmpty();
+            assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
+            assertThat(result.report().getParserInfo().getParseErrors()).isEmpty();
+            assertThat(result.report().getParserInfo().getParserWarnings()).isNotEmpty();
         }
 
         @Test
@@ -671,9 +680,9 @@ class ParserInfoExtractionTest {
             // A clean, complete parse is healthy even though analysis resolved
             // nothing: the log registers no classes here.
             assertThat(result.status()).isEqualTo(Session.Status.OK);
-            assertThat(result.report().parserInfo().isHasParseError()).isFalse();
-            assertThat(result.report().parserInfo().isParseCompleted()).isTrue();
-            assertThat(result.report().parserInfo().getModelClasses()).isEmpty();
+            assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
+            assertThat(result.report().getParserInfo().isParseCompleted()).isTrue();
+            assertThat(result.report().getParserInfo().getModelClasses()).isEmpty();
         }
 
         @Test
@@ -696,13 +705,13 @@ class ParserInfoExtractionTest {
             // The warning is about missing configuration, not the parse: every
             // JITWatch diagnostic channel stays clean, and the report carries
             // exactly the configuration warning that drove the WARN status.
-            assertThat(result.report().parserInfo().isHasParseError()).isFalse();
-            assertThat(result.report().parserInfo().getParseErrors()).isEmpty();
-            assertThat(result.report().parserInfo().getParserWarnings()).isEmpty();
-            assertThat(result.report().parserInfo().getConfigurationWarnings())
+            assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
+            assertThat(result.report().getParserInfo().getParseErrors()).isEmpty();
+            assertThat(result.report().getParserInfo().getParserWarnings()).isEmpty();
+            assertThat(result.report().getParserInfo().getConfigurationWarnings())
                 .hasSize(1)
                 .first().asString().contains("No class locations were configured");
-            assertThat(result.report().parserInfo().getConfiguredClassLocations()).isEmpty();
+            assertThat(result.report().getParserInfo().getConfiguredClassLocations()).isEmpty();
         }
     }
 
@@ -739,7 +748,7 @@ class ParserInfoExtractionTest {
             SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
                 new ParseConfiguration(null, null, null, null, null, null, null));
 
-            assertThat(result.report().parserInfo().getLogFormat())
+            assertThat(result.report().getParserInfo().getLogFormat())
                 .isEqualTo(LogFormat.HOTSPOT.displayName());
         }
 
@@ -751,7 +760,7 @@ class ParserInfoExtractionTest {
             SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
                 new ParseConfiguration(LogFormat.HOTSPOT, null, null, null, null, null, null));
 
-            assertThat(result.report().parserInfo().getLogFormat())
+            assertThat(result.report().getParserInfo().getLogFormat())
                 .isEqualTo(LogFormat.HOTSPOT.displayName());
         }
 

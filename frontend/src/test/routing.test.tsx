@@ -1,7 +1,14 @@
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {BrowserRouter, MemoryRouter, useLocation, useNavigate} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {ParserInfo, Session, SessionParseInfo, SessionSummary, WorkspaceSummary,} from '@/lib/api';
+import type {
+    CompiledMethodsReport,
+    ParserInfo,
+    Session,
+    SessionParseInfo,
+    SessionSummary,
+    WorkspaceSummary,
+} from '@/lib/api';
 import App from '../app/App.tsx';
 
 const fetchMock = vi.fn();
@@ -80,6 +87,9 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (url.endsWith('/api/workspaces/ws-2/sessions')) {
         return Promise.resolve(jsonResponse([betaSession]));
     }
+    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods')) {
+        return Promise.resolve(jsonResponse(seedMethodsReport()));
+    }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/parser-info')) {
         return Promise.resolve(jsonResponse(seedSessionParseInfo({
             sessionId: 'sess-1',
@@ -146,6 +156,98 @@ function seedSessionParseInfo(overrides: Partial<SessionParseInfo> = {}): Sessio
     };
 }
 
+/** Minimal methods report for the Compiled Methods section. */
+function seedMethodsReport(): CompiledMethodsReport {
+    const compilation = {
+        compileId: '1',
+        compiler: 'c2',
+        compileKind: 'normal',
+        level: 4,
+        osrBci: null,
+        nativeSize: 1024,
+        codeSize: 2048,
+        bytecodeSize: 100,
+        queuedSeconds: 1,
+        startSeconds: 1.5,
+        emitSeconds: 2,
+        durationSeconds: 0.5,
+        emitted: true,
+        finished: true,
+        success: true,
+        hotCount: null,
+        count: null,
+        backedgeCount: null,
+        iicount: null,
+        compilerThread: null,
+        inline: {
+            inlined: 0,
+            failed: 0,
+            calls: 0,
+            maxParseDepth: 0,
+            firstFailureReason: null,
+            decisions: 0,
+            display: '0/0',
+            empty: true
+        },
+        lifecycle: {
+            invalidationCount: 0,
+            invalidatedSeconds: null,
+            deoptReasons: [],
+            trapReasons: [],
+            lastTrapSeconds: null,
+            untimedDeoptCount: 0,
+            invalidatedAtLine: null,
+            empty: true
+        },
+        failed: false,
+        osr: false,
+        c2n: false,
+        unfinished: false,
+    };
+    const method = {
+        memberSignature: 'example.Foo.run',
+        classSignature: 'example.Foo',
+        memberName: 'run',
+        returnTypeName: 'void',
+        paramTypeNames: [],
+        constructor: false,
+        compiled: true,
+        hasClassBytecode: true,
+        missingClassDefinition: false,
+        compilations: [compilation],
+        compilationCount: 1,
+        emittedCount: 1,
+        unknownNativeSizeCount: 0,
+        nativeBytesKnown: 1024,
+        firstEmitSeconds: 2,
+        lastEmitSeconds: 2,
+        emitted: true,
+    };
+    return {
+        modelClassCount: 1,
+        rootPackageCount: 1,
+        memberCount: 1,
+        compiledMemberCount: 1,
+        compilationCount: 1,
+        emittedCount: 1,
+        unfinishedCount: 0,
+        failedCount: 0,
+        c1Count: 0,
+        c2Count: 1,
+        c2nCount: 0,
+        osrCount: 0,
+        nativeBytesKnown: 1024,
+        unknownNativeSizeCount: 0,
+        nmethodTagsInLog: 1,
+        droppedCompilations: 0,
+        codeCacheCompilationEvents: 1,
+        lifecycleSummary: '',
+        methods: [method],
+        warnings: [],
+        summary: '',
+    };
+}
+
 function LocationProbe() {
     const location = useLocation();
     return <output data-testid="pathname">{location.pathname}</output>;
@@ -190,7 +292,7 @@ function openWorkspace(index: number) {
 
 function clickBreadcrumb() {
     fireEvent.click(
-        within(screen.getByRole('navigation')).getByRole('link', {name: /workspaces/i}),
+        within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByRole('link', {name: /workspaces/i}),
     );
 }
 
@@ -282,7 +384,7 @@ describe('routes', () => {
         expect(await screen.findByText('session-one')).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-1/sessions');
         expect(
-            within(screen.getByRole('navigation')).getByText('alpha (ID: ws-1)'),
+            within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByText('alpha (ID: ws-1)'),
         ).not.toBeNull();
 
         // The session list is state/status only: no "Loaded At" column.
@@ -304,7 +406,7 @@ describe('routes', () => {
             fetchMock.mock.calls.some(([url]) => String(url).endsWith('/workspaces/ws-2/sessions')),
         ).toBe(true);
         expect(
-            await within(screen.getByRole('navigation')).findByText('beta (ID: ws-2)'),
+            await within(screen.getByRole('navigation', {name: 'breadcrumb'})).findByText('beta (ID: ws-2)'),
         ).not.toBeNull();
     });
 
@@ -393,7 +495,7 @@ describe('routes', () => {
 
         expect(await screen.findByText('session-two')).not.toBeNull();
         expect(screen.queryByText('session-one')).toBeNull();
-        expect(within(screen.getByRole('navigation')).getByText(/beta/)).not.toBeNull();
+        expect(within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByText(/beta/)).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-2/sessions');
     });
 
@@ -460,16 +562,18 @@ describe('routes', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Open session session-one'}));
 
         // The workbench does not refetch the session list: the header metadata
-        // rides on the parser-info response.
+        // rides on the parser-info response. The analysis sidebar shows the
+        // state too, so scope to the header badge group.
         expect(await screen.findByRole('heading', {name: 'session-one'})).not.toBeNull();
-        expect(screen.getByText('State:')).not.toBeNull();
-        expect(screen.getByText('DONE')).not.toBeNull();
-        expect(screen.getByText('Status:')).not.toBeNull();
-        expect(screen.getByText('OK')).not.toBeNull();
+        const headerBadges = screen.getByRole('group', {name: 'Session and parser status'});
+        expect(within(headerBadges).getByText('State:')).not.toBeNull();
+        expect(within(headerBadges).getByText('DONE')).not.toBeNull();
+        expect(within(headerBadges).getByText('Status:')).not.toBeNull();
+        expect(within(headerBadges).getByText('OK')).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1');
         expect(screen.queryByRole('table', {name: 'Sessions'})).toBeNull();
 
-        const navigation = screen.getByRole('navigation');
+        const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
         expect(within(navigation).getByText('alpha (ID: ws-1)')).not.toBeNull();
         expect(within(navigation).getByText('session-one')).not.toBeNull();
         expect(await screen.findByText('hotspot.log')).not.toBeNull();
@@ -487,7 +591,7 @@ describe('routes', () => {
         expect(await screen.findByRole('heading', {name: 'session-two'})).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-2/sessions/sess-2');
 
-        const navigation = screen.getByRole('navigation');
+        const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
         expect(await within(navigation).findByText('beta (ID: ws-2)')).not.toBeNull();
         expect(await within(navigation).findByText('session-two')).not.toBeNull();
         expect(requestsFor('/api/workspaces')).toBe(1);
@@ -505,11 +609,44 @@ describe('routes', () => {
         await screen.findByRole('heading', {name: 'session-one'});
 
         fireEvent.click(
-            within(screen.getByRole('navigation')).getByRole('link', {name: 'alpha (ID: ws-1)'}),
+            within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByRole('link', {name: 'alpha (ID: ws-1)'}),
         );
 
         expect(await screen.findByRole('table', {name: 'Sessions'})).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-1/sessions');
+    });
+
+    it('renders the compiled-methods section from a direct URL', async () => {
+        renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
+
+        expect(await screen.findByRole('heading', {name: 'Compiled Methods'})).not.toBeNull();
+        expect(screen.getByText('run')).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
+
+        // The analysis sidebar identifies the session and the section routes.
+        const sidebar = screen.getByRole('complementary', {name: 'Session analysis'});
+        expect(within(sidebar).getByText('session-one')).not.toBeNull();
+        expect(within(sidebar).getByRole('link', {name: 'Overview'})).not.toBeNull();
+        expect(
+            fetchMock.mock.calls.some(([url]) => String(url).endsWith('/sessions/sess-1/methods')),
+        ).toBe(true);
+    });
+
+    it('switches between analysis sections through the sidebar', async () => {
+        renderRoute('/workspaces/ws-1/sessions/sess-1');
+        await screen.findByRole('heading', {name: 'session-one'});
+
+        fireEvent.click(within(screen.getByRole('complementary', {name: 'Session analysis'}))
+            .getByRole('link', {name: 'Compiled Methods'}));
+
+        expect(await screen.findByRole('heading', {name: 'Compiled Methods'})).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
+
+        fireEvent.click(within(screen.getByRole('complementary', {name: 'Session analysis'}))
+            .getByRole('link', {name: 'Overview'}));
+
+        expect(await screen.findByRole('heading', {name: 'session-one'})).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1');
     });
 
     it('reports an unknown session instead of loading forever', async () => {
@@ -598,7 +735,7 @@ describe('routes', () => {
         expect(requestsFor('/parser-info')).toBe(1);
 
         fireEvent.click(
-            within(screen.getByRole('navigation')).getByRole('link', {name: 'alpha (ID: ws-1)'}),
+            within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByRole('link', {name: 'alpha (ID: ws-1)'}),
         );
         expect(await screen.findByRole('table', {name: 'Sessions'})).not.toBeNull();
         await waitFor(() => expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2));
@@ -717,7 +854,7 @@ describe('routes', () => {
         fireEvent.click(screen.getByRole('button', {name: 'open other workspace session'}));
 
         expect(await screen.findByText('Session not found.')).not.toBeNull();
-        const navigation = screen.getByRole('navigation');
+        const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
         expect(within(navigation).queryByText('session-one')).toBeNull();
         expect(await within(navigation).findByText('beta (ID: ws-2)')).not.toBeNull();
     });

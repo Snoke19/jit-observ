@@ -61,7 +61,7 @@ class StartupReconciliationTest {
             if (failReads) {
                 throw new IOException("corrupt report");
             }
-            return new AnalysisReport(new ParserInfo());
+            return AnalysisReport.builder().parserInfo(new ParserInfo()).build();
         }
     }
 
@@ -154,7 +154,7 @@ class StartupReconciliationTest {
         store.write(
             session.getId().toString(),
             FileSlot.REPORT,
-            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+            out -> serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out)
         );
         Path tmp = store.root().resolve(session.getId().toString()).resolve("report-12345.tmp");
         Files.createFile(tmp);
@@ -208,7 +208,7 @@ class StartupReconciliationTest {
         store.write(
             session.getId().toString(),
             FileSlot.REPORT,
-            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+            out -> serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out)
         );
 
         StartupReconciliation.Report report = reconciliation().run();
@@ -244,7 +244,7 @@ class StartupReconciliationTest {
         store.write(
             session.getId().toString(),
             FileSlot.REPORT,
-            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+            out -> serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out)
         );
 
         StartupReconciliation.Report report = reconciliation().run();

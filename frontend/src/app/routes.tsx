@@ -6,6 +6,8 @@ import WorkspaceLayout from '@/features/workspaces/WorkspaceLayout.tsx';
 import WorkspacesProvider from '@/features/workspaces/WorkspacesProvider.tsx';
 import SessionsPage from '@/features/sessions/SessionsPage.tsx';
 import SessionWorkbench from '@/features/workbench/SessionWorkbench.tsx';
+import {OverviewSection} from '@/features/workbench/views/OverviewSection.tsx';
+import {MethodsSection} from '@/features/methods/MethodsSection.tsx';
 
 /**
  * Route tree:
@@ -14,6 +16,8 @@ import SessionWorkbench from '@/features/workbench/SessionWorkbench.tsx';
  *   for every /workspaces… route.
  * - WorkspaceLayout resolves the URL workspace for the nested routes and
  *   renders the breadcrumb bar above them.
+ * - The session workbench is the analysis shell (sidebar + section routes):
+ *   the index shows the overview, each analysis section has its own path.
  */
 export function AppRoutes() {
     return (
@@ -24,7 +28,10 @@ export function AppRoutes() {
                     <Route path="workspaces" element={<WorkspacesPage/>}/>
                     <Route path="workspaces/:workspaceId/sessions" element={<WorkspaceLayout/>}>
                         <Route index element={<SessionsPage/>}/>
-                        <Route path=":sessionId" element={<SessionWorkbench/>}/>
+                        <Route path=":sessionId" element={<SessionWorkbench/>}>
+                            <Route index element={<OverviewSection/>}/>
+                            <Route path="methods" element={<MethodsSection/>}/>
+                        </Route>
                     </Route>
                 </Route>
                 <Route path="*" element={<NotFoundPage/>}/>

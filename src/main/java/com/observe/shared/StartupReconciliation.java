@@ -155,7 +155,7 @@ public final class StartupReconciliation {
             String reason;
             try (InputStream in = new BufferedInputStream(Files.newInputStream(reportFile))) {
                 AnalysisReport report = serializer.read(in);
-                if (report != null && report.parserInfo() != null) {
+                if (report != null && report.getParserInfo() != null) {
                     return false;
                 }
                 reason = report == null ? "report is null" : "report has no parser info";

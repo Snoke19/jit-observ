@@ -6,49 +6,35 @@ import java.io.*;
 
 public final class JavaReportSerializer implements ReportSerializer {
 
-    /**
-     * Upper bound for a report file, enforced on write and on read. Reports from
-     * the current 100 MiB upload limit contain parser metadata only, so this
-     * leaves ample headroom while still rejecting a corrupted or hostile stream
-     * before it exhausts memory. Writing and reading share the limit so a report
-     * accepted by an upload can always be read back.
-     */
     private static final long MAX_REPORT_BYTES = 64L * 1024 * 1024;
 
     private final long maxReportBytes;
-
-    /**
-     * Report files are server-written, but they live in a data directory that
-     * may be writable by other local processes or restored from a backup, so
-     * only the report model and the JDK types it actually uses may be read.
-     */
     private final ObjectInputFilter filter;
 
     public JavaReportSerializer() {
         this(MAX_REPORT_BYTES);
     }
 
-    /**
-     * Visible for tests, which exercise the limit with a small report instead of
-     * allocating a 64 MiB one.
-     */
     public JavaReportSerializer(long maxReportBytes) {
         this.maxReportBytes = maxReportBytes;
         this.filter = createFilter(maxReportBytes);
     }
 
     public static ObjectInputFilter createFilter(long maxBytes) {
-        // Keep this list in sync with the report model: it currently uses only
-        // ArrayList, String and Object arrays on top of the model classes.
-        // HeaderLine is no longer written by the current model, but older
-        // report.ser streams still reference it, so it must stay readable.
         return ObjectInputFilter.Config.createFilter(
             "maxbytes=" + maxBytes + ";maxdepth=64;maxrefs=10000000;maxarray=1000000;"
                 + "com.observe.domain.analysis.model.AnalysisReport;"
                 + "com.observe.domain.analysis.model.ParserInfo;"
+                + "com.observe.domain.analysis.model.methods.CompilationEntry;"
+                + "com.observe.domain.analysis.model.methods.CompiledMethodInfo;"
+                + "com.observe.domain.analysis.model.methods.CompiledMethodsInfo;"
+                + "com.observe.domain.analysis.model.methods.InlineSummary;"
+                + "com.observe.domain.analysis.model.methods.LifecycleView;"
                 + "com.observe.domain.analysis.model.HeaderLine;"
-                + "java.util.ArrayList;java.lang.String;java.lang.Object;"
-                + "!*");
+                + "java.util.ArrayList;java.util.HashMap;java.lang.String;java.lang.Object;"
+                + "java.lang.Integer;java.lang.Long;java.lang.Double;java.lang.Boolean;java.lang.Number;"
+                + "!*"
+        );
     }
 
     @Override
