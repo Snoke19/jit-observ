@@ -22,7 +22,6 @@ import {useFilter} from "@/hooks/useFilter.ts";
 type SessionTableProps = {
     workspaceId: string;
     sessions: SessionSummary[];
-    /** True while a navigation or revalidation refreshes the list. */
     loading: boolean;
     onOpenSession: (session: SessionSummary) => void;
 };

@@ -10,11 +10,15 @@ export default function SessionsPage() {
     const {workspaceId} = useParams();
     const {sessions} = useLoaderData<typeof sessionsLoader>();
 
+    if (!workspaceId) {
+        throw new Error('Missing workspaceId route parameter');
+    }
+
     return (
         <PageContainer>
             <SessionTable
                 key={workspaceId}
-                workspaceId={workspaceId ?? ''}
+                workspaceId={workspaceId}
                 sessions={sessions}
                 loading={revalidate.state !== 'idle'}
                 onOpenSession={(session) =>

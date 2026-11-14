@@ -2,7 +2,6 @@ import {Outlet, useNavigate, useRevalidator, useRouteError} from 'react-router';
 import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
 import {formatApiRequestError} from '@/lib/api';
 import {WorkspaceNotFoundError} from '@/features/sessions/sessionsLoader.ts';
-import * as React from "react";
 
 export default function WorkspaceLayout() {
     return (
@@ -36,7 +35,7 @@ export function WorkspaceLayoutErrorBoundary() {
             <ListStatus
                 status={{
                     state: 'error',
-                    message: formatApiRequestError('Failed to load sessions', error),
+                    message: formatApiRequestError('Failed to load workspace', error),
                     onRetry: revalidate,
                 }}
                 onBack={goToWorkspaces}

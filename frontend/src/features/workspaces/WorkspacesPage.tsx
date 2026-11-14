@@ -7,7 +7,7 @@ import type {WorkspacesLoaderData} from './workspacesLoader.ts';
 export default function WorkspacesPage() {
     const navigate = useNavigate();
     const revalidate = useRevalidator();
-    const {workspaces, error} = useLoaderData() as WorkspacesLoaderData;
+    const {workspaces, error} = useLoaderData<WorkspacesLoaderData>();
 
     return (
         <PageContainer>
