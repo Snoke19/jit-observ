@@ -191,23 +191,6 @@ export function isWorkspaceSummaryArray(value: unknown): value is Array<{ id: st
     );
 }
 
-export function isSessionSummaryArray(value: unknown): value is Array<{
-    id: string;
-    name: string | null;
-    state: string
-}> {
-    return (
-        Array.isArray(value) &&
-        value.every(
-            (item): item is { id: string; name: string | null; state: string } =>
-                isRecord(item) &&
-                hasString(item, 'id') &&
-                (hasString(item, 'name') || item.name === null) &&
-                hasString(item, 'state'),
-        )
-    );
-}
-
 export function isWorkspace(value: unknown): value is { id: string; name: string } {
     return isRecord(value) && hasString(value, 'id') && hasString(value, 'name');
 }

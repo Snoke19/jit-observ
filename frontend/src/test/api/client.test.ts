@@ -1,13 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {Session, WorkspaceSummary} from '@/lib/api';
-import {
-    API_BASE_URL,
-    ApiError,
-    apiFetch,
-    isSession,
-    isSessionSummaryArray,
-    isWorkspaceSummaryArray,
-} from '@/lib/api/client.ts';
+import {API_BASE_URL, ApiError, apiFetch, isSession, isWorkspaceSummaryArray,} from '@/lib/api/client.ts';
 
 const fetchMock = vi.fn();
 
@@ -372,28 +365,7 @@ describe('per-endpoint validators', () => {
         });
     });
 
-    describe('isSessionSummaryArray', () => {
-        it('accepts an array of SessionSummary-shaped objects', () => {
-            expect(
-                isSessionSummaryArray([
-                    {
-                        id: 's-1',
-                        name: 'sess',
-                        state: 'DONE',
-                        status: 'OK',
-                    },
-                ]),
-            ).toBe(true);
-        });
-
-        it('rejects a non-array or array missing fields', () => {
-            expect(isSessionSummaryArray({id: 's-1'})).toBe(false);
-            expect(isSessionSummaryArray([{id: 's-1', name: 's'}])).toBe(false);
-        });
-    });
-
     it('rejects a success body that fails the provided shape validator', async () => {
-        // listWorkspaces expects WorkspaceSummary[]; a bare object is invalid.
         fetchMock.mockResolvedValueOnce(jsonResponse({id: 'ws-1', name: 'alpha'}));
 
         await expect(

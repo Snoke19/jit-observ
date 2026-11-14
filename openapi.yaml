@@ -211,35 +211,47 @@ paths:
       tags: [ Sessions ]
       summary: List session summaries of a workspace
       description: >
-        Returns lightweight summaries (id, name, state, status) of the
-        workspace's sessions; workspaceId, createdAt, reportSize, and done are
-        not included. Ordering is ascending by `createdAt`; sessions with equal
+        Returns the workspace name and lightweight session summaries (id, name,
+        state, status); workspaceId, createdAt, reportSize, and done are not
+        included. Ordering is ascending by `createdAt`; sessions with equal
         timestamps have no guaranteed relative order.
         This endpoint does not verify that the workspace exists: an unknown but
         well-formed workspaceId, like a workspace with no sessions, returns 200
-        with an empty array and never 404. A malformed workspaceId answers 400
-        INVALID_REQUEST. Report content is available through the parser-info
-        endpoint.
+        with an empty `sessions` array (and `workspaceName` null) and never
+        404. A malformed workspaceId answers 400 INVALID_REQUEST. Report
+        content is available through the parser-info endpoint.
       responses:
         '200':
-          description: Session summaries
+          description: Workspace name and session summaries
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/SessionSummary'
+                type: object
+                required: [ sessions, workspaceName ]
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SessionSummary'
+                  workspaceName:
+                    type: string
+                    nullable: true
+                    description: >
+                      Name of the workspace when it has at least one session;
+                      null when the workspace is unknown or has no sessions.
               examples:
                 basic:
                   value:
-                    - id: 22222222-2222-2222-2222-222222222222
-                      name: hotspot.log
-                      state: DONE
-                      status: OK
-                    - id: 33333333-3333-3333-3333-333333333333
-                      name: retry-target.log
-                      state: FAILED
-                      status: ERROR
+                    workspaceName: my-workspace
+                    sessions:
+                      - id: 22222222-2222-2222-2222-222222222222
+                        name: hotspot.log
+                        state: DONE
+                        status: OK
+                      - id: 33333333-3333-3333-3333-333333333333
+                        name: retry-target.log
+                        state: FAILED
+                        status: ERROR
         '400':
           $ref: '#/components/responses/BadRequest'
         '500':
@@ -799,7 +811,7 @@ components:
           description: True only when state == DONE.
     SessionSummary:
       type: object
-      description: "Mirrors SessionSummaryResponse (subset of Session: no workspaceId/createdAt/report fields)."
+      description: "Mirrors SessionsResponse (subset of Session: no workspaceId/createdAt/report fields)."
       required: [ id, name, state, status ]
       properties:
         id: { type: string, format: uuid }

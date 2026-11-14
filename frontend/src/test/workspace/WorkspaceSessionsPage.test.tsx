@@ -83,7 +83,7 @@ beforeEach(() => {
             return Promise.resolve(listState.remove?.() ?? new Response(null, {status: 204}));
         }
         if (url.endsWith('/api/workspaces/ws-1/sessions')) {
-            return Promise.resolve(jsonResponse(listState.sessions ?? []));
+            return Promise.resolve(jsonResponse({workspaceName: 'ws-1', sessions: listState.sessions ?? []}));
         }
         return Promise.resolve(jsonResponse({}, 404));
     });
@@ -211,7 +211,10 @@ describe('session writes', () => {
             if (url.endsWith('/api/workspaces/ws-1/sessions')) {
                 listCallCount += 1;
                 // Initial list is empty; post-failure revalidation returns the failed row.
-                return Promise.resolve(jsonResponse(listCallCount === 1 ? [] : [failedOnServer]));
+                return Promise.resolve(jsonResponse({
+                    workspaceName: 'ws-1',
+                    sessions: listCallCount === 1 ? [] : [failedOnServer],
+                }));
             }
             return Promise.resolve(jsonResponse({}, 404));
         });

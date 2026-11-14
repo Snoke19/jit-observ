@@ -1,15 +1,8 @@
-import {apiFetch, isSession, isSessionParseInfo, isSessionSummaryArray} from './client';
-import type {Session, SessionParseInfo, SessionSummary, SessionUploadConfig} from './types';
+import {apiFetch, isSession, isSessionParseInfo} from './client';
+import type {Session, SessionListResponse, SessionParseInfo, SessionUploadConfig} from './types';
 
-/**
- * Session summaries of a workspace, ascending by createdAt. Unknown but
- * well-formed workspace ids answer 200 with an empty list, never 404.
- */
-export function listSessions(workspaceId: string, signal?: AbortSignal,): Promise<SessionSummary[]> {
-    return apiFetch<SessionSummary[]>(
-        `/api/workspaces/${workspaceId}/sessions`,
-        {signal, validate: isSessionSummaryArray},
-    );
+export function listSessions(workspaceId: string, signal?: AbortSignal,): Promise<SessionListResponse> {
+    return apiFetch<SessionListResponse>(`/api/workspaces/${workspaceId}/sessions`, {signal});
 }
 
 /**

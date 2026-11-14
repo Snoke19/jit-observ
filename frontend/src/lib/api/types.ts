@@ -41,9 +41,19 @@ export type Session = {
  */
 export type SessionSummary = {
     id: string;
-    name: string | null;
+    name: string;
     state: SessionState;
-    status: SessionStatus | null;
+    status: SessionStatus;
+};
+
+/**
+ * Body of the workspace session list: the workspace's name alongside its
+ * session summaries. `workspaceName` is null when the workspace is unknown
+ * or has no sessions (the list endpoint answers 200, not 404, for those).
+ */
+export type SessionListResponse = {
+    workspaceName: string;
+    sessions: SessionSummary[];
 };
 
 /**

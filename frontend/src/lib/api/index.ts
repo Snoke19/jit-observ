@@ -21,6 +21,7 @@ export type {
     LifecycleView,
     ParserInfo,
     Session,
+    SessionListResponse,
     SessionParseInfo,
     SessionState,
     SessionStatus,

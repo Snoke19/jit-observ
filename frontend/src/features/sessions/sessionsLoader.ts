@@ -1,5 +1,5 @@
 import type {LoaderFunctionArgs} from 'react-router';
-import type {SessionSummary, WorkspaceSummary} from '@/lib/api';
+import type {SessionListResponse, WorkspaceSummary} from '@/lib/api';
 import {ApiError, listSessions} from '@/lib/api';
 import {loadWorkspaceCollection} from '@/features/workspaces/workspacesLoader.ts';
 
@@ -41,7 +41,7 @@ export async function workspaceContextLoader({
     return {workspace};
 }
 
-export async function sessionsLoader({params, request}: LoaderFunctionArgs): Promise<SessionSummary[]> {
+export async function sessionsLoader({params, request}: LoaderFunctionArgs): Promise<SessionListResponse> {
     const workspaceId = params.workspaceId;
     if (!workspaceId) {
         throw new ApiError('INVALID_REQUEST', 'Missing workspace id.', 400);

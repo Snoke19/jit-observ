@@ -242,9 +242,12 @@ class ApiIntegrationTest {
     private static JsonNode listSessions(String workspaceId) throws Exception {
         HttpResponse<String> response = get("/workspaces/" + workspaceId + "/sessions");
         assertThat(response.statusCode()).isEqualTo(200);
-        JsonNode sessions = jsonBody(response);
-        assertThat(sessions.isArray()).isTrue();
-        return sessions;
+
+        JsonNode body = jsonBody(response);
+        assertThat(body.has("sessions")).isTrue();
+        assertThat(body.has("workspaceName")).isTrue();
+
+        return body.get("sessions");
     }
 
     @Test
@@ -376,13 +379,15 @@ class ApiIntegrationTest {
     @Test
     @DisplayName("session lifecycle over HTTP")
     void test_session_lifecycle() throws Exception {
-        String workspaceId = createWorkspace("lifecycle-" + UUID.randomUUID());
+        String workspaceName = "lifecycle-" + UUID.randomUUID();
+        String workspaceId = createWorkspace(workspaceName);
         String sessionId = createSessionAndUpload(workspaceId, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "lifecycle.log", "test");
 
         JsonNode listed = listSessions(workspaceId);
         assertThat(listed.size()).isEqualTo(1);
         assertThat(listed.get(0).get("id").asText()).isEqualTo(sessionId);
         assertThat(listed.get(0).get("state").asText()).isEqualTo("DONE");
+        assertThat(jsonBody(get("/workspaces/" + workspaceId + "/sessions")).get("workspaceName").asText()).isEqualTo(workspaceName);
 
         HttpResponse<String> deleted = delete("/workspaces/" + workspaceId + "/sessions/" + sessionId);
         assertThat(deleted.statusCode()).isEqualTo(204);

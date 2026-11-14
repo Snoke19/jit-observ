@@ -221,7 +221,7 @@ class WorkspaceServiceDeleteTest {
             deletion.get(10, TimeUnit.SECONDS);
 
             assertThat(workspaces.findById(workspaceId)).isEmpty();
-            assertThat(sessions.findByWorkspaceId(workspaceId)).isEmpty();
+            assertThat(sessions.findSessionsByWorkspaceId(workspaceId)).isEmpty();
         } finally {
             start.countDown();
             realStore.close();

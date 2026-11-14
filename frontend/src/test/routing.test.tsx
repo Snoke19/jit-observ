@@ -83,10 +83,10 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
         return Promise.resolve(jsonResponse(seedCreatedSession(), 201));
     }
     if (url.endsWith('/api/workspaces/ws-1/sessions')) {
-        return Promise.resolve(jsonResponse([alphaSession]));
+        return Promise.resolve(jsonResponse({workspaceName: 'alpha', sessions: [alphaSession]}));
     }
     if (url.endsWith('/api/workspaces/ws-2/sessions')) {
-        return Promise.resolve(jsonResponse([betaSession]));
+        return Promise.resolve(jsonResponse({workspaceName: 'beta', sessions: [betaSession]}));
     }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods')) {
         return Promise.resolve(jsonResponse(seedMethodsReport()));
@@ -607,7 +607,7 @@ describe('routes', () => {
             if (url.endsWith('/api/workspaces/ws-1/sessions') && !init?.method) {
                 sessionsRequests += 1;
                 if (sessionsRequests === 1) {
-                    return Promise.resolve(jsonResponse([alphaSession]));
+                    return Promise.resolve(jsonResponse({workspaceName: 'alpha', sessions: [alphaSession]}));
                 }
                 return new Promise<Response>((resolve) => {
                     resolveRecreatedSessions = resolve;
@@ -652,7 +652,7 @@ describe('routes', () => {
         );
         expect(screen.queryByText('session-one')).toBeNull();
 
-        resolveRecreatedSessions(jsonResponse([]));
+        resolveRecreatedSessions(jsonResponse({workspaceName: 'alpha-recreated', sessions: []}));
         expect(await screen.findByText('No sessions yet')).not.toBeNull();
         expect(screen.queryByText('session-one')).toBeNull();
     });
@@ -864,7 +864,7 @@ describe('routes', () => {
         expect(screen.getByText('alpha')).not.toBeNull();
 
         await act(async () => {
-            resolveSessions(jsonResponse([alphaSession]));
+            resolveSessions(jsonResponse({workspaceName: 'alpha', sessions: [alphaSession]}));
         });
 
         expect(await screen.findByText('session-one')).not.toBeNull();
@@ -994,14 +994,12 @@ describe('routes', () => {
                         id: 'sess-pending',
                         name: 'session-pending',
                         state: 'PENDING',
-                        status: null,
+                        status: "ERROR",
                     }),
                 ]));
             }
             if (url.endsWith('/parser-info')) {
-                return Promise.resolve(
-                    jsonResponse({code: 'REPORT_READ_FAILED', message: 'report unreadable'}, 404),
-                );
+                return Promise.resolve(jsonResponse({code: 'REPORT_READ_FAILED', message: 'report unreadable'}, 404));
             }
             return defaultFetch(input, init);
         });
@@ -1009,14 +1007,9 @@ describe('routes', () => {
         renderRoute('/workspaces/ws-1/sessions/sess-pending');
 
         expect(await screen.findByRole('heading', {name: 'sess-pending'})).not.toBeNull();
-        expect(
-            await screen.findByText(/Parser info becomes available after the compilation log is processed/),
-        ).not.toBeNull();
-        expect(
-            fetchMock.mock.calls.some(([url]) =>
-                String(url).endsWith('/sessions/sess-pending/parser-info'),
-            ),
-        ).toBe(true);
+        expect(await screen.findByText(/Parser info becomes available after the compilation log is processed/),).not.toBeNull();
+        expect(fetchMock.mock.calls.some(([url]) =>
+            String(url).endsWith('/sessions/sess-pending/parser-info'),),).toBe(true);
     });
 
     it('refreshes session details each time the details page is entered', async () => {
@@ -1173,9 +1166,11 @@ describe('routes', () => {
             }
             if (url.endsWith('/api/workspaces/ws-1/sessions') && !init?.method) {
                 // The revalidated list includes the created session.
-                return Promise.resolve(jsonResponse(
-                    sessionCreated ? [seedCreatedSession(), alphaSession] : [alphaSession],
-                ));
+                return Promise.resolve(jsonResponse({
+                    workspaceName: 'alpha', sessions: sessionCreated
+                        ? [seedCreatedSession(), alphaSession]
+                        : [alphaSession]
+                }));
             }
             return defaultFetch(input, init);
         });

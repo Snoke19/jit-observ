@@ -9,9 +9,11 @@ import com.observe.domain.analysis.parser.ParseConfiguration;
 import com.observe.domain.session.dto.SessionParseInfo;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.dto.SessionSummaryResponse;
+import com.observe.domain.session.dto.SessionsResponse;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
+import com.observe.domain.session.model.SessionWorkspace;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
 import com.observe.exception.*;
@@ -106,13 +108,19 @@ public class SessionService {
         }
     }
 
-    public List<SessionSummaryResponse> findSummariesByWorkspaceId(String workspaceId) {
+    public SessionSummaryResponse findSummariesByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         String id = workspaceId.toLowerCase(Locale.ROOT);
 
-        return sessionRepository.findByWorkspaceId(id).stream()
-            .map(SessionSummaryResponse::new)
-            .toList();
+        List<SessionWorkspace> sessions = sessionRepository.findSessionsByWorkspaceId(id);
+
+        String workspaceName = sessions.stream()
+            .findFirst()
+            .map(SessionWorkspace::workspaceName)
+            .orElse(null);
+
+        List<SessionsResponse> sessionSummaries = sessions.stream().map(SessionsResponse::new).toList();
+        return new SessionSummaryResponse(sessionSummaries, workspaceName);
     }
 
     public SessionParseInfo findReportParserInfo(String workspaceId, String sessionId) {
@@ -120,6 +128,9 @@ public class SessionService {
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
         ParserInfo parserInfo = findAnalysisReport(session, sessionId).getParserInfo();
+        if (parserInfo == null) {
+            throw new ReportFileNotFoundException(sessionId);
+        }
         return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
     }
 

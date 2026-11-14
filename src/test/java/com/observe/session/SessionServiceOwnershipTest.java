@@ -6,10 +6,11 @@ import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.parser.ParseConfiguration;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.dto.SessionResponse;
-import com.observe.domain.session.dto.SessionSummaryResponse;
+import com.observe.domain.session.dto.SessionsResponse;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
+import com.observe.domain.session.model.SessionWorkspace;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
 import com.observe.domain.workspace.WorkspaceService;
@@ -185,8 +186,8 @@ class SessionServiceOwnershipTest {
 
         assertThat(created.workspaceId()).isEqualTo(workspaceA);
         assertThat(service.find(upperSessionId, upperWorkspaceId)).isPresent();
-        assertThat(service.findSummariesByWorkspaceId(upperWorkspaceId))
-            .extracting(SessionSummaryResponse::id)
+        assertThat(service.findSummariesByWorkspaceId(upperWorkspaceId).sessions())
+            .extracting(SessionsResponse::id)
             .contains(sessionId);
 
         assertThatCode(() -> service.delete(upperSessionId, upperWorkspaceId)).doesNotThrowAnyException();
@@ -228,7 +229,7 @@ class SessionServiceOwnershipTest {
         try (var entries = Files.list(store.root())) {
             assertThat(entries.filter(Files::isDirectory).count()).isZero();
         }
-        assertThat(service.findSummariesByWorkspaceId(workspaceA)).isEmpty();
+        assertThat(service.findSummariesByWorkspaceId(workspaceA).sessions()).isEmpty();
     }
 
     @Test
@@ -437,10 +438,12 @@ class SessionServiceOwnershipTest {
             new ByteArrayInputStream(new byte[0]), "x.log", defaultParseConfiguration()))
             .isInstanceOf(IllegalStateException.class);
 
-        List<Session> rows = sessions.findByWorkspaceId(workspaceA);
+        List<SessionWorkspace> rows = sessions.findSessionsByWorkspaceId(workspaceA);
         assertThat(rows).hasSize(1);
-        assertThat(rows.get(0).getState()).isEqualTo(Session.State.FAILED);
-        assertThat(rows.get(0).getStatus()).isEqualTo(Session.Status.ERROR);
+        assertThat(rows.get(0).workspaceName()).isEqualTo(workspaces.findById(workspaceA).orElseThrow().name());
+        assertThat(rows.get(0).session().getWorkspaceId()).isEqualTo(workspaceA);
+        assertThat(rows.get(0).session().getState()).isEqualTo(Session.State.FAILED);
+        assertThat(rows.get(0).session().getStatus()).isEqualTo(Session.Status.ERROR);
     }
 
     @Test
