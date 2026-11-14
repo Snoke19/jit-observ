@@ -403,11 +403,20 @@ class ApiIntegrationTest {
     @Test
     @DisplayName("cross-workspace session access returns 404")
     void test_wrong_workspace_returns_404() throws Exception {
+        String workspaceBName = "ws-b-" + UUID.randomUUID();
         String workspaceA = createWorkspace("ws-a-" + UUID.randomUUID());
-        String workspaceB = createWorkspace("ws-b-" + UUID.randomUUID());
+        String workspaceB = createWorkspace(workspaceBName);
         String sessionId = createSessionAndUpload(workspaceA, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "x.log", "test");
 
-        assertThat(listSessions(workspaceB)).isEmpty();
+        JsonNode emptyKnown = jsonBody(get("/workspaces/" + workspaceB + "/sessions"));
+        assertThat(emptyKnown.get("workspaceName").isNull()).isFalse();
+        assertThat(emptyKnown.get("workspaceName").asText()).isEqualTo(workspaceBName);
+        assertThat(emptyKnown.get("sessions").size()).isZero();
+
+        JsonNode unknown = jsonBody(get("/workspaces/" + UUID.randomUUID() + "/sessions"));
+        assertThat(unknown.get("workspaceName").isNull()).isTrue();
+        assertThat(unknown.get("sessions").size()).isZero();
+
         assertError(delete("/workspaces/" + workspaceB + "/sessions/" + sessionId), 404, "SESSION_NOT_FOUND");
         assertError(get("/workspaces/" + workspaceB + "/sessions/" + sessionId + "/parser-info"), 404, "SESSION_NOT_FOUND");
 

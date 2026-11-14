@@ -124,10 +124,6 @@ public class SessionService {
             .map(Workspace::name)
             .orElse(null);
 
-        if (workspaceName == null || workspaceName.isEmpty()) {
-            throw new NullPointerException("workspaceName is null");
-        }
-
         return new SessionSummaryResponse(sessionSummaries, workspaceName);
     }
 
