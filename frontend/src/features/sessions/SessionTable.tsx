@@ -1,4 +1,3 @@
-import {useSessionFilter} from '@/features/sessions/hooks/useSessionFilter.ts';
 import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.tsx';
 import {useSessionDialog} from '@/features/sessions/hooks/useSessionDialog.ts';
 import {useSessionStatus} from '@/features/sessions/hooks/useSessionStatus.ts';
@@ -18,6 +17,7 @@ import DeleteSessionDialog from './dialog/DeleteSessionDialog.tsx';
 import SessionTableRow from './SessionTableRow.tsx';
 import SessionToolbar from './SessionToolbar.tsx';
 import type {SessionSummary} from '@/lib/api';
+import {useFilter} from "@/hooks/useFilter.ts";
 
 type SessionTableProps = {
     workspaceId: string;
@@ -29,8 +29,12 @@ type SessionTableProps = {
 
 export default function SessionTable({workspaceId, sessions, loading, onOpenSession}: SessionTableProps) {
     const navigate = useNavigate();
-    const {filterQuery, setFilterQuery, visibleSessions} = useSessionFilter(sessions);
-    const countSessions = visibleSessions.length;
+    const {
+        filterQuery,
+        setFilterQuery,
+        visibleItems
+    } = useFilter(sessions, (session: SessionSummary): string => session.name ?? '');
+    const countSessions = visibleItems.length;
     const {status, showTable} = useSessionStatus({
         loading, isEmpty: sessions.length === 0, countSessions,
     });
@@ -75,7 +79,7 @@ export default function SessionTable({workspaceId, sessions, loading, onOpenSess
                             </TableRow>
                         </TableHeader>
                         <TableBody className={dataTableBodyClassName}>
-                            {visibleSessions.map((session) => (
+                            {visibleItems.map((session) => (
                                 <SessionTableRow
                                     key={session.id}
                                     session={session}

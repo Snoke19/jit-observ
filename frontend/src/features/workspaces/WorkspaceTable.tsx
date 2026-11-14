@@ -15,12 +15,12 @@ import {
 import {resolveListStatus, shouldShowListTable} from '@/components/common/status-panel/list-status.ts';
 import WorkspaceToolbar from './WorkspaceToolbar.tsx';
 import {useDeleteWorkspace} from './hooks/useDeleteWorkspace.ts';
-import {useWorkspaceDialogState} from './hooks/useWorkspaceDialogState.ts';
-import {useWorkspaceFilter} from './hooks/useWorkspaceFilter.ts';
+import {useWorkspaceDialogState, type UseWorkspaceDialogStateResult} from './hooks/useWorkspaceDialogState.ts';
 import {useWorkspaceSubmissions} from './hooks/useWorkspaceSubmissions.ts';
 import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from "@/components/ui/empty.tsx";
 import {Table, TableBody, TableHead, TableHeader, TableRow} from "@/components/ui/table.tsx";
 import {WorkspaceRow} from "@/features/workspaces/WorkspaceRow.tsx";
+import {useFilter} from "@/hooks/useFilter.ts";
 
 type WorkspaceListProps = {
     workspaces: WorkspaceSummary[];
@@ -39,8 +39,11 @@ export default function WorkspaceTable({
                                        }: WorkspaceListProps) {
 
     const [deletingWorkspace, setDeletingWorkspace] = useState<WorkspaceSummary | null>(null);
-    const dialog = useWorkspaceDialogState();
-    const {filterQuery, setFilterQuery, visibleWorkspaces} = useWorkspaceFilter(workspaces);
+    const dialog: UseWorkspaceDialogStateResult = useWorkspaceDialogState();
+    const {filterQuery, setFilterQuery, visibleItems} = useFilter(
+        workspaces,
+        (workspace: WorkspaceSummary): string => `${workspace.name} ${workspace.description ?? ''}`,
+    );
 
     const {handleDialogSubmit} = useWorkspaceSubmissions();
 
@@ -57,7 +60,7 @@ export default function WorkspaceTable({
         loading ? {state: 'loading', loadingText: 'Loading Workspaces...'} : undefined,
         loadError ? {state: 'error', message: loadError, onRetry} : undefined,
         workspaces.length === 0 ? {state: 'empty'} : undefined,
-        visibleWorkspaces.length === 0 ? {state: 'no-results'} : undefined,
+        visibleItems.length === 0 ? {state: 'no-results'} : undefined,
     );
 
     const showTable = shouldShowListTable(status);
@@ -68,7 +71,7 @@ export default function WorkspaceTable({
                 <WorkspaceToolbar
                     filterValue={filterQuery}
                     onFilterChange={setFilterQuery}
-                    countWorkspaces={status.state === 'ready' ? visibleWorkspaces.length : 0}
+                    countWorkspaces={status.state === 'ready' ? visibleItems.length : 0}
                     onCreateWorkspace={dialog.openCreate}
                 />
                 <ListStatus
@@ -109,7 +112,7 @@ export default function WorkspaceTable({
                             </TableRow>
                         </TableHeader>
                         <TableBody className={dataTableBodyClassName}>
-                            {visibleWorkspaces.map((workspace) => (
+                            {visibleItems.map((workspace: WorkspaceSummary) => (
                                 <WorkspaceRow
                                     key={workspace.id}
                                     workspace={workspace}

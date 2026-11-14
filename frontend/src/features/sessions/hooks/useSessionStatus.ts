@@ -1,4 +1,8 @@
-import {resolveListStatus, shouldShowListTable} from '@/components/common/status-panel/list-status.ts';
+import {
+    type ListStatusState,
+    resolveListStatus,
+    shouldShowListTable
+} from '@/components/common/status-panel/list-status.ts';
 
 type UseSessionStatusProps = {
     loading: boolean;
@@ -6,15 +10,14 @@ type UseSessionStatusProps = {
     countSessions: number;
 };
 
-/** Resolves the session list's display state. Pure state — no JSX. */
 export function useSessionStatus({loading, isEmpty, countSessions}: UseSessionStatusProps) {
-    const status = resolveListStatus(
+    const status: ListStatusState = resolveListStatus(
         loading ? {state: 'loading', loadingText: 'Loading Sessions...'} : undefined,
         isEmpty ? {state: 'empty'} : undefined,
         countSessions === 0 ? {state: 'no-results'} : undefined,
     );
 
-    const showTable = shouldShowListTable(status);
+    const showTable: boolean = shouldShowListTable(status);
 
     return {status, showTable};
 }
