@@ -6,7 +6,7 @@ import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.parser.ParseConfiguration;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.dto.SessionResponse;
-import com.observe.domain.session.dto.SessionsResponse;
+import com.observe.domain.session.dto.SessionSummaryResponse;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
@@ -206,7 +206,7 @@ class SessionServiceOwnershipTest {
         assertThat(created.workspaceId()).isEqualTo(workspaceA);
         assertThat(service.find(upperSessionId, upperWorkspaceId)).isPresent();
         assertThat(service.findSummariesByWorkspaceId(upperWorkspaceId).sessions())
-            .extracting(SessionsResponse::id)
+            .extracting(SessionSummaryResponse::id)
             .contains(sessionId);
 
         assertThatCode(() -> service.delete(upperSessionId, upperWorkspaceId)).doesNotThrowAnyException();

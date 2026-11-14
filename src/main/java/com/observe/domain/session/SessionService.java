@@ -6,10 +6,10 @@ import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
 import com.observe.domain.analysis.parser.ParseConfiguration;
+import com.observe.domain.session.dto.SessionListResponse;
 import com.observe.domain.session.dto.SessionParseInfo;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.dto.SessionSummaryResponse;
-import com.observe.domain.session.dto.SessionsResponse;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
@@ -112,19 +112,19 @@ public class SessionService {
         }
     }
 
-    public SessionSummaryResponse findSummariesByWorkspaceId(String workspaceId) {
+    public SessionListResponse findSummariesByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         String id = workspaceId.toLowerCase(Locale.ROOT);
 
-        List<SessionsResponse> sessionSummaries = sessionRepository.findByWorkspaceId(id).stream()
-            .map(SessionsResponse::new)
+        List<SessionSummaryResponse> sessionSummaries = sessionRepository.findByWorkspaceId(id).stream()
+            .map(SessionSummaryResponse::new)
             .toList();
 
         String workspaceName = workspaceRepository.findById(id)
             .map(Workspace::name)
             .orElse(null);
 
-        return new SessionSummaryResponse(sessionSummaries, workspaceName);
+        return new SessionListResponse(sessionSummaries, workspaceName);
     }
 
     public SessionParseInfo findReportParserInfo(String workspaceId, String sessionId) {

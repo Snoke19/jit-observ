@@ -811,7 +811,7 @@ components:
           description: True only when state == DONE.
     SessionSummary:
       type: object
-      description: "Mirrors SessionsResponse (subset of Session: no workspaceId/createdAt/report fields)."
+      description: "Mirrors SessionSummaryResponse (subset of Session: no workspaceId/createdAt/report fields)."
       required: [ id, name, state, status ]
       properties:
         id: { type: string, format: uuid }
