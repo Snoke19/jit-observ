@@ -22,7 +22,7 @@ export default function SessionsPage() {
                 sessions={sessions}
                 loading={revalidate.state !== 'idle'}
                 onOpenSession={(session) =>
-                    navigate(sessionPath(workspaceId ?? '', session.id))
+                    navigate(sessionPath(workspaceId, session.id))
                 }
             />
         </PageContainer>

@@ -1,4 +1,5 @@
 import {Outlet, useNavigate, useRevalidator, useRouteError} from 'react-router';
+import type {ReactNode} from 'react';
 import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
 import {formatApiRequestError} from '@/lib/api';
 import {WorkspaceNotFoundError} from '@/features/sessions/sessionsLoader.ts';
@@ -35,7 +36,7 @@ export function WorkspaceLayoutErrorBoundary() {
             <ListStatus
                 status={{
                     state: 'error',
-                    message: formatApiRequestError('Failed to load workspace', error),
+                    message: formatApiRequestError('Failed to load sessions', error),
                     onRetry: revalidate,
                 }}
                 onBack={goToWorkspaces}
@@ -44,8 +45,7 @@ export function WorkspaceLayoutErrorBoundary() {
     );
 }
 
-
-function ErrorContainer({children}: { children: React.ReactNode }) {
+function ErrorContainer({children}: { children: ReactNode }) {
     return (
         <div className="flex min-h-0 flex-1 items-center justify-center p-4">
             {children}
