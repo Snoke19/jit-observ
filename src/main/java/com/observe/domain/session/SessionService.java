@@ -141,7 +141,11 @@ public class SessionService {
     public CompiledMethodsInfo findReportMethods(String workspaceId, String sessionId) {
         Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
 
-        return findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
+        CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
+        if (compiledMethodsInfo == null) {
+            throw new ReportFileNotFoundException(sessionId);
+        }
+        return compiledMethodsInfo;
     }
 
     public AnalysisReport findAnalysisReport(Session session, String sessionId) {

@@ -181,17 +181,18 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
-    @DisplayName("parser-info of a DONE session whose report has no ParserInfo answers REPORT_READ_FAILED")
-    void test_done_session_without_parser_info_answers_report_read_failed() {
+    @DisplayName("parser-info and methods of a DONE session whose report has no sections answer REPORT_READ_FAILED")
+    void test_done_session_without_report_sections_answers_report_read_failed() {
         SessionResponse created = service.createAndUpload(
             workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()
         );
         assertThat(created.state()).isEqualTo("DONE");
 
-        // Simulate an old/external report that deserializes without a ParserInfo section.
         serializer.nextRead = new AnalysisReport(null, null);
 
         assertThatThrownBy(() -> service.findReportParserInfo(workspaceA, created.id()))
+            .isInstanceOf(ReportFileNotFoundException.class);
+        assertThatThrownBy(() -> service.findReportMethods(workspaceA, created.id()))
             .isInstanceOf(ReportFileNotFoundException.class);
     }
 

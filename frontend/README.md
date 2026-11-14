@@ -2,8 +2,9 @@
 
 React 19 + TypeScript + Vite single-page app for browsing JIT workspaces and
 profiling sessions. Workspaces and sessions are simple entry points; the core
-of the product is the **session workbench**, where HotSpot compilation-log
-analysis views will live.
+of the product is the **session workbench**, where the HotSpot compilation-log
+analysis views live: the parser report (health, diagnostics, class locations)
+and the compiled-methods section.
 
 The backend is a separate service (default `http://localhost:8080`).
 
@@ -40,7 +41,8 @@ src/
   features/
     workspaces/ Workspace list, collection loader + layout for /workspaces/:id routes
     sessions/   Session list for a workspace
-    workbench/  Session workbench (JIT analysis views) — the product core
+    workbench/  Session workbench (parser report overview + compiled
+                methods section) — the product core
   components/
     ui/         Stock shadcn/ui primitives ONLY (generated; do not hand-edit
                 beyond what the shadcn CLI produces)
