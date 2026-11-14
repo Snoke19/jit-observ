@@ -147,9 +147,11 @@ The API is implemented with **Javalin 7.2.4**.
 There is no single-session GET endpoint. Use the session list for stored session summaries;
 session creation returns the full session details.
 
-`GET /api/workspaces/{workspaceId}/sessions` returns an empty array for an unknown but
-well-formed workspace instead of `404`; session lookup is scoped to the owning workspace
-for parser-info and deletion, and cross-workspace access returns `404`.
+`GET /api/workspaces/{workspaceId}/sessions` returns a `{workspaceName, sessions}` object:
+the workspace's name (never `null` for an existing workspace, even an empty one) plus
+lightweight session summaries. An unknown but well-formed workspace returns `200` with an
+empty array and a `null` name instead of `404`; session lookup is scoped to the owning
+workspace for parser-info and deletion, and cross-workspace access returns `404`.
 
 All path ids (workspace and session) are matched case-insensitively. Malformed ids answer
 `400 INVALID_REQUEST` before any database lookup.
@@ -179,8 +181,8 @@ Session creation returns a full `Session` object:
 | `reportSize`  | integer | Bytes of the last persisted report; `null` until a report exists |
 | `done`        | boolean | `true` only when `state == DONE`                                 |
 
-Session list returns lightweight `SessionSummary` objects with only `id`,
-`name`, `state`, and `status`.
+Session list returns an object with the workspace's `workspaceName` and a `sessions`
+array of lightweight `SessionSummary` objects (only `id`, `name`, `state`, and `status`).
 
 ### Parser-info contract
 
