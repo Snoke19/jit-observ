@@ -13,9 +13,10 @@ import com.observe.domain.session.dto.SessionsResponse;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
-import com.observe.domain.session.model.SessionWorkspace;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
+import com.observe.domain.workspace.model.Workspace;
+import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.exception.*;
 import com.observe.shared.persistence.PersistenceConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -35,13 +36,16 @@ public class SessionService {
     private final ReportSerializer reportSerializer;
     private final SessionFileStore sessionFileStore;
     private final SessionRepository sessionRepository;
+    private final WorkspaceRepository workspaceRepository;
 
     public SessionService(ReportSerializer reportSerializer,
                           SessionRepository sessionRepository,
-                          SessionFileStore sessionFileStore) {
+                          SessionFileStore sessionFileStore,
+                          WorkspaceRepository workspaceRepository) {
         this.reportSerializer = Objects.requireNonNull(reportSerializer, "reportSerializer");
         this.sessionFileStore = Objects.requireNonNull(sessionFileStore, "sessionFileStore");
         this.sessionRepository = Objects.requireNonNull(sessionRepository, "sessionRepository");
+        this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
     }
 
     public static Path temporaryUploadDirectory() {
@@ -112,14 +116,18 @@ public class SessionService {
         Objects.requireNonNull(workspaceId, "workspaceId");
         String id = workspaceId.toLowerCase(Locale.ROOT);
 
-        List<SessionWorkspace> sessions = sessionRepository.findSessionsByWorkspaceId(id);
+        List<SessionsResponse> sessionSummaries = sessionRepository.findByWorkspaceId(id).stream()
+            .map(SessionsResponse::new)
+            .toList();
 
-        String workspaceName = sessions.stream()
-            .findFirst()
-            .map(SessionWorkspace::workspaceName)
+        String workspaceName = workspaceRepository.findById(id)
+            .map(Workspace::name)
             .orElse(null);
 
-        List<SessionsResponse> sessionSummaries = sessions.stream().map(SessionsResponse::new).toList();
+        if (workspaceName == null || workspaceName.isEmpty()) {
+            throw new NullPointerException("workspaceName is null");
+        }
+
         return new SessionSummaryResponse(sessionSummaries, workspaceName);
     }
 

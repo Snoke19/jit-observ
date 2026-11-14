@@ -392,7 +392,11 @@ class ApiIntegrationTest {
         HttpResponse<String> deleted = delete("/workspaces/" + workspaceId + "/sessions/" + sessionId);
         assertThat(deleted.statusCode()).isEqualTo(204);
 
-        assertThat(listSessions(workspaceId)).isEmpty();
+        // The now-empty workspace still reports its name (never null when it exists).
+        JsonNode emptied = jsonBody(get("/workspaces/" + workspaceId + "/sessions"));
+        assertThat(emptied.get("sessions").isArray()).isTrue();
+        assertThat(emptied.get("sessions").size()).isZero();
+        assertThat(emptied.get("workspaceName").asText()).isEqualTo(workspaceName);
         assertError(get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info"), 404, "SESSION_NOT_FOUND");
     }
 

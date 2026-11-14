@@ -1,7 +1,6 @@
 package com.observe.domain.session.repository;
 
 import com.observe.domain.session.model.Session;
-import com.observe.domain.session.model.SessionWorkspace;
 import com.observe.shared.persistence.PersistenceUnexpectedResultException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.jdbc.StatementBinder;
@@ -56,10 +55,10 @@ public final class SessionRepository {
         return jdbcTemplate.queryForOptional(GET_BY_ID_AND_WORKSPACE, workspaceSessionId(sessionId, workspaceId), this::map);
     }
 
-    public List<SessionWorkspace> findSessionsByWorkspaceId(String workspaceId) {
+    public List<Session> findByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
 
-        return jdbcTemplate.queryForList(GET_BY_WORKSPACE, workspaceId(workspaceId), this::mapSessionWorkspace);
+        return jdbcTemplate.queryForList(GET_BY_WORKSPACE, workspaceId(workspaceId), this::map);
     }
 
     public List<Session> findAll() {
@@ -138,22 +137,6 @@ public final class SessionRepository {
             .createdAt(Instant.ofEpochMilli(rs.getLong("created_at")))
             .reportFileSize(getReportSize(rs))
             .build();
-    }
-
-    private SessionWorkspace mapSessionWorkspace(ResultSet rs) throws SQLException {
-        String workspaceName = rs.getString("workspace_name");
-
-        Session session = Session.builder()
-            .id(UUID.fromString(rs.getString("session_id")))
-            .name(rs.getString("session_name"))
-            .workspaceId(rs.getString("workspace_id"))
-            .state(Session.State.valueOf(rs.getString("state")))
-            .status(parseStatus(rs.getString("status")))
-            .createdAt(Instant.ofEpochMilli(rs.getLong("session_created_at")))
-            .reportFileSize(getReportSize(rs))
-            .build();
-
-        return new SessionWorkspace(session, workspaceName);
     }
 
     private static Long getReportSize(ResultSet rs) throws SQLException {

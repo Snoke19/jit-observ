@@ -192,7 +192,8 @@ class WorkspaceServiceDeleteTest {
         SessionService sessionService = new SessionService(
             new JavaReportSerializer(),
             sessions,
-            realStore
+            realStore,
+            workspaces
         );
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
@@ -221,7 +222,7 @@ class WorkspaceServiceDeleteTest {
             deletion.get(10, TimeUnit.SECONDS);
 
             assertThat(workspaces.findById(workspaceId)).isEmpty();
-            assertThat(sessions.findSessionsByWorkspaceId(workspaceId)).isEmpty();
+            assertThat(sessions.findByWorkspaceId(workspaceId)).isEmpty();
         } finally {
             start.countDown();
             realStore.close();

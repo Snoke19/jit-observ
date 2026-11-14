@@ -10,7 +10,6 @@ import com.observe.domain.session.dto.SessionsResponse;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
-import com.observe.domain.session.model.SessionWorkspace;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
 import com.observe.domain.workspace.WorkspaceService;
@@ -130,7 +129,8 @@ class SessionServiceOwnershipTest {
         service = new SessionService(
             serializer,
             sessions,
-            store
+            store,
+            workspaces
         );
 
         workspaceA = saveWorkspace("workspace-a");
@@ -438,12 +438,11 @@ class SessionServiceOwnershipTest {
             new ByteArrayInputStream(new byte[0]), "x.log", defaultParseConfiguration()))
             .isInstanceOf(IllegalStateException.class);
 
-        List<SessionWorkspace> rows = sessions.findSessionsByWorkspaceId(workspaceA);
+        List<Session> rows = sessions.findByWorkspaceId(workspaceA);
         assertThat(rows).hasSize(1);
-        assertThat(rows.get(0).workspaceName()).isEqualTo(workspaces.findById(workspaceA).orElseThrow().name());
-        assertThat(rows.get(0).session().getWorkspaceId()).isEqualTo(workspaceA);
-        assertThat(rows.get(0).session().getState()).isEqualTo(Session.State.FAILED);
-        assertThat(rows.get(0).session().getStatus()).isEqualTo(Session.Status.ERROR);
+        assertThat(rows.get(0).getWorkspaceId()).isEqualTo(workspaceA);
+        assertThat(rows.get(0).getState()).isEqualTo(Session.State.FAILED);
+        assertThat(rows.get(0).getStatus()).isEqualTo(Session.Status.ERROR);
     }
 
     @Test

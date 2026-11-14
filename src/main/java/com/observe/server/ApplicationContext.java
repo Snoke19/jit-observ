@@ -58,7 +58,8 @@ public final class ApplicationContext {
             SessionService sessionService = new SessionService(
                 reportSerializer,
                 sessionRepository,
-                store
+                store,
+                workspaceRepository
             );
             WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
 

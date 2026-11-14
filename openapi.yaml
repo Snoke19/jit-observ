@@ -217,9 +217,9 @@ paths:
         timestamps have no guaranteed relative order.
         This endpoint does not verify that the workspace exists: an unknown but
         well-formed workspaceId, like a workspace with no sessions, returns 200
-        with an empty `sessions` array (and `workspaceName` null) and never
-        404. A malformed workspaceId answers 400 INVALID_REQUEST. Report
-        content is available through the parser-info endpoint.
+        with an empty `sessions` array and never 404. A malformed workspaceId
+        answers 400 INVALID_REQUEST. Report content is available through the
+        parser-info endpoint.
       responses:
         '200':
           description: Workspace name and session summaries
@@ -237,8 +237,8 @@ paths:
                     type: string
                     nullable: true
                     description: >
-                      Name of the workspace when it has at least one session;
-                      null when the workspace is unknown or has no sessions.
+                      Name of the workspace; null only when the workspace is
+                      unknown (empty workspaces still carry their name).
               examples:
                 basic:
                   value:
