@@ -1,7 +1,6 @@
 import type {LoaderFunctionArgs} from 'react-router';
 import type {SessionListResponse, WorkspaceSummary} from '@/lib/api';
 import {ApiError, listSessions} from '@/lib/api';
-import {loadWorkspaceCollection} from '@/features/workspaces/workspacesLoader.ts';
 
 export class WorkspaceNotFoundError extends Error {
     constructor(workspaceId: string) {
@@ -10,16 +9,35 @@ export class WorkspaceNotFoundError extends Error {
     }
 }
 
-export class WorkspaceResolveError extends Error {
-    constructor(cause: unknown) {
-        super('Failed to resolve the workspace.', {cause});
-        this.name = 'WorkspaceResolveError';
-    }
-}
-
 export type WorkspaceContextLoaderData = {
-    workspace: WorkspaceSummary;
+    workspace: Pick<WorkspaceSummary, 'id' | 'name'>;
 };
+
+const inflightSessions = new Map<string, { signal?: AbortSignal; promise: Promise<SessionListResponse> }>();
+
+export function loadSessionsList(workspaceId: string, signal?: AbortSignal): Promise<SessionListResponse> {
+    const entry = inflightSessions.get(workspaceId);
+    if (entry && entry.signal === signal) {
+        return entry.promise;
+    }
+
+    const promise = listSessions(workspaceId, signal).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 400) {
+            throw new WorkspaceNotFoundError(workspaceId);
+        }
+        throw error;
+    });
+
+    const fresh = {signal, promise};
+    promise.finally(() => {
+        if (inflightSessions.get(workspaceId) === fresh) {
+            inflightSessions.delete(workspaceId);
+        }
+    }).catch(() => undefined);
+
+    inflightSessions.set(workspaceId, fresh);
+    return promise;
+}
 
 export async function workspaceContextLoader({
                                                  params,
@@ -30,15 +48,12 @@ export async function workspaceContextLoader({
         throw new ApiError('INVALID_REQUEST', 'Missing workspace id.', 400);
     }
 
-    const collection = await loadWorkspaceCollection(request.signal).catch((error: unknown) => {
-        throw new WorkspaceResolveError(error);
-    });
-    const workspace = collection.find((candidate) => candidate.id === workspaceId);
-    if (!workspace) {
+    const {workspaceName} = await loadSessionsList(workspaceId, request.signal);
+    if (workspaceName === null) {
         throw new WorkspaceNotFoundError(workspaceId);
     }
 
-    return {workspace};
+    return {workspace: {id: workspaceId, name: workspaceName}};
 }
 
 export async function sessionsLoader({params, request}: LoaderFunctionArgs): Promise<SessionListResponse> {
@@ -47,10 +62,10 @@ export async function sessionsLoader({params, request}: LoaderFunctionArgs): Pro
         throw new ApiError('INVALID_REQUEST', 'Missing workspace id.', 400);
     }
 
-    const collection = await loadWorkspaceCollection(request.signal);
-    if (!collection.some((workspace) => workspace.id === workspaceId)) {
+    const response = await loadSessionsList(workspaceId, request.signal);
+    if (response.workspaceName === null) {
         throw new WorkspaceNotFoundError(workspaceId);
     }
 
-    return listSessions(workspaceId, request.signal);
+    return response;
 }

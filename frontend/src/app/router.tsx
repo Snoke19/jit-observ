@@ -28,8 +28,9 @@ import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
  * - App is the root route element: global providers around the routed tree.
  * - RootLayout is the permanent frame (top bar + content area).
  * - `/workspaces` renders the list from its own loader (workspacesLoader);
- *   the sessions routes re-fetch the collection through the workspace guard
- *   (workspaceContextLoader). loadWorkspaceCollection shares only the parallel
+ *   the sessions routes resolve the URL workspace from the session list's
+ *   workspaceName through the workspace guard (workspaceContextLoader) — no
+ *   workspace-collection request. loadSessionsList shares only the parallel
  *   fetches of one navigation and caches nothing. Mutations revalidate the
  *   active loaders.
  * - RootLayout renders the route-driven breadcrumb (RouteBreadcrumb) from the

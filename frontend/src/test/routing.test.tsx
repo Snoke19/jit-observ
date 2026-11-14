@@ -434,7 +434,9 @@ describe('routes', () => {
 
         expect(await screen.findByText('session-two')).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-2/sessions');
-        expect(requestsFor('/api/workspaces')).toBe(1);
+        // The workspace name comes from the session list's workspaceName —
+        // no workspace-collection request is made on nested routes.
+        expect(requestsFor('/api/workspaces')).toBe(0);
         expect(
             fetchMock.mock.calls.some(([url]) => String(url).endsWith('/workspaces/ws-2/sessions')),
         ).toBe(true);
@@ -443,22 +445,24 @@ describe('routes', () => {
         ).not.toBeNull();
     });
 
-    it('refetches sessions and the collection on each page entry', async () => {
+    it('refetches sessions on each page entry and the collection on list-page entries', async () => {
         renderRoute('/workspaces/ws-1/sessions');
         await screen.findByText('session-one');
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(1);
+        expect(requestsFor('/api/workspaces')).toBe(0);
 
         clickBreadcrumb();
         await screen.findByText('alpha');
         openWorkspace(0);
         await screen.findByText('session-one');
 
-        // Every page entry reloads its loaders: the sessions list and the
-        // workspace collection are fetched fresh (no client-side cache).
+        // Every page entry reloads its loaders: the sessions list is fetched
+        // fresh (the layout and index loaders share one deduplicated request),
+        // and only the /workspaces list page fetches the collection.
         await waitFor(() =>
             expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2),
         );
-        expect(requestsFor('/api/workspaces')).toBe(3);
+        expect(requestsFor('/api/workspaces')).toBe(1);
     });
 
     it('navigates back to the workspace list from the breadcrumb', async () => {
@@ -513,31 +517,41 @@ describe('routes', () => {
     });
 
     it('renders the not-found state for an unknown workspace on a direct URL', async () => {
-        renderRoute('/workspaces/missing/sessions');
+        // A well-formed but unknown id: the real backend answers 200 with a
+        // null workspaceName (a malformed id would be a 400).
+        const missingId = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).endsWith(`/api/workspaces/${missingId}/sessions`) && init?.method !== 'POST') {
+                return Promise.resolve(jsonResponse({workspaceName: null, sessions: []}));
+            }
+            return defaultFetch(input, init);
+        });
 
-        // While the collection is loading the content is held back; an id that
-        // never resolves ends in the not-found state instead of rendering.
+        renderRoute(`/workspaces/${missingId}/sessions`);
+
+        // While the list is loading the content is held back; a null
+        // workspaceName ends in the not-found state instead of rendering.
         expect(await screen.findByText('Workspace not found.')).not.toBeNull();
         expect(screen.queryByRole('table', {name: 'Sessions'})).toBeNull();
-        // One collection request to resolve the URL workspace, no duplicates,
-        // and no session-list request for a workspace that does not exist.
-        expect(requestsFor('/api/workspaces')).toBe(1);
-        expect(requestsFor('/api/workspaces/missing/sessions')).toBe(0);
+        // The workspace-context and session-list loaders share one
+        // deduplicated request, and no collection request is made.
+        expect(requestsFor(`/api/workspaces/${missingId}/sessions`)).toBe(1);
+        expect(requestsFor('/api/workspaces')).toBe(0);
 
         fireEvent.click(screen.getByRole('button', {name: /Back to Workspaces/i}));
         expect(await screen.findByText('alpha')).not.toBeNull();
         expect(currentPath()).toBe('/workspaces');
     });
 
-    it('recovers from a failed workspace collection load through Retry', async () => {
-        let workspaceRequests = 0;
+    it('recovers from a failed sessions request through Retry', async () => {
+        let sessionsRequests = 0;
         fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-            if (String(input).endsWith('/api/workspaces')) {
-                workspaceRequests += 1;
-                if (workspaceRequests === 1) {
+            if (String(input).endsWith('/api/workspaces/ws-2/sessions') && init?.method !== 'POST') {
+                sessionsRequests += 1;
+                if (sessionsRequests === 1) {
                     return Promise.reject(new TypeError('connection refused'));
                 }
-                return Promise.resolve(jsonResponse([alpha, beta]));
+                return Promise.resolve(jsonResponse({workspaceName: 'beta', sessions: [betaSession]}));
             }
             return defaultFetch(input, init);
         });
@@ -545,7 +559,7 @@ describe('routes', () => {
         renderRoute('/workspaces/ws-2/sessions');
 
         const alert = await screen.findByRole('alert');
-        expect(alert.textContent).toContain('Failed to load workspace');
+        expect(alert.textContent).toContain('Failed to load sessions');
 
         fireEvent.click(within(alert).getByRole('button', {name: /Retry/i}));
 
@@ -553,7 +567,9 @@ describe('routes', () => {
         expect(
             await within(screen.getByRole('navigation', {name: 'breadcrumb'})).findByText('beta (ID: ws-2)'),
         ).not.toBeNull();
-        expect(workspaceRequests).toBe(2);
+        // Retry revalidates the active loaders, which share one request.
+        expect(sessionsRequests).toBe(2);
+        expect(requestsFor('/api/workspaces')).toBe(0);
     });
 
     it('does not show sessions from a previously viewed workspace', async () => {
@@ -661,16 +677,17 @@ describe('routes', () => {
         renderRoute('/workspaces/ws-2/sessions/sess-2');
 
         // The workbench header metadata rides on the parser-info response, so
-        // it resolves even on a fresh page load without the provider cache.
+        // it resolves even on a fresh page load without any list cache.
         expect(await screen.findByRole('heading', {name: 'session-two'})).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-2/sessions/sess-2');
 
         const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
         expect(await within(navigation).findByText('beta (ID: ws-2)')).not.toBeNull();
         expect(await within(navigation).findByText('session-two')).not.toBeNull();
-        expect(requestsFor('/api/workspaces')).toBe(1);
-        // No session-list request: the workbench only fetches the report.
-        expect(requestsFor('/api/workspaces/ws-2/sessions')).toBe(0);
+        // No collection request: the workspace name rides on the session list.
+        expect(requestsFor('/api/workspaces')).toBe(0);
+        // The workspace-context loader resolves the name from one list request.
+        expect(requestsFor('/api/workspaces/ws-2/sessions')).toBe(1);
         expect(
             fetchMock.mock.calls.some(([url]) => String(url).endsWith('/parser-info')),
         ).toBe(true);
@@ -893,28 +910,22 @@ describe('routes', () => {
         expect(screen.queryByRole('progressbar')).toBeNull();
     });
 
-    it('does not reuse an aborted shared collection request', async () => {
-        let collectionRequests = 0;
+    it('does not reuse an aborted shared session-list request', async () => {
         let firstSignal: AbortSignal | undefined;
         let secondSignal: AbortSignal | undefined;
         let resolveSecond!: (response: Response) => void;
 
         fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-            if (String(input).endsWith('/api/workspaces')) {
-                collectionRequests += 1;
-                if (collectionRequests === 1) {
-                    // The initial /workspaces entry loads normally.
-                    return defaultFetch(input, init);
-                }
-                const signal = init?.signal as AbortSignal | undefined;
-                if (collectionRequests === 2) {
-                    firstSignal = signal;
-                    // Ignores its abort and never settles: the next navigation
-                    // must not join this request.
-                    return new Promise<Response>(() => {
-                    });
-                }
-                secondSignal = signal;
+            const url = String(input);
+            if (url.endsWith('/api/workspaces/ws-1/sessions') && init?.method !== 'POST') {
+                firstSignal = init?.signal as AbortSignal | undefined;
+                // Ignores its abort and never settles: the next navigation
+                // must not join this request.
+                return new Promise<Response>(() => {
+                });
+            }
+            if (url.endsWith('/api/workspaces/ws-2/sessions') && init?.method !== 'POST') {
+                secondSignal = init?.signal as AbortSignal | undefined;
                 return new Promise<Response>((resolve) => {
                     resolveSecond = resolve;
                 });
@@ -926,19 +937,20 @@ describe('routes', () => {
         await screen.findByText('alpha');
 
         openWorkspace(0);
-        await waitFor(() => expect(requestsFor('/api/workspaces')).toBe(2));
+        await waitFor(() => expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(1));
 
         fireEvent.click(screen.getByRole('button', {name: 'leave collection'}));
         await waitFor(() => expect(firstSignal?.aborted).toBe(true));
 
         // The next navigation starts a fresh request and resolves normally.
         fireEvent.click(screen.getByRole('button', {name: 'open other session'}));
-        await waitFor(() => expect(requestsFor('/api/workspaces')).toBe(3));
+        await waitFor(() => expect(requestsFor('/api/workspaces/ws-2/sessions')).toBe(1));
+        expect(secondSignal).not.toBeNull();
         expect(secondSignal).not.toBe(firstSignal);
         expect(secondSignal?.aborted).toBe(false);
 
         await act(async () => {
-            resolveSecond(jsonResponse([alpha, beta]));
+            resolveSecond(jsonResponse({workspaceName: 'beta', sessions: [betaSession]}));
         });
 
         expect(await screen.findByRole('heading', {name: 'session-two'})).not.toBeNull();
@@ -989,14 +1001,15 @@ describe('routes', () => {
         fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
             const url = String(input);
             if (url.endsWith('/api/workspaces/ws-1/sessions') && init?.method !== 'POST') {
-                return Promise.resolve(jsonResponse([
-                    seedSession({
+                return Promise.resolve(jsonResponse({
+                    workspaceName: 'alpha',
+                    sessions: [seedSession({
                         id: 'sess-pending',
                         name: 'session-pending',
                         state: 'PENDING',
                         status: "ERROR",
-                    }),
-                ]));
+                    })],
+                }));
             }
             if (url.endsWith('/parser-info')) {
                 return Promise.resolve(jsonResponse({code: 'REPORT_READ_FAILED', message: 'report unreadable'}, 404));
@@ -1018,8 +1031,9 @@ describe('routes', () => {
 
         fireEvent.click(screen.getByRole('button', {name: 'Open session session-one'}));
         expect(await screen.findByText('hotspot.log')).not.toBeNull();
-        // One list request from the sessions page; the workbench only fetches
-        // the report.
+        // The workbench entry adds no list request: the workspace-context
+        // loader is not re-run for unchanged route params, so its loader data
+        // (workspace name) is reused; only parser-info is fetched.
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(1);
         expect(requestsFor('/parser-info')).toBe(1);
 
@@ -1216,35 +1230,6 @@ describe('routes', () => {
         expect(screen.getAllByText('JIT Observatory')).toHaveLength(1);
     });
 
-    it('retries a failed sessions request through revalidation', async () => {
-        let sessionRequests = 0;
-        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-            const url = String(input);
-            if (url.endsWith('/api/workspaces/ws-1/sessions') && init?.method !== 'POST') {
-                sessionRequests += 1;
-                return sessionRequests === 1
-                    ? Promise.reject(new TypeError('connection refused'))
-                    : defaultFetch(input, init);
-            }
-            return defaultFetch(input, init);
-        });
-
-        renderRoute('/workspaces/ws-1/sessions');
-
-        const alert = await screen.findByRole('alert');
-        expect(alert.textContent).toContain('Failed to load sessions');
-        expect(requestsFor('/api/workspaces')).toBe(1);
-
-        // Retry revalidates the active loaders; the workspace-context loader
-        // refetches the collection alongside the failed sessions list.
-        fireEvent.click(within(alert).getByRole('button', {name: /Retry/i}));
-
-        expect(await screen.findByText('session-one')).not.toBeNull();
-        expect(sessionRequests).toBe(2);
-        expect(requestsFor('/api/workspaces')).toBe(2);
-        expect(currentPath()).toBe('/workspaces/ws-1/sessions');
-    });
-
     it('keeps the shell and workspace breadcrumb visible when the session loader fails', async () => {
         renderRoute('/workspaces/ws-1/sessions/missing');
 
@@ -1339,11 +1324,11 @@ describe('browser history', () => {
         act(() => window.history.forward());
         expect(await screen.findByText('session-one')).not.toBeNull();
         expect(window.location.pathname).toBe('/workspaces/ws-1/sessions');
-        // History navigation reloads every page entry: /workspaces (1), the
-        // sessions entry (layout + index share one deduplicated fetch, 2),
-        // back to /workspaces (3), forward to sessions again (4).
+        // History navigation reloads every page entry: /workspaces (1) and
+        // back to /workspaces (2) fetch the collection; each sessions entry
+        // fetches its list once (layout + index share one request).
         await waitFor(() => {
-            expect(requestsFor('/api/workspaces')).toBe(4);
+            expect(requestsFor('/api/workspaces')).toBe(2);
             expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2);
         });
     });

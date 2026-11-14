@@ -26,7 +26,8 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   `/` redirects to `/workspaces` (index `redirect` loader), `/workspaces`
   loads the workspace collection with its own loader (fresh on every entry),
   `/workspaces/:workspaceId/sessions` is the workspace layout whose
-  loader resolves the URL workspace (`workspaceContextLoader`) and whose
+  loader resolves the URL workspace from the session list's `workspaceName`
+  (`workspaceContextLoader`) and whose
   index route loads the session list (`sessionsLoader`), and
   `/workspaces/:workspaceId/sessions/:sessionId` the session workbench (route
   id `session`, data via `sessionLoader` in
@@ -48,9 +49,8 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   - Workspace collection: the `/workspaces` route loader (`features/workspaces/workspacesLoader.ts`) fetches fresh on
     every entry;
     a failure is returned as data (`{workspaces: null, error}`) so the page
-    keeps its in-place retry panel. `loadWorkspaceCollection()` only
-    deduplicates the parallel collection fetches of a deep link (layout +
-    index loaders) — it caches nothing.
+    keeps its in-place retry panel. The collection is only fetched by the
+    list page — nested routes never call it.
   - `WorkspaceTable` stays controlled (`workspaces`, `loading`, `loadError`,
     `onRetry`); its dialogs show request errors and mutations revalidate.
   - Breadcrumbs are route-driven: every route that appears in the trail
@@ -63,9 +63,14 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
     session (its name), and `methods` (`Compiled Methods`) carry metadata;
     index routes, `*` and error-only routes do not.
   - Sessions: the layout route's `workspaceContextLoader`
-    (`features/sessions/sessionsLoader.ts`) resolves the URL workspace (unknown
-    id → `WorkspaceNotFoundError`) and the index route's `sessionsLoader`
-    re-checks it against the deduplicated collection before fetching the list (unknown id → 0 session-list requests).
+    (`features/sessions/sessionsLoader.ts`) resolves the URL workspace from
+    the session list's `workspaceName` — no workspace-collection request —
+    and the index route's `sessionsLoader` fetches the same list; both share
+    one deduplicated request per navigation (`loadSessionsList`, which caches
+    nothing). `workspaceName` is null only for unknown workspaces, and a
+    malformed id (400) is treated the same way, so either loader then throws
+    `WorkspaceNotFoundError` from that single request; a list body the frontend
+    cannot read stays a retryable error instead.
     Failures throw into
     `WorkspaceLayoutErrorBoundary` (Retry revalidates, Back goes to
     /workspaces). `SessionsPage` renders the controlled `SessionTable`
@@ -75,10 +80,13 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
     its session metadata and parser report from the `session` route loader
     (`features/workbench/overview/sessionLoader.ts`), which fetches only
     `getParserInfo` — the response is a `SessionParseInfo` wrapping the report
-    with session metadata (id, name, state, status), so no session-list request
-    is ever made and unknown sessions surface as `SESSION_NOT_FOUND` in the
-    route error boundary; a `REPORT_READ_FAILED` answer becomes the
-    unavailable-report state, not a route error.
+    with session metadata (id, name, state, status), so unknown sessions
+    surface as `SESSION_NOT_FOUND` in the route error boundary; a
+    `REPORT_READ_FAILED` answer becomes the unavailable-report state, not a
+    route error. Its workspace breadcrumb name comes from the layout's one
+    session-list request, paid on deep links (the whole payload, because the
+    API has no single-workspace GET); in-app navigation into a session reuses
+    the layout's loader data.
   - Compiled methods: the `methods` child route runs `methodsLoader`
     (`features/workbench/methods/methodsLoader.ts`) when entered; the report
     is not fetched when opening the workbench overview. `REPORT_READ_FAILED`

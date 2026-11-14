@@ -52,7 +52,7 @@ describe('SessionTableRow actions', () => {
         expect(screen.getByRole('button', {name: 'Delete session session-one'})).toHaveProperty('disabled', true);
     });
 
-    it('Delete button stopPropagation prevents row onClick (onOpen) from firing', () => {
+    it("Delete button stopPropagation prevents row onClick (onOpen) from firing", () => {
         const {onOpen, onDelete} = renderRow();
 
         fireEvent.click(screen.getByRole('button', {name: 'Delete session session-one'}));
@@ -70,35 +70,27 @@ describe('SessionTableRow actions', () => {
     });
 
     it('uses the session name in accessible labels for other sessions too', () => {
-        renderRow({id: 'sess-p', name: 'pending-one', state: 'PENDING', status: null});
+        renderRow({id: 'sess-p', name: 'pending-one', state: 'PENDING'});
 
         expect(screen.getByRole('button', {name: 'Open session pending-one'})).not.toBeNull();
         expect(screen.getByRole('button', {name: 'Delete session pending-one'})).not.toBeNull();
         expect(screen.queryByRole('button', {name: /upload/i})).toBeNull();
     });
-
-    it('falls back to the session id as the display name for legacy null-name rows', () => {
-        renderRow({name: null});
-
-        expect(screen.getByText('sess-1')).not.toBeNull();
-        expect(screen.getByRole('button', {name: 'Open session sess-1'})).not.toBeNull();
-        expect(screen.getByRole('button', {name: 'Delete session sess-1'})).not.toBeNull();
-    });
 });
 
 describe('SessionTableRow diagnostics — derived from state/status only', () => {
     it('FAILED renders the failure message', () => {
-        renderRow({state: 'FAILED', status: null});
+        renderRow({state: 'FAILED'});
         expect(screen.getByText('Session processing failed.')).not.toBeNull();
     });
 
     it('PENDING renders the awaiting-upload message', () => {
-        renderRow({state: 'PENDING', status: null});
+        renderRow({state: 'PENDING'});
         expect(screen.getByText('Awaiting HotSpot compilation log upload...')).not.toBeNull();
     });
 
     it('RUNNING renders the parsing message', () => {
-        renderRow({state: 'RUNNING', status: null});
+        renderRow({state: 'RUNNING'});
         expect(screen.getByText('Parsing compilation events ... method trees...')).not.toBeNull();
     });
 

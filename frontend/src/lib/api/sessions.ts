@@ -1,8 +1,11 @@
-import {apiFetch, isSession, isSessionParseInfo} from './client';
+import {apiFetch, isSession, isSessionListResponse, isSessionParseInfo} from './client';
 import type {Session, SessionListResponse, SessionParseInfo, SessionUploadConfig} from './types';
 
 export function listSessions(workspaceId: string, signal?: AbortSignal,): Promise<SessionListResponse> {
-    return apiFetch<SessionListResponse>(`/api/workspaces/${workspaceId}/sessions`, {signal});
+    return apiFetch<SessionListResponse>(`/api/workspaces/${workspaceId}/sessions`, {
+        signal,
+        validate: isSessionListResponse,
+    });
 }
 
 /**

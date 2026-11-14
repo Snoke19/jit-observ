@@ -1,4 +1,4 @@
-import type {ErrorBody, ErrorCode} from './types';
+import type {ErrorBody, ErrorCode, SessionListResponse} from './types';
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080';
 
@@ -201,6 +201,15 @@ export function isSession(value: unknown): value is { id: string; name: string |
         hasString(value, 'id') &&
         (hasString(value, 'name') || value.name === null) &&
         hasString(value, 'state')
+    );
+}
+
+export function isSessionListResponse(value: unknown): value is SessionListResponse {
+    return (
+        isRecord(value) &&
+        (hasString(value, 'workspaceName') || value.workspaceName === null) &&
+        Array.isArray(value.sessions) &&
+        value.sessions.every(isSession)
     );
 }
 
