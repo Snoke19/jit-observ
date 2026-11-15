@@ -1,17 +1,14 @@
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
-import {MemoryRouter} from 'react-router';
+import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {WorkspaceSummary} from '@/lib/api';
-import App from '../app/App.tsx';
+import type {WorkspaceSummary} from '@/lib/api/types.ts';
+import {appRoutes} from '../app/router.tsx';
 
 const fetchMock = vi.fn();
 
 function renderApp() {
-    return render(
-        <MemoryRouter initialEntries={['/workspaces']}>
-            <App/>
-        </MemoryRouter>,
-    );
+    const router = createMemoryRouter(appRoutes(), {initialEntries: ['/workspaces']});
+    return render(<RouterProvider router={router}/>);
 }
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -48,7 +45,8 @@ describe('workspace loading', () => {
         }));
         renderApp();
 
-        expect(screen.getByText(/loading workspaces/i)).not.toBeNull();
+        // Initial loader navigations are held by the route's hydration fallback.
+        expect(screen.getByText('Loading workspaces...')).not.toBeNull();
         expect(screen.queryByText('No workspaces yet')).toBeNull();
     });
 
@@ -98,31 +96,24 @@ describe('workspace loading', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
-    it('keeps the backend session count until the session list loads', async () => {
+    it('keeps the backend session count while the session list loads', async () => {
         fetchMock
             .mockResolvedValueOnce(
                 jsonResponse([seedSummary({sessionCount: 3})]),
             )
             .mockReturnValueOnce(new Promise<Response>(() => {
-            }))
-            // Re-entering the collection page refetches the workspaces list;
-            // the pending session list keeps the backend count in place.
-            .mockResolvedValueOnce(
-                jsonResponse([seedSummary({sessionCount: 3})]),
-            );
+            }));
 
         renderApp();
 
         await screen.findByText('alpha');
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', {name: /open workspace/i}));
+            fireEvent.click(screen.getByRole('link', {name: 'alpha'}));
         });
-        await screen.findByText('Loading Sessions...');
-
-        fireEvent.click(screen.getByRole('link', {name: 'WORKSPACES'}));
 
         const row = await screen.findByRole('row', {name: /alpha/});
         expect(within(row).getByText('3')).not.toBeNull();
+        expect(screen.queryByText('session-one')).toBeNull();
     });
 
     it('does not update state after unmount aborts the request', async () => {
@@ -132,15 +123,18 @@ describe('workspace loading', () => {
                 resolveLoad = resolve;
             }),
         );
-        const {unmount} = renderApp();
+        const router = createMemoryRouter(appRoutes(), {initialEntries: ['/workspaces']});
+        const {unmount} = render(<RouterProvider router={router}/>);
         const init = fetchMock.mock.calls[0][1] as RequestInit | undefined;
         const signal = init?.signal as AbortSignal | undefined;
 
         unmount();
+        router.dispose();
         expect(signal?.aborted).toBe(true);
         resolveLoad(jsonResponse([seedSummary()]));
         await act(async () => {
         });
+        expect(screen.queryByText('alpha')).toBeNull();
     });
 });
 

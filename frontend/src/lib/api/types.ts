@@ -3,7 +3,6 @@ export type WorkspaceSummary = {
     name: string;
     description: string | null;
     createdAt: string;
-    /** Current number of sessions in the workspace (all session states counted). */
     sessionCount: number;
 };
 
@@ -37,13 +36,25 @@ export type Session = {
 /**
  * Lightweight session summary from the workspace session list. It carries no
  * workspaceId/createdAt/report metadata, and there is no single-session GET:
- * full sessions are only returned by creation and upload.
+ * full sessions are only returned by creation and upload. Name and status are
+ * always present with real values.
  */
 export type SessionSummary = {
     id: string;
-    name: string | null;
+    name: string;
     state: SessionState;
-    status: SessionStatus | null;
+    status: SessionStatus;
+};
+
+/**
+ * Body of the workspace session list: the workspace's name alongside its
+ * session summaries. `workspaceName` is null only when the workspace is
+ * unknown — the list endpoint answers 200 with an empty list, not 404, for
+ * a workspace without sessions.
+ */
+export type SessionListResponse = {
+    workspaceName: string | null;
+    sessions: SessionSummary[];
 };
 
 /**

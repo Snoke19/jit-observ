@@ -1,11 +1,12 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {Session, WorkspaceSummary} from '@/lib/api';
+import type {ParserInfo, Session, WorkspaceSummary} from '@/lib/api/types.ts';
 import {
     API_BASE_URL,
     ApiError,
     apiFetch,
+    isCompiledMethodsReport,
     isSession,
-    isSessionSummaryArray,
+    isSessionParseInfo,
     isWorkspaceSummaryArray,
 } from '@/lib/api/client.ts';
 
@@ -372,28 +373,7 @@ describe('per-endpoint validators', () => {
         });
     });
 
-    describe('isSessionSummaryArray', () => {
-        it('accepts an array of SessionSummary-shaped objects', () => {
-            expect(
-                isSessionSummaryArray([
-                    {
-                        id: 's-1',
-                        name: 'sess',
-                        state: 'DONE',
-                        status: 'OK',
-                    },
-                ]),
-            ).toBe(true);
-        });
-
-        it('rejects a non-array or array missing fields', () => {
-            expect(isSessionSummaryArray({id: 's-1'})).toBe(false);
-            expect(isSessionSummaryArray([{id: 's-1', name: 's'}])).toBe(false);
-        });
-    });
-
     it('rejects a success body that fails the provided shape validator', async () => {
-        // listWorkspaces expects WorkspaceSummary[]; a bare object is invalid.
         fetchMock.mockResolvedValueOnce(jsonResponse({id: 'ws-1', name: 'alpha'}));
 
         await expect(
@@ -403,6 +383,352 @@ describe('per-endpoint validators', () => {
             status: 200,
             code: 'INTERNAL_ERROR',
             message: 'Malformed response body',
+        });
+    });
+
+    describe('isSessionParseInfo', () => {
+        function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
+            return {
+                logFile: 'hotspot.log',
+                mainClass: null,
+                vmVersion: null,
+                parserName: 'JITWatch',
+                parserVersion: '1.7.0',
+                logFormat: 'HotSpot LogCompilation',
+                jdkMajorVersion: 21,
+                baseTimestamp: 0,
+                parseCompleted: true,
+                headerLines: 0,
+                classLoaderLines: 0,
+                compilationLines: 10,
+                assemblyLines: 40,
+                totalClassifiedLines: 55,
+                loggedClassLocations: [],
+                configuredClassLocations: [],
+                configuredSourceLocations: [],
+                configurationWarnings: [],
+                modelClasses: [],
+                hasParseError: false,
+                hiddenClassWarningNeeded: false,
+                hiddenClassWarning: null,
+                parseErrors: [],
+                parserWarnings: [],
+                parserMessages: [],
+                ...overrides,
+            };
+        }
+
+        function seedParseInfo(
+            parserInfo: unknown = seedParserInfo(),
+            overrides: Record<string, unknown> = {},
+        ): unknown {
+            return {sessionId: 'sess-1', sessionName: 'run', state: 'DONE', status: 'OK', parserInfo, ...overrides};
+        }
+
+        it('accepts a parserInfo carrying every list the report renders', () => {
+            expect(isSessionParseInfo(seedParseInfo())).toBe(true);
+        });
+
+        it('accepts a valid response with a null status', () => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo(), {status: null}))).toBe(true);
+        });
+
+        it.each(['OK', 'WARN', 'ERROR'] as const)('accepts a valid response with status %s', (status) => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo(), {status}))).toBe(true);
+        });
+
+        it.each(['PENDING', 'RUNNING', 'DONE', 'FAILED'] as const)('accepts a valid response with state %s', (state) => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo(), {state, status: null}))).toBe(true);
+        });
+
+        it('rejects a response without status', () => {
+            const broken = seedParseInfo() as Record<string, unknown>;
+            delete broken.status;
+            expect(isSessionParseInfo(broken)).toBe(false);
+        });
+
+        it.each(['ok', 'SUCCESS', 42, ''])('rejects an invalid status value (%s)', (status) => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo(), {status}))).toBe(false);
+        });
+
+        it('rejects a response without state', () => {
+            const broken = seedParseInfo() as Record<string, unknown>;
+            delete broken.state;
+            expect(isSessionParseInfo(broken)).toBe(false);
+        });
+
+        it.each(['FINISHED', 'done', 7, null])('rejects an invalid state value (%s)', (state) => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo(), {state}))).toBe(false);
+        });
+
+        it('rejects a missing or non-object parserInfo', () => {
+            expect(isSessionParseInfo({
+                sessionId: 'sess-1',
+                sessionName: 'run',
+                state: 'DONE',
+                status: null,
+            })).toBe(false);
+            expect(isSessionParseInfo(seedParseInfo('broken'))).toBe(false);
+            expect(isSessionParseInfo(seedParseInfo([]))).toBe(false);
+        });
+
+        it.each([
+            ['parseErrors'],
+            ['parserWarnings'],
+            ['parserMessages'],
+            ['configurationWarnings'],
+            ['modelClasses'],
+            ['loggedClassLocations'],
+            ['configuredClassLocations'],
+            ['configuredSourceLocations'],
+        ])('rejects a parserInfo without the %s list', (key) => {
+            const parserInfo = seedParserInfo();
+            delete (parserInfo as Record<string, unknown>)[key];
+            expect(isSessionParseInfo(seedParseInfo(parserInfo))).toBe(false);
+        });
+
+        it('rejects a parserInfo whose lists contain non-string entries', () => {
+            const withBadErrors = seedParserInfo({parseErrors: []});
+            (withBadErrors.parseErrors as unknown[]).push(42);
+            expect(isSessionParseInfo(seedParseInfo(withBadErrors))).toBe(false);
+
+            const withBadClasses = seedParserInfo({modelClasses: []});
+            (withBadClasses.modelClasses as unknown[]).push(null);
+            expect(isSessionParseInfo(seedParseInfo(withBadClasses))).toBe(false);
+        });
+
+        it('rejects a parserInfo without the headline line counters', () => {
+            const withoutTotal = seedParserInfo();
+            delete (withoutTotal as Record<string, unknown>).totalClassifiedLines;
+            expect(isSessionParseInfo(seedParseInfo(withoutTotal))).toBe(false);
+
+            const withoutCompilation = seedParserInfo();
+            delete (withoutCompilation as Record<string, unknown>).compilationLines;
+            expect(isSessionParseInfo(seedParseInfo(withoutCompilation))).toBe(false);
+        });
+
+        it.each([
+            ['parseCompleted'],
+            ['hasParseError'],
+            ['hiddenClassWarningNeeded'],
+        ])('rejects a parserInfo without the %s flag (selects rendered variants)', (key) => {
+            const parserInfo = seedParserInfo();
+            delete (parserInfo as Record<string, unknown>)[key];
+            expect(isSessionParseInfo(seedParseInfo(parserInfo))).toBe(false);
+        });
+
+        it.each([
+            ['parseCompleted', 'yes'],
+            ['headerLines', 'many'],
+            ['jdkMajorVersion', '21'],
+            ['parserName', 42],
+        ])('rejects a parserInfo with a wrong primitive type for %s', (key, wrongValue) => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo({[key]: wrongValue} as Partial<ParserInfo>))))
+                .toBe(false);
+        });
+
+        it('accepts nullable metadata fields with valid null values', () => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo({
+                logFile: null,
+                mainClass: null,
+                vmVersion: null,
+                hiddenClassWarning: null,
+            })))).toBe(true);
+        });
+
+        it('rejects nullable metadata fields holding wrong types', () => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo({logFile: 42} as unknown as Partial<ParserInfo>))))
+                .toBe(false);
+            expect(isSessionParseInfo(
+                seedParseInfo(seedParserInfo({hiddenClassWarning: 7} as unknown as Partial<ParserInfo>))),
+            ).toBe(false);
+        });
+
+        it('rejects a wrapper with wrong primitive types', () => {
+            expect(isSessionParseInfo({
+                sessionId: 1,
+                sessionName: 'run',
+                state: 'DONE',
+                status: null,
+                parserInfo: seedParserInfo(),
+            })).toBe(false);
+            expect(isSessionParseInfo({
+                sessionId: 'sess-1',
+                sessionName: 5,
+                state: 'DONE',
+                status: null,
+                parserInfo: seedParserInfo(),
+            })).toBe(false);
+        });
+    });
+
+    describe('isCompiledMethodsReport', () => {
+        function seedCompilation(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+            return {
+                compileId: '1',
+                compiler: 'c2',
+                level: 4,
+                queuedSeconds: 1,
+                startSeconds: 1.5,
+                emitSeconds: 2,
+                nativeSize: 1024,
+                emitted: true,
+                failed: false,
+                unfinished: false,
+                osr: false,
+                c2n: false,
+                lifecycle: {invalidationCount: 0, deoptReasons: []},
+                ...overrides,
+            };
+        }
+
+        function seedMethod(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+            return {
+                memberSignature: 'com.demo.Test.run',
+                memberName: 'run',
+                classSignature: 'com.demo.Test',
+                paramTypeNames: ['long'],
+                constructor: false,
+                compilationCount: 1,
+                emittedCount: 1,
+                lastEmitSeconds: 2,
+                compilations: [seedCompilation()],
+                ...overrides,
+            };
+        }
+
+        function seedReport(overrides: Record<string, unknown> = {}): unknown {
+            return {
+                compiledMemberCount: 1,
+                compilationCount: 1,
+                emittedCount: 1,
+                failedCount: 0,
+                unfinishedCount: 0,
+                c1Count: 0,
+                c2Count: 1,
+                c2nCount: 0,
+                osrCount: 0,
+                nativeBytesKnown: 1024,
+                unknownNativeSizeCount: 0,
+                warnings: [],
+                methods: [seedMethod()],
+                ...overrides,
+            };
+        }
+
+        it('accepts a complete report with method and compilation structures', () => {
+            expect(isCompiledMethodsReport(seedReport())).toBe(true);
+        });
+
+        it.each([
+            ['compiledMemberCount'],
+            ['emittedCount'],
+            ['failedCount'],
+            ['unfinishedCount'],
+            ['c1Count'],
+            ['c2Count'],
+            ['c2nCount'],
+            ['osrCount'],
+            ['nativeBytesKnown'],
+            ['unknownNativeSizeCount'],
+        ])('rejects a report without the consumed %s counter', (key) => {
+            const broken = seedReport() as Record<string, unknown>;
+            delete broken[key];
+            expect(isCompiledMethodsReport(broken)).toBe(false);
+        });
+
+        it('rejects a report with wrong primitive types for consumed counters', () => {
+            expect(isCompiledMethodsReport(seedReport({compilationCount: '1'}))).toBe(false);
+            expect(isCompiledMethodsReport(seedReport({c2Count: null}))).toBe(false);
+        });
+
+        it('rejects a report without the warnings list', () => {
+            const broken = seedReport() as Record<string, unknown>;
+            delete broken.warnings;
+            expect(isCompiledMethodsReport(broken)).toBe(false);
+            expect(isCompiledMethodsReport(seedReport({warnings: 'none'}))).toBe(false);
+        });
+
+        it('rejects a method missing consumed identity or counter fields', () => {
+            const noName = seedMethod() as Record<string, unknown>;
+            delete noName.memberName;
+            expect(isCompiledMethodsReport(seedReport({methods: [noName]}))).toBe(false);
+
+            const noCount = seedMethod() as Record<string, unknown>;
+            delete noCount.compilationCount;
+            expect(isCompiledMethodsReport(seedReport({methods: [noCount]}))).toBe(false);
+        });
+
+        it('rejects a method with wrong types for identity fields', () => {
+            expect(isCompiledMethodsReport(seedReport({methods: [seedMethod({memberName: 5})]}))).toBe(false);
+            expect(isCompiledMethodsReport(seedReport({methods: [seedMethod({classSignature: 9})]}))).toBe(false);
+        });
+
+        it('accepts nullable method fields with valid null values', () => {
+            expect(isCompiledMethodsReport(seedReport({
+                methods: [seedMethod({classSignature: null, paramTypeNames: null, lastEmitSeconds: null})],
+            }))).toBe(true);
+        });
+
+        it('rejects a paramTypeNames list with non-string entries', () => {
+            expect(isCompiledMethodsReport(seedReport({
+                methods: [seedMethod({paramTypeNames: ['long', 7]})],
+            }))).toBe(false);
+        });
+
+        it('rejects a compilation entry missing consumed fields or nested lifecycle', () => {
+            const noId = seedCompilation() as Record<string, unknown>;
+            delete noId.compileId;
+            expect(isCompiledMethodsReport(seedReport({methods: [seedMethod({compilations: [noId]})]}))).toBe(false);
+
+            const noLifecycle = seedCompilation() as Record<string, unknown>;
+            delete noLifecycle.lifecycle;
+            expect(isCompiledMethodsReport(seedReport({methods: [seedMethod({compilations: [noLifecycle]})]})))
+                .toBe(false);
+        });
+
+        it('rejects a compilation entry with wrong types for flags or timestamps', () => {
+            expect(isCompiledMethodsReport(seedReport({
+                methods: [seedMethod({compilations: [seedCompilation({emitted: 'yes'})]})],
+            }))).toBe(false);
+            expect(isCompiledMethodsReport(seedReport({
+                methods: [seedMethod({compilations: [seedCompilation({emitSeconds: 'later'})]})],
+            }))).toBe(false);
+        });
+
+        it('rejects a compilation lifecycle with wrong shape or invalid nested arrays', () => {
+            expect(isCompiledMethodsReport(seedReport({
+                methods: [seedMethod({compilations: [seedCompilation({lifecycle: {invalidationCount: 0}})]})],
+            }))).toBe(false);
+            expect(isCompiledMethodsReport(seedReport({
+                methods: [seedMethod({
+                    compilations: [seedCompilation({
+                        lifecycle: {invalidationCount: 'none', deoptReasons: []},
+                    })]
+                })],
+            }))).toBe(false);
+            expect(isCompiledMethodsReport(seedReport({
+                methods: [seedMethod({
+                    compilations: [seedCompilation({
+                        lifecycle: {invalidationCount: 0, deoptReasons: [1]},
+                    })]
+                })],
+            }))).toBe(false);
+        });
+
+        it('accepts nullable compilation fields with valid null values', () => {
+            expect(isCompiledMethodsReport(seedReport({
+                methods: [seedMethod({
+                    compilations: [seedCompilation({
+                        compiler: null,
+                        level: null,
+                        queuedSeconds: null,
+                        startSeconds: null,
+                        emitSeconds: null,
+                        nativeSize: null,
+                    })]
+                })],
+            }))).toBe(true);
         });
     });
 });

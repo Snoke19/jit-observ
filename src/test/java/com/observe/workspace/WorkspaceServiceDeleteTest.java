@@ -192,7 +192,8 @@ class WorkspaceServiceDeleteTest {
         SessionService sessionService = new SessionService(
             new JavaReportSerializer(),
             sessions,
-            realStore
+            realStore,
+            workspaces
         );
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);

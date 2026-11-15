@@ -1,8 +1,8 @@
 import {cleanup, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it} from 'vitest';
-import type {ParserInfo} from '@/lib/api';
-import type {ParserState} from '@/features/workbench/hooks/useSessionWorkbench.ts';
-import {OverviewView} from '@/features/workbench/views/OverviewView.tsx';
+import type {ParserInfo} from '@/lib/api/types.ts';
+import type {ParserState} from '@/features/workbench/overview/sessionLoader.ts';
+import {OverviewView} from '@/features/workbench/overview/views/OverviewView.tsx';
 
 function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
     return {

@@ -17,10 +17,10 @@ info:
     400 INVALID_REQUEST.
     Malformed path ids answer 400 INVALID_REQUEST before any lookup. An
     unknown but well-formed workspace id still answers 200 with an empty list
-    on the session list endpoint.
+    and a null workspaceName on the session list endpoint.
     UUID path ids are matched case-insensitively.
-    NOTE: nested session operations (deletion, parser-info) are scoped
-    to the owning workspace; referencing another workspace's
+    NOTE: nested session operations (deletion, parser-info, methods) are
+    scoped to the owning workspace; referencing another workspace's
     session returns 404. There is no single-session GET endpoint: use the
     workspace session list for summaries, or the full session responses from
     creation and upload.
@@ -211,35 +211,47 @@ paths:
       tags: [ Sessions ]
       summary: List session summaries of a workspace
       description: >
-        Returns lightweight summaries (id, name, state, status) of the
-        workspace's sessions; workspaceId, createdAt, reportSize, and done are
-        not included. Ordering is ascending by `createdAt`; sessions with equal
+        Returns the workspace name and lightweight session summaries (id, name,
+        state, status); workspaceId, createdAt, reportSize, and done are not
+        included. Ordering is ascending by `createdAt`; sessions with equal
         timestamps have no guaranteed relative order.
         This endpoint does not verify that the workspace exists: an unknown but
         well-formed workspaceId, like a workspace with no sessions, returns 200
-        with an empty array and never 404. A malformed workspaceId answers 400
-        INVALID_REQUEST. Report content is available through the parser-info
-        endpoint.
+        with an empty `sessions` array and never 404. A malformed workspaceId
+        answers 400 INVALID_REQUEST. Report content is available through the
+        parser-info endpoint.
       responses:
         '200':
-          description: Session summaries
+          description: Workspace name and session summaries
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/SessionSummary'
+                type: object
+                required: [ sessions, workspaceName ]
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SessionSummary'
+                  workspaceName:
+                    type: string
+                    nullable: true
+                    description: >
+                      Name of the workspace; null only when the workspace is
+                      unknown (empty workspaces still carry their name).
               examples:
                 basic:
                   value:
-                    - id: 22222222-2222-2222-2222-222222222222
-                      name: hotspot.log
-                      state: DONE
-                      status: OK
-                    - id: 33333333-3333-3333-3333-333333333333
-                      name: retry-target.log
-                      state: FAILED
-                      status: ERROR
+                    workspaceName: my-workspace
+                    sessions:
+                      - id: 22222222-2222-2222-2222-222222222222
+                        name: hotspot.log
+                        state: DONE
+                        status: OK
+                      - id: 33333333-3333-3333-3333-333333333333
+                        name: retry-target.log
+                        state: FAILED
+                        status: ERROR
         '400':
           $ref: '#/components/responses/BadRequest'
         '500':
@@ -680,6 +692,143 @@ paths:
                   value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/methods:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string }
+    get:
+      operationId: getCompiledMethods
+      tags: [ Sessions ]
+      summary: Get the compiled-methods analysis of a session
+      description: >
+        Returns the compiled-methods section of the persisted report: aggregate
+        compilation statistics plus every method with at least one compilation
+        record (failed and unfinished attempts included). Counts describe
+        compilations unless the name says otherwise; `compiledMemberCount`
+        counts distinct methods with at least one emitted nmethod. All
+        timestamps inside the report are log-relative (JVM uptime seconds),
+        not wall-clock instants.
+        Lookup is scoped to the owning workspace, and both ids are matched
+        case-insensitively.
+        Answers 400 INVALID_REQUEST when either path id is malformed. Answers
+        404 SESSION_NOT_FOUND when the session does not exist or belongs to
+        another workspace. Answers 404 REPORT_READ_FAILED when the session
+        exists but is not DONE (PENDING, RUNNING, or FAILED), has no report
+        file on disk, or the readable report has no compiled-methods section
+        (reports written before this section existed). Answers 422
+        REPORT_READ_FAILED when a report file exists but cannot be read or
+        deserialized. Reports are opaque Java object files and are not
+        migrated: the only recovery for an unreadable report is to delete the
+        session and upload the log again.
+      responses:
+        '200':
+          description: >
+            The compiled-methods report. All counter fields are always
+            present (0 when empty); nullable fields are marked in the schema.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompiledMethodsReport'
+              examples:
+                basic:
+                  summary: One compiled method with one emitted compilation
+                  value:
+                    modelClassCount: 3
+                    rootPackageCount: 2
+                    memberCount: 8
+                    compiledMemberCount: 1
+                    compilationCount: 1
+                    emittedCount: 1
+                    unfinishedCount: 0
+                    failedCount: 0
+                    c1Count: 1
+                    c2Count: 0
+                    c2nCount: 0
+                    osrCount: 0
+                    nativeBytesKnown: 1234
+                    unknownNativeSizeCount: 0
+                    nmethodTagsInLog: 1
+                    droppedCompilations: 0
+                    codeCacheCompilationEvents: 1
+                    lifecycleSummary: 'invalidations=0 deopts=0 traps=0'
+                    methods:
+                      - memberSignature: com.example.Foo.bar
+                        classSignature: com.example.Foo
+                        memberName: bar
+                        returnTypeName: void
+                        paramTypeNames: [ 'int' ]
+                        constructor: false
+                        compiled: true
+                        hasClassBytecode: true
+                        missingClassDefinition: false
+                        compilations:
+                          - compileId: '42'
+                            compiler: c1
+                            compileKind: normal
+                            level: 3
+                            osrBci: null
+                            nativeSize: 1234
+                            codeSize: 567
+                            bytecodeSize: 89
+                            queuedSeconds: 1.5
+                            startSeconds: 1.6
+                            emitSeconds: 1.7
+                            durationSeconds: 0.1
+                            emitted: true
+                            finished: true
+                            success: true
+                            hotCount: null
+                            count: 10000
+                            backedgeCount: null
+                            iicount: null
+                            compilerThread: 'C1 CompilerThread'
+                            inline: { inlined: 1, failed: 0, calls: 2, maxParseDepth: 2, firstFailureReason: null, decisions: 1, display: '1/1', empty: false }
+                            lifecycle: { invalidationCount: 0, invalidatedSeconds: null, deoptReasons: [ ], trapReasons: [ ], lastTrapSeconds: null, untimedDeoptCount: 0, invalidatedAtLine: null, empty: true }
+                            failed: false
+                            osr: false
+                            c2n: false
+                            unfinished: false
+                        compilationCount: 1
+                        emittedCount: 1
+                        unknownNativeSizeCount: 0
+                        nativeBytesKnown: 1234
+                        firstEmitSeconds: 1.7
+                        lastEmitSeconds: 1.7
+                        emitted: true
+                    warnings: [ ]
+                    summary: 'classes=3 members=8 compiledMembers=1 compilations=1 emitted=1 unfinished=0 failed=0 c1=1 c2=0 c2n=0 osr=0 nativeBytes=1234 nativeSizeUnknown=0 nmethodTags=1 dropped=0'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: >
+            SESSION_NOT_FOUND when the session does not exist or belongs to
+            another workspace; REPORT_READ_FAILED when the session exists but
+            is not DONE, has no report file, or the readable report has no
+            compiled-methods section.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+                reportMissing:
+                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
+        '422':
+          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unreadable:
+                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/health:
     get:
       operationId: getHealth
@@ -1104,6 +1253,337 @@ components:
             configured classpath: ...'. Normal progress entries, not parsing
             problems. Empty when none; empty on reports written by an earlier
             application version.
+    CompiledMethodsReport:
+      type: object
+      description: >
+        Mirrors CompiledMethodsInfo. Counts describe compilation attempts
+        unless the name says otherwise; all counters are always present.
+        `lifecycleSummary` and `summary` are backend-formatted one-line
+        strings carrying the same information as the counters (display
+        convenience).
+      properties:
+        modelClassCount:
+          type: integer
+          description: Classes registered in the parser model (class metadata, not compilations).
+        rootPackageCount: { type: integer }
+        memberCount:
+          type: integer
+          description: Members seen in the model, compiled or not.
+        compiledMemberCount:
+          type: integer
+          description: Distinct methods with at least one emitted nmethod (at most methods.length).
+        compilationCount:
+          type: integer
+          description: Compilation attempts recorded for the listed methods.
+        emittedCount:
+          type: integer
+          description: Attempts that produced an nmethod.
+        unfinishedCount:
+          type: integer
+          description: Attempts with neither an nmethod nor a completion record.
+        failedCount:
+          type: integer
+          description: Attempts whose completion record says success=false.
+        c1Count: { type: integer }
+        c2Count: { type: integer }
+        c2nCount:
+          type: integer
+          description: Runtime stub compilations (compile_kind=c2n); compiler is null there.
+        osrCount:
+          type: integer
+          description: On-stack-replacement attempts (compile_kind=osr).
+        nativeBytesKnown:
+          type: integer
+          description: Sum of known native sizes; unknown sizes are excluded, not zeroed.
+        unknownNativeSizeCount:
+          type: integer
+          description: Compilations without an nmsize record (truncated log or c2n stub).
+        nmethodTagsInLog: { type: integer }
+        droppedCompilations:
+          type: integer
+          description: nmethod tags that did not land on a model method (class did not resolve).
+        codeCacheCompilationEvents: { type: integer }
+        lifecycleSummary: { type: string }
+        methods:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompiledMethod'
+        warnings:
+          type: array
+          items: { type: string }
+          description: Data-quality notes produced while building the report.
+        summary: { type: string }
+      required:
+        - modelClassCount
+        - rootPackageCount
+        - memberCount
+        - compiledMemberCount
+        - compilationCount
+        - emittedCount
+        - unfinishedCount
+        - failedCount
+        - c1Count
+        - c2Count
+        - c2nCount
+        - osrCount
+        - nativeBytesKnown
+        - unknownNativeSizeCount
+        - nmethodTagsInLog
+        - droppedCompilations
+        - codeCacheCompilationEvents
+        - lifecycleSummary
+        - methods
+        - warnings
+        - summary
+    CompiledMethod:
+      type: object
+      description: Mirrors CompiledMethodInfo; a single method with all of its compilation records.
+      properties:
+        memberSignature:
+          type: string
+          description: Fully qualified member name without parameter/return types.
+        classSignature:
+          type: string
+          nullable: true
+          description: Fully qualified declaring class; null for metadata-only members (hidden classes, generated lambdas).
+        memberName: { type: string }
+        returnTypeName:
+          type: string
+          nullable: true
+        paramTypeNames:
+          type: array
+          nullable: true
+          items: { type: string }
+        constructor: { type: boolean }
+        compiled:
+          type: boolean
+          description: JITWatch marked the member as compiled (has an nmethod in the model).
+        hasClassBytecode: { type: boolean }
+        missingClassDefinition: { type: boolean }
+        compilations:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompilationEntry'
+        compilationCount: { type: integer }
+        emittedCount:
+          type: integer
+          description: Emissions (nmethod installs) among the attempts.
+        unknownNativeSizeCount: { type: integer }
+        nativeBytesKnown: { type: integer }
+        firstEmitSeconds:
+          type: number
+          format: double
+          nullable: true
+          description: Log-relative timestamp (JVM uptime seconds) of the earliest emission; null when none emitted.
+        lastEmitSeconds:
+          type: number
+          format: double
+          nullable: true
+          description: Log-relative timestamp of the latest emission; null when none emitted.
+        emitted:
+          type: boolean
+          description: Always emittedCount > 0.
+      required:
+        - memberSignature
+        - classSignature
+        - memberName
+        - returnTypeName
+        - paramTypeNames
+        - constructor
+        - compiled
+        - hasClassBytecode
+        - missingClassDefinition
+        - compilations
+        - compilationCount
+        - emittedCount
+        - unknownNativeSizeCount
+        - nativeBytesKnown
+        - firstEmitSeconds
+        - lastEmitSeconds
+        - emitted
+    CompilationEntry:
+      type: object
+      description: >
+        Mirrors CompilationEntry; one compilation attempt for a method with
+        its inlining and lifecycle views. Nullable numeric fields are null
+        when the log does not carry the attribute - they are never zero-filled.
+      properties:
+        compileId: { type: string }
+        compiler:
+          type: string
+          nullable: true
+          description: "'c1' or 'c2'; null for failed attempts and c2n stubs."
+        compileKind:
+          type: string
+          description: "'normal', 'osr', or 'c2n'; 'normal' when the log carries no kind."
+        level:
+          type: integer
+          nullable: true
+          description: HotSpot tier (0-4); null when the log carries none.
+        osrBci:
+          type: integer
+          nullable: true
+          description: Bytecode index of the OSR entry point; null for non-OSR attempts.
+        nativeSize:
+          type: integer
+          nullable: true
+          description: Native size from the completion record (nmsize); null = unknown.
+        codeSize:
+          type: integer
+          nullable: true
+          description: Code size attribute of the nmethod tag; null when absent.
+        bytecodeSize:
+          type: integer
+          nullable: true
+        queuedSeconds:
+          type: number
+          format: double
+          nullable: true
+          description: Log-relative timestamp (JVM uptime seconds); null when the tag is absent.
+        startSeconds:
+          type: number
+          format: double
+          nullable: true
+        emitSeconds:
+          type: number
+          format: double
+          nullable: true
+        durationSeconds:
+          type: number
+          format: double
+          nullable: true
+          description: emitSeconds - startSeconds; null when either is missing.
+        emitted:
+          type: boolean
+          description: An nmethod was installed for this attempt.
+        finished:
+          type: boolean
+          description: A completion record (task_done) exists.
+        success:
+          type: boolean
+          nullable: true
+          description: Success flag of the completion record; null when no record exists.
+        hotCount:
+          type: integer
+          nullable: true
+          format: int64
+        count:
+          type: integer
+          nullable: true
+          format: int64
+        backedgeCount:
+          type: integer
+          nullable: true
+          format: int64
+        iicount:
+          type: integer
+          nullable: true
+          format: int64
+        compilerThread:
+          type: string
+          nullable: true
+        inline:
+          $ref: '#/components/schemas/InlineSummary'
+        lifecycle:
+          $ref: '#/components/schemas/LifecycleView'
+        failed:
+          type: boolean
+          description: Always success == false.
+        osr:
+          type: boolean
+          description: Always compileKind == 'osr'.
+        c2n:
+          type: boolean
+          description: Always compileKind == 'c2n'.
+        unfinished:
+          type: boolean
+          description: No nmethod and no completion record.
+      required:
+        - compileId
+        - compiler
+        - compileKind
+        - level
+        - osrBci
+        - nativeSize
+        - codeSize
+        - bytecodeSize
+        - queuedSeconds
+        - startSeconds
+        - emitSeconds
+        - durationSeconds
+        - emitted
+        - finished
+        - success
+        - hotCount
+        - count
+        - backedgeCount
+        - iicount
+        - compilerThread
+        - inline
+        - lifecycle
+        - failed
+        - osr
+        - c2n
+        - unfinished
+    InlineSummary:
+      type: object
+      description: Mirrors InlineSummary; inlining decisions recorded inside the attempt's parse tree.
+      properties:
+        inlined: { type: integer }
+        failed: { type: integer }
+        calls: { type: integer }
+        maxParseDepth: { type: integer }
+        firstFailureReason:
+          type: string
+          nullable: true
+          description: Reason attribute of the first inline_fail; null when none failed.
+        decisions:
+          type: integer
+          description: Always inlined + failed.
+        display:
+          type: string
+          description: Backend-formatted "inlined/decisions" ratio.
+        empty:
+          type: boolean
+          description: No inlining data at all (inlined, failed, and calls all 0).
+      required: [ inlined, failed, calls, maxParseDepth, firstFailureReason, decisions, display, empty ]
+    LifecycleView:
+      type: object
+      description: >
+        Mirrors LifecycleView; lifecycle events observed for this attempt's
+        compile id: invalidations (make_not_entrant), deoptimizations and
+        uncommon traps. Absence of events does not prove the code is still
+        active - the log may simply end first.
+      properties:
+        invalidationCount: { type: integer }
+        invalidatedSeconds:
+          type: number
+          format: double
+          nullable: true
+          description: Timestamp of the first invalidation; null when untimed or none.
+        deoptReasons:
+          type: array
+          items: { type: string }
+          description: Untimed deopts record the placeholder reason "unknown reason".
+        trapReasons:
+          type: array
+          items: { type: string }
+        lastTrapSeconds:
+          type: number
+          format: double
+          nullable: true
+          description: Timestamp of the latest timed trap; null when all traps were untimed or none occurred.
+        untimedDeoptCount:
+          type: integer
+          description: Deoptimizations without a stamp attribute.
+        invalidatedAtLine:
+          type: integer
+          nullable: true
+          description: Log line of the first invalidation; null when none or untimed.
+        empty:
+          type: boolean
+          description: No lifecycle events at all.
+      required: [ invalidationCount, invalidatedSeconds, deoptReasons, trapReasons, lastTrapSeconds, untimedDeoptCount, invalidatedAtLine, empty ]
     Error:
       type: object
       description: >

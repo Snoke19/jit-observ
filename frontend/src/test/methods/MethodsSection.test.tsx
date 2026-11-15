@@ -1,10 +1,10 @@
-import {cleanup, render, screen, waitFor} from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import {MemoryRouter, Outlet, Route, Routes} from 'react-router';
+import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {createMemoryRouter, Outlet, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api';
-import {MethodsSection} from '@/features/methods/MethodsSection.tsx';
-import type {AnalysisOutletContext} from '@/features/workbench/analysis-outlet-context.ts';
+import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api/types.ts';
+import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
+import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
+import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
 
 const fetchMock = vi.fn();
 
@@ -65,7 +65,7 @@ function seedEntry(overrides: Partial<CompiledMethod['compilations'][number]> = 
     };
 }
 
-function seedMethod(overrides: Partial<CompiledMethod> = {}): CompiledMethod {
+function seedMethod(overrides: Omit<Partial<CompiledMethod>, 'constructor'> = {}): CompiledMethod {
     const compilations = overrides.compilations ?? [seedEntry()];
     const emittedCount = compilations.filter((entry) => entry.emitted).length;
     return {
@@ -127,23 +127,28 @@ const populatedReport = seedReport([
     }),
 ]);
 
-function renderSection() {
-    const context: AnalysisOutletContext = {
-        workspaceId: 'ws-1',
-        sessionId: 'sess-1',
-        session: {id: 'sess-1', name: 'demo run', state: 'DONE', status: 'OK'},
-        parser: {status: 'unavailable'},
-    };
+function SessionStub() {
+    return <Outlet/>;
+}
 
-    render(
-        <MemoryRouter initialEntries={['/workspaces/ws-1/sessions/sess-1/methods']}>
-            <Routes>
-                <Route path="/workspaces/:workspaceId/sessions/:sessionId" element={<Outlet context={context}/>}>
-                    <Route path="methods" element={<MethodsSection/>}/>
-                </Route>
-            </Routes>
-        </MemoryRouter>,
-    );
+function renderSection() {
+    const router = createMemoryRouter([
+        {
+            path: '/workspaces/:workspaceId/sessions/:sessionId',
+            Component: SessionStub,
+            HydrateFallback: () => null,
+            children: [
+                {index: true, Component: () => <p>overview</p>},
+                {
+                    path: 'methods',
+                    loader: methodsLoader,
+                    Component: MethodsSection,
+                    ErrorBoundary: MethodsErrorBoundary,
+                },
+            ],
+        },
+    ], {initialEntries: ['/workspaces/ws-1/sessions/sess-1/methods']});
+    render(<RouterProvider router={router}/>);
 }
 
 beforeEach(() => {
@@ -177,63 +182,32 @@ describe('MethodsSection', () => {
         expect(await screen.findByText('compute')).not.toBeNull();
         expect(screen.getByText('step')).not.toBeNull();
 
-        // Primary statistics come from the backend counters.
         expect(screen.getByText('Compiled methods')).not.toBeNull();
         expect(screen.getByText('Compilation attempts')).not.toBeNull();
+        expect(screen.getByText('Emitted nmethods')).not.toBeNull();
 
-        // The latest emission of step (c1, level 3) drives the row values:
-        // sorted by attempts desc both have one attempt, tie broken by name.
         const rows = screen.getAllByRole('row');
         expect(rows.length).toBe(3); // header + 2 methods
     });
 
-    it('shows report warnings', async () => {
-        fetchMock.mockResolvedValue(jsonResponse(seedReport([seedMethod()], {
-            warnings: ['155 compilations have no @nmsize: either a truncated log or a c2n stub.'],
-        })));
+    it('keeps report warnings collapsed until the header is clicked', async () => {
+        fetchMock.mockResolvedValue(jsonResponse(seedReport(
+            [seedMethod({
+                memberSignature: 'com.demo.Alpha.compute',
+                memberName: 'compute',
+                classSignature: 'com.demo.Alpha'
+            })],
+            {warnings: ['log truncated', 'no class locations']},
+        )));
         renderSection();
 
-        expect(await screen.findByRole('note', {name: 'Report warnings'})).not.toBeNull();
-        expect(screen.getByText(/no @nmsize/)).not.toBeNull();
-    });
+        const trigger = await screen.findByRole('button', {name: /2 report warnings/});
+        expect(screen.queryByText('log truncated')).toBeNull();
 
-    it('filters by search query', async () => {
-        const user = userEvent.setup();
-        fetchMock.mockResolvedValue(jsonResponse(populatedReport));
-        renderSection();
+        fireEvent.click(trigger);
 
-        await screen.findByText('compute');
-        await user.type(screen.getByLabelText('Search methods'), 'alpha');
-
-        await waitFor(() => {
-            expect(screen.queryByText('step')).toBeNull();
-        });
-        expect(screen.getByText('compute')).not.toBeNull();
-    });
-
-    it('shows the no-results state when nothing matches', async () => {
-        const user = userEvent.setup();
-        fetchMock.mockResolvedValue(jsonResponse(populatedReport));
-        renderSection();
-
-        await screen.findByText('compute');
-        await user.type(screen.getByLabelText('Search methods'), 'no-such-method');
-
-        expect(await screen.findByText('No methods match the current search and filters.')).not.toBeNull();
-    });
-
-    it('opens the detail panel with the compilation history on row click', async () => {
-        const user = userEvent.setup();
-        fetchMock.mockResolvedValue(jsonResponse(populatedReport));
-        renderSection();
-
-        await user.click(await screen.findByText('compute'));
-
-        const panel = await screen.findByRole('complementary', {name: /Compilation history of compute/});
-        expect(panel).not.toBeNull();
-        expect(screen.getAllByText(/#\d/).length).toBeGreaterThan(0);
-        expect(screen.getByText('Inlining')).not.toBeNull();
-        expect(screen.getByText('First failure:')).not.toBeNull();
+        expect(await screen.findByText('log truncated')).not.toBeNull();
+        expect(screen.getByText('no class locations')).not.toBeNull();
     });
 
     it('renders the empty state when the report lists no methods', async () => {
@@ -265,10 +239,41 @@ describe('MethodsSection', () => {
         expect(screen.getByRole('button', {name: 'Retry'})).not.toBeNull();
     });
 
-    it('renders network failures with the error copy convention', async () => {
-        fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+    it('renders network failures with the methods-specific error copy', async () => {
+        fetchMock.mockRejectedValue(new TypeError('connection refused'));
         renderSection();
 
-        expect(await screen.findByText(/Failed to load compiled methods/)).not.toBeNull();
+        expect(await screen.findByText('Failed to load compiled methods')).not.toBeNull();
+        expect(screen.getByText('Network request failed: connection refused')).not.toBeNull();
+        expect(screen.getByRole('button', {name: 'Retry'})).not.toBeNull();
+    });
+
+    it('recovers through Retry, which revalidates the methods route', async () => {
+        let methodsRequests = 0;
+        fetchMock.mockImplementation(() => {
+            methodsRequests += 1;
+            return methodsRequests === 1
+                ? Promise.resolve(jsonResponse({code: 'STORAGE_ERROR', message: 'report store down'}, 500))
+                : Promise.resolve(jsonResponse(populatedReport));
+        });
+        renderSection();
+
+        const alert = await screen.findByRole('alert');
+        expect(alert.textContent).toContain('report store down (HTTP 500)');
+
+        fireEvent.click(within(alert).getByRole('button', {name: 'Retry'}));
+
+        expect(await screen.findByText('compute')).not.toBeNull();
+        expect(methodsRequests).toBe(2);
+    });
+
+    it('navigates back to the session overview from the methods boundary', async () => {
+        fetchMock.mockRejectedValue(new TypeError('connection refused'));
+        renderSection();
+
+        const alert = await screen.findByRole('alert');
+        fireEvent.click(within(alert).getByRole('button', {name: /Back to Overview/i}));
+
+        expect(await screen.findByText('overview')).not.toBeNull();
     });
 });

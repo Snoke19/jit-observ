@@ -1,7 +1,7 @@
-import type {SessionSummary} from '@/lib/api';
-import {formatApiRequestError} from '@/lib/api';
 import {ChartNoAxesCombined, FileText} from 'lucide-react';
 import DeleteDialog, {type DeleteResult, type RemovedDataItem} from "@/components/common/dialog/DeleteDialog.tsx";
+import type {SessionSummary} from "@/lib/api/types.ts";
+import {formatApiRequestError} from "@/lib/api/errors.ts";
 
 type DeleteSessionDialogProps = {
     open: boolean;

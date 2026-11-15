@@ -2,6 +2,7 @@ import type {ChangeEvent, ReactNode} from 'react';
 import {Search} from 'lucide-react';
 
 import {InputGroup, InputGroupAddon, InputGroupInput,} from '@/components/ui/input-group.tsx';
+import SpinnerIcon from '@/components/common/icons/SpinnerIcon.tsx';
 
 type FilterToolbarProps = {
     filterValue: string;
@@ -10,6 +11,7 @@ type FilterToolbarProps = {
     placeholder: string;
     countItems: number;
     action: ReactNode;
+    refreshing?: boolean;
 };
 
 export default function FilterToolbar({
@@ -19,6 +21,7 @@ export default function FilterToolbar({
                                           placeholder,
                                           countItems,
                                           action,
+                                          refreshing = false,
                                       }: FilterToolbarProps) {
     return (
         <div className="flex flex-wrap items-center justify-between gap-3 bg-muted/50 px-3 py-3">
@@ -33,7 +36,14 @@ export default function FilterToolbar({
                     <InputGroupAddon>
                         <Search/>
                     </InputGroupAddon>
-                    <InputGroupAddon align="inline-end">{`${countItems} results`}</InputGroupAddon>
+                    <InputGroupAddon align="inline-end">
+                        {refreshing && (
+                            <span role="status" aria-label="Refreshing list" className="flex items-center">
+                                <SpinnerIcon className="size-3.5"/>
+                            </span>
+                        )}
+                        {`${countItems} results`}
+                    </InputGroupAddon>
                 </InputGroup>
             </div>
             {action}

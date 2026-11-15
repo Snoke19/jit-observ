@@ -1,92 +1,12 @@
 import {describe, expect, it} from 'vitest';
-import type {CompilationEntry, CompiledMethod, CompiledMethodsReport} from '@/lib/api';
+import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api/types.ts';
 import {
-    availableLevels,
     compilerOf,
     deriveMethodSummaries,
     methodKey,
     summarizeMethod,
-} from '@/features/methods/method-summary.ts';
-
-let nextCompileId = 1;
-
-/** Minimal compilation entry with backend-computed convenience fields. */
-function seedEntry(overrides: Partial<CompilationEntry> = {}): CompilationEntry {
-    const compileId = String(nextCompileId++);
-    const base: CompilationEntry = {
-        compileId,
-        compiler: 'c2',
-        compileKind: 'normal',
-        level: 4,
-        osrBci: null,
-        nativeSize: 1024,
-        codeSize: 2048,
-        bytecodeSize: 100,
-        queuedSeconds: 1,
-        startSeconds: 1.5,
-        emitSeconds: 2,
-        durationSeconds: 0.5,
-        emitted: true,
-        finished: true,
-        success: true,
-        hotCount: null,
-        count: null,
-        backedgeCount: null,
-        iicount: null,
-        compilerThread: null,
-        inline: {
-            inlined: 0,
-            failed: 0,
-            calls: 0,
-            maxParseDepth: 0,
-            firstFailureReason: null,
-            decisions: 0,
-            display: '0/0',
-            empty: true
-        },
-        lifecycle: {
-            invalidationCount: 0,
-            invalidatedSeconds: null,
-            deoptReasons: [],
-            trapReasons: [],
-            lastTrapSeconds: null,
-            untimedDeoptCount: 0,
-            invalidatedAtLine: null,
-            empty: true
-        },
-        failed: false,
-        osr: false,
-        c2n: false,
-        unfinished: false,
-        ...overrides,
-    };
-    return base;
-}
-
-function seedMethod(compilations: CompilationEntry[], overrides: Partial<CompiledMethod> = {}): CompiledMethod {
-    const emittedCount = compilations.filter((entry) => entry.emitted).length;
-    const emitSeconds = compilations.map((entry) => entry.emitSeconds).filter((value): value is number => value !== null);
-    return {
-        memberSignature: 'com.demo.Test.run',
-        classSignature: 'com.demo.Test',
-        memberName: 'run',
-        returnTypeName: 'int',
-        paramTypeNames: ['long'],
-        constructor: false,
-        compiled: emittedCount > 0,
-        hasClassBytecode: true,
-        missingClassDefinition: false,
-        compilations,
-        compilationCount: compilations.length,
-        emittedCount,
-        unknownNativeSizeCount: compilations.filter((entry) => entry.nativeSize === null).length,
-        nativeBytesKnown: compilations.reduce((sum, entry) => sum + (entry.nativeSize ?? 0), 0),
-        firstEmitSeconds: emitSeconds.length > 0 ? Math.min(...emitSeconds) : null,
-        lastEmitSeconds: emitSeconds.length > 0 ? Math.max(...emitSeconds) : null,
-        emitted: emittedCount > 0,
-        ...overrides,
-    };
-}
+} from '@/features/workbench/methods/method-summary.ts';
+import {seedEntry, seedMethod} from './seeds.ts';
 
 function seedReport(methods: CompiledMethod[]): CompiledMethodsReport {
     return {
@@ -127,90 +47,77 @@ describe('compilerOf', () => {
 });
 
 describe('summarizeMethod', () => {
-    it('derives the summary from the latest emission, not the latest attempt', () => {
+    it('uses the compiler of the latest compilation as the last compilation state', () => {
         const summary = summarizeMethod(seedMethod([
-            seedEntry({compileId: '1', emitSeconds: 2, level: 4, nativeSize: 4096}),
-            seedEntry({compileId: '2', emitSeconds: 5, level: 3, nativeSize: 2048}),
+            seedEntry({compiler: 'c2', queuedSeconds: 1}),
+            seedEntry({compiler: 'c1', queuedSeconds: 5}),
         ]))!;
 
-        expect(summary.latestEmission?.compileId).toBe('2');
-        expect(summary.level).toBe(3);
-        expect(summary.nativeSize).toBe(2048);
-        expect(summary.lastEmitSeconds).toBe(5);
+        expect(summary.lastCompiler).toBe('c1');
     });
 
-    it('falls back to the latest attempt when nothing was emitted', () => {
+    it('ignores c2n stubs when picking the last compilation', () => {
+        const summary = summarizeMethod(seedMethod([
+            seedEntry({compiler: 'c1', queuedSeconds: 2}),
+            // Stubs arrive later and carry a compiler tag, but are not compilations.
+            seedEntry({compiler: 'c1', compileKind: 'c2n', c2n: true, queuedSeconds: 9}),
+        ]))!;
+
+        expect(summary.lastCompiler).toBe('c1');
+    });
+
+    it('falls back to a stub when the method was never compiled', () => {
+        const summary = summarizeMethod(seedMethod([
+            seedEntry({compiler: 'c1', compileKind: 'c2n', c2n: true}),
+        ]))!;
+
+        expect(summary.lastCompiler).toBe('c2n');
+    });
+
+    it('aggregates compilations, compiler counts, deopts and executions', () => {
         const summary = summarizeMethod(seedMethod([
             seedEntry({
-                compileId: '1',
-                emitted: false,
-                emitSeconds: null,
-                success: false,
-                failed: true,
-                nativeSize: null,
-                queuedSeconds: 3
+                compiler: 'c1',
+                iicount: 100,
+                lifecycle: {...seedEntry().lifecycle, deoptReasons: ['constraint', 'unstable'], empty: false},
             }),
+            seedEntry({compiler: 'c2', iicount: 500}),
+            seedEntry({compiler: 'c1', iicount: null}),
         ]))!;
 
-        expect(summary.latestEmission).toBeNull();
-        expect(summary.nativeSize).toBeNull();
-        expect(summary.lastEmitSeconds).toBeNull();
-        expect(summary.status).toBe('failed');
-        expect(summary.level).toBe(4);
+        expect(summary.compilations).toBe(3);
+        expect(summary.c1Count).toBe(2);
+        expect(summary.c2Count).toBe(1);
+        // One entry per recorded deoptimization event, summed over all attempts.
+        expect(summary.deoptCount).toBe(2);
+        // Executions use the invocation count (iicount) of the latest attempt
+        // that recorded one — not the attempt count.
+        expect(summary.executions).toBe(500);
     });
 
-    it('prefers failed status for methods with no emission', () => {
-        const failedOnly = summarizeMethod(seedMethod([
-            seedEntry({emitted: false, emitSeconds: null, success: false, failed: true, nativeSize: null}),
+    it('does not count c2n stubs as C1/C2 compilations', () => {
+        const summary = summarizeMethod(seedMethod([
+            seedEntry({compiler: 'c1'}),
+            seedEntry({compiler: 'c1', compileKind: 'c2n', c2n: true}),
         ]))!;
-        expect(failedOnly.status).toBe('failed');
 
-        const unfinishedOnly = summarizeMethod(seedMethod([
-            seedEntry({
-                emitted: false,
-                finished: false,
-                emitSeconds: null,
-                success: null,
-                failed: false,
-                unfinished: true,
-                nativeSize: null
-            }),
-        ]))!;
-        expect(unfinishedOnly.status).toBe('unfinished');
-
-        const neither = summarizeMethod(seedMethod([
-            seedEntry({
-                emitted: false,
-                finished: true,
-                success: null,
-                failed: false,
-                nativeSize: null,
-                emitSeconds: null
-            }),
-        ]))!;
-        expect(neither.status).toBe('not-emitted');
+        expect(summary.compilations).toBe(2);
+        expect(summary.c1Count).toBe(1);
+        expect(summary.c2Count).toBe(0);
     });
 
-    it('marks invalidated and deoptimized emissions by their lifecycle', () => {
-        const invalidated = summarizeMethod(seedMethod([
-            seedEntry({
-                lifecycle: {
-                    ...seedEntry().lifecycle,
-                    invalidationCount: 1,
-                    invalidatedSeconds: 9,
-                    empty: false
-                }
-            }),
-        ]))!;
-        expect(invalidated.status).toBe('invalidated');
+    it('leaves executions unavailable when no attempt recorded an invocation count', () => {
+        const summary = summarizeMethod(seedMethod([seedEntry({iicount: null})]))!;
+        expect(summary.executions).toBeNull();
+    });
 
-        const deoptimized = summarizeMethod(seedMethod([
-            seedEntry({lifecycle: {...seedEntry().lifecycle, deoptReasons: ['constraint'], empty: false}}),
+    it('takes executions from the newest attempt even when records are out of order', () => {
+        const summary = summarizeMethod(seedMethod([
+            seedEntry({iicount: 500, queuedSeconds: 5}),
+            seedEntry({iicount: 100, queuedSeconds: 1}),
         ]))!;
-        expect(deoptimized.status).toBe('deoptimized');
 
-        const clean = summarizeMethod(seedMethod([seedEntry()]))!;
-        expect(clean.status).toBe('emitted');
+        expect(summary.executions).toBe(500);
     });
 
     it('flags OSR when any attempt was an on-stack replacement', () => {
@@ -224,14 +131,6 @@ describe('summarizeMethod', () => {
     it('returns null for methods without compilations', () => {
         expect(summarizeMethod(seedMethod([]))).toBeNull();
     });
-
-    it('picks the latest emission by emitSeconds even when records are out of order', () => {
-        const summary = summarizeMethod(seedMethod([
-            seedEntry({compileId: '9', emitSeconds: 7}),
-            seedEntry({compileId: '4', emitSeconds: 3}),
-        ]))!;
-        expect(summary.latestEmission?.compileId).toBe('9');
-    });
 });
 
 describe('deriveMethodSummaries', () => {
@@ -244,17 +143,6 @@ describe('deriveMethodSummaries', () => {
 
         const summaries = deriveMethodSummaries(report);
         expect(summaries.map((summary) => summary.method.memberSignature)).toEqual(['a.A.m', 'b.B.n']);
-    });
-});
-
-describe('availableLevels', () => {
-    it('collects distinct levels ascending and drops unknowns', () => {
-        const summaries = [
-            summarizeMethod(seedMethod([seedEntry({level: 3})]))!,
-            summarizeMethod(seedMethod([seedEntry({level: null})]))!,
-            summarizeMethod(seedMethod([seedEntry({level: 1})]))!,
-        ];
-        expect(availableLevels(summaries)).toEqual([1, 3]);
     });
 });
 

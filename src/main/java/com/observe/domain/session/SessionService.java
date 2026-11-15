@@ -6,6 +6,7 @@ import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
 import com.observe.domain.analysis.parser.ParseConfiguration;
+import com.observe.domain.session.dto.SessionListResponse;
 import com.observe.domain.session.dto.SessionParseInfo;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.dto.SessionSummaryResponse;
@@ -14,6 +15,8 @@ import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
+import com.observe.domain.workspace.model.Workspace;
+import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.exception.*;
 import com.observe.shared.persistence.PersistenceConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -33,13 +36,16 @@ public class SessionService {
     private final ReportSerializer reportSerializer;
     private final SessionFileStore sessionFileStore;
     private final SessionRepository sessionRepository;
+    private final WorkspaceRepository workspaceRepository;
 
     public SessionService(ReportSerializer reportSerializer,
                           SessionRepository sessionRepository,
-                          SessionFileStore sessionFileStore) {
+                          SessionFileStore sessionFileStore,
+                          WorkspaceRepository workspaceRepository) {
         this.reportSerializer = Objects.requireNonNull(reportSerializer, "reportSerializer");
         this.sessionFileStore = Objects.requireNonNull(sessionFileStore, "sessionFileStore");
         this.sessionRepository = Objects.requireNonNull(sessionRepository, "sessionRepository");
+        this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
     }
 
     public static Path temporaryUploadDirectory() {
@@ -106,13 +112,19 @@ public class SessionService {
         }
     }
 
-    public List<SessionSummaryResponse> findSummariesByWorkspaceId(String workspaceId) {
+    public SessionListResponse findSummariesByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         String id = workspaceId.toLowerCase(Locale.ROOT);
 
-        return sessionRepository.findByWorkspaceId(id).stream()
+        List<SessionSummaryResponse> sessionSummaries = sessionRepository.findByWorkspaceId(id).stream()
             .map(SessionSummaryResponse::new)
             .toList();
+
+        String workspaceName = workspaceRepository.findById(id)
+            .map(Workspace::name)
+            .orElse(null);
+
+        return new SessionListResponse(sessionSummaries, workspaceName);
     }
 
     public SessionParseInfo findReportParserInfo(String workspaceId, String sessionId) {
@@ -120,13 +132,20 @@ public class SessionService {
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
         ParserInfo parserInfo = findAnalysisReport(session, sessionId).getParserInfo();
+        if (parserInfo == null) {
+            throw new ReportFileNotFoundException(sessionId);
+        }
         return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
     }
 
     public CompiledMethodsInfo findReportMethods(String workspaceId, String sessionId) {
         Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
 
-        return findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
+        CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
+        if (compiledMethodsInfo == null) {
+            throw new ReportFileNotFoundException(sessionId);
+        }
+        return compiledMethodsInfo;
     }
 
     public AnalysisReport findAnalysisReport(Session session, String sessionId) {

@@ -1,15 +1,11 @@
-import {apiFetch, isSession, isSessionParseInfo, isSessionSummaryArray} from './client';
-import type {Session, SessionParseInfo, SessionSummary, SessionUploadConfig} from './types';
+import {apiFetch, isSession, isSessionListResponse, isSessionParseInfo} from './client';
+import type {Session, SessionListResponse, SessionParseInfo, SessionUploadConfig} from './types';
 
-/**
- * Session summaries of a workspace, ascending by createdAt. Unknown but
- * well-formed workspace ids answer 200 with an empty list, never 404.
- */
-export function listSessions(workspaceId: string, signal?: AbortSignal,): Promise<SessionSummary[]> {
-    return apiFetch<SessionSummary[]>(
-        `/api/workspaces/${workspaceId}/sessions`,
-        {signal, validate: isSessionSummaryArray},
-    );
+export function listSessions(workspaceId: string, signal?: AbortSignal,): Promise<SessionListResponse> {
+    return apiFetch<SessionListResponse>(`/api/workspaces/${workspaceId}/sessions`, {
+        signal,
+        validate: isSessionListResponse,
+    });
 }
 
 /**
@@ -75,7 +71,7 @@ function appendUploadConfig(form: FormData, config: SessionUploadConfig = {}): v
 }
 
 /** Deletes the session and its persisted report files. 204 on success. */
-export function deleteSession(workspaceId: string, sessionId: string,): Promise<void> {
+export function deleteSessionRequest(workspaceId: string, sessionId: string,): Promise<void> {
     return apiFetch<void>(
         `/api/workspaces/${workspaceId}/sessions/${sessionId}`,
         {method: 'DELETE'},

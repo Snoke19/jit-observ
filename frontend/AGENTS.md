@@ -16,31 +16,95 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
 
 ## Architecture
 
-- React Router: `BrowserRouter` in `src/main.tsx`, providers in `src/app/App.tsx`, the route tree in
-  `src/app/routes.tsx`. `RootLayout` (`src/app/layout/`) is the permanent thin frame — `Topbar` + `<Outlet/>`
-  in an `h-dvh` column; it does not scroll or pad. Ordinary pages opt into scroll/padding with `PageContainer`;
-  full-height views (the session workbench) manage their own layout. Routes: `/` redirects to `/workspaces`,
-  `/workspaces` renders the list, `/workspaces/:workspaceId/sessions` the sessions page,
-  `/workspaces/:workspaceId/sessions/:sessionId` the session workbench, bare `/workspaces/:workspaceId`
-  and `*` render the not-found page.
+- React Router runs in **Data Mode**: `src/main.tsx` mounts `RouterProvider`
+  with a router created over `appRoutes()` from `src/app/router.tsx`;
+  `src/app/App.tsx` is the root route element (global
+  `Toaster` provider) and `RootLayout` (`src/app/layout/`) is the permanent
+  thin frame — `Topbar` + `<Outlet/>` in an `h-dvh` column; it does not scroll
+  or pad. Ordinary pages opt into scroll/padding with `PageContainer`;
+  full-height views (the session workbench) manage their own layout. Routes:
+  `/` redirects to `/workspaces` (index `redirect` loader), `/workspaces`
+  loads the workspace collection with its own loader (fresh on every entry),
+  `/workspaces/:workspaceId/sessions` is the workspace layout whose
+  `sessionsLoader` loads the session list and resolves the URL workspace from
+  the same response's `workspaceName` in one request, and
+  `/workspaces/:workspaceId/sessions/:sessionId` the session workbench (route
+  id `session`, data via `sessionLoader` in
+  `features/workbench/overview/sessionLoader.ts`, errors via `SessionWorkbenchErrorBoundary`
+  retrying with `useRevalidator`) with the `methods` child route loading its
+  report through `methodsLoader` and errors via `MethodsErrorBoundary`; bare
+  `/workspaces/:workspaceId` and `*`
+  render the not-found page. The root route also carries the root
+  `ErrorBoundary` (`RootErrorBoundary`) and `HydrateFallback` (`RootFallback`)
+  shown while deep-link loaders are pending.
 - `src/lib/api/` is the only network layer. `apiFetch` prefixes `VITE_API_BASE_URL` (default `http://localhost:8080`),
   JSON-encodes plain-object bodies, resolves `undefined` for 204, and throws `ApiError` with `code` + `status`. Branch
   on `ApiError.code` (union in `api/types.ts`), never on `message`.
-- Workspaces come from the API. `WorkspacesProvider` (a pathless route layout) owns the workspace collection and
-  the per-workspace session cache; consume it with `useWorkspaces()` from `workspaces-context.ts` (context/hook
-  live in `.ts` files so component files only export components). `WorkspaceTable` stays controlled (`workspaces`,
-  `onWorkspacesChange`, `loading`, `loadError`, `onRetry`). `WorkspaceLayout` resolves the URL
-  `workspaceId` from the collection (unknown id → not-found panel), renders the breadcrumb bar, and passes the
-  workspace + an `onSessionLoaded` callback to nested routes via outlet context (`useWorkspaceOutletContext()`); the
-  workbench reports its loaded session through it for the breadcrumb.
-- Sessions come only from the backend via `listSessions`. `SessionsPage` renders the controlled `SessionTable`
-  (`sessions`, `onSessionsChange`) backed by the provider cache. `SessionTable` owns session-list behavior (load/retry
-  via `useSessionLoader`, filter, status states, create/upload/delete dialogs, toasts).
-  The workbench (`features/workbench/SessionWorkbench.tsx`) fetches only `getParserInfo` via
-  `useSessionWorkbench` (plain state, no JSX) — the response is a `SessionParseInfo` wrapping the report
-  with session metadata (id, name, state, status), so no session-list request is ever made and unknown
-  sessions surface as parser-info `SESSION_NOT_FOUND`; it renders views from `features/workbench/views/`;
-  the API exposes no raw log contents. Workspace load failure uses the same error-panel pattern.
+- All initial page data comes from React Router loaders; components read it
+  with `useLoaderData`/`useRouteLoaderData`. There is no client-side cache:
+  page entries refetch their loaders, mutations revalidate (`useRevalidator().revalidate()`); a layout route already
+  matched with
+  unchanged params reuses its loader data (e.g. the session list is loaded
+  once per workspace visit and reused when returning from the workbench), and
+  router initialization happens in `main.tsx`/tests — never at module scope (a module-level `createBrowserRouter` starts
+  loading routes at import time).
+  - Workspace collection: the `/workspaces` route loader (`features/workspaces/workspacesLoader.ts`) fetches fresh on
+    every entry;
+    a failure propagates to the route's `WorkspacesErrorBoundary` (Retry
+    revalidates; there is no Back action — the list page is the feature
+    root). The collection is only fetched by the list page — nested routes
+    never call it.
+  - `WorkspaceTable` receives successfully loaded workspaces and a
+    `refreshing` flag: background revalidation keeps the current rows
+    visible and shows a refresh indicator, while loader failures never reach
+    it. Navigation to a workspace is a semantic link on the row's workspace
+    name (`WorkspaceTableRow`); its dialogs show request errors and mutations
+    revalidate.
+  - Breadcrumbs are route-driven: every route that appears in the trail
+    defines `handle.breadcrumb` (`{label, to?}`) in `src/app/router.tsx`, and
+    `RouteBreadcrumb` (`src/app/layout/RouteBreadcrumb.tsx`, rendered by
+    `RootLayout`) reads them with `useMatches()`. A function `label` gets the
+    matched route's loader data (and returns null to drop the crumb); `to` is
+    a route pattern resolved with `generatePath` and becomes a link only for
+    ancestors. `/workspaces` (`WORKSPACES`), the workspace (name + id), the
+    session (its name), and `methods` (`Compiled Methods`) carry metadata;
+    index routes, `*` and error-only routes do not.
+  - Sessions: the layout route's `sessionsLoader`
+    (`features/sessions/sessionsLoader.ts`) loads the session list of the URL
+    workspace — no workspace-collection request — and resolves the workspace
+    from the same response's `workspaceName`; the index route reads that data
+    via `useRouteLoaderData` (no loader of its own, so returning to the list
+    from the workbench reuses it). `workspaceName` is null only for unknown
+    workspaces; only an
+    explicit `WORKSPACE_NOT_FOUND` code (or that null) throws
+    `WorkspaceNotFoundError` — malformed ids and server/network failures stay
+    retryable `ApiError`s. A list body the frontend
+    cannot read stays a retryable error instead.
+    Failures throw into
+    the sessions feature`s `SessionErrorBoundary` (Retry revalidates, Back goes to
+    /workspaces). `SessionsPage` renders the controlled `SessionTable`
+    (`sessions`, `refreshing`); `SessionTable` owns filter, status states,
+    create/upload/delete dialogs and toasts — no data fetching.
+  - The workbench (`features/workbench/overview/SessionWorkbench.tsx`) reads
+    its session metadata and parser report from the `session` route loader
+    (`features/workbench/overview/sessionLoader.ts`), which fetches only
+    `getParserInfo` — the response is a `SessionParseInfo` wrapping the report
+    with session metadata (id, name, state, status), so unknown sessions
+    surface as `SESSION_NOT_FOUND` in the route error boundary; a
+    `REPORT_READ_FAILED` answer becomes the unavailable-report state, not a
+    route error. Its workspace breadcrumb name comes from the layout's one
+    session-list request, paid on deep links (the whole payload, because the
+    API has no single-workspace GET); in-app navigation into a session reuses
+    the layout's loader data.
+  - Compiled methods: the `methods` child route runs `methodsLoader`
+    (`features/workbench/methods/methodsLoader.ts`) when entered; the report
+    is not fetched when opening the workbench overview. `REPORT_READ_FAILED`
+    becomes the in-section unavailable panel (retry revalidates); other
+    failures throw into `MethodsErrorBoundary` (retry revalidates, back goes
+    to the overview). Filtering/sorting stay
+    client-side in `useMethodsQuery`.
+  - `request.signal` is passed into every loader API call, so React Router
+    aborts interrupted navigations.
 - Folder structure: `src/app/` (root, routes, layout, pages), `src/features/{workspaces,sessions,workbench}/`
   (feature code; hooks in each feature's `hooks/`), `src/components/ui/` (**stock shadcn primitives only** —
   safe for `shadcn add` to overwrite), `src/components/common/` (hand-written composites), `src/lib/` (API,
@@ -95,5 +159,8 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
 - While a Base UI modal is open it marks outside content `aria-hidden`, so Testing Library role queries cannot see the
   toast. Close the dialog before querying the toast's Retry.
 - The sessions page expects its parent to own session state, so tests drive it through a small stateful wrapper.
-- Route tests render `App` inside `MemoryRouter` with an explicit `initialEntries` path; `src/test/routing.test.tsx`
-  covers redirects, direct URL entry, breadcrumb/back/forward navigation, invalid workspaces and the shared shell.
+- Route tests build the app tree with `createMemoryRouter(appRoutes())` (plus a
+  test-only probe layout with location/history buttons) and render
+  `<RouterProvider router={router}/>`; `src/test/routing.test.tsx`
+  covers redirects, loaders, direct URL entry, breadcrumb/back/forward
+  navigation, invalid workspaces, route error boundaries and the shared shell.

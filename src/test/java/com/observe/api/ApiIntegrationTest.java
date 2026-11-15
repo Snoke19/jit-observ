@@ -242,9 +242,12 @@ class ApiIntegrationTest {
     private static JsonNode listSessions(String workspaceId) throws Exception {
         HttpResponse<String> response = get("/workspaces/" + workspaceId + "/sessions");
         assertThat(response.statusCode()).isEqualTo(200);
-        JsonNode sessions = jsonBody(response);
-        assertThat(sessions.isArray()).isTrue();
-        return sessions;
+
+        JsonNode body = jsonBody(response);
+        assertThat(body.has("sessions")).isTrue();
+        assertThat(body.has("workspaceName")).isTrue();
+
+        return body.get("sessions");
     }
 
     @Test
@@ -376,29 +379,44 @@ class ApiIntegrationTest {
     @Test
     @DisplayName("session lifecycle over HTTP")
     void test_session_lifecycle() throws Exception {
-        String workspaceId = createWorkspace("lifecycle-" + UUID.randomUUID());
+        String workspaceName = "lifecycle-" + UUID.randomUUID();
+        String workspaceId = createWorkspace(workspaceName);
         String sessionId = createSessionAndUpload(workspaceId, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "lifecycle.log", "test");
 
         JsonNode listed = listSessions(workspaceId);
         assertThat(listed.size()).isEqualTo(1);
         assertThat(listed.get(0).get("id").asText()).isEqualTo(sessionId);
         assertThat(listed.get(0).get("state").asText()).isEqualTo("DONE");
+        assertThat(jsonBody(get("/workspaces/" + workspaceId + "/sessions")).get("workspaceName").asText()).isEqualTo(workspaceName);
 
         HttpResponse<String> deleted = delete("/workspaces/" + workspaceId + "/sessions/" + sessionId);
         assertThat(deleted.statusCode()).isEqualTo(204);
 
-        assertThat(listSessions(workspaceId)).isEmpty();
+        // The now-empty workspace still reports its name (never null when it exists).
+        JsonNode emptied = jsonBody(get("/workspaces/" + workspaceId + "/sessions"));
+        assertThat(emptied.get("sessions").isArray()).isTrue();
+        assertThat(emptied.get("sessions").size()).isZero();
+        assertThat(emptied.get("workspaceName").asText()).isEqualTo(workspaceName);
         assertError(get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info"), 404, "SESSION_NOT_FOUND");
     }
 
     @Test
     @DisplayName("cross-workspace session access returns 404")
     void test_wrong_workspace_returns_404() throws Exception {
+        String workspaceBName = "ws-b-" + UUID.randomUUID();
         String workspaceA = createWorkspace("ws-a-" + UUID.randomUUID());
-        String workspaceB = createWorkspace("ws-b-" + UUID.randomUUID());
+        String workspaceB = createWorkspace(workspaceBName);
         String sessionId = createSessionAndUpload(workspaceA, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "x.log", "test");
 
-        assertThat(listSessions(workspaceB)).isEmpty();
+        JsonNode emptyKnown = jsonBody(get("/workspaces/" + workspaceB + "/sessions"));
+        assertThat(emptyKnown.get("workspaceName").isNull()).isFalse();
+        assertThat(emptyKnown.get("workspaceName").asText()).isEqualTo(workspaceBName);
+        assertThat(emptyKnown.get("sessions").size()).isZero();
+
+        JsonNode unknown = jsonBody(get("/workspaces/" + UUID.randomUUID() + "/sessions"));
+        assertThat(unknown.get("workspaceName").isNull()).isTrue();
+        assertThat(unknown.get("sessions").size()).isZero();
+
         assertError(delete("/workspaces/" + workspaceB + "/sessions/" + sessionId), 404, "SESSION_NOT_FOUND");
         assertError(get("/workspaces/" + workspaceB + "/sessions/" + sessionId + "/parser-info"), 404, "SESSION_NOT_FOUND");
 

@@ -82,6 +82,7 @@ class SessionServiceOwnershipTest {
         int reads;
         boolean failWritesWithRuntimeException;
         boolean failWritesWithIOException;
+        AnalysisReport nextRead;
 
         @Override
         public void write(AnalysisReport report, OutputStream out) throws IOException {
@@ -98,6 +99,9 @@ class SessionServiceOwnershipTest {
         @Override
         public AnalysisReport read(InputStream in) {
             reads++;
+            if (nextRead != null) {
+                return nextRead;
+            }
             return AnalysisReport.builder()
                 .parserInfo(new ParserInfo())
                 .build();
@@ -129,7 +133,8 @@ class SessionServiceOwnershipTest {
         service = new SessionService(
             serializer,
             sessions,
-            store
+            store,
+            workspaces
         );
 
         workspaceA = saveWorkspace("workspace-a");
@@ -176,6 +181,22 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
+    @DisplayName("parser-info and methods of a DONE session whose report has no sections answer REPORT_READ_FAILED")
+    void test_done_session_without_report_sections_answers_report_read_failed() {
+        SessionResponse created = service.createAndUpload(
+            workspaceA, null, new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()
+        );
+        assertThat(created.state()).isEqualTo("DONE");
+
+        serializer.nextRead = new AnalysisReport(null, null);
+
+        assertThatThrownBy(() -> service.findReportParserInfo(workspaceA, created.id()))
+            .isInstanceOf(ReportFileNotFoundException.class);
+        assertThatThrownBy(() -> service.findReportMethods(workspaceA, created.id()))
+            .isInstanceOf(ReportFileNotFoundException.class);
+    }
+
+    @Test
     @DisplayName("session operations accept uppercase workspace and session UUIDs")
     void accepts_uppercase_uuids() {
         String upperWorkspaceId = workspaceA.toUpperCase(Locale.ROOT);
@@ -185,7 +206,7 @@ class SessionServiceOwnershipTest {
 
         assertThat(created.workspaceId()).isEqualTo(workspaceA);
         assertThat(service.find(upperSessionId, upperWorkspaceId)).isPresent();
-        assertThat(service.findSummariesByWorkspaceId(upperWorkspaceId))
+        assertThat(service.findSummariesByWorkspaceId(upperWorkspaceId).sessions())
             .extracting(SessionSummaryResponse::id)
             .contains(sessionId);
 
@@ -228,7 +249,7 @@ class SessionServiceOwnershipTest {
         try (var entries = Files.list(store.root())) {
             assertThat(entries.filter(Files::isDirectory).count()).isZero();
         }
-        assertThat(service.findSummariesByWorkspaceId(workspaceA)).isEmpty();
+        assertThat(service.findSummariesByWorkspaceId(workspaceA).sessions()).isEmpty();
     }
 
     @Test
@@ -439,6 +460,7 @@ class SessionServiceOwnershipTest {
 
         List<Session> rows = sessions.findByWorkspaceId(workspaceA);
         assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).getWorkspaceId()).isEqualTo(workspaceA);
         assertThat(rows.get(0).getState()).isEqualTo(Session.State.FAILED);
         assertThat(rows.get(0).getStatus()).isEqualTo(Session.Status.ERROR);
     }

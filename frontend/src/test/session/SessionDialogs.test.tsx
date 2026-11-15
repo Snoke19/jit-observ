@@ -1,7 +1,7 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {useState} from 'react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type {SessionSummary} from '@/lib/api';
+import type {SessionSummary} from '@/lib/api/types.ts';
 import type {CreateSessionValues} from '../../features/sessions/dialog/CreateSessionDialog.tsx';
 import CreateSessionDialog from '../../features/sessions/dialog/CreateSessionDialog.tsx';
 import DeleteSessionDialog from '../../features/sessions/dialog/DeleteSessionDialog.tsx';

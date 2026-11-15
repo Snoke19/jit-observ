@@ -1,14 +1,11 @@
-import {useSessionLoader} from '@/features/sessions/hooks/useSessionLoader.ts';
-import {useSessionFilter} from '@/features/sessions/hooks/useSessionFilter.ts';
-import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.tsx';
-import {useSessionDialog} from '@/features/sessions/hooks/useSessionDialog.ts';
-import {useSessionStatus} from '@/features/sessions/hooks/useSessionStatus.ts';
-import {ChartNoAxesCombined} from 'lucide-react';
-import {useNavigate} from 'react-router';
+import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.ts';
+import {ChartNoAxesCombined, FilterX, Plus} from 'lucide-react';
 import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty.tsx';
 import {Table, TableBody, TableHead, TableHeader, TableRow} from '@/components/ui/table.tsx';
-import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
+import {StatusPanel} from '@/components/common/status-panel/StatusPanel.tsx';
+import {Button} from '@/components/ui/button.tsx';
 import {TableCard} from '@/components/common/table/TableCard.tsx';
+import FilterToolbar from '@/components/common/toolbar/FilterToolbar.tsx';
 import {
     dataTableBodyClassName,
     dataTableClassName,
@@ -17,57 +14,67 @@ import {
 import CreateSessionDialog from './dialog/CreateSessionDialog.tsx';
 import DeleteSessionDialog from './dialog/DeleteSessionDialog.tsx';
 import SessionTableRow from './SessionTableRow.tsx';
-import SessionToolbar from './SessionToolbar.tsx';
-import type {SessionSummary} from '@/lib/api';
-
-export type SessionUpdater = | SessionSummary[] | ((previous: SessionSummary[]) => SessionSummary[]);
+import {useDisclosure} from '@/hooks/useDisclosure.ts';
+import {useItemDialog} from '@/hooks/useItemDialog.ts';
+import {useFilter} from '@/hooks/useFilter.ts';
+import type {SessionSummary} from '@/lib/api/types.ts';
 
 type SessionTableProps = {
     workspaceId: string;
     sessions: SessionSummary[];
-    onSessionsChange: (updater: SessionUpdater) => void;
-    onOpenSession: (session: SessionSummary) => void;
+    refreshing?: boolean;
 };
 
-export default function SessionTable({workspaceId, sessions, onSessionsChange, onOpenSession}: SessionTableProps) {
-    const navigate = useNavigate();
-    const {loading, loadError, reload} = useSessionLoader(workspaceId, onSessionsChange);
-    const {filterQuery, setFilterQuery, visibleSessions} = useSessionFilter(sessions);
-    const countSessions = visibleSessions.length;
-    const {status, showTable} = useSessionStatus({
-        loadError, loading, isEmpty: sessions.length === 0, countSessions, onRetry: reload
-    });
-    const dialog = useSessionDialog();
-    const {handleCreateSubmit, handleDeleteConfirm} = useSessionActions({
-        workspaceId, onSessionsChange, reload
-    });
+export default function SessionTable({workspaceId, sessions, refreshing = false}: SessionTableProps) {
+    const createDialog = useDisclosure();
+    const deleteDialog = useItemDialog<SessionSummary>();
+
+    const {filterQuery, setFilterQuery, visibleItems} = useFilter(sessions, (session: SessionSummary) => session.name);
+    const {createSession, deleteSession} = useSessionActions({workspaceId});
+
+    const countSessions = visibleItems.length;
+    const hasSessions = sessions.length > 0;
+    const showTable = hasSessions && countSessions > 0;
 
     return (
         <>
             <TableCard>
-                <SessionToolbar
+                <FilterToolbar
                     filterValue={filterQuery}
                     onFilterChange={setFilterQuery}
-                    countSessions={status.state === 'ready' ? countSessions : 0}
-                    onCreateSession={dialog.openCreate}
-                />
-                <ListStatus
-                    status={status}
-                    onBack={() => navigate('/workspaces')}
-                    emptyContent={
-                        <Empty>
-                            <EmptyHeader>
-                                <EmptyMedia variant="icon">
-                                    <ChartNoAxesCombined/>
-                                </EmptyMedia>
-                                <EmptyTitle>No sessions yet</EmptyTitle>
-                            </EmptyHeader>
-                        </Empty>
-                    }
-                    noResultsContent={
-                        <div role="status" className="p-6 text-center text-muted-foreground">No sessions found.</div>
+                    filterLabel="Filter sessions"
+                    placeholder="Filter sessions..."
+                    countItems={showTable ? countSessions : 0}
+                    refreshing={refreshing}
+                    action={
+                        <Button onClick={createDialog.open}>
+                            <Plus data-icon="inline-start"/> New Session
+                        </Button>
                     }
                 />
+                {!hasSessions && (
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <ChartNoAxesCombined/>
+                            </EmptyMedia>
+                            <EmptyTitle>No sessions yet</EmptyTitle>
+                        </EmptyHeader>
+                    </Empty>
+                )}
+                {hasSessions && !showTable && (
+                    <StatusPanel
+                        className="rounded-none border-0 bg-transparent shadow-none"
+                        role="status"
+                        action={
+                            <Button variant="outline" onClick={() => setFilterQuery('')}>
+                                <FilterX data-icon="inline-start"/> Clear filter
+                            </Button>
+                        }
+                    >
+                        No sessions match your filter.
+                    </StatusPanel>
+                )}
                 {showTable && (
                     <Table aria-label="Sessions" className={`${dataTableClassName} min-w-3xl`}>
                         <TableHeader className={dataTableHeaderClassName}>
@@ -80,13 +87,12 @@ export default function SessionTable({workspaceId, sessions, onSessionsChange, o
                             </TableRow>
                         </TableHeader>
                         <TableBody className={dataTableBodyClassName}>
-                            {visibleSessions.map((session) => (
+                            {visibleItems.map((session) => (
                                 <SessionTableRow
                                     key={session.id}
                                     session={session}
-                                    disabled={loading}
-                                    onOpen={onOpenSession}
-                                    onDelete={dialog.openDelete}
+                                    workspaceId={workspaceId}
+                                    onDelete={deleteDialog.open}
                                 />
                             ))}
                         </TableBody>
@@ -95,16 +101,16 @@ export default function SessionTable({workspaceId, sessions, onSessionsChange, o
             </TableCard>
 
             <CreateSessionDialog
-                open={dialog.isCreateOpen}
-                onOpenChange={dialog.closeCreate}
-                onSubmit={handleCreateSubmit}
+                open={createDialog.isOpen}
+                onOpenChange={createDialog.setOpen}
+                onSubmit={createSession}
             />
 
             <DeleteSessionDialog
-                open={dialog.deletingSession !== null}
-                session={dialog.deletingSession}
-                onOpenChange={(open) => !open && dialog.closeDelete()}
-                onConfirm={handleDeleteConfirm}
+                open={deleteDialog.isOpen}
+                session={deleteDialog.item}
+                onOpenChange={deleteDialog.setOpen}
+                onConfirm={deleteSession}
             />
         </>
     );
