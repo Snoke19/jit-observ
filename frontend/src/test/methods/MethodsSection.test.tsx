@@ -1,10 +1,10 @@
-import {cleanup, render, screen, waitFor} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {createMemoryRouter, Outlet, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api/types.ts';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
 import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
-import SessionErrorBoundary from '@/features/workbench/overview/SessionErrorBoundary.tsx';
+import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
 import type {AnalysisOutletContext} from '@/features/workbench/overview/analysis-outlet-context.ts';
 
 const fetchMock = vi.fn();
@@ -139,20 +139,18 @@ function SessionStub() {
 }
 
 function renderSection() {
-    // The methods section renders inside the real route shape: its data comes
-    // from methodsLoader and its thrown errors land in the session boundary.
     const router = createMemoryRouter([
         {
             path: '/workspaces/:workspaceId/sessions/:sessionId',
             Component: SessionStub,
             HydrateFallback: () => null,
             children: [
-                {index: true, Component: () => null},
+                {index: true, Component: () => <p>overview</p>},
                 {
                     path: 'methods',
                     loader: methodsLoader,
                     Component: MethodsSection,
-                    ErrorBoundary: SessionErrorBoundary,
+                    ErrorBoundary: MethodsErrorBoundary,
                 },
             ],
         },
@@ -191,12 +189,10 @@ describe('MethodsSection', () => {
         expect(await screen.findByText('compute')).not.toBeNull();
         expect(screen.getByText('step')).not.toBeNull();
 
-        // Primary statistics come from the backend counters.
         expect(screen.getByText('Compiled methods')).not.toBeNull();
         expect(screen.getByText('Compilation attempts')).not.toBeNull();
+        expect(screen.getByText('Emitted nmethods')).not.toBeNull();
 
-        // The latest emission of step (c1, level 3) drives the row values:
-        // sorted by attempts desc both have one attempt, tie broken by name.
         const rows = screen.getAllByRole('row');
         expect(rows.length).toBe(3); // header + 2 methods
     });
@@ -230,12 +226,41 @@ describe('MethodsSection', () => {
         expect(screen.getByRole('button', {name: 'Retry'})).not.toBeNull();
     });
 
-    it('renders network failures with the error copy convention', async () => {
-        fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+    it('renders network failures with the methods-specific error copy', async () => {
+        fetchMock.mockRejectedValue(new TypeError('connection refused'));
         renderSection();
 
-        // Loader failures surface through the session route boundary.
-        expect(await screen.findByText(/Failed to load parser info/)).not.toBeNull();
+        expect(await screen.findByText('Failed to load compiled methods')).not.toBeNull();
+        expect(screen.getByText('Network request failed: connection refused')).not.toBeNull();
         expect(screen.getByRole('button', {name: 'Retry'})).not.toBeNull();
+    });
+
+    it('recovers through Retry, which revalidates the methods route', async () => {
+        let methodsRequests = 0;
+        fetchMock.mockImplementation(() => {
+            methodsRequests += 1;
+            return methodsRequests === 1
+                ? Promise.resolve(jsonResponse({code: 'STORAGE_ERROR', message: 'report store down'}, 500))
+                : Promise.resolve(jsonResponse(populatedReport));
+        });
+        renderSection();
+
+        const alert = await screen.findByRole('alert');
+        expect(alert.textContent).toContain('report store down (HTTP 500)');
+
+        fireEvent.click(within(alert).getByRole('button', {name: 'Retry'}));
+
+        expect(await screen.findByText('compute')).not.toBeNull();
+        expect(methodsRequests).toBe(2);
+    });
+
+    it('navigates back to the session overview from the methods boundary', async () => {
+        fetchMock.mockRejectedValue(new TypeError('connection refused'));
+        renderSection();
+
+        const alert = await screen.findByRole('alert');
+        fireEvent.click(within(alert).getByRole('button', {name: /Back to Overview/i}));
+
+        expect(await screen.findByText('overview')).not.toBeNull();
     });
 });

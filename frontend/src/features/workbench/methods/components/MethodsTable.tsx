@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useState} from 'react';
 import {ArrowDown, ArrowUp, ChevronLeft, ChevronRight} from 'lucide-react';
 import {Badge} from '@/components/ui/badge.tsx';
 import {cn} from 'cn';
@@ -7,7 +7,7 @@ import {methodKey} from '../method-summary.ts';
 import type {SortKey, SortState} from '../hooks/useMethodsQuery.ts';
 import {formatBytes, formatCount, formatLogSeconds} from '@/lib/format.ts';
 import {compactSignature, shortTypeName} from '../signatures.ts';
-import {CompilerBadge, LevelBadge, MethodStatusBadge} from './indicators.tsx';
+import {CompilerBadge, LevelBadge, MethodStatusBadge} from './MethodBadges.tsx';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table.tsx';
 import {
     dataTableBodyClassName,
@@ -43,12 +43,15 @@ const COLUMNS: Column[] = [
 
 export function MethodsTable({summaries, sort, onSortToggle}: MethodsTableProps) {
     const [page, setPage] = useState(0);
+    const [lastSummaries, setLastSummaries] = useState(summaries);
+    if (lastSummaries !== summaries) {
+        setLastSummaries(summaries);
+        setPage(0);
+    }
+
     const pageCount = Math.max(1, Math.ceil(summaries.length / PAGE_SIZE));
     const currentPage = Math.min(page, pageCount - 1);
-    const visible = useMemo(
-        () => summaries.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE),
-        [summaries, currentPage],
-    );
+    const visible = summaries.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
     return (
         <div>

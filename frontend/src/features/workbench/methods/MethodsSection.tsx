@@ -1,8 +1,6 @@
 import {useMemo} from 'react';
 import {useLoaderData, useRevalidator} from 'react-router';
 import {GitMerge} from 'lucide-react';
-import {Badge} from '@/components/ui/badge.tsx';
-import {formatCount} from '@/lib/format.ts';
 import {availableLevels, deriveMethodSummaries} from './method-summary.ts';
 import {methodsLoader} from './methodsLoader.ts';
 import {useMethodsQuery} from './hooks/useMethodsQuery.ts';
@@ -61,10 +59,6 @@ export default function MethodsSection() {
                             <GitMerge size={18}/>
                         </span>
                         <h1 className="text-lg font-semibold">Compiled Methods</h1>
-                        <Badge variant="secondary" className="font-mono"
-                               title="Distinct methods with at least one emitted nmethod">
-                            {formatCount(loadedReport.compiledMemberCount)}
-                        </Badge>
                     </div>
                 </div>
             </header>
