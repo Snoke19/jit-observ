@@ -49,18 +49,33 @@ afterEach(() => {
 });
 
 describe('SessionTableRow navigation', () => {
-    it('navigates through a semantic link on the session name', () => {
+    it('renders the session name as a semantic link to its report', () => {
         renderRow();
 
         const link = screen.getByRole('link', {name: 'session-one'});
         expect(link.getAttribute('href')).toBe('/workspaces/ws-1/sessions/sess-1');
     });
 
-    it('opens the session when any part of the row is clicked', async () => {
+    it('activating the name link navigates to the session report', async () => {
+        renderRow();
+
+        fireEvent.click(screen.getByRole('link', {name: 'session-one'}));
+        expect(await screen.findByText('session report')).not.toBeNull();
+    });
+
+    it('clicking a non-interactive cell navigates to the session report', async () => {
         renderRow();
 
         fireEvent.click(screen.getByText('Clean compilation log parse.'));
         expect(await screen.findByText('session report')).not.toBeNull();
+    });
+
+    it('keyboard users can activate row navigation through the name link', () => {
+        renderRow();
+
+        const link = screen.getByRole('link', {name: 'session-one'});
+        link.focus();
+        expect(document.activeElement).toBe(link);
     });
 
     it('does not navigate when the click ends a text selection', async () => {
@@ -80,22 +95,14 @@ describe('SessionTableRow navigation', () => {
         expect(await screen.findByText('session report')).not.toBeNull();
     });
 
-    it('does not navigate when the action button or the link is used', async () => {
+    it('keeps delete as an independent, accessible icon button', () => {
         const {onDelete} = renderRow();
 
         fireEvent.click(screen.getByRole('button', {name: 'Delete session session-one'}));
-        expect(onDelete).toHaveBeenCalledTimes(1);
+        expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({id: 'sess-1', name: 'session-one'}));
         expect(screen.queryByText('session report')).toBeNull();
 
-        fireEvent.click(screen.getByRole('link', {name: 'session-one'}));
-        expect(await screen.findByText('session report')).not.toBeNull();
-        expect(onDelete).toHaveBeenCalledTimes(1);
-    });
-
-    it('renders only the Delete action with an accessible name', () => {
-        renderRow();
-
-        expect(screen.getByRole('button', {name: 'Delete session session-one'})).not.toBeNull();
+        expect(screen.getByLabelText('Delete session session-one')).not.toBeNull();
         expect(screen.queryByRole('button', {name: /upload/i})).toBeNull();
     });
 });

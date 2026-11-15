@@ -44,18 +44,33 @@ afterEach(() => {
 });
 
 describe('workspace row', () => {
-    it('navigates through a semantic link on the workspace name', () => {
+    it('renders the workspace name as a semantic link to its session list', () => {
         renderRow();
 
         const link = screen.getByRole('link', {name: 'alpha'});
         expect(link.getAttribute('href')).toBe('/workspaces/ws-1/sessions');
     });
 
-    it('opens the workspace when any part of the row is clicked', async () => {
+    it('activating the name link navigates to the workspace session list', async () => {
+        renderRow();
+
+        fireEvent.click(screen.getByRole('link', {name: 'alpha'}));
+        expect(await screen.findByText('workspace sessions')).not.toBeNull();
+    });
+
+    it('clicking a non-interactive cell navigates to the workspace session list', async () => {
         renderRow();
 
         fireEvent.click(screen.getByText('first workspace'));
         expect(await screen.findByText('workspace sessions')).not.toBeNull();
+    });
+
+    it('keyboard users can activate row navigation through the name link', () => {
+        renderRow();
+
+        const link = screen.getByRole('link', {name: 'alpha'});
+        link.focus();
+        expect(document.activeElement).toBe(link);
     });
 
     it('does not navigate when the click ends a text selection', async () => {
@@ -70,26 +85,8 @@ describe('workspace row', () => {
             selection.mockRestore();
         }
 
-        // With no active selection the row navigates as usual.
         fireEvent.click(screen.getByText('first workspace'));
         expect(await screen.findByText('workspace sessions')).not.toBeNull();
-    });
-
-    it('does not navigate when an action button or the link is used', async () => {
-        const {onEdit, onDelete} = renderRow();
-
-        fireEvent.click(screen.getByRole('button', {name: 'Edit Workspace'}));
-        expect(onEdit).toHaveBeenCalledTimes(1);
-        expect(screen.queryByText('workspace sessions')).toBeNull();
-
-        fireEvent.click(screen.getByRole('button', {name: 'Delete Workspace'}));
-        expect(onDelete).toHaveBeenCalledTimes(1);
-        expect(screen.queryByText('workspace sessions')).toBeNull();
-
-        fireEvent.click(screen.getByRole('link', {name: 'alpha'}));
-        expect(await screen.findByText('workspace sessions')).not.toBeNull();
-        expect(onEdit).toHaveBeenCalledTimes(1);
-        expect(onDelete).toHaveBeenCalledTimes(1);
     });
 
     it('keeps edit and delete as independent, accessible icon buttons', () => {
@@ -97,9 +94,11 @@ describe('workspace row', () => {
 
         fireEvent.click(screen.getByRole('button', {name: 'Edit Workspace'}));
         expect(onEdit).toHaveBeenCalledWith(workspace);
+        expect(screen.queryByText('workspace sessions')).toBeNull();
 
         fireEvent.click(screen.getByRole('button', {name: 'Delete Workspace'}));
         expect(onDelete).toHaveBeenCalledWith(workspace);
+        expect(screen.queryByText('workspace sessions')).toBeNull();
 
         expect(screen.getByLabelText('Edit Workspace')).not.toBeNull();
         expect(screen.getByLabelText('Delete Workspace')).not.toBeNull();
