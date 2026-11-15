@@ -7,13 +7,15 @@ type SessionToolbarProps = {
     filterValue: string;
     countSessions: number;
     onFilterChange: (value: string) => void;
+    refreshing?: boolean;
 };
 
 export default function SessionToolbar({
                                            onCreateSession,
                                            filterValue,
                                            countSessions,
-                                           onFilterChange
+                                           onFilterChange,
+                                           refreshing
                                        }: SessionToolbarProps) {
     return (
         <FilterToolbar
@@ -22,6 +24,7 @@ export default function SessionToolbar({
             filterLabel="Filter sessions"
             placeholder="Filter sessions..."
             countItems={countSessions}
+            refreshing={refreshing}
             action={
                 <Button onClick={onCreateSession}>
                     <Plus data-icon="inline-start"/> New Session

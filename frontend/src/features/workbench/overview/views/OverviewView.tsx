@@ -1,8 +1,9 @@
-import {ChartNoAxesCombined, Hourglass} from 'lucide-react';
+import {ChartNoAxesCombined} from 'lucide-react';
 import {Badge} from '@/components/ui/badge.tsx';
 import {cn} from 'cn';
 import type {ParserState, SessionHeader} from '../sessionLoader.ts';
 import {Panel} from '@/features/workbench/overview/components/Panel.tsx';
+import ReportUnavailableNotice from '@/features/workbench/ReportUnavailableNotice.tsx';
 import {ParserReport} from "@/features/workbench/overview/general_info/ParserReport.tsx";
 
 type OverviewViewProps = {
@@ -73,11 +74,9 @@ export function OverviewView({sessionId, session, parser}: OverviewViewProps) {
 
             <Panel title="JIT Parser Report" headingId="parser-report-heading">
                 {parser.status === 'unavailable' ? (
-                    <div
-                        className="flex items-start gap-2 rounded-lg bg-muted/40 p-4 text-sm text-muted-foreground">
-                        <Hourglass aria-hidden="true" size={18} className="mt-0.5 shrink-0"/>
-                        <p>Parser info becomes available after the compilation log is processed.</p>
-                    </div>
+                    <ReportUnavailableNotice
+                        message="Parser info becomes available after the compilation log is processed."
+                    />
                 ) : (
                     <ParserReport info={parser.info}/>
                 )}

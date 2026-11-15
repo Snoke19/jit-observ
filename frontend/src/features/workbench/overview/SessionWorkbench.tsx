@@ -1,11 +1,14 @@
 import {Outlet, useLoaderData, useParams} from 'react-router';
+import {ApiError} from '@/lib/api';
 import {AnalysisSidebar} from '@/features/workbench/overview/components/AnalysisSidebar.tsx';
 import type {AnalysisOutletContext} from './analysis-outlet-context.ts';
 import {sessionLoader} from './sessionLoader.ts';
 
 export default function SessionWorkbench() {
     const {workspaceId, sessionId} = useParams();
-    if (!workspaceId || !sessionId) return null;
+    if (!workspaceId || !sessionId) {
+        throw new ApiError('INVALID_REQUEST', 'Missing workspace or session id.', 400);
+    }
 
     return (
         <SessionWorkbenchContent

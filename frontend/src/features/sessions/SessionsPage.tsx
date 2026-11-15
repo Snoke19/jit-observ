@@ -20,7 +20,7 @@ export default function SessionsPage() {
                 key={workspaceId}
                 workspaceId={workspaceId}
                 sessions={sessions}
-                loading={revalidate.state !== 'idle'}
+                refreshing={revalidate.state !== 'idle'}
                 onOpenSession={(session) =>
                     navigate(sessionPath(workspaceId, session.id))
                 }

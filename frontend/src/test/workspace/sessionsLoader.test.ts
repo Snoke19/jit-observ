@@ -142,13 +142,69 @@ describe('workspace resolution loaders', () => {
             .rejects.toMatchObject({name: 'ApiError', code: 'INTERNAL_ERROR', message: 'Malformed response body'});
     });
 
-    it('treats a malformed workspace id (400) as an unknown workspace', async () => {
+    it('keeps INVALID_REQUEST retryable instead of reporting a missing workspace', async () => {
         const fetchMock = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(
             jsonResponse({code: 'INVALID_REQUEST', message: 'id has wrong format'}, 400),
         ));
         vi.stubGlobal('fetch', fetchMock);
 
+        // Only the explicit WORKSPACE_NOT_FOUND code identifies a missing
+        // workspace; INVALID_REQUEST is a different condition and propagates
+        // so the boundary shows the real failure.
         await expect(workspaceContextLoader(loaderArgs('not-a-uuid')))
+            .rejects.toMatchObject({name: 'ApiError', code: 'INVALID_REQUEST', status: 400});
+    });
+
+    it('treats an explicit WORKSPACE_NOT_FOUND code as an unknown workspace', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(
+            jsonResponse({code: 'WORKSPACE_NOT_FOUND', message: 'no such workspace'}, 404),
+        ));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await expect(workspaceContextLoader(loaderArgs('ws-1')))
             .rejects.toBeInstanceOf(WorkspaceNotFoundError);
+    });
+
+    it('treats a null workspaceName (200) as an unknown workspace', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(
+            jsonResponse({workspaceName: null, sessions: []}),
+        ));
+        vi.stubGlobal('fetch', fetchMock);
+
+        // The list endpoint answers an unknown workspace with 200 + null, not 404.
+        await expect(sessionsLoader(loaderArgs('ws-unknown')))
+            .rejects.toBeInstanceOf(WorkspaceNotFoundError);
+        await expect(workspaceContextLoader(loaderArgs('ws-unknown')))
+            .rejects.toBeInstanceOf(WorkspaceNotFoundError);
+    });
+
+    it('rejects a missing workspace id in the URL as INVALID_REQUEST', async () => {
+        const base = loaderArgs('ws-1');
+        await expect(workspaceContextLoader({...base, params: {}}))
+            .rejects.toMatchObject({name: 'ApiError', code: 'INVALID_REQUEST'});
+        await expect(sessionsLoader({...base, params: {}}))
+            .rejects.toMatchObject({name: 'ApiError', code: 'INVALID_REQUEST'});
+    });
+
+    it('keeps a server error retryable instead of reporting a missing workspace', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(
+            jsonResponse({code: 'STORAGE_ERROR', message: 'database unavailable'}, 500),
+        ));
+        vi.stubGlobal('fetch', fetchMock);
+
+        // A 500 is not evidence that the workspace is missing — the original
+        // ApiError must survive so the boundary offers Retry.
+        await expect(workspaceContextLoader(loaderArgs('ws-1')))
+            .rejects.toMatchObject({name: 'ApiError', code: 'STORAGE_ERROR', status: 500});
+    });
+
+    it('keeps a network failure retryable instead of reporting a missing workspace', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockImplementation(() => Promise.reject(
+            new TypeError('connection refused'),
+        ));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await expect(workspaceContextLoader(loaderArgs('ws-1')))
+            .rejects.toMatchObject({name: 'ApiError', code: 'INTERNAL_ERROR', status: 0});
     });
 });

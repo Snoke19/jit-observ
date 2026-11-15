@@ -7,13 +7,15 @@ type WorkspaceToolbarProps = {
     filterValue: string;
     countWorkspaces: number;
     onFilterChange: (value: string) => void;
+    refreshing?: boolean;
 };
 
 export default function WorkspaceToolbar({
                                              onCreateWorkspace,
                                              filterValue,
                                              countWorkspaces,
-                                             onFilterChange
+                                             onFilterChange,
+                                             refreshing
                                          }: WorkspaceToolbarProps) {
     return (
         <FilterToolbar
@@ -22,6 +24,7 @@ export default function WorkspaceToolbar({
             filterLabel="Filter workspaces"
             placeholder="Filter workspaces..."
             countItems={countWorkspaces}
+            refreshing={refreshing}
             action={
                 <Button onClick={onCreateWorkspace}>
                     <Plus data-icon="inline-start"/> Create Workspace

@@ -33,7 +33,6 @@ function renderList(props: Partial<WorkspaceListProps> = {}) {
     return renderInRouter(
         <WorkspaceTable
             workspaces={[]}
-            loading={false}
             loadError={null}
             onRetry={vi.fn()}
             onOpenWorkspace={vi.fn()}
@@ -91,12 +90,21 @@ describe('controlled rendering', () => {
         ).not.toBeNull();
     });
 
-    it('shows the loading state instead of an empty message while loading', () => {
-        renderList({loading: true});
+    it('keeps the rows visible and marks the refresh during background revalidation', () => {
+        renderList({workspaces: [seedSummary()], refreshing: true});
 
-        expect(screen.getByText(/loading workspaces/i)).not.toBeNull();
+        // Background revalidation preserves the rendered data and only adds
+        // the subtle refresh indicator next to the result count.
+        expect(screen.getByText('alpha')).not.toBeNull();
+        expect(screen.getByRole('table')).not.toBeNull();
+        expect(screen.getByRole('status', {name: 'Refreshing list'})).not.toBeNull();
         expect(screen.queryByText('No workspaces yet')).toBeNull();
-        expect(screen.queryByRole('table')).toBeNull();
+    });
+
+    it('shows no refresh indicator while the list is idle', () => {
+        renderList({workspaces: [seedSummary()]});
+
+        expect(screen.queryByRole('status', {name: 'Refreshing list'})).toBeNull();
     });
 
     it('hides cached rows after a failed workspace refresh', () => {

@@ -45,8 +45,8 @@ describe('workspace loading', () => {
         }));
         renderApp();
 
-        // Initial loader navigations are held by the shell fallback.
-        expect(screen.getByText('Loading...')).not.toBeNull();
+        // Initial loader navigations are held by the route's hydration fallback.
+        expect(screen.getByText('Loading workspaces...')).not.toBeNull();
         expect(screen.queryByText('No workspaces yet')).toBeNull();
     });
 

@@ -2,20 +2,21 @@ import {useMemo} from 'react';
 import {useLoaderData, useRevalidator} from 'react-router';
 import {GitMerge} from 'lucide-react';
 import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
+import {resolveListStatus, shouldShowListTable} from '@/components/common/status-panel/list-status.ts';
 import {Badge} from '@/components/ui/badge.tsx';
 import {formatCount} from '@/lib/format.ts';
 import {availableLevels, deriveMethodSummaries} from './method-summary.ts';
-import type {MethodsLoaderData} from './methodsLoader.ts';
+import {methodsLoader} from './methodsLoader.ts';
 import {useMethodsQuery} from './hooks/useMethodsQuery.ts';
 import {MethodsStats} from './components/MethodsStats.tsx';
 import {MethodsTable} from './components/MethodsTable.tsx';
 import {MethodsToolbar} from './components/MethodsToolbar.tsx';
+import ReportUnavailableNotice from '@/features/workbench/ReportUnavailableNotice.tsx';
 import {TableCard} from '@/components/common/table/TableCard.tsx';
 
-/** Route page for the methods section: data comes from the methods loader. */
 export default function MethodsSection() {
-    const data = useLoaderData() as MethodsLoaderData;
-    const revalidator = useRevalidator();
+    const data = useLoaderData<typeof methodsLoader>();
+    const revalidate = useRevalidator();
 
     const report = data.kind === 'report' ? data.report : null;
     const summaries = useMemo(() => (report ? deriveMethodSummaries(report) : []), [report]);
@@ -32,13 +33,9 @@ export default function MethodsSection() {
 
     if (data.kind === 'unavailable') {
         return (
-            <ListStatus
-                status={{
-                    state: 'error',
-                    message: 'The compiled-methods analysis needs a completed session report.',
-                    onRetry: () => revalidator.revalidate(),
-                }}
-                showRetry
+            <ReportUnavailableNotice
+                message="The compiled-methods analysis needs a completed session report."
+                onRetry={() => revalidate.revalidate()}
             />
         );
     }
@@ -52,6 +49,12 @@ export default function MethodsSection() {
         setLevel('all');
         setStatus('all');
     };
+
+    const listStatus = resolveListStatus(
+        summaries.length === 0 ? {state: 'empty'} : undefined,
+        visibleSummaries.length === 0 ? {state: 'no-results'} : undefined,
+    );
+    const showTable = shouldShowListTable(listStatus);
 
     return (
         <div className="flex flex-col gap-4">
@@ -102,15 +105,20 @@ export default function MethodsSection() {
                         countTotal={summaries.length}
                     />
 
-                    {summaries.length === 0 ? (
-                        <div role="status" className="p-6 text-center text-sm text-muted-foreground">
-                            No compilation attempts were recorded for this session.
-                        </div>
-                    ) : visibleSummaries.length === 0 ? (
-                        <div role="status" className="p-6 text-center text-sm text-muted-foreground">
-                            No methods match the current search and filters.
-                        </div>
-                    ) : (
+                    <ListStatus
+                        status={listStatus}
+                        emptyContent={
+                            <div role="status" className="p-6 text-center text-sm text-muted-foreground">
+                                No compilation attempts were recorded for this session.
+                            </div>
+                        }
+                        noResultsContent={
+                            <div role="status" className="p-6 text-center text-sm text-muted-foreground">
+                                No methods match the current search and filters.
+                            </div>
+                        }
+                    />
+                    {showTable && (
                         <MethodsTable summaries={visibleSummaries} sort={sort} onSortToggle={toggleSort}/>
                     )}
                 </div>

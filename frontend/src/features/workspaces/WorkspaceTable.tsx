@@ -6,13 +6,13 @@ import {FilterX, FolderIcon} from 'lucide-react';
 import {Button} from '@/components/ui/button.tsx';
 import {StatusPanel} from '@/components/common/status-panel/StatusPanel.tsx';
 import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
+import {resolveListStatus, shouldShowListTable} from '@/components/common/status-panel/list-status.ts';
 import {TableCard} from '@/components/common/table/TableCard.tsx';
 import {
     dataTableBodyClassName,
     dataTableClassName,
     dataTableHeaderClassName
 } from '@/components/common/table/table-styles.ts';
-import {resolveListStatus, shouldShowListTable} from '@/components/common/status-panel/list-status.ts';
 import WorkspaceToolbar from './WorkspaceToolbar.tsx';
 import {useDeleteWorkspace} from './hooks/useDeleteWorkspace.ts';
 import {useWorkspaceDialogState, type UseWorkspaceDialogStateResult} from './hooks/useWorkspaceDialogState.ts';
@@ -24,7 +24,7 @@ import {useFilter} from "@/hooks/useFilter.ts";
 
 type WorkspaceListProps = {
     workspaces: WorkspaceSummary[];
-    loading: boolean;
+    refreshing?: boolean;
     loadError: string | null;
     onRetry: () => void;
     onOpenWorkspace: (workspace: WorkspaceSummary) => void;
@@ -32,7 +32,7 @@ type WorkspaceListProps = {
 
 export default function WorkspaceTable({
                                            workspaces,
-                                           loading,
+                                           refreshing = false,
                                            loadError,
                                            onRetry,
                                            onOpenWorkspace,
@@ -57,7 +57,6 @@ export default function WorkspaceTable({
     });
 
     const status = resolveListStatus(
-        loading ? {state: 'loading', loadingText: 'Loading Workspaces...'} : undefined,
         loadError ? {state: 'error', message: loadError, onRetry} : undefined,
         workspaces.length === 0 ? {state: 'empty'} : undefined,
         visibleItems.length === 0 ? {state: 'no-results'} : undefined,
@@ -72,6 +71,7 @@ export default function WorkspaceTable({
                     filterValue={filterQuery}
                     onFilterChange={setFilterQuery}
                     countWorkspaces={status.state === 'ready' ? visibleItems.length : 0}
+                    refreshing={refreshing}
                     onCreateWorkspace={dialog.openCreate}
                 />
                 <ListStatus

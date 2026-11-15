@@ -22,7 +22,7 @@ export function loadSessionsList(workspaceId: string, signal?: AbortSignal): Pro
     }
 
     const promise = listSessions(workspaceId, signal).catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 400) {
+        if (error instanceof ApiError && error.code === 'WORKSPACE_NOT_FOUND') {
             throw new WorkspaceNotFoundError(workspaceId);
         }
         throw error;

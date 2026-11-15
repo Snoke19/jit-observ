@@ -1,7 +1,8 @@
 import type {ReactNode} from 'react';
-import {ArrowLeft, CircleAlert, Loader2Icon, RotateCcw} from 'lucide-react';
+import {ArrowLeft, CircleAlert, RotateCcw} from 'lucide-react';
 import {Button} from '@/components/ui/button.tsx';
 import {Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia,} from '@/components/ui/empty.tsx';
+import {StatusPanel} from './StatusPanel.tsx';
 import type {ListStatusState} from './list-status.ts';
 
 type ListStatusProps = {
@@ -10,7 +11,6 @@ type ListStatusProps = {
     noResultsContent?: ReactNode;
     onBack?: () => void;
     backLabel?: string;
-    showRetry?: boolean;
 };
 
 function assertNever(value: never): never {
@@ -22,19 +22,9 @@ export default function ListStatus({
                                        emptyContent,
                                        noResultsContent,
                                        onBack,
-                                       backLabel = 'Back to Workspaces',
-                                       showRetry = true
+                                       backLabel = 'Back to Workspaces'
                                    }: ListStatusProps) {
     switch (status.state) {
-        case 'loading':
-            return (
-                <div role="status"
-                     className="flex items-center justify-center gap-1.5 p-4 text-sm text-muted-foreground">
-                    <Loader2Icon aria-hidden="true" className="size-4.5 animate-spin text-primary"/>
-                    <span>{status.loadingText}</span>
-                </div>
-            );
-
         case 'error':
             return (
                 <Empty role="alert">
@@ -51,7 +41,7 @@ export default function ListStatus({
                                     <ArrowLeft data-icon="inline-start"/> {backLabel}
                                 </Button>
                             )}
-                            {showRetry && <Button type="button" onClick={status.onRetry}>
+                            {status.onRetry && <Button type="button" onClick={status.onRetry}>
                                 <RotateCcw data-icon="inline-start"/> Retry
                             </Button>}
                         </div>
@@ -60,11 +50,13 @@ export default function ListStatus({
             );
 
         case 'empty':
-            return <>{emptyContent ?? null}</>;
-
+            return emptyContent ?? (
+                <StatusPanel role="status">Nothing here yet.</StatusPanel>
+            );
         case 'no-results':
-            return <>{noResultsContent ?? null}</>;
-
+            return noResultsContent ?? (
+                <StatusPanel role="status">Nothing matches the current filter.</StatusPanel>
+            );
         case 'ready':
             return null;
 

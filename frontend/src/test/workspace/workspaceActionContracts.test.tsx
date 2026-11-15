@@ -31,20 +31,20 @@ describe('workspace action contracts', () => {
         // @ts-expect-error onOpenWorkspace is required
         const missingOpen: ComponentProps<typeof WorkspaceTable> = {
             workspaces: [],
-            loading: false,
+            refreshing: false,
             loadError: null,
             onRetry: noop,
         };
         // @ts-expect-error onRetry is required
         const missingRetry: ComponentProps<typeof WorkspaceTable> = {
             workspaces: [],
-            loading: false,
+            refreshing: false,
             loadError: null,
             onOpenWorkspace: noop,
         };
         // @ts-expect-error workspaces is required
         const missingWorkspaces: ComponentProps<typeof WorkspaceTable> = {
-            loading: false,
+            refreshing: false,
             loadError: null,
             onRetry: noop,
             onOpenWorkspace: noop,

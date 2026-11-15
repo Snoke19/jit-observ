@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
-import {resolveListStatus, shouldShowListTable} from '@/components/common/status-panel/list-status';
+import {resolveListStatus, shouldShowListTable} from "@/components/common/status-panel/list-status.ts";
 
 describe('resolveListStatus', () => {
     it('returns ready when no candidates are supplied', () => {
@@ -10,23 +10,10 @@ describe('resolveListStatus', () => {
         expect(resolveListStatus(undefined, undefined)).toEqual({state: 'ready'});
     });
 
-    it('returns the loading state when loading is true', () => {
+    it('returns the error state as the first defined candidate', () => {
         const onRetry = vi.fn();
         expect(
             resolveListStatus(
-                {state: 'loading', loadingText: 'Loading...'},
-                {state: 'error', message: 'boom', onRetry},
-                {state: 'empty'},
-                {state: 'no-results'},
-            ),
-        ).toEqual({state: 'loading', loadingText: 'Loading...'});
-    });
-
-    it('returns the error state when loading is false but there is an error', () => {
-        const onRetry = vi.fn();
-        expect(
-            resolveListStatus(
-                undefined,
                 {state: 'error', message: 'boom', onRetry},
                 {state: 'empty'},
                 {state: 'no-results'},
@@ -34,9 +21,9 @@ describe('resolveListStatus', () => {
         ).toEqual({state: 'error', message: 'boom', onRetry});
     });
 
-    it('returns empty when the dataset is empty and there is no error/loading', () => {
+    it('returns empty when the dataset is empty and there is no error', () => {
         expect(
-            resolveListStatus(undefined, undefined, {state: 'empty'}),
+            resolveListStatus(undefined, {state: 'empty'}),
         ).toEqual({state: 'empty'});
     });
 
@@ -45,28 +32,16 @@ describe('resolveListStatus', () => {
             resolveListStatus(
                 undefined,
                 undefined,
-                undefined,
                 {state: 'no-results'},
             ),
         ).toEqual({state: 'no-results'});
     });
 
-    it('respects the documented priority: loading > error > empty > no-results > ready', () => {
+    it('respects the documented priority: error > empty > no-results > ready', () => {
         const onRetry = vi.fn();
-        // All four flags true at once — loading wins.
-        expect(
-            resolveListStatus(
-                {state: 'loading', loadingText: 'L'},
-                {state: 'error', message: 'E', onRetry},
-                {state: 'empty'},
-                {state: 'no-results'},
-            ).state,
-        ).toBe('loading');
-
         // Error wins over empty and no-results.
         expect(
             resolveListStatus(
-                undefined,
                 {state: 'error', message: 'E', onRetry},
                 {state: 'empty'},
                 {state: 'no-results'},
@@ -76,7 +51,6 @@ describe('resolveListStatus', () => {
         // Empty wins over no-results.
         expect(
             resolveListStatus(
-                undefined,
                 undefined,
                 {state: 'empty'},
                 {state: 'no-results'},
@@ -88,7 +62,6 @@ describe('resolveListStatus', () => {
             resolveListStatus(
                 undefined,
                 undefined,
-                undefined,
                 {state: 'no-results'},
             ).state,
         ).toBe('no-results');
@@ -97,7 +70,6 @@ describe('resolveListStatus', () => {
     it('treats an empty dataset without an active filter as empty, not no-results', () => {
         // isEmpty=true means zero source rows; countSessions=0 but no filter -> empty.
         const result = resolveListStatus(
-            undefined,
             undefined,
             {state: 'empty'},
             {state: 'no-results'},
@@ -108,7 +80,6 @@ describe('resolveListStatus', () => {
     it('shows no-results (not empty) when data exists but the filter matches nothing', () => {
         // Source rows present (isEmpty=false), filtered rows zero -> no-results.
         const result = resolveListStatus(
-            undefined,
             undefined,
             undefined,
             {state: 'no-results'},
@@ -130,7 +101,6 @@ describe('resolveListStatus', () => {
 describe('shouldShowListTable', () => {
     it('returns true only for the ready state', () => {
         expect(shouldShowListTable({state: 'ready'})).toBe(true);
-        expect(shouldShowListTable({state: 'loading', loadingText: 'L'})).toBe(false);
         expect(shouldShowListTable({state: 'error', message: 'e', onRetry: vi.fn()})).toBe(false);
         expect(shouldShowListTable({state: 'empty'})).toBe(false);
         expect(shouldShowListTable({state: 'no-results'})).toBe(false);

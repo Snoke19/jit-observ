@@ -2,17 +2,15 @@ import {
     type ListStatusState,
     resolveListStatus,
     shouldShowListTable
-} from '@/components/common/status-panel/list-status.ts';
+} from "@/components/common/status-panel/list-status.ts";
 
 type UseSessionStatusProps = {
-    loading: boolean;
     isEmpty: boolean;
     countSessions: number;
 };
 
-export function useSessionStatus({loading, isEmpty, countSessions}: UseSessionStatusProps) {
+export function useSessionStatus({isEmpty, countSessions}: UseSessionStatusProps) {
     const status: ListStatusState = resolveListStatus(
-        loading ? {state: 'loading', loadingText: 'Loading Sessions...'} : undefined,
         isEmpty ? {state: 'empty'} : undefined,
         countSessions === 0 ? {state: 'no-results'} : undefined,
     );

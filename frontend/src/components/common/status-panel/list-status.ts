@@ -1,15 +1,20 @@
 /**
- * Shared state machine for simple list screens. Pure data — the components
- * that render each state live in ListStatus / the list screens themselves.
+ * Shared state machine for simple list screens. Pure data — the component
+ * that renders each state lives in ListStatus.tsx (which must stay the only
+ * export of its file for react-refresh).
+ * There is deliberately no `loading` state: while a navigation loads, React
+ * Router keeps the previous page and RootLayout shows its progress bar;
+ * full-page loading (hydration fallback, retry-in-flight) renders an inline
+ * spinner at those two call sites instead.
+ * The error state renders a Retry control only when `onRetry` is provided;
+ * leave it undefined for errors a retry cannot fix (e.g. a missing resource).
  */
 export type ListStatusState =
-    | { state: 'loading'; loadingText: string }
-    | { state: 'error'; message: string; onRetry: () => void }
+    | { state: 'error'; message: string; onRetry?: () => void }
     | { state: 'empty' }
     | { state: 'no-results' }
     | { state: 'ready' };
 
-/** First defined candidate wins; pass candidates in priority order. */
 export function resolveListStatus(...candidates: (ListStatusState | undefined)[]): ListStatusState {
     return candidates.find((candidate) => candidate !== undefined) ?? {state: 'ready'};
 }

@@ -1290,7 +1290,7 @@ describe('routes', () => {
         expect(signal.aborted).toBe(true);
     });
 
-    it('shows the shell fallback while a deep-linked session is loading', async () => {
+    it('shows the workspace entry fallback while a deep-linked session is loading', async () => {
         fetchMock.mockImplementation((input: RequestInfo | URL) => {
             if (String(input).endsWith('/parser-info')) {
                 return new Promise<Response>(() => {
@@ -1301,8 +1301,13 @@ describe('routes', () => {
 
         renderRoute('/workspaces/ws-1/sessions/sess-1');
 
+        // The shell stays up while the initial loaders run: the workspace
+        // context route is the shallowest pending loader, so its fallback
+        // announces the load (initial loaders settle atomically — no deeper
+        // fallback can take over mid-load).
         expect(screen.getByRole('banner')).not.toBeNull();
-        expect(screen.getByText('Loading...')).not.toBeNull();
+        expect(await screen.findByText('Loading sessions...')).not.toBeNull();
+        expect(screen.getByRole('navigation', {name: 'breadcrumb'})).not.toBeNull();
     });
 });
 

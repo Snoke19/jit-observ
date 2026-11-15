@@ -2,8 +2,8 @@ import {redirect, type RouteObject} from 'react-router';
 import App from './App.tsx';
 import type {BreadcrumbHandle} from './layout/RouteBreadcrumb.tsx';
 import RootErrorBoundary from './layout/RootErrorBoundary.tsx';
-import RootFallback from './layout/RootFallback.tsx';
 import RootLayout from './layout/RootLayout.tsx';
+import RouteLoading from './layout/RouteLoading.tsx';
 import NotFoundPage from './pages/NotFoundPage.tsx';
 import WorkspacesPage from '@/features/workspaces/WorkspacesPage.tsx';
 import WorkspaceLayout, {WorkspaceLayoutErrorBoundary} from '@/features/workspaces/WorkspaceLayout.tsx';
@@ -35,6 +35,14 @@ import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
  *   active loaders.
  * - RootLayout renders the route-driven breadcrumb (RouteBreadcrumb) from the
  *   `handle.breadcrumb` metadata of the matched routes.
+ * - The two deep-link entry routes carry a HydrateFallback for the initial
+ *   document load: React Router renders the matched tree down to the first
+ *   route with a pending loader and replaces that route's element with its
+ *   fallback, so the shell (top bar, breadcrumb) stays visible and the entry
+ *   announces what it is loading. Deeper fallbacks are pointless — initial
+ *   loaders settle atomically, so only the shallowest pending route's
+ *   fallback ever renders. Client-side navigations never render these —
+ *   RootLayout shows its progress bar there instead.
  * - WorkspaceLayout wraps the nested routes; the
  *   index route loads the session list (sessionsLoader) with its own route
  *   boundary for unknown workspaces and list failures.
@@ -50,7 +58,6 @@ export function appRoutes(): RouteObject[] {
             path: '/',
             Component: App,
             ErrorBoundary: RootErrorBoundary,
-            HydrateFallback: RootFallback,
             children: [
                 {
                     Component: RootLayout,
@@ -69,12 +76,14 @@ export function appRoutes(): RouteObject[] {
                                     path: 'workspaces',
                                     loader: workspacesLoader,
                                     Component: WorkspacesPage,
+                                    HydrateFallback: () => <RouteLoading label="Loading workspaces..."/>,
                                 },
                                 {
                                     path: 'workspaces/:workspaceId/sessions',
                                     loader: workspaceContextLoader,
                                     Component: WorkspaceLayout,
                                     ErrorBoundary: WorkspaceLayoutErrorBoundary,
+                                    HydrateFallback: () => <RouteLoading label="Loading sessions..."/>,
                                     handle: {
                                         breadcrumb: {
                                             label: (data) => data ? `${data.workspace.name} (ID: ${data.workspace.id})` : null,

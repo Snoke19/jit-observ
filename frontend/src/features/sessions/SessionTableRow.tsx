@@ -7,12 +7,12 @@ import {Badge} from "@/components/ui/badge.tsx";
 
 type SessionTableRowProps = {
     session: SessionSummary;
-    disabled: boolean;
+    disabled?: boolean;
     onOpen: (session: SessionSummary) => void;
     onDelete: (session: SessionSummary) => void;
 };
 
-export default function SessionTableRow({session, disabled, onOpen, onDelete}: SessionTableRowProps) {
+export default function SessionTableRow({session, disabled = false, onOpen, onDelete}: SessionTableRowProps) {
     const sessionName = session.name ?? session.id;
 
     const handleOpenSession = () => onOpen(session);

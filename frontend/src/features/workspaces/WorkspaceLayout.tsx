@@ -23,8 +23,7 @@ export function WorkspaceLayoutErrorBoundary() {
         return (
             <ErrorContainer>
                 <ListStatus
-                    status={{state: 'error', message: 'Workspace not found.', onRetry: () => undefined}}
-                    showRetry={false}
+                    status={{state: 'error', message: 'Workspace not found.'}}
                     onBack={goToWorkspaces}
                 />
             </ErrorContainer>
@@ -37,7 +36,7 @@ export function WorkspaceLayoutErrorBoundary() {
                 status={{
                     state: 'error',
                     message: formatApiRequestError('Failed to load sessions', error),
-                    onRetry: revalidate,
+                    onRetry: () => revalidate(),
                 }}
                 onBack={goToWorkspaces}
             />

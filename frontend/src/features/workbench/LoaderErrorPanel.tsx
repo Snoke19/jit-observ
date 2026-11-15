@@ -1,5 +1,6 @@
 import {useNavigate, useRevalidator, useRouteError} from 'react-router';
 import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
+import RouteLoading from '@/app/layout/RouteLoading.tsx';
 import {classifyLoaderError} from './loader-error.ts';
 
 type LoaderErrorPanelProps = {
@@ -15,11 +16,7 @@ export default function LoaderErrorPanel({action, loadingText, backTo, backLabel
     const error = useRouteError();
 
     if (revalidate.state !== 'idle') {
-        return (
-            <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-                <ListStatus status={{state: 'loading', loadingText}}/>
-            </div>
-        );
+        return <RouteLoading label={loadingText}/>;
     }
 
     const {message, retryable} = classifyLoaderError(error, action);
@@ -27,10 +24,13 @@ export default function LoaderErrorPanel({action, loadingText, backTo, backLabel
     return (
         <div className="flex min-h-0 flex-1 items-center justify-center p-4">
             <ListStatus
-                status={{state: 'error', message, onRetry: () => revalidate.revalidate()}}
+                status={{
+                    state: 'error',
+                    message,
+                    onRetry: retryable ? () => revalidate.revalidate() : undefined,
+                }}
                 onBack={() => navigate(backTo)}
                 backLabel={backLabel}
-                showRetry={retryable}
             />
         </div>
     );

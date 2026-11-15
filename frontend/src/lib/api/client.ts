@@ -1,4 +1,11 @@
-import type {ErrorBody, ErrorCode, SessionListResponse} from './types';
+import type {
+    CompiledMethodsReport,
+    ErrorBody,
+    ErrorCode,
+    ParserInfo,
+    SessionListResponse,
+    SessionParseInfo,
+} from './types';
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080';
 
@@ -181,6 +188,26 @@ function hasString(value: Record<string, unknown>, key: string): boolean {
     return typeof value[key] === 'string';
 }
 
+function hasStringArray(value: Record<string, unknown>, key: string): boolean {
+    return Array.isArray(value[key]) && (value[key] as unknown[]).every((item) => typeof item === 'string');
+}
+
+function hasNumber(value: Record<string, unknown>, key: string): boolean {
+    return typeof value[key] === 'number';
+}
+
+function hasNumberOrNull(value: Record<string, unknown>, key: string): boolean {
+    return value[key] === null || typeof value[key] === 'number';
+}
+
+function hasStringOrNull(value: Record<string, unknown>, key: string): boolean {
+    return value[key] === null || typeof value[key] === 'string';
+}
+
+function hasBoolean(value: Record<string, unknown>, key: string): boolean {
+    return typeof value[key] === 'boolean';
+}
+
 export function isWorkspaceSummaryArray(value: unknown): value is Array<{ id: string; name: string }> {
     return (
         Array.isArray(value) &&
@@ -223,43 +250,135 @@ export function isHealth(value: unknown): value is Record<string, string> {
 }
 
 /**
- * Structural check only: `state`/`status` values are trusted to the frozen
- * contract (the badge renderers switch on the enum and fall through to
- * nothing on unknowns), `parserInfo` just has to be an object.
+ * parser-info structure the UI dereferences directly: every list ParserReport
+ * maps over or reads `.length` on, the booleans that select rendered variants
+ * (ParserHealth indexes a config record with `parseCompleted`), the line
+ * counters fed into the number/percent formatters, and the metadata strings
+ * rendered verbatim. Nullable fields must at least be the right type or null.
  */
-export function isSessionParseInfo(value: unknown,): value is {
-    sessionId: string;
-    sessionName: string | null;
-    state: string
-} {
+function isParserInfoStructure(value: unknown): value is ParserInfo {
+    return (
+        isRecord(value) &&
+        hasStringOrNull(value, 'logFile') &&
+        hasStringOrNull(value, 'mainClass') &&
+        hasStringOrNull(value, 'vmVersion') &&
+        hasString(value, 'parserName') &&
+        hasString(value, 'parserVersion') &&
+        hasString(value, 'logFormat') &&
+        hasNumber(value, 'jdkMajorVersion') &&
+        hasNumber(value, 'baseTimestamp') &&
+        hasBoolean(value, 'parseCompleted') &&
+        hasBoolean(value, 'hasParseError') &&
+        hasBoolean(value, 'hiddenClassWarningNeeded') &&
+        hasStringOrNull(value, 'hiddenClassWarning') &&
+        hasNumber(value, 'headerLines') &&
+        hasNumber(value, 'classLoaderLines') &&
+        hasNumber(value, 'compilationLines') &&
+        hasNumber(value, 'assemblyLines') &&
+        hasNumber(value, 'totalClassifiedLines') &&
+        hasStringArray(value, 'parseErrors') &&
+        hasStringArray(value, 'parserWarnings') &&
+        hasStringArray(value, 'parserMessages') &&
+        hasStringArray(value, 'configurationWarnings') &&
+        hasStringArray(value, 'modelClasses') &&
+        hasStringArray(value, 'loggedClassLocations') &&
+        hasStringArray(value, 'configuredClassLocations') &&
+        hasStringArray(value, 'configuredSourceLocations')
+    );
+}
+
+export function isSessionParseInfo(value: unknown): value is SessionParseInfo {
     return (
         isRecord(value) &&
         hasString(value, 'sessionId') &&
-        (hasString(value, 'sessionName') || value.sessionName === null) &&
+        hasStringOrNull(value, 'sessionName') &&
         hasString(value, 'state') &&
-        isRecord(value.parserInfo)
+        isParserInfoStructure(value.parserInfo)
     );
 }
 
 /**
- * Structural check for the methods report: the mapped-over `methods` array
- * with its nested `compilations` arrays, plus the headline counters the
- * statistics header renders. Per-compilation fields are trusted to the
- * TypeScript types against a trusted backend.
+ * Lifecycle events consumed by method-summary's status derivation: the
+ * invalidation counter and the deopt-reason list it reads `.length` on.
+ * trapReasons and the timing fields are not read by the frontend and stay
+ * trusted to the TypeScript types.
  */
-export function isCompiledMethodsReport(value: unknown,): value is {
-    methods: unknown[];
-    compilationCount: number
-} {
+function isLifecycleViewStructure(value: unknown): boolean {
     return (
         isRecord(value) &&
-        typeof value.compilationCount === 'number' &&
+        hasNumber(value, 'invalidationCount') &&
+        hasStringArray(value, 'deoptReasons')
+    );
+}
+
+/**
+ * One compilation attempt as consumed by method-summary / MethodsTable:
+ * the flags that derive compiler and status, the timestamps that pick the
+ * latest attempt/emission, and the nullable fields rendered as "Unknown"/"—".
+ * Attempt bookkeeping fields not read by the frontend stay trusted.
+ */
+function isCompilationEntryStructure(value: unknown): boolean {
+    return (
+        isRecord(value) &&
+        hasString(value, 'compileId') &&
+        hasStringOrNull(value, 'compiler') &&
+        hasNumberOrNull(value, 'level') &&
+        hasNumberOrNull(value, 'queuedSeconds') &&
+        hasNumberOrNull(value, 'startSeconds') &&
+        hasNumberOrNull(value, 'emitSeconds') &&
+        hasNumberOrNull(value, 'nativeSize') &&
+        hasBoolean(value, 'emitted') &&
+        hasBoolean(value, 'failed') &&
+        hasBoolean(value, 'unfinished') &&
+        hasBoolean(value, 'osr') &&
+        hasBoolean(value, 'c2n') &&
+        isLifecycleViewStructure(value.lifecycle)
+    );
+}
+
+/**
+ * One method as consumed by method-summary / MethodsTable / signatures:
+ * identity fields rendered and keyed, the counters shown per row, and the
+ * compilations list driving the whole summary derivation.
+ */
+function isCompiledMethodStructure(value: unknown): boolean {
+    return (
+        isRecord(value) &&
+        hasString(value, 'memberSignature') &&
+        hasString(value, 'memberName') &&
+        hasStringOrNull(value, 'classSignature') &&
+        (value.paramTypeNames === null || hasStringArray(value, 'paramTypeNames')) &&
+        hasBoolean(value, 'constructor') &&
+        hasNumber(value, 'compilationCount') &&
+        hasNumber(value, 'emittedCount') &&
+        hasNumberOrNull(value, 'lastEmitSeconds') &&
+        Array.isArray(value.compilations) &&
+        value.compilations.every(isCompilationEntryStructure)
+    );
+}
+
+/**
+ * Methods report structure actually consumed by the frontend: the counters
+ * MethodsStats renders, the warnings list MethodsSection maps over, and every
+ * method with its compilation entries. Report bookkeeping the UI never reads
+ * (modelClassCount, memberCount, lifecycleSummary, summary, …) stays trusted.
+ */
+export function isCompiledMethodsReport(value: unknown): value is CompiledMethodsReport {
+    return (
+        isRecord(value) &&
+        hasNumber(value, 'compiledMemberCount') &&
+        hasNumber(value, 'compilationCount') &&
+        hasNumber(value, 'emittedCount') &&
+        hasNumber(value, 'failedCount') &&
+        hasNumber(value, 'unfinishedCount') &&
+        hasNumber(value, 'c1Count') &&
+        hasNumber(value, 'c2Count') &&
+        hasNumber(value, 'c2nCount') &&
+        hasNumber(value, 'osrCount') &&
+        hasNumber(value, 'nativeBytesKnown') &&
+        hasNumber(value, 'unknownNativeSizeCount') &&
+        hasStringArray(value, 'warnings') &&
         Array.isArray(value.methods) &&
-        value.methods.every(
-            (method) =>
-                isRecord(method) &&
-                hasString(method, 'memberSignature') &&
-                Array.isArray(method.compilations),
-        )
+        value.methods.every(isCompiledMethodStructure)
     );
 }

@@ -13,7 +13,7 @@ export default function WorkspacesPage() {
         <PageContainer>
             <WorkspaceTable
                 workspaces={workspaces ?? []}
-                loading={revalidate.state !== 'idle'}
+                refreshing={revalidate.state !== 'idle'}
                 loadError={error}
                 onRetry={() => revalidate.revalidate()}
                 onOpenWorkspace={(workspace) => navigate(sessionPath(workspace.id))}
