@@ -19,7 +19,6 @@ function seedWorkspace(): WorkspaceSummary {
     };
 }
 
-// The hooks use the router's revalidator, so they render inside a data router.
 function setupHook<T>(hook: () => T) {
     const wrapper = ({children}: { children: ReactNode }) => {
         const router = createMemoryRouter([{path: '*', Component: () => children}],
@@ -85,11 +84,7 @@ describe('workspace mutation errors', () => {
     it('rethrows a failed delete without success side effects', async () => {
         fetchMock.mockRejectedValueOnce(new TypeError('connection refused'));
         const toastAdd = vi.spyOn(toast, 'add');
-        const onDeleteSuccess = vi.fn();
-        const clearDialogWorkspace = vi.fn();
-        const {result} = setupHook(() =>
-            useDeleteWorkspace({onDeleteSuccess, clearDialogWorkspace}),
-        );
+        const {result} = setupHook(() => useDeleteWorkspace());
 
         let failure: unknown;
         await act(async () => {
@@ -102,26 +97,18 @@ describe('workspace mutation errors', () => {
 
         expect(failure).toBeInstanceOf(Error);
         expect(toastAdd).not.toHaveBeenCalled();
-        expect(onDeleteSuccess).not.toHaveBeenCalled();
-        expect(clearDialogWorkspace).not.toHaveBeenCalled();
     });
 
-    it('a successful delete clears the dialog and reports success', async () => {
+    it('a successful delete revalidates and reports success', async () => {
         fetchMock.mockResolvedValueOnce(new Response(null, {status: 204}));
         const workspace = seedWorkspace();
         const toastAdd = vi.spyOn(toast, 'add');
-        const onDeleteSuccess = vi.fn();
-        const clearDialogWorkspace = vi.fn();
-        const {result} = setupHook(() =>
-            useDeleteWorkspace({onDeleteSuccess, clearDialogWorkspace}),
-        );
+        const {result} = setupHook(() => useDeleteWorkspace());
 
         await act(async () => {
             await expect(result.current.handleDeleteConfirm(workspace)).resolves.eq('deleted');
         });
 
         expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({type: 'success'}));
-        expect(onDeleteSuccess).toHaveBeenCalledWith(workspace.id);
-        expect(clearDialogWorkspace).toHaveBeenCalledWith(workspace.id);
     });
 });

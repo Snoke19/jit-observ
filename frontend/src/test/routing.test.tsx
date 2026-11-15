@@ -79,7 +79,6 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
         return Promise.resolve(jsonResponse([alpha, beta]));
     }
     if (url.endsWith('/api/workspaces/ws-1/sessions') && init?.method === 'POST') {
-        // Create-and-upload parses synchronously: the response is a DONE session.
         return Promise.resolve(jsonResponse(seedCreatedSession(), 201));
     }
     if (url.endsWith('/api/workspaces/ws-1/sessions')) {
@@ -305,7 +304,8 @@ function requestsFor(path: string): number {
 }
 
 function openWorkspace(index: number) {
-    fireEvent.click(screen.getAllByRole('button', {name: 'Open Workspace'})[index]);
+    // Workspace navigation is a semantic link on the row's workspace name.
+    fireEvent.click(screen.getAllByRole('link', {name: /alpha|beta/})[index]);
 }
 
 function clickBreadcrumb() {
@@ -704,10 +704,10 @@ describe('routes', () => {
             within(createDialog).getByRole('button', {name: /Create Workspace/i}),
         );
         await waitFor(() =>
-            expect(screen.getAllByRole('button', {name: 'Open Workspace'})).toHaveLength(2),
+            expect(screen.getAllByRole('link', {name: /alpha|beta/})).toHaveLength(2),
         );
 
-        fireEvent.click(screen.getAllByRole('button', {name: 'Open Workspace'})[0]);
+        fireEvent.click(screen.getAllByRole('link', {name: /alpha|beta/})[0]);
 
         // Entering the recreated workspace loads a fresh session list; the
         // deleted workspace's list never reappears.
@@ -759,7 +759,7 @@ describe('routes', () => {
     it('navigates back to the sessions list from session details', async () => {
         renderRoute('/workspaces/ws-1/sessions');
         await screen.findByText('session-one');
-        fireEvent.click(screen.getByRole('button', {name: 'Open session session-one'}));
+        fireEvent.click(screen.getByRole('link', {name: 'session-one'}));
         await screen.findByRole('heading', {name: 'session-one'});
 
         fireEvent.click(
@@ -1078,7 +1078,7 @@ describe('routes', () => {
         renderRoute('/workspaces/ws-1/sessions');
         await screen.findByText('session-one');
 
-        fireEvent.click(screen.getByRole('button', {name: 'Open session session-one'}));
+        fireEvent.click(screen.getByRole('link', {name: 'session-one'}));
         expect(await screen.findByText('hotspot.log')).not.toBeNull();
         // The workbench entry adds no list request: the workspace-context
         // loader is not re-run for unchanged route params, so its loader data
@@ -1091,7 +1091,7 @@ describe('routes', () => {
         );
         expect(await screen.findByRole('table', {name: 'Sessions'})).not.toBeNull();
         await waitFor(() => expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2));
-        fireEvent.click(screen.getByRole('button', {name: 'Open session session-one'}));
+        fireEvent.click(screen.getByRole('link', {name: 'session-one'}));
         expect(await screen.findByText('hotspot.log')).not.toBeNull();
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2);
         expect(requestsFor('/parser-info')).toBe(2);
@@ -1321,7 +1321,7 @@ describe('routes', () => {
             return defaultFetch(input);
         });
 
-        fireEvent.click(screen.getByRole('button', {name: 'Open session session-one'}));
+        fireEvent.click(screen.getByRole('link', {name: 'session-one'}));
 
         await waitFor(() => {
             const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/parser-info'));

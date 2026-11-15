@@ -48,11 +48,16 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   loading routes at import time).
   - Workspace collection: the `/workspaces` route loader (`features/workspaces/workspacesLoader.ts`) fetches fresh on
     every entry;
-    a failure is returned as data (`{workspaces: null, error}`) so the page
-    keeps its in-place retry panel. The collection is only fetched by the
-    list page — nested routes never call it.
-  - `WorkspaceTable` stays controlled (`workspaces`, `loading`, `loadError`,
-    `onRetry`); its dialogs show request errors and mutations revalidate.
+    a failure propagates to the route's `WorkspacesErrorBoundary` (Retry
+    revalidates; there is no Back action — the list page is the feature
+    root). The collection is only fetched by the list page — nested routes
+    never call it.
+  - `WorkspaceTable` receives successfully loaded workspaces and a
+    `refreshing` flag: background revalidation keeps the current rows
+    visible and shows a refresh indicator, while loader failures never reach
+    it. Navigation to a workspace is a semantic link on the row's workspace
+    name (`WorkspaceRow`); its dialogs show request errors and mutations
+    revalidate.
   - Breadcrumbs are route-driven: every route that appears in the trail
     defines `handle.breadcrumb` (`{label, to?}`) in `src/app/router.tsx`, and
     `RouteBreadcrumb` (`src/app/layout/RouteBreadcrumb.tsx`, rendered by
@@ -67,14 +72,15 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
     the session list's `workspaceName` — no workspace-collection request —
     and the index route's `sessionsLoader` fetches the same list; both share
     one deduplicated request per navigation (`loadSessionsList`, which caches
-    nothing). `workspaceName` is null only for unknown workspaces, and a
-    malformed id (400) is treated the same way, so either loader then throws
-    `WorkspaceNotFoundError` from that single request; a list body the frontend
+    nothing). `workspaceName` is null only for unknown workspaces; only an
+    explicit `WORKSPACE_NOT_FOUND` code (or that null) throws
+    `WorkspaceNotFoundError` — malformed ids and server/network failures stay
+    retryable `ApiError`s. A list body the frontend
     cannot read stays a retryable error instead.
     Failures throw into
-    `WorkspaceLayoutErrorBoundary` (Retry revalidates, Back goes to
+    `SessionLayoutErrorBoundary` (Retry revalidates, Back goes to
     /workspaces). `SessionsPage` renders the controlled `SessionTable`
-    (`sessions`, `loading`); `SessionTable` owns filter, status states,
+    (`sessions`, `refreshing`); `SessionTable` owns filter, status states,
     create/upload/delete dialogs and toasts — no data fetching.
   - The workbench (`features/workbench/overview/SessionWorkbench.tsx`) reads
     its session metadata and parser report from the `session` route loader

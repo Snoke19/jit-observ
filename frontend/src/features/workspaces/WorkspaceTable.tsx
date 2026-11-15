@@ -1,54 +1,50 @@
-import {useCallback, useState} from 'react';
+import {useState} from 'react';
 import DeleteWorkspaceDialog from './DeleteWorkspaceDialog.tsx';
 import WorkspaceDialog from './WorkspaceDialog.tsx';
-import {FilterX, FolderIcon} from 'lucide-react';
+import {FilterX, FolderIcon, Plus} from 'lucide-react';
 import {Button} from '@/components/ui/button.tsx';
 import {StatusPanel} from '@/components/common/status-panel/StatusPanel.tsx';
 import {TableCard} from '@/components/common/table/TableCard.tsx';
+import FilterToolbar from '@/components/common/toolbar/FilterToolbar.tsx';
 import {
     dataTableBodyClassName,
     dataTableClassName,
     dataTableHeaderClassName
 } from '@/components/common/table/table-styles.ts';
-import WorkspaceToolbar from './WorkspaceToolbar.tsx';
 import {useDeleteWorkspace} from './hooks/useDeleteWorkspace.ts';
-import {useWorkspaceDialogState, type UseWorkspaceDialogStateResult} from './hooks/useWorkspaceDialogState.ts';
 import {useWorkspaceSubmissions} from './hooks/useWorkspaceSubmissions.ts';
-import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from "@/components/ui/empty.tsx";
-import {Table, TableBody, TableHead, TableHeader, TableRow} from "@/components/ui/table.tsx";
-import {WorkspaceRow} from "@/features/workspaces/WorkspaceRow.tsx";
-import {useFilter} from "@/hooks/useFilter.ts";
-import type {WorkspaceSummary} from "@/lib/api/types.ts";
+import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty.tsx';
+import {Table, TableBody, TableHead, TableHeader, TableRow} from '@/components/ui/table.tsx';
+import {WorkspaceRow} from '@/features/workspaces/WorkspaceRow.tsx';
+import {useFilter} from '@/hooks/useFilter.ts';
+import type {WorkspaceSummary} from '@/lib/api/types.ts';
 
 type WorkspaceListProps = {
     workspaces: WorkspaceSummary[];
     refreshing?: boolean;
-    onOpenWorkspace: (workspace: WorkspaceSummary) => void;
 };
 
-export default function WorkspaceTable({
-                                           workspaces,
-                                           refreshing = false,
-                                           onOpenWorkspace,
-                                       }: WorkspaceListProps) {
+type WorkspaceDialogState =
+    | { open: false; workspace: null }
+    | { open: true; workspace: WorkspaceSummary | null };
 
+const CLOSED_DIALOG: WorkspaceDialogState = {open: false, workspace: null};
+
+export default function WorkspaceTable({workspaces, refreshing = false}: WorkspaceListProps) {
+    const [dialog, setDialog] = useState<WorkspaceDialogState>(CLOSED_DIALOG);
     const [deletingWorkspace, setDeletingWorkspace] = useState<WorkspaceSummary | null>(null);
-    const dialog: UseWorkspaceDialogStateResult = useWorkspaceDialogState();
     const {filterQuery, setFilterQuery, visibleItems} = useFilter(
         workspaces,
         (workspace: WorkspaceSummary): string => `${workspace.name} ${workspace.description ?? ''}`,
     );
 
     const {handleDialogSubmit} = useWorkspaceSubmissions();
+    const {handleDeleteConfirm} = useDeleteWorkspace();
 
-    const closeDeletedWorkspace = useCallback((id: string) => {
-        setDeletingWorkspace((current) => current?.id === id ? null : current);
-    }, []);
-
-    const {handleDeleteConfirm} = useDeleteWorkspace({
-        onDeleteSuccess: closeDeletedWorkspace,
-        clearDialogWorkspace: dialog.clearWorkspace,
-    });
+    const openCreate = () => setDialog({open: true, workspace: null});
+    const openEdit = (workspace: WorkspaceSummary) => setDialog({open: true, workspace});
+    const handleDialogOpenChange = (open: boolean) => setDialog((current) =>
+        open ? {open: true, workspace: current.workspace} : CLOSED_DIALOG);
 
     const hasWorkspaces = workspaces.length > 0;
     const showTable = hasWorkspaces && visibleItems.length > 0;
@@ -56,12 +52,18 @@ export default function WorkspaceTable({
     return (
         <>
             <TableCard>
-                <WorkspaceToolbar
+                <FilterToolbar
                     filterValue={filterQuery}
                     onFilterChange={setFilterQuery}
-                    countWorkspaces={showTable ? visibleItems.length : 0}
+                    filterLabel="Filter workspaces"
+                    placeholder="Filter workspaces..."
+                    countItems={showTable ? visibleItems.length : 0}
                     refreshing={refreshing}
-                    onCreateWorkspace={dialog.openCreate}
+                    action={
+                        <Button onClick={openCreate}>
+                            <Plus data-icon="inline-start"/> Create Workspace
+                        </Button>
+                    }
                 />
                 {!hasWorkspaces && (
                     <Empty>
@@ -102,8 +104,7 @@ export default function WorkspaceTable({
                                 <WorkspaceRow
                                     key={workspace.id}
                                     workspace={workspace}
-                                    onOpen={onOpenWorkspace}
-                                    onEdit={dialog.openEdit}
+                                    onEdit={openEdit}
                                     onDelete={setDeletingWorkspace}
                                 />
                             ))}
@@ -115,7 +116,7 @@ export default function WorkspaceTable({
             <WorkspaceDialog
                 open={dialog.open}
                 workspace={dialog.workspace}
-                onOpenChange={dialog.handleOpenChange}
+                onOpenChange={handleDialogOpenChange}
                 onSubmit={handleDialogSubmit}
             />
 

@@ -1,8 +1,9 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {createMemoryRouter, RouterProvider} from 'react-router';
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it} from 'vitest';
 import type {SessionSummary} from '@/lib/api/types.ts';
 import SessionTable from '../../features/sessions/SessionTable.tsx';
+import * as React from "react";
 
 function seedSession(overrides: Partial<SessionSummary> = {}): SessionSummary {
     return {
@@ -14,8 +15,6 @@ function seedSession(overrides: Partial<SessionSummary> = {}): SessionSummary {
     };
 }
 
-// The table renders inside a data router because its mutation hooks use the
-// router's revalidator.
 function renderInRouter(ui: React.ReactElement) {
     const router = createMemoryRouter([{path: '*', Component: () => ui}], {initialEntries: ['/x']});
     return render(<RouterProvider router={router}/>);
@@ -26,7 +25,6 @@ function StatefulSessions({sessions}: { sessions: SessionSummary[] }) {
         <SessionTable
             workspaceId="ws-1"
             sessions={sessions}
-            onOpenSession={vi.fn()}
         />
     );
 }
@@ -104,7 +102,6 @@ describe('SessionTable — background revalidation', () => {
                 workspaceId="ws-1"
                 sessions={[seedSession()]}
                 refreshing
-                onOpenSession={vi.fn()}
             />,
         );
 
@@ -119,7 +116,6 @@ describe('SessionTable — background revalidation', () => {
             <SessionTable
                 workspaceId="ws-1"
                 sessions={[seedSession()]}
-                onOpenSession={vi.fn()}
             />,
         );
 

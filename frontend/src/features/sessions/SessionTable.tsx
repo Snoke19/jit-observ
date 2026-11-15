@@ -22,10 +22,9 @@ type SessionTableProps = {
     workspaceId: string;
     sessions: SessionSummary[];
     refreshing?: boolean;
-    onOpenSession: (session: SessionSummary) => void;
 };
 
-export default function SessionTable({workspaceId, sessions, refreshing = false, onOpenSession}: SessionTableProps) {
+export default function SessionTable({workspaceId, sessions, refreshing = false}: SessionTableProps) {
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [deletingSession, setDeletingSession] = useState<SessionSummary | null>(null);
     const {
@@ -94,7 +93,7 @@ export default function SessionTable({workspaceId, sessions, refreshing = false,
                                 <SessionTableRow
                                     key={session.id}
                                     session={session}
-                                    onOpen={onOpenSession}
+                                    workspaceId={workspaceId}
                                     onDelete={setDeletingSession}
                                 />
                             ))}

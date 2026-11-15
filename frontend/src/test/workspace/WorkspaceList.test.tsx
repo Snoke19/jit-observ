@@ -1,7 +1,7 @@
 import {type ReactElement} from 'react';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {createMemoryRouter, RouterProvider} from 'react-router';
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it} from 'vitest';
 import WorkspaceTable from '../../features/workspaces/WorkspaceTable.tsx';
 import type {WorkspaceSummary} from "@/lib/api/types.ts";
 
@@ -18,9 +18,6 @@ function seedSummary(overrides: Partial<WorkspaceSummary> = {}): WorkspaceSummar
 
 type WorkspaceListProps = React.ComponentProps<typeof WorkspaceTable>;
 
-// The table renders inside a data router because its mutation hooks use the
-// router's revalidator. Loading/error transitions against the real loaders
-// are covered end-to-end in src/test/routing.test.tsx.
 function renderInRouter(ui: ReactElement) {
     const router = createMemoryRouter(
         [{path: '*', Component: () => ui}],
@@ -33,7 +30,6 @@ function renderList(props: Partial<WorkspaceListProps> = {}) {
     return renderInRouter(
         <WorkspaceTable
             workspaces={[]}
-            onOpenWorkspace={vi.fn()}
             {...props}
         />,
     );
@@ -91,8 +87,6 @@ describe('controlled rendering', () => {
     it('keeps the rows visible and marks the refresh during background revalidation', () => {
         renderList({workspaces: [seedSummary()], refreshing: true});
 
-        // Background revalidation preserves the rendered data and only adds
-        // the subtle refresh indicator next to the result count.
         expect(screen.getByText('alpha')).not.toBeNull();
         expect(screen.getByRole('table')).not.toBeNull();
         expect(screen.getByRole('status', {name: 'Refreshing list'})).not.toBeNull();
@@ -104,10 +98,6 @@ describe('controlled rendering', () => {
 
         expect(screen.queryByRole('status', {name: 'Refreshing list'})).toBeNull();
     });
-
-    // Loader errors no longer flow through the table as props: they propagate
-    // to the route boundary. That behavior is covered end-to-end in
-    // src/test/routing.test.tsx (WorkspacesErrorBoundary retry/no-back tests).
 
     it('successful response with no records shows the empty state, not loading or error', () => {
         renderList();

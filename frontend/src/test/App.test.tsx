@@ -108,11 +108,9 @@ describe('workspace loading', () => {
 
         await screen.findByText('alpha');
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', {name: /open workspace/i}));
+            fireEvent.click(screen.getByRole('link', {name: 'alpha'}));
         });
 
-        // The session-list navigation is blocked by its pending loader; the
-        // workspace page keeps showing the backend count meanwhile.
         const row = await screen.findByRole('row', {name: /alpha/});
         expect(within(row).getByText('3')).not.toBeNull();
         expect(screen.queryByText('session-one')).toBeNull();
@@ -130,8 +128,6 @@ describe('workspace loading', () => {
         const init = fetchMock.mock.calls[0][1] as RequestInit | undefined;
         const signal = init?.signal as AbortSignal | undefined;
 
-        // RouterProvider does not own the router lifecycle; disposing aborts
-        // the pending loader request.
         unmount();
         router.dispose();
         expect(signal?.aborted).toBe(true);

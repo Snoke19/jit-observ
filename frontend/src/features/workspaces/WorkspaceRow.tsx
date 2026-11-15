@@ -1,42 +1,40 @@
 import type {MouseEvent} from 'react';
-import {memo} from 'react';
-import {ExternalLink, Folder, Pencil, Trash2} from 'lucide-react';
+import {Link, useNavigate} from 'react-router';
+import {Folder, Pencil, Trash2} from 'lucide-react';
 import {Button} from '@/components/ui/button.tsx';
 import {TableCell, TableRow} from '@/components/ui/table.tsx';
 import {formatLocalTimestamp} from '@/lib/format.ts';
-import type {WorkspaceSummary} from "@/lib/api/types.ts";
+import {sessionPath} from '@/features/sessions/sessionPath.ts';
+import type {WorkspaceSummary} from '@/lib/api/types.ts';
 
 type WorkspaceRowProps = {
     workspace: WorkspaceSummary;
-    onOpen: (workspace: WorkspaceSummary) => void;
     onEdit: (workspace: WorkspaceSummary) => void;
     onDelete: (workspace: WorkspaceSummary) => void;
 };
 
-export const WorkspaceRow = memo(function WorkspaceRow({workspace, onOpen, onEdit, onDelete}: WorkspaceRowProps) {
+export function WorkspaceRow({workspace, onEdit, onDelete}: WorkspaceRowProps) {
+    const navigate = useNavigate();
 
-    const handleRowClick = () => onOpen(workspace);
-    const handleOpenClick = (event: MouseEvent<HTMLButtonElement>) => {
-        event.stopPropagation();
-        onOpen(workspace);
-    };
-
-    const handleEditClick = (event: MouseEvent<HTMLButtonElement>) => {
-        event.stopPropagation();
-        onEdit(workspace);
-    };
-
-    const handleDeleteClick = (event: MouseEvent<HTMLButtonElement>) => {
-        event.stopPropagation();
-        onDelete(workspace);
+    const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
+        if ((event.target as HTMLElement).closest('a, button')) {
+            return;
+        }
+        if (window.getSelection()?.toString()) {
+            return;
+        }
+        navigate(sessionPath(workspace.id));
     };
 
     return (
         <TableRow onClick={handleRowClick} className="cursor-pointer transition-colors">
             <TableCell className="font-mono text-xs font-semibold text-foreground">
                 <div className="flex min-w-0 items-center gap-1">
-                    <Folder size={18} className="text-primary"/>
-                    <span className="break-all">{workspace.name}</span>
+                    <Folder size={18} className="shrink-0 text-primary"/>
+                    <Link to={sessionPath(workspace.id)}
+                          className="break-all underline-offset-2 hover:underline">
+                        {workspace.name}
+                    </Link>
                 </div>
             </TableCell>
             <TableCell className="text-xs text-muted-foreground">
@@ -52,27 +50,22 @@ export const WorkspaceRow = memo(function WorkspaceRow({workspace, onOpen, onEdi
                 <div className="flex items-center justify-end gap-1">
                     <Button size="icon"
                             variant="ghost"
-                            title="Open Workspace"
-                            className="hover:bg-success/10 hover:text-success"
-                            onClick={handleOpenClick}>
-                        <ExternalLink/>
-                    </Button>
-                    <Button size="icon"
-                            variant="ghost"
                             title="Edit Workspace"
+                            aria-label="Edit Workspace"
                             className="hover:bg-warning/10 hover:text-warning"
-                            onClick={handleEditClick}>
+                            onClick={() => onEdit(workspace)}>
                         <Pencil/>
                     </Button>
                     <Button size="icon"
                             variant="ghost"
                             title="Delete Workspace"
+                            aria-label="Delete Workspace"
                             className="hover:bg-destructive/10 hover:text-destructive"
-                            onClick={handleDeleteClick}>
+                            onClick={() => onDelete(workspace)}>
                         <Trash2/>
                     </Button>
                 </div>
             </TableCell>
         </TableRow>
     );
-});
+}

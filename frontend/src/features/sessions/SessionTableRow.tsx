@@ -1,36 +1,41 @@
-import type {SessionState, SessionStatus, SessionSummary} from "@/lib/api/types.ts";
-import {TableCell, TableRow} from "@/components/ui/table";
-import {AlertCircle, ChartNoAxesCombined, ExternalLink, Trash2, TriangleAlert} from "lucide-react";
-import {Button} from "@/components/ui/button";
 import type {MouseEvent} from 'react';
+import {Link, useNavigate} from 'react-router';
+import {AlertCircle, ChartNoAxesCombined, Trash2, TriangleAlert} from "lucide-react";
+import {TableCell, TableRow} from "@/components/ui/table";
+import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge.tsx";
+import {sessionPath} from '@/features/sessions/sessionPath.ts';
+import type {SessionState, SessionStatus, SessionSummary} from "@/lib/api/types.ts";
 
 type SessionTableRowProps = {
+    workspaceId: string;
     session: SessionSummary;
-    disabled?: boolean;
-    onOpen: (session: SessionSummary) => void;
     onDelete: (session: SessionSummary) => void;
 };
 
-export default function SessionTableRow({session, disabled = false, onOpen, onDelete}: SessionTableRowProps) {
+export default function SessionTableRow({workspaceId, session, onDelete}: SessionTableRowProps) {
+    const navigate = useNavigate();
     const sessionName = session.name ?? session.id;
 
-    const handleOpenSession = () => onOpen(session);
-    const handleOpenClick = (event: MouseEvent<HTMLButtonElement>) => {
-        event.stopPropagation();
-        onOpen(session);
-    };
-    const handleDeleteClick = (event: MouseEvent<HTMLButtonElement>) => {
-        event.stopPropagation();
-        onDelete(session);
+    const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
+        if ((event.target as HTMLElement).closest('a, button')) {
+            return;
+        }
+        if (window.getSelection()?.toString()) {
+            return;
+        }
+        navigate(sessionPath(workspaceId, session.id));
     };
 
     return (
-        <TableRow onClick={handleOpenSession} className="cursor-pointer transition-colors">
+        <TableRow onClick={handleRowClick} className="cursor-pointer transition-colors">
             <TableCell className="font-mono text-xs font-semibold text-foreground">
                 <div className="flex min-w-0 items-center gap-1">
                     <ChartNoAxesCombined size={18} className="shrink-0 text-primary"/>
-                    <span className="break-all">{sessionName}</span>
+                    <Link to={sessionPath(workspaceId, session.id)}
+                          className="break-all underline-offset-2 hover:underline">
+                        {sessionName}
+                    </Link>
                 </div>
             </TableCell>
             <TableCell>
@@ -46,20 +51,10 @@ export default function SessionTableRow({session, disabled = false, onOpen, onDe
                 <div className="flex items-center justify-end gap-1">
                     <Button variant="ghost"
                             size="icon"
-                            aria-label={`Open session ${sessionName}`}
-                            title="Open Session"
-                            className="hover:bg-success/10 hover:text-success"
-                            onClick={handleOpenClick}
-                            disabled={disabled}>
-                        <ExternalLink/>
-                    </Button>
-                    <Button variant="ghost"
-                            size="icon"
                             aria-label={`Delete session ${sessionName}`}
                             title="Delete Session"
                             className="hover:bg-destructive/10 hover:text-destructive"
-                            onClick={handleDeleteClick}
-                            disabled={disabled}>
+                            onClick={() => onDelete(session)}>
                         <Trash2/>
                     </Button>
                 </div>

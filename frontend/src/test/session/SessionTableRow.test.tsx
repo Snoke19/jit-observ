@@ -1,4 +1,5 @@
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
+import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {SessionSummary} from '@/lib/api/types.ts';
 import SessionTableRow from '../../features/sessions/SessionTableRow.tsx';
@@ -13,67 +14,88 @@ function seed(overrides: Partial<SessionSummary> = {}): SessionSummary {
     };
 }
 
-function renderRow(session?: Partial<SessionSummary>, disabled = false) {
-    const onOpen = vi.fn();
+function renderRow(session?: Partial<SessionSummary>) {
     const onDelete = vi.fn();
-    render(
-        <table>
-            <tbody>
-            <SessionTableRow
-                session={seed(session)}
-                disabled={disabled}
-                onOpen={onOpen}
-                onDelete={onDelete}
-            />
-            </tbody>
-        </table>,
+    const router = createMemoryRouter(
+        [
+            {
+                path: '/workspaces/ws-1/sessions/sess-1',
+                Component: () => <p>session report</p>,
+            },
+            {
+                path: '*',
+                Component: () => (
+                    <table>
+                        <tbody>
+                        <SessionTableRow
+                            workspaceId="ws-1"
+                            session={seed(session)}
+                            onDelete={onDelete}
+                        />
+                        </tbody>
+                    </table>
+                ),
+                HydrateFallback: () => null,
+            },
+        ],
+        {initialEntries: ['/workspaces/ws-1/sessions']},
     );
-    return {onOpen, onDelete};
+    render(<RouterProvider router={router}/>);
+    return {onDelete};
 }
 
 afterEach(() => {
     cleanup();
 });
 
-describe('SessionTableRow actions', () => {
-    it('renders only Open and Delete buttons with accessible names', () => {
+describe('SessionTableRow navigation', () => {
+    it('navigates through a semantic link on the session name', () => {
         renderRow();
 
-        expect(screen.getByRole('button', {name: 'Open session session-one'})).not.toBeNull();
-        expect(screen.getByRole('button', {name: 'Delete session session-one'})).not.toBeNull();
-        // No Upload/re-upload action — each session accepts exactly one log.
-        expect(screen.queryByRole('button', {name: /upload/i})).toBeNull();
+        const link = screen.getByRole('link', {name: 'session-one'});
+        expect(link.getAttribute('href')).toBe('/workspaces/ws-1/sessions/sess-1');
     });
 
-    it('disables action buttons when disabled=true', () => {
-        renderRow({}, true);
+    it('opens the session when any part of the row is clicked', async () => {
+        renderRow();
 
-        expect(screen.getByRole('button', {name: 'Open session session-one'})).toHaveProperty('disabled', true);
-        expect(screen.getByRole('button', {name: 'Delete session session-one'})).toHaveProperty('disabled', true);
+        fireEvent.click(screen.getByText('Clean compilation log parse.'));
+        expect(await screen.findByText('session report')).not.toBeNull();
     });
 
-    it("Delete button stopPropagation prevents row onClick (onOpen) from firing", () => {
-        const {onOpen, onDelete} = renderRow();
+    it('does not navigate when the click ends a text selection', async () => {
+        renderRow();
+
+        const selection = vi.spyOn(window, 'getSelection');
+        selection.mockReturnValue({toString: () => 'selected text'} as Selection);
+        try {
+            fireEvent.click(screen.getByText('Clean compilation log parse.'));
+            expect(screen.queryByText('session report')).toBeNull();
+        } finally {
+            selection.mockRestore();
+        }
+
+        // With no active selection the row navigates as usual.
+        fireEvent.click(screen.getByText('Clean compilation log parse.'));
+        expect(await screen.findByText('session report')).not.toBeNull();
+    });
+
+    it('does not navigate when the action button or the link is used', async () => {
+        const {onDelete} = renderRow();
 
         fireEvent.click(screen.getByRole('button', {name: 'Delete session session-one'}));
         expect(onDelete).toHaveBeenCalledTimes(1);
-        expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({id: 'sess-1', name: 'session-one'}));
-        expect(onOpen).not.toHaveBeenCalled();
+        expect(screen.queryByText('session report')).toBeNull();
+
+        fireEvent.click(screen.getByRole('link', {name: 'session-one'}));
+        expect(await screen.findByText('session report')).not.toBeNull();
+        expect(onDelete).toHaveBeenCalledTimes(1);
     });
 
-    it('clicking the row body invokes onOpen to open the session', () => {
-        const {onOpen, onDelete} = renderRow();
+    it('renders only the Delete action with an accessible name', () => {
+        renderRow();
 
-        fireEvent.click(screen.getByText('session-one'));
-        expect(onOpen).toHaveBeenCalled();
-        expect(onDelete).not.toHaveBeenCalled();
-    });
-
-    it('uses the session name in accessible labels for other sessions too', () => {
-        renderRow({id: 'sess-p', name: 'pending-one', state: 'PENDING'});
-
-        expect(screen.getByRole('button', {name: 'Open session pending-one'})).not.toBeNull();
-        expect(screen.getByRole('button', {name: 'Delete session pending-one'})).not.toBeNull();
+        expect(screen.getByRole('button', {name: 'Delete session session-one'})).not.toBeNull();
         expect(screen.queryByRole('button', {name: /upload/i})).toBeNull();
     });
 });
