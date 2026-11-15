@@ -1,6 +1,6 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type {WorkspaceSummary} from '@/lib/api/types';
+import type {WorkspaceSummary} from '@/lib/api/types.ts';
 import DeleteWorkspaceDialog from '../../features/workspaces/DeleteWorkspaceDialog.tsx';
 import type {DeleteResult} from '@/components/common/dialog/DeleteDialog.tsx';
 

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import type {CompilationEntry, CompiledMethod, CompiledMethodsReport} from '@/lib/api/types';
+import type {CompilationEntry, CompiledMethod, CompiledMethodsReport} from '@/lib/api/types.ts';
 import {
     availableLevels,
     compilerOf,

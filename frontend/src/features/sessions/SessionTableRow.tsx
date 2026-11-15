@@ -1,4 +1,4 @@
-import type {SessionState, SessionStatus, SessionSummary} from "@/lib/api/types";
+import type {SessionState, SessionStatus, SessionSummary} from "@/lib/api/types.ts";
 import {TableCell, TableRow} from "@/components/ui/table";
 import {AlertCircle, ChartNoAxesCombined, ExternalLink, Trash2, TriangleAlert} from "lucide-react";
 import {Button} from "@/components/ui/button";

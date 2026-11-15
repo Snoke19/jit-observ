@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import type {SessionSummary} from '@/lib/api/types';
+import type {SessionSummary} from '@/lib/api/types.ts';
 
 export function useSessionDialog() {
     const [isCreateOpen, setIsCreateOpen] = useState(false);

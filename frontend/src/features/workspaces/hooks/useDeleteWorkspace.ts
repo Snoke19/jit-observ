@@ -1,6 +1,6 @@
 import {useCallback, useRef} from 'react';
 import {useRevalidator} from 'react-router';
-import {deleteWorkspace} from '@/lib/api/workspaces';
+import {deleteWorkspace} from '@/lib/api/workspaces.ts';
 import {toast} from '@/components/ui/toast.tsx';
 import type {DeleteResult} from '@/components/common/dialog/DeleteDialog.tsx';
 import type {WorkspaceSummary} from "@/lib/api/types.ts";

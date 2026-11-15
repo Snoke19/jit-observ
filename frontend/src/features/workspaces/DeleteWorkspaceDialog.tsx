@@ -1,5 +1,5 @@
 import {ChartNoAxesCombined, History, Settings} from 'lucide-react';
-import {formatApiRequestError} from '@/lib/api/errors';
+import {formatApiRequestError} from '@/lib/api/errors.ts';
 import DeleteDialog, {type DeleteResult, type RemovedDataItem} from "@/components/common/dialog/DeleteDialog.tsx";
 import type {WorkspaceSummary} from "@/lib/api/types.ts";
 

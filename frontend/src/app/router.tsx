@@ -7,7 +7,7 @@ import RouteLoading from './layout/RouteLoading.tsx';
 import NotFoundPage from './pages/NotFoundPage.tsx';
 import WorkspacesPage from '@/features/workspaces/WorkspacesPage.tsx';
 import WorkspacesErrorBoundary from '@/features/workspaces/WorkspacesErrorBoundary.tsx';
-import {WorkspaceLayoutErrorBoundary} from '@/features/sessions/SessionLayoutError.tsx';
+import {SessionLayoutErrorBoundary} from '@/features/sessions/SessionLayoutError.tsx';
 import {workspacesLoader} from '@/features/workspaces/workspacesLoader.ts';
 import SessionsPage from '@/features/sessions/SessionsPage.tsx';
 import {
@@ -45,9 +45,9 @@ import SessionLayout from "@/features/sessions/SessionLayout.tsx";
  *   loaders settle atomically, so only the shallowest pending route's
  *   fallback ever renders. Client-side navigations never render these —
  *   RootLayout shows its progress bar there instead.
- * - SessionLayoutError wraps the nested routes; the
- *   index route loads the session list (sessionsLoader) with its own route
- *   boundary for unknown workspaces and list failures.
+ * - SessionLayout wraps the nested session routes; its boundary
+ *   (SessionLayoutErrorBoundary) reports unknown workspaces and session-list
+ *   failures for the layout and the index route alike.
  * - The session workbench route owns its data loading (sessionLoader) and
  *   error handling (SessionErrorBoundary); the analysis shell renders the
  *   sidebar plus the section routes: the index shows the overview, the
@@ -86,7 +86,7 @@ export function appRoutes(): RouteObject[] {
                                     path: 'workspaces/:workspaceId/sessions',
                                     loader: workspaceContextLoader,
                                     Component: SessionLayout,
-                                    ErrorBoundary: WorkspaceLayoutErrorBoundary,
+                                    ErrorBoundary: SessionLayoutErrorBoundary,
                                     HydrateFallback: () => <RouteLoading label="Loading sessions..."/>,
                                     handle: {
                                         breadcrumb: {

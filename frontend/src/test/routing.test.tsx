@@ -599,6 +599,27 @@ describe('routes', () => {
         expect(requestsFor('/api/workspaces')).toBe(0);
     });
 
+    it('hides retry for a malformed workspace id on the session layout', async () => {
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).endsWith('/api/workspaces/not-a-uuid/sessions') && init?.method !== 'POST') {
+                return Promise.resolve(
+                    jsonResponse({code: 'INVALID_REQUEST', message: 'id has wrong format'}, 400),
+                );
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/not-a-uuid/sessions');
+
+        // A malformed URL cannot fix itself, so like the session boundary the
+        // layout boundary treats INVALID_REQUEST as non-retryable.
+        const alert = await screen.findByRole('alert');
+        expect(within(alert).getByText('Failed to load sessions')).not.toBeNull();
+        expect(within(alert).getByText('id has wrong format (HTTP 400)')).not.toBeNull();
+        expect(within(alert).queryByRole('button', {name: 'Retry'})).toBeNull();
+        expect(within(alert).getByRole('button', {name: /Back to Workspaces/i})).not.toBeNull();
+    });
+
     it('does not show sessions from a previously viewed workspace', async () => {
         renderRoute('/workspaces/ws-1/sessions');
         await screen.findByText('session-one');

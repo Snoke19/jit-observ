@@ -1,6 +1,6 @@
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type {SessionSummary} from '@/lib/api/types';
+import type {SessionSummary} from '@/lib/api/types.ts';
 import SessionTableRow from '../../features/sessions/SessionTableRow.tsx';
 
 function seed(overrides: Partial<SessionSummary> = {}): SessionSummary {

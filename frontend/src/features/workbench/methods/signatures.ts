@@ -1,4 +1,4 @@
-import type {CompiledMethod} from '@/lib/api/types';
+import type {CompiledMethod} from '@/lib/api/types.ts';
 
 export function shortTypeName(typeName: string): string {
     const genericStart = typeName.indexOf('<');
