@@ -2,7 +2,7 @@ import {ArrowLeft, RotateCcw} from 'lucide-react';
 import {useNavigate, useRevalidator, useRouteError} from 'react-router';
 import {Button} from '@/components/ui/button.tsx';
 import ErrorView from '@/components/common/status-panel/ErrorView.tsx';
-import {classifyLoaderError} from '@/features/workbench/loaderError.ts';
+import {classifyLoaderError} from '@/lib/router/loaderError.ts';
 import {WorkspaceNotFoundError} from '@/features/sessions/sessionsLoader.ts';
 
 export function SessionLayoutErrorBoundary() {

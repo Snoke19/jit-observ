@@ -1,5 +1,5 @@
-import {ApiError} from "@/lib/api/client.ts";
-import {formatApiErrorDetail} from "@/lib/api/errors.ts";
+import {ApiError} from "../api/client.ts";
+import {formatApiErrorDetail} from "../api/errors.ts";
 
 type LoaderErrorView = {
     title: string;

@@ -3,7 +3,7 @@ import {useNavigate, useRevalidator, useRouteError} from 'react-router';
 import {Button} from '@/components/ui/button.tsx';
 import ErrorView from '@/components/common/status-panel/ErrorView.tsx';
 import RouteLoading from '@/app/layout/RouteLoading.tsx';
-import {classifyLoaderError} from './loaderError.ts';
+import {classifyLoaderError} from '@/lib/router/loaderError.ts';
 
 type LoaderErrorPanelProps = {
     action: string;
