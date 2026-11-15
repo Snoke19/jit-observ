@@ -2,7 +2,7 @@ import type {ReactNode} from 'react';
 import {act, cleanup, renderHook, waitFor} from '@testing-library/react';
 import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {Session} from '@/lib/api';
+import type {Session} from '@/lib/api/types';
 import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.tsx';
 
 const {toastAddMock} = vi.hoisted(() => ({

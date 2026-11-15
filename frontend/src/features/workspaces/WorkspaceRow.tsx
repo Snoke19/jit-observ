@@ -1,10 +1,10 @@
 import type {MouseEvent} from 'react';
 import {memo} from 'react';
 import {ExternalLink, Folder, Pencil, Trash2} from 'lucide-react';
-import type {WorkspaceSummary} from '@/lib/api';
 import {Button} from '@/components/ui/button.tsx';
 import {TableCell, TableRow} from '@/components/ui/table.tsx';
 import {formatLocalTimestamp} from '@/lib/format.ts';
+import type {WorkspaceSummary} from "@/lib/api/types.ts";
 
 type WorkspaceRowProps = {
     workspace: WorkspaceSummary;

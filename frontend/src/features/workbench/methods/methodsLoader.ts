@@ -1,11 +1,8 @@
 import type {LoaderFunctionArgs} from 'react-router';
-import {ApiError, type CompiledMethodsReport, getCompiledMethods} from '@/lib/api';
+import type {CompiledMethodsReport} from "@/lib/api/types.ts";
+import {ApiError} from "@/lib/api/client.ts";
+import {getCompiledMethods} from "@/lib/api/methods.ts";
 
-/**
- * Methods loader data: either the report, or the not-yet-parsed marker for a
- * session whose report cannot be read yet (REPORT_READ_FAILED is a supported
- * state, not a route error). Everything else throws for the boundary.
- */
 export type MethodsLoaderData =
     | { kind: 'report'; report: CompiledMethodsReport }
     | { kind: 'unavailable' };

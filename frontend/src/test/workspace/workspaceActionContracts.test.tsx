@@ -1,9 +1,9 @@
 import type {ComponentProps} from 'react';
 import {describe, expect, it} from 'vitest';
-import type {WorkspaceSummary} from '@/lib/api';
 import {WorkspaceRow} from '@/features/workspaces/WorkspaceRow.tsx';
 import WorkspaceTable from '@/features/workspaces/WorkspaceTable.tsx';
 import WorkspaceToolbar from '@/features/workspaces/WorkspaceToolbar.tsx';
+import type {WorkspaceSummary} from "@/lib/api/types.ts";
 
 const workspace: WorkspaceSummary = {
     id: 'ws-1',
@@ -32,25 +32,14 @@ describe('workspace action contracts', () => {
         const missingOpen: ComponentProps<typeof WorkspaceTable> = {
             workspaces: [],
             refreshing: false,
-            loadError: null,
-            onRetry: noop,
-        };
-        // @ts-expect-error onRetry is required
-        const missingRetry: ComponentProps<typeof WorkspaceTable> = {
-            workspaces: [],
-            refreshing: false,
-            loadError: null,
-            onOpenWorkspace: noop,
         };
         // @ts-expect-error workspaces is required
         const missingWorkspaces: ComponentProps<typeof WorkspaceTable> = {
             refreshing: false,
-            loadError: null,
-            onRetry: noop,
             onOpenWorkspace: noop,
         };
 
-        expect([missingOpen, missingRetry, missingWorkspaces]).toHaveLength(3);
+        expect([missingOpen, missingWorkspaces]).toHaveLength(2);
     });
 
     it('requires the toolbar action callbacks and filter state', () => {

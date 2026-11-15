@@ -1,4 +1,4 @@
-import type {ParserInfo} from '@/lib/api';
+import type {ParserInfo} from '@/lib/api/types';
 
 import {Binary, Boxes, CheckCircle2, Cpu, FileText, type LucideIcon, TriangleAlert, Zap,} from 'lucide-react';
 

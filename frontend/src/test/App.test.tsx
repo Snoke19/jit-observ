@@ -1,7 +1,7 @@
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
 import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {WorkspaceSummary} from '@/lib/api';
+import type {WorkspaceSummary} from '@/lib/api/types';
 import {appRoutes} from '../app/router.tsx';
 
 const fetchMock = vi.fn();

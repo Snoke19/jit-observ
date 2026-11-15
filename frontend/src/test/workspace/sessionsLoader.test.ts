@@ -1,11 +1,11 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {API_BASE_URL} from '@/lib/api';
 import {
     loadSessionsList,
     sessionsLoader,
     workspaceContextLoader,
     WorkspaceNotFoundError,
 } from '@/features/sessions/sessionsLoader.ts';
+import {API_BASE_URL} from "@/lib/api/client.ts";
 
 function jsonResponse(data: unknown, status = 200): Response {
     return new Response(JSON.stringify(data), {

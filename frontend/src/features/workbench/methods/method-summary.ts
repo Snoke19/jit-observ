@@ -1,4 +1,4 @@
-import type {CompilationEntry, CompiledMethod, CompiledMethodsReport} from '@/lib/api';
+import type {CompilationEntry, CompiledMethod, CompiledMethodsReport} from '@/lib/api/types';
 
 export type CompilerKey = 'c1' | 'c2' | 'c2n' | 'unknown';
 

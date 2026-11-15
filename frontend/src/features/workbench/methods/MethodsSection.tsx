@@ -1,8 +1,6 @@
 import {useMemo} from 'react';
 import {useLoaderData, useRevalidator} from 'react-router';
 import {GitMerge} from 'lucide-react';
-import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
-import {resolveListStatus, shouldShowListTable} from '@/components/common/status-panel/list-status.ts';
 import {Badge} from '@/components/ui/badge.tsx';
 import {formatCount} from '@/lib/format.ts';
 import {availableLevels, deriveMethodSummaries} from './method-summary.ts';
@@ -50,11 +48,8 @@ export default function MethodsSection() {
         setStatus('all');
     };
 
-    const listStatus = resolveListStatus(
-        summaries.length === 0 ? {state: 'empty'} : undefined,
-        visibleSummaries.length === 0 ? {state: 'no-results'} : undefined,
-    );
-    const showTable = shouldShowListTable(listStatus);
+    const hasMethods = summaries.length > 0;
+    const showTable = hasMethods && visibleSummaries.length > 0;
 
     return (
         <div className="flex flex-col gap-4">
@@ -105,19 +100,16 @@ export default function MethodsSection() {
                         countTotal={summaries.length}
                     />
 
-                    <ListStatus
-                        status={listStatus}
-                        emptyContent={
-                            <div role="status" className="p-6 text-center text-sm text-muted-foreground">
-                                No compilation attempts were recorded for this session.
-                            </div>
-                        }
-                        noResultsContent={
-                            <div role="status" className="p-6 text-center text-sm text-muted-foreground">
-                                No methods match the current search and filters.
-                            </div>
-                        }
-                    />
+                    {!hasMethods && (
+                        <div role="status" className="p-6 text-center text-sm text-muted-foreground">
+                            No compilation attempts were recorded for this session.
+                        </div>
+                    )}
+                    {hasMethods && !showTable && (
+                        <div role="status" className="p-6 text-center text-sm text-muted-foreground">
+                            No methods match the current search and filters.
+                        </div>
+                    )}
                     {showTable && (
                         <MethodsTable summaries={visibleSummaries} sort={sort} onSortToggle={toggleSort}/>
                     )}

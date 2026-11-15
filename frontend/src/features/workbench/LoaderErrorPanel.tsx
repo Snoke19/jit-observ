@@ -1,7 +1,9 @@
+import {ArrowLeft, RotateCcw} from 'lucide-react';
 import {useNavigate, useRevalidator, useRouteError} from 'react-router';
-import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
+import {Button} from '@/components/ui/button.tsx';
+import ErrorView from '@/components/common/status-panel/ErrorView.tsx';
 import RouteLoading from '@/app/layout/RouteLoading.tsx';
-import {classifyLoaderError} from './loader-error.ts';
+import {classifyLoaderError} from './loaderError.ts';
 
 type LoaderErrorPanelProps = {
     action: string;
@@ -19,18 +21,25 @@ export default function LoaderErrorPanel({action, loadingText, backTo, backLabel
         return <RouteLoading label={loadingText}/>;
     }
 
-    const {message, retryable} = classifyLoaderError(error, action);
+    const {title, description, retryable} = classifyLoaderError(error, action);
 
     return (
         <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-            <ListStatus
-                status={{
-                    state: 'error',
-                    message,
-                    onRetry: retryable ? () => revalidate.revalidate() : undefined,
-                }}
-                onBack={() => navigate(backTo)}
-                backLabel={backLabel}
+            <ErrorView
+                title={title}
+                description={description}
+                actions={
+                    <>
+                        <Button type="button" variant="outline" onClick={() => navigate(backTo)}>
+                            <ArrowLeft data-icon="inline-start"/> {backLabel}
+                        </Button>
+                        {retryable && (
+                            <Button type="button" onClick={() => revalidate.revalidate()}>
+                                <RotateCcw data-icon="inline-start"/> Retry
+                            </Button>
+                        )}
+                    </>
+                }
             />
         </div>
     );

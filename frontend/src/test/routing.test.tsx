@@ -2,15 +2,15 @@ import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing
 import type {RouteObject} from 'react-router';
 import {createBrowserRouter, createMemoryRouter, Outlet, RouterProvider, useLocation, useNavigate,} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {appRoutes} from '../app/router.tsx';
 import type {
     CompiledMethodsReport,
     ParserInfo,
     Session,
     SessionParseInfo,
     SessionSummary,
-    WorkspaceSummary,
-} from '@/lib/api';
-import {appRoutes} from '../app/router.tsx';
+    WorkspaceSummary
+} from "@/lib/api/types.ts";
 
 const fetchMock = vi.fn();
 
@@ -516,6 +516,33 @@ describe('routes', () => {
         expect(currentPath()).toBe('/workspaces');
     });
 
+    it('reports workspaces loader failures in the route boundary and retries them', async () => {
+        let workspacesRequests = 0;
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).endsWith('/api/workspaces') && !init?.method) {
+                workspacesRequests += 1;
+                return workspacesRequests === 1
+                    ? Promise.resolve(jsonResponse({code: 'STORAGE_ERROR', message: 'database unavailable'}, 500))
+                    : Promise.resolve(jsonResponse([alpha, beta]));
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces');
+
+        // The loader error propagates to the dedicated route boundary.
+        const alert = await screen.findByRole('alert');
+        expect(alert.textContent).toContain('Failed to load workspaces');
+        expect(alert.textContent).toContain('database unavailable (HTTP 500)');
+        // The workspaces page is the root of the feature: no Back action.
+        expect(within(alert).queryByRole('button', {name: /Back to Workspaces/i})).toBeNull();
+
+        // Retry revalidates the route loader and recovers the page.
+        fireEvent.click(within(alert).getByRole('button', {name: 'Retry'}));
+        expect(await screen.findByText('alpha')).not.toBeNull();
+        expect(workspacesRequests).toBe(2);
+    });
+
     it('renders the not-found state for an unknown workspace on a direct URL', async () => {
         // A well-formed but unknown id: the real backend answers 200 with a
         // null workspaceName (a malformed id would be a 400).
@@ -852,7 +879,8 @@ describe('routes', () => {
         renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
 
         const alert = await screen.findByRole('alert');
-        expect(alert.textContent).toContain('Failed to load compiled methods: Network request failed');
+        expect(within(alert).getByText('Failed to load compiled methods')).not.toBeNull();
+        expect(within(alert).getByText('Network request failed: connection refused')).not.toBeNull();
 
         fireEvent.click(within(alert).getByRole('button', {name: /Back to Overview/i}));
 

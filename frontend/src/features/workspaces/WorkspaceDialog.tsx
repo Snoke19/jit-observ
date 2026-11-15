@@ -1,12 +1,12 @@
 import {useState} from 'react';
 import {Folder} from 'lucide-react';
-import type {WorkspaceSummary} from '@/lib/api';
 import {useDialogSubmit} from '@/hooks/useDialogSubmit.ts';
 import {formatApiRequestError} from '@/lib/api/errors';
 import {FormDialog} from "@/components/common/dialog/FormDialog.tsx";
 import {TextField} from "@/components/common/fields/TextField.tsx";
 import {FieldGroup} from "@/components/ui/field.tsx";
 import {TextAreaField} from "@/components/common/fields/TextAreaField.tsx";
+import type {WorkspaceSummary} from "@/lib/api/types.ts";
 
 export type WorkspaceFormValues = {
     name: string;

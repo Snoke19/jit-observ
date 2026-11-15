@@ -1,6 +1,7 @@
 import type {LoaderFunctionArgs} from 'react-router';
-import type {SessionListResponse, WorkspaceSummary} from '@/lib/api';
-import {ApiError, listSessions} from '@/lib/api';
+import type {SessionListResponse, WorkspaceSummary} from "@/lib/api/types.ts";
+import {listSessions} from "@/lib/api/sessions.ts";
+import {ApiError} from "@/lib/api/client.ts";
 
 export class WorkspaceNotFoundError extends Error {
     constructor(workspaceId: string) {

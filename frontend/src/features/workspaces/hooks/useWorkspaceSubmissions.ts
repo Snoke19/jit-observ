@@ -1,9 +1,9 @@
 import {useRef} from 'react';
 import {useRevalidator} from 'react-router';
-import type {WorkspaceRequest} from '@/lib/api';
 import {createWorkspace, updateWorkspace} from '@/lib/api/workspaces';
 import type {WorkspaceFormValues} from '../WorkspaceDialog.tsx';
 import {toast} from '@/components/ui/toast.tsx';
+import type {WorkspaceRequest} from "@/lib/api/types.ts";
 
 function toWorkspaceRequest(values: WorkspaceFormValues): WorkspaceRequest {
     return {

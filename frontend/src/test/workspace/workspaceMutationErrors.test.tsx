@@ -2,7 +2,7 @@ import {act, cleanup, renderHook} from '@testing-library/react';
 import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {ReactNode} from 'react';
-import type {WorkspaceSummary} from '@/lib/api';
+import type {WorkspaceSummary} from '@/lib/api/types';
 import {toast} from '@/components/ui/toast.tsx';
 import {useWorkspaceSubmissions} from '@/features/workspaces/hooks/useWorkspaceSubmissions.ts';
 import {useDeleteWorkspace} from '@/features/workspaces/hooks/useDeleteWorkspace.ts';

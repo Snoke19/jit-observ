@@ -1,12 +1,9 @@
 import {useCallback, useState} from 'react';
-import type {WorkspaceSummary} from '@/lib/api';
 import DeleteWorkspaceDialog from './DeleteWorkspaceDialog.tsx';
 import WorkspaceDialog from './WorkspaceDialog.tsx';
 import {FilterX, FolderIcon} from 'lucide-react';
 import {Button} from '@/components/ui/button.tsx';
 import {StatusPanel} from '@/components/common/status-panel/StatusPanel.tsx';
-import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
-import {resolveListStatus, shouldShowListTable} from '@/components/common/status-panel/list-status.ts';
 import {TableCard} from '@/components/common/table/TableCard.tsx';
 import {
     dataTableBodyClassName,
@@ -21,20 +18,17 @@ import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from "@/components/ui/empty.
 import {Table, TableBody, TableHead, TableHeader, TableRow} from "@/components/ui/table.tsx";
 import {WorkspaceRow} from "@/features/workspaces/WorkspaceRow.tsx";
 import {useFilter} from "@/hooks/useFilter.ts";
+import type {WorkspaceSummary} from "@/lib/api/types.ts";
 
 type WorkspaceListProps = {
     workspaces: WorkspaceSummary[];
     refreshing?: boolean;
-    loadError: string | null;
-    onRetry: () => void;
     onOpenWorkspace: (workspace: WorkspaceSummary) => void;
 };
 
 export default function WorkspaceTable({
                                            workspaces,
                                            refreshing = false,
-                                           loadError,
-                                           onRetry,
                                            onOpenWorkspace,
                                        }: WorkspaceListProps) {
 
@@ -56,13 +50,8 @@ export default function WorkspaceTable({
         clearDialogWorkspace: dialog.clearWorkspace,
     });
 
-    const status = resolveListStatus(
-        loadError ? {state: 'error', message: loadError, onRetry} : undefined,
-        workspaces.length === 0 ? {state: 'empty'} : undefined,
-        visibleItems.length === 0 ? {state: 'no-results'} : undefined,
-    );
-
-    const showTable = shouldShowListTable(status);
+    const hasWorkspaces = workspaces.length > 0;
+    const showTable = hasWorkspaces && visibleItems.length > 0;
 
     return (
         <>
@@ -70,36 +59,33 @@ export default function WorkspaceTable({
                 <WorkspaceToolbar
                     filterValue={filterQuery}
                     onFilterChange={setFilterQuery}
-                    countWorkspaces={status.state === 'ready' ? visibleItems.length : 0}
+                    countWorkspaces={showTable ? visibleItems.length : 0}
                     refreshing={refreshing}
                     onCreateWorkspace={dialog.openCreate}
                 />
-                <ListStatus
-                    status={status}
-                    emptyContent={
-                        <Empty>
-                            <EmptyHeader>
-                                <EmptyMedia variant="icon">
-                                    <FolderIcon/>
-                                </EmptyMedia>
-                                <EmptyTitle>No workspaces yet</EmptyTitle>
-                            </EmptyHeader>
-                        </Empty>
-                    }
-                    noResultsContent={
-                        <StatusPanel
-                            className="rounded-none border-0 bg-transparent shadow-none"
-                            role="status"
-                            action={
-                                <Button variant="outline" onClick={() => setFilterQuery('')}>
-                                    <FilterX data-icon="inline-start"/> Clear filter
-                                </Button>
-                            }
-                        >
-                            No workspaces match your filter.
-                        </StatusPanel>
-                    }
-                />
+                {!hasWorkspaces && (
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <FolderIcon/>
+                            </EmptyMedia>
+                            <EmptyTitle>No workspaces yet</EmptyTitle>
+                        </EmptyHeader>
+                    </Empty>
+                )}
+                {hasWorkspaces && !showTable && (
+                    <StatusPanel
+                        className="rounded-none border-0 bg-transparent shadow-none"
+                        role="status"
+                        action={
+                            <Button variant="outline" onClick={() => setFilterQuery('')}>
+                                <FilterX data-icon="inline-start"/> Clear filter
+                            </Button>
+                        }
+                    >
+                        No workspaces match your filter.
+                    </StatusPanel>
+                )}
                 {showTable && (
                     <Table className={`${dataTableClassName} min-w-190`}>
                         <TableHeader className={dataTableHeaderClassName}>

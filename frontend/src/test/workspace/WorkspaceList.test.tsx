@@ -2,8 +2,8 @@ import {type ReactElement} from 'react';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type {WorkspaceSummary} from '@/lib/api';
 import WorkspaceTable from '../../features/workspaces/WorkspaceTable.tsx';
+import type {WorkspaceSummary} from "@/lib/api/types.ts";
 
 function seedSummary(overrides: Partial<WorkspaceSummary> = {}): WorkspaceSummary {
     return {
@@ -33,8 +33,6 @@ function renderList(props: Partial<WorkspaceListProps> = {}) {
     return renderInRouter(
         <WorkspaceTable
             workspaces={[]}
-            loadError={null}
-            onRetry={vi.fn()}
             onOpenWorkspace={vi.fn()}
             {...props}
         />,
@@ -107,30 +105,9 @@ describe('controlled rendering', () => {
         expect(screen.queryByRole('status', {name: 'Refreshing list'})).toBeNull();
     });
 
-    it('hides cached rows after a failed workspace refresh', () => {
-        renderList({
-            workspaces: [seedSummary()],
-            loadError: 'Failed to load workspaces: Network request failed: connection refused',
-        });
-
-        expect(screen.getByRole('alert')).not.toBeNull();
-        expect(screen.queryByRole('table')).toBeNull();
-        expect(screen.queryByText('alpha')).toBeNull();
-    });
-
-    it('shows the error panel and calls onRetry when there are no rows', () => {
-        const onRetry = vi.fn();
-        renderList({
-            loadError: 'Failed to load workspaces: Network request failed: connection refused',
-            onRetry,
-        });
-
-        expect(
-            screen.getByText(/failed to load workspaces/i),
-        ).not.toBeNull();
-        fireEvent.click(screen.getByRole('button', {name: /retry/i}));
-        expect(onRetry).toHaveBeenCalledTimes(1);
-    });
+    // Loader errors no longer flow through the table as props: they propagate
+    // to the route boundary. That behavior is covered end-to-end in
+    // src/test/routing.test.tsx (WorkspacesErrorBoundary retry/no-back tests).
 
     it('successful response with no records shows the empty state, not loading or error', () => {
         renderList();

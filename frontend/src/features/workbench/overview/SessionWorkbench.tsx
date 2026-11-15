@@ -1,8 +1,8 @@
 import {Outlet, useLoaderData, useParams} from 'react-router';
-import {ApiError} from '@/lib/api';
 import {AnalysisSidebar} from '@/features/workbench/overview/components/AnalysisSidebar.tsx';
 import type {AnalysisOutletContext} from './analysis-outlet-context.ts';
 import {sessionLoader} from './sessionLoader.ts';
+import {ApiError} from "@/lib/api/client.ts";
 
 export default function SessionWorkbench() {
     const {workspaceId, sessionId} = useParams();

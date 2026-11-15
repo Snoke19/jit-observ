@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {ParserInfo, Session, WorkspaceSummary} from '@/lib/api';
+import type {ParserInfo, Session, WorkspaceSummary} from '@/lib/api/types';
 import {
     API_BASE_URL,
     ApiError,

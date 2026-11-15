@@ -1,10 +1,11 @@
 import {useState} from 'react';
 import {useRevalidator} from 'react-router';
-import type {SessionSummary} from '@/lib/api';
-import {createAndUploadSession, deleteSession, formatApiRequestError} from '@/lib/api';
 import {toast} from '@/components/ui/toast.tsx';
 import type {CreateSessionValues} from '../dialog/CreateSessionDialog.tsx';
 import type {DeleteResult} from '@/components/common/dialog/DeleteDialog.tsx';
+import {createAndUploadSession, deleteSession} from "@/lib/api/sessions.ts";
+import {formatApiRequestError} from "@/lib/api/errors.ts";
+import type {SessionSummary} from "@/lib/api/types.ts";
 
 type UseSessionActionsProps = {
     workspaceId: string;

@@ -1,4 +1,4 @@
-import type {CompiledMethodsReport} from '@/lib/api';
+import type {CompiledMethodsReport} from '@/lib/api/types';
 import {formatBytes, formatCount} from '@/lib/format.ts';
 
 type MethodsStatsProps = {

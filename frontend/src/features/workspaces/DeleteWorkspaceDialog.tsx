@@ -1,7 +1,7 @@
-import type {WorkspaceSummary} from '@/lib/api';
 import {ChartNoAxesCombined, History, Settings} from 'lucide-react';
 import {formatApiRequestError} from '@/lib/api/errors';
 import DeleteDialog, {type DeleteResult, type RemovedDataItem} from "@/components/common/dialog/DeleteDialog.tsx";
+import type {WorkspaceSummary} from "@/lib/api/types.ts";
 
 type DeleteWorkspaceDialogProps = {
     open: boolean;

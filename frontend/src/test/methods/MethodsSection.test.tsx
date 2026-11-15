@@ -1,7 +1,7 @@
 import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import {createMemoryRouter, Outlet, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api';
+import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api/types';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
 import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
 import SessionErrorBoundary from '@/features/workbench/overview/SessionErrorBoundary.tsx';

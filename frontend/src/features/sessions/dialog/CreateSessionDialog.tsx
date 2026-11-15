@@ -1,7 +1,5 @@
 import {useState} from 'react';
 import {ChartNoAxesCombined} from 'lucide-react';
-import type {SessionUploadConfig} from '@/lib/api';
-import {formatApiRequestError} from '@/lib/api';
 import {FormDialog} from "@/components/common/dialog/FormDialog.tsx";
 import {TextField} from "@/components/common/fields/TextField.tsx";
 import {TextAreaField} from "@/components/common/fields/TextAreaField.tsx";
@@ -10,6 +8,8 @@ import {SelectField} from "@/components/common/fields/SelectField.tsx";
 import {FieldGroup} from "@/components/ui/field.tsx";
 import {useDialogSubmit} from "@/hooks/useDialogSubmit.ts";
 import {FileUploadField} from "@/components/common/file/FileUploadField.tsx";
+import type {SessionUploadConfig} from "@/lib/api/types.ts";
+import {formatApiRequestError} from "@/lib/api/errors.ts";
 
 export type CreateSessionValues = {
     name: string;

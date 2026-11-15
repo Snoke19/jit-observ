@@ -1,5 +1,5 @@
 import {useCallback, useState} from 'react';
-import type {WorkspaceSummary} from '@/lib/api';
+import type {WorkspaceSummary} from "@/lib/api/types.ts";
 
 export type UseWorkspaceDialogStateResult = {
     open: boolean;

@@ -1,7 +1,7 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type {SessionSummary} from '@/lib/api';
+import type {SessionSummary} from '@/lib/api/types';
 import SessionTable from '../../features/sessions/SessionTable.tsx';
 
 function seedSession(overrides: Partial<SessionSummary> = {}): SessionSummary {

@@ -1,5 +1,5 @@
-import type {ParserInfo} from "@/lib/api";
 import {CheckCircle2, CircleAlert, type LucideIcon, TriangleAlert} from "lucide-react";
+import type {ParserInfo} from "@/lib/api/types.ts";
 
 type Tone = keyof typeof toneClassName;
 

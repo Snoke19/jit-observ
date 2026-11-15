@@ -1,11 +1,8 @@
 import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.tsx';
 import {useSessionDialog} from '@/features/sessions/hooks/useSessionDialog.ts';
-import {useSessionStatus} from '@/features/sessions/hooks/useSessionStatus.ts';
 import {ChartNoAxesCombined, FilterX} from 'lucide-react';
-import {useNavigate} from 'react-router';
 import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty.tsx';
 import {Table, TableBody, TableHead, TableHeader, TableRow} from '@/components/ui/table.tsx';
-import ListStatus from '@/components/common/status-panel/ListStatus.tsx';
 import {StatusPanel} from '@/components/common/status-panel/StatusPanel.tsx';
 import {Button} from '@/components/ui/button.tsx';
 import {TableCard} from '@/components/common/table/TableCard.tsx';
@@ -18,8 +15,8 @@ import CreateSessionDialog from './dialog/CreateSessionDialog.tsx';
 import DeleteSessionDialog from './dialog/DeleteSessionDialog.tsx';
 import SessionTableRow from './SessionTableRow.tsx';
 import SessionToolbar from './SessionToolbar.tsx';
-import type {SessionSummary} from '@/lib/api';
 import {useFilter} from "@/hooks/useFilter.ts";
+import type {SessionSummary} from "@/lib/api/types.ts";
 
 type SessionTableProps = {
     workspaceId: string;
@@ -29,16 +26,15 @@ type SessionTableProps = {
 };
 
 export default function SessionTable({workspaceId, sessions, refreshing = false, onOpenSession}: SessionTableProps) {
-    const navigate = useNavigate();
     const {
         filterQuery,
         setFilterQuery,
         visibleItems
     } = useFilter(sessions, (session: SessionSummary): string => session.name ?? '');
+
     const countSessions = visibleItems.length;
-    const {status, showTable} = useSessionStatus({
-        isEmpty: sessions.length === 0, countSessions,
-    });
+    const hasSessions = sessions.length > 0;
+    const showTable = hasSessions && countSessions > 0;
     const dialog = useSessionDialog();
     const {handleCreateSubmit, handleDeleteConfirm} = useSessionActions({workspaceId});
 
@@ -48,37 +44,33 @@ export default function SessionTable({workspaceId, sessions, refreshing = false,
                 <SessionToolbar
                     filterValue={filterQuery}
                     onFilterChange={setFilterQuery}
-                    countSessions={status.state === 'ready' ? countSessions : 0}
+                    countSessions={showTable ? countSessions : 0}
                     refreshing={refreshing}
                     onCreateSession={dialog.openCreate}
                 />
-                <ListStatus
-                    status={status}
-                    onBack={() => navigate('/workspaces')}
-                    emptyContent={
-                        <Empty>
-                            <EmptyHeader>
-                                <EmptyMedia variant="icon">
-                                    <ChartNoAxesCombined/>
-                                </EmptyMedia>
-                                <EmptyTitle>No sessions yet</EmptyTitle>
-                            </EmptyHeader>
-                        </Empty>
-                    }
-                    noResultsContent={
-                        <StatusPanel
-                            className="rounded-none border-0 bg-transparent shadow-none"
-                            role="status"
-                            action={
-                                <Button variant="outline" onClick={() => setFilterQuery('')}>
-                                    <FilterX data-icon="inline-start"/> Clear filter
-                                </Button>
-                            }
-                        >
-                            No sessions match your filter.
-                        </StatusPanel>
-                    }
-                />
+                {!hasSessions && (
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <ChartNoAxesCombined/>
+                            </EmptyMedia>
+                            <EmptyTitle>No sessions yet</EmptyTitle>
+                        </EmptyHeader>
+                    </Empty>
+                )}
+                {hasSessions && !showTable && (
+                    <StatusPanel
+                        className="rounded-none border-0 bg-transparent shadow-none"
+                        role="status"
+                        action={
+                            <Button variant="outline" onClick={() => setFilterQuery('')}>
+                                <FilterX data-icon="inline-start"/> Clear filter
+                            </Button>
+                        }
+                    >
+                        No sessions match your filter.
+                    </StatusPanel>
+                )}
                 {showTable && (
                     <Table aria-label="Sessions" className={`${dataTableClassName} min-w-3xl`}>
                         <TableHeader className={dataTableHeaderClassName}>

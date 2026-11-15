@@ -1,6 +1,6 @@
-import type {ParserInfo} from "@/lib/api";
 import {cn} from 'cn';
 import {formatNumber, formatPercent} from "@/lib/format.ts";
+import type {ParserInfo} from "@/lib/api/types.ts";
 
 export function LineDistribution({info, total}: { info: ParserInfo; total: number }) {
     const categories = [

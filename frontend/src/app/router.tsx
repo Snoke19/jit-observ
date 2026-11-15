@@ -6,7 +6,8 @@ import RootLayout from './layout/RootLayout.tsx';
 import RouteLoading from './layout/RouteLoading.tsx';
 import NotFoundPage from './pages/NotFoundPage.tsx';
 import WorkspacesPage from '@/features/workspaces/WorkspacesPage.tsx';
-import WorkspaceLayout, {WorkspaceLayoutErrorBoundary} from '@/features/workspaces/WorkspaceLayout.tsx';
+import WorkspacesErrorBoundary from '@/features/workspaces/WorkspacesErrorBoundary.tsx';
+import {WorkspaceLayoutErrorBoundary} from '@/features/sessions/SessionLayoutError.tsx';
 import {workspacesLoader} from '@/features/workspaces/workspacesLoader.ts';
 import SessionsPage from '@/features/sessions/SessionsPage.tsx';
 import {
@@ -22,6 +23,7 @@ import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
 import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
 
 import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
+import SessionLayout from "@/features/sessions/SessionLayout.tsx";
 
 /**
  * Route tree:
@@ -43,7 +45,7 @@ import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
  *   loaders settle atomically, so only the shallowest pending route's
  *   fallback ever renders. Client-side navigations never render these —
  *   RootLayout shows its progress bar there instead.
- * - WorkspaceLayout wraps the nested routes; the
+ * - SessionLayoutError wraps the nested routes; the
  *   index route loads the session list (sessionsLoader) with its own route
  *   boundary for unknown workspaces and list failures.
  * - The session workbench route owns its data loading (sessionLoader) and
@@ -66,6 +68,7 @@ export function appRoutes(): RouteObject[] {
                             index: true,
                             loader: () => redirect('/workspaces'),
                             Component: () => null,
+                            HydrateFallback: () => null,
                         },
                         {
                             handle: {
@@ -76,17 +79,19 @@ export function appRoutes(): RouteObject[] {
                                     path: 'workspaces',
                                     loader: workspacesLoader,
                                     Component: WorkspacesPage,
+                                    ErrorBoundary: WorkspacesErrorBoundary,
                                     HydrateFallback: () => <RouteLoading label="Loading workspaces..."/>,
                                 },
                                 {
                                     path: 'workspaces/:workspaceId/sessions',
                                     loader: workspaceContextLoader,
-                                    Component: WorkspaceLayout,
+                                    Component: SessionLayout,
                                     ErrorBoundary: WorkspaceLayoutErrorBoundary,
                                     HydrateFallback: () => <RouteLoading label="Loading sessions..."/>,
                                     handle: {
                                         breadcrumb: {
-                                            label: (data) => data ? `${data.workspace.name} (ID: ${data.workspace.id})` : null,
+                                            label: (data) =>
+                                                data ? `${data.workspace.name} (ID: ${data.workspace.id})` : null,
                                             to: '/workspaces/:workspaceId/sessions',
                                         },
                                     } satisfies BreadcrumbHandle<WorkspaceContextLoaderData>,

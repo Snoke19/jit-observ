@@ -7,15 +7,13 @@ import {workspacesLoader} from './workspacesLoader.ts';
 export default function WorkspacesPage() {
     const navigate = useNavigate();
     const revalidate = useRevalidator();
-    const {workspaces, error} = useLoaderData<typeof workspacesLoader>();
+    const workspaces = useLoaderData<typeof workspacesLoader>();
 
     return (
         <PageContainer>
             <WorkspaceTable
-                workspaces={workspaces ?? []}
+                workspaces={workspaces}
                 refreshing={revalidate.state !== 'idle'}
-                loadError={error}
-                onRetry={() => revalidate.revalidate()}
                 onOpenWorkspace={(workspace) => navigate(sessionPath(workspace.id))}
             />
         </PageContainer>

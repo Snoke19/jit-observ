@@ -1,5 +1,7 @@
 import type {LoaderFunctionArgs} from 'react-router';
-import {ApiError, getParserInfo, type ParserInfo, type SessionState, type SessionStatus,} from '@/lib/api';
+import type {ParserInfo, SessionState, SessionStatus} from "@/lib/api/types.ts";
+import {ApiError} from "@/lib/api/client.ts";
+import {getParserInfo} from "@/lib/api/sessions.ts";
 
 export const SESSION_ROUTE_ID = 'session';
 
