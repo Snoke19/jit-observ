@@ -1,7 +1,6 @@
 import {useMemo} from 'react';
 import {useLoaderData, useRevalidator} from 'react-router';
-import {GitMerge} from 'lucide-react';
-import {availableLevels, deriveMethodSummaries} from './method-summary.ts';
+import {deriveMethodSummaries} from './method-summary.ts';
 import {methodsLoader} from './methodsLoader.ts';
 import {useMethodsQuery} from './hooks/useMethodsQuery.ts';
 import {MethodsStats} from './components/MethodsStats.tsx';
@@ -16,13 +15,10 @@ export default function MethodsSection() {
 
     const report = data.kind === 'report' ? data.report : null;
     const summaries = useMemo(() => (report ? deriveMethodSummaries(report) : []), [report]);
-    const levels = useMemo(() => availableLevels(summaries), [summaries]);
 
     const {
         query, setQuery,
         compiler, setCompiler,
-        level, setLevel,
-        status, setStatus,
         sort, toggleSort,
         visibleSummaries,
     } = useMethodsQuery(summaries);
@@ -37,13 +33,11 @@ export default function MethodsSection() {
     }
 
     const loadedReport = data.report;
-    const hasActiveFilters = query.trim() !== '' || compiler !== 'all' || level !== 'all' || status !== 'all';
+    const hasActiveFilters = query.trim() !== '' || compiler !== 'all';
 
     const clearFilters = () => {
         setQuery('');
         setCompiler('all');
-        setLevel('all');
-        setStatus('all');
     };
 
     const hasMethods = summaries.length > 0;
@@ -51,18 +45,6 @@ export default function MethodsSection() {
 
     return (
         <div className="flex flex-col gap-4">
-            <header className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                        <span
-                            className="flex size-8 shrink-0 items-center justify-center rounded-md bg-card text-primary">
-                            <GitMerge size={18}/>
-                        </span>
-                        <h1 className="text-lg font-semibold">Compiled Methods</h1>
-                    </div>
-                </div>
-            </header>
-
             <MethodsStats report={loadedReport}/>
 
             {loadedReport.warnings.length > 0 && (
@@ -83,11 +65,6 @@ export default function MethodsSection() {
                         onQueryChange={setQuery}
                         compiler={compiler}
                         onCompilerChange={setCompiler}
-                        levels={levels}
-                        level={level}
-                        onLevelChange={setLevel}
-                        status={status}
-                        onStatusChange={setStatus}
                         hasActiveFilters={hasActiveFilters}
                         onClearFilters={clearFilters}
                         countVisible={visibleSummaries.length}

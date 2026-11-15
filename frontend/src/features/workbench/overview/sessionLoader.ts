@@ -6,7 +6,6 @@ import {getParserInfo} from "@/lib/api/sessions.ts";
 export const SESSION_ROUTE_ID = 'session';
 
 export type SessionHeader = {
-    id: string;
     name: string | null;
     state: SessionState;
     status: SessionStatus | null;
@@ -32,7 +31,6 @@ export async function sessionLoader({params, request}: LoaderFunctionArgs): Prom
         const report = await getParserInfo(workspaceId, sessionId, request.signal);
         return {
             session: {
-                id: report.sessionId,
                 name: report.sessionName,
                 state: report.state,
                 status: report.status,

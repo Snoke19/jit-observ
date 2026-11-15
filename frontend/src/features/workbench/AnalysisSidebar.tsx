@@ -39,24 +39,9 @@ export function AnalysisSidebar({workspaceId, sessionId, sessionName}: AnalysisS
 
 function SectionLink({section, base}: { section: AnalysisSection; base: string }) {
     const Icon = SECTION_ICONS[section.id] ?? ChartNoAxesCombined;
-    const to = sectionHref(section, base);
-
-    if (to === null) {
-        return (
-            <span
-                className="flex cursor-not-allowed items-center gap-2 rounded-lg px-2.5 py-1.5 text-muted-foreground/60 lg:gap-2.5"
-                title={`${section.label} — not implemented yet`}>
-                <Icon size={15}/>
-                <span className="text-sm whitespace-nowrap">{section.label}</span>
-                <span className="font-mono text-[10px] tracking-wider uppercase">
-                    {section.hint}
-                </span>
-            </span>
-        );
-    }
 
     return (
-        <NavLink to={to}
+        <NavLink to={sectionHref(section, base)}
                  end={section.path === ''}
                  className={({isActive}) =>
                      cn('flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-muted-foreground transition-colors ' +

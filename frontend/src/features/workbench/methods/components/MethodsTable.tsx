@@ -5,9 +5,9 @@ import {cn} from 'cn';
 import type {MethodSummary} from '../method-summary.ts';
 import {methodKey} from '../method-summary.ts';
 import type {SortKey, SortState} from '../hooks/useMethodsQuery.ts';
-import {formatBytes, formatCount, formatLogSeconds} from '@/lib/format.ts';
+import {formatCount} from '@/lib/format.ts';
 import {compactSignature, shortTypeName} from '../signatures.ts';
-import {CompilerBadge, LevelBadge, MethodStatusBadge} from './MethodBadges.tsx';
+import {CompilerBadge} from './MethodBadges.tsx';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table.tsx';
 import {
     dataTableBodyClassName,
@@ -27,18 +27,16 @@ type MethodsTableProps = {
 type Column = {
     key: SortKey;
     label: string;
-    headClassName?: string;
-    numeric?: boolean;
 };
 
 const COLUMNS: Column[] = [
     {key: 'method', label: 'Method'},
-    {key: 'compiler', label: 'Compiler'},
-    {key: 'level', label: 'Level'},
-    {key: 'attempts', label: 'Compilations', numeric: true},
-    {key: 'nativeSize', label: 'Code size', numeric: true},
-    {key: 'lastEmit', label: 'Last compiled', numeric: true},
-    {key: 'status', label: 'Status'},
+    {key: 'execution', label: 'Executions'},
+    {key: 'compilation', label: 'Compilation'},
+    {key: 'comp', label: 'Compilations'},
+    {key: 'c1', label: 'C1'},
+    {key: 'c2', label: 'C2'},
+    {key: 'deopt', label: 'Deopts'},
 ];
 
 export function MethodsTable({summaries, sort, onSortToggle}: MethodsTableProps) {
@@ -112,13 +110,13 @@ function SortableHead({column, sort, onSortToggle}: SortableHeadProps) {
     const direction = active ? sort.direction : null;
 
     return (
-        <TableHead className={column.numeric ? 'text-right' : undefined}>
+        <TableHead>
             <button
                 type="button"
                 onClick={() => onSortToggle(column.key)}
                 className={cn(
                     'flex items-center gap-1 rounded-sm text-xs font-semibold uppercase tracking-wider',
-                    column.numeric && 'flex-row-reverse',
+
                     active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
                 )}
             >
@@ -151,7 +149,8 @@ function MethodRow({summary}: MethodRowProps) {
                         </span>
                     )}
                     {summary.hasOsr && (
-                        <Badge variant="outline" className="font-mono text-[10px]"
+                        <Badge variant="outline"
+                               className="border-warning/30 bg-warning/10 font-mono text-[10px] text-warning"
                                title="At least one attempt was an on-stack replacement">
                             OSR
                         </Badge>
@@ -165,39 +164,28 @@ function MethodRow({summary}: MethodRowProps) {
                     </span>
                 </p>
             </TableCell>
-            <TableCell><CompilerBadge compiler={summary.compiler}/></TableCell>
-            <TableCell><LevelBadge level={summary.level}/></TableCell>
-            <TableCell className="text-right">
-                <span className="font-mono text-xs tabular-nums text-foreground">{summary.attempts}</span>
-                {summary.attempts > 1 && (
-                    <span className="ml-1 font-mono text-[10px] text-muted-foreground"
-                          title="Emitted nmethods among the attempts">
-                        ({summary.emissions} em.)
-                    </span>
-                )}
-            </TableCell>
-            <TableCell className="text-right font-mono text-xs tabular-nums text-foreground">
-                {summary.nativeSize !== null ? (
-                    <span
-                        title={`Native size of the latest emission (compile id ${summary.latestEmission?.compileId})`}>
-                        {formatBytes(summary.nativeSize)}
+            <TableCell className="text-left font-mono text-xs tabular-nums text-foreground">
+                {summary.executions !== null ? (
+                    <span title="iicount of the most recent attempt that recorded one">
+                        {formatCount(summary.executions)}
                     </span>
                 ) : (
-                    <span className="text-muted-foreground" title="No native size recorded for any emission">
-                        Unknown
-                    </span>
+                    <span className="text-muted-foreground" title="No invocation count recorded">-</span>
                 )}
             </TableCell>
-            <TableCell className="text-right font-mono text-xs tabular-nums text-foreground">
-                {summary.lastEmitSeconds !== null ? (
-                    <span title="Log time (JVM uptime) of the last successful emission">
-                        {formatLogSeconds(summary.lastEmitSeconds)}
-                    </span>
-                ) : (
-                    <span className="text-muted-foreground" title="No successful emission">—</span>
-                )}
+            <TableCell><CompilerBadge compiler={summary.lastCompiler}/></TableCell>
+            <TableCell className="text-left font-mono text-xs tabular-nums text-foreground">
+                {formatCount(summary.compilations)}
             </TableCell>
-            <TableCell><MethodStatusBadge status={summary.status}/></TableCell>
+            <TableCell className="text-left font-mono text-xs tabular-nums text-info">
+                {formatCount(summary.c1Count)}
+            </TableCell>
+            <TableCell className="text-left font-mono text-xs tabular-nums text-success">
+                {formatCount(summary.c2Count)}
+            </TableCell>
+            <TableCell className="text-left font-mono text-xs tabular-nums text-destructive">
+                {formatCount(summary.deoptCount)}
+            </TableCell>
         </TableRow>
     );
 }

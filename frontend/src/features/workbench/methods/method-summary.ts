@@ -21,48 +21,19 @@ export function compilerOf(entry: CompilationEntry): CompilerKey {
     return 'unknown';
 }
 
-export const LEVEL_LABELS: Record<number, string> = {
-    0: 'no tier',
-    1: 'C1 simple',
-    2: 'C1 limited profile',
-    3: 'C1 full profile',
-    4: 'C2',
-};
-
-export type MethodStatus =
-    | 'emitted'
-    | 'invalidated'
-    | 'deoptimized'
-    | 'failed'
-    | 'unfinished'
-    | 'not-emitted';
-
-export const METHOD_STATUS_LABELS: Record<MethodStatus, string> = {
-    emitted: 'Emitted',
-    invalidated: 'Invalidated',
-    deoptimized: 'Deoptimized',
-    failed: 'Failed',
-    unfinished: 'Unfinished',
-    'not-emitted': 'Not emitted',
-};
-
 export type MethodSummary = {
     method: CompiledMethod;
-    /** Latest compilation attempt (any outcome). */
-    latestAttempt: CompilationEntry;
-    /** Latest successful emission (nmethod install); null when none emitted. */
-    latestEmission: CompilationEntry | null;
-    /** Compiler of the latest emission, falling back to the latest attempt. */
-    compiler: CompilerKey;
-    /** Tier of the latest emission, falling back to the latest attempt. */
-    level: number | null;
-    attempts: number;
-    emissions: number;
-    /** Native size of the latest emission; null = unknown (no nmsize) or never emitted. */
-    nativeSize: number | null;
-    /** Latest successful emission time (uptime seconds); null when nothing emitted. */
-    lastEmitSeconds: number | null;
-    status: MethodStatus;
+    /** Compiler of the latest compilation attempt (any outcome) — the "last compilation state". */
+    lastCompiler: CompilerKey;
+    /** Unique compilation tasks recorded for the method. */
+    compilations: number;
+    /** Tasks whose compiler attribute was C1 / C2 (c2n stubs and unknown are neither). */
+    c1Count: number;
+    c2Count: number;
+    /** Recorded deoptimization events across all compilations (lifecycle deoptReasons). */
+    deoptCount: number;
+    /** Invocation count (iicount) of the latest attempt that recorded one; null = unavailable. */
+    executions: number | null;
     /** Any attempt was an on-stack replacement. */
     hasOsr: boolean;
 };
@@ -71,13 +42,13 @@ function attemptTime(entry: CompilationEntry): number | null {
     return entry.queuedSeconds ?? entry.startSeconds ?? entry.emitSeconds ?? null;
 }
 
-function latestBy(compilations: CompilationEntry[], timeOf: (entry: CompilationEntry) => number | null): CompilationEntry {
+function latestAttemptOf(compilations: CompilationEntry[]): CompilationEntry {
     let latest = compilations[0];
-    let latestTime = timeOf(latest);
+    let latestTime = attemptTime(latest);
 
     for (let index = 1; index < compilations.length; index += 1) {
         const entry = compilations[index];
-        const time = timeOf(entry);
+        const time = attemptTime(entry);
         if (latestTime === null || (time !== null && time >= latestTime)) {
             latest = entry;
             latestTime = time;
@@ -87,29 +58,27 @@ function latestBy(compilations: CompilationEntry[], timeOf: (entry: CompilationE
     return latest;
 }
 
-function statusOf(method: CompiledMethod, latestEmission: CompilationEntry | null): MethodStatus {
-    if (latestEmission === null) {
-        if (method.compilations.some((entry) => entry.failed)) {
-            return 'failed';
+/**
+ * Invocation count (iicount) of the latest attempt that recorded one — the
+ * count grows over time, so the most recent value is the current figure.
+ */
+function latestInvocationCount(compilations: CompilationEntry[]): number | null {
+    let latestCount: number | null = null;
+    let latestTime: number | null = null;
+
+    for (const entry of compilations) {
+        if (entry.iicount === null) {
+            continue;
         }
 
-        if (method.compilations.some((entry) => entry.unfinished)) {
-            return 'unfinished';
+        const time = attemptTime(entry);
+        if (latestCount === null || latestTime === null || (time !== null && time >= latestTime)) {
+            latestCount = entry.iicount;
+            latestTime = time;
         }
-
-        return 'not-emitted';
     }
 
-    const lifecycle = latestEmission.lifecycle;
-    if (lifecycle.invalidationCount > 0) {
-        return 'invalidated';
-    }
-
-    if (lifecycle.deoptReasons.length > 0) {
-        return 'deoptimized';
-    }
-
-    return 'emitted';
+    return latestCount;
 }
 
 export function summarizeMethod(method: CompiledMethod): MethodSummary | null {
@@ -117,22 +86,17 @@ export function summarizeMethod(method: CompiledMethod): MethodSummary | null {
         return null;
     }
 
-    const emitted = method.compilations.filter((entry) => entry.emitted);
-    const latestEmission = emitted.length > 0 ? latestBy(emitted, (entry) => entry.emitSeconds) : null;
-    const latestAttempt = latestBy(method.compilations, attemptTime);
-    const basis = latestEmission ?? latestAttempt;
-
     return {
         method,
-        latestAttempt,
-        latestEmission,
-        compiler: compilerOf(basis),
-        level: basis.level,
-        attempts: method.compilationCount,
-        emissions: method.emittedCount,
-        nativeSize: latestEmission?.nativeSize ?? null,
-        lastEmitSeconds: method.lastEmitSeconds,
-        status: statusOf(method, latestEmission),
+        lastCompiler: compilerOf(latestAttemptOf(method.compilations)),
+        compilations: method.compilations.length,
+        c1Count: method.compilations.filter((entry) => entry.compiler === 'c1').length,
+        c2Count: method.compilations.filter((entry) => entry.compiler === 'c2').length,
+        deoptCount: method.compilations.reduce(
+            (sum, entry) => sum + entry.lifecycle.deoptReasons.length,
+            0,
+        ),
+        executions: latestInvocationCount(method.compilations),
         hasOsr: method.compilations.some((entry) => entry.osr),
     };
 }
@@ -146,15 +110,4 @@ export function deriveMethodSummaries(report: CompiledMethodsReport): MethodSumm
 
 export function methodKey(method: CompiledMethod): string {
     return `${method.memberSignature}(${method.paramTypeNames?.join(',') ?? ''})`;
-}
-
-export function availableLevels(summaries: MethodSummary[]): number[] {
-    const levels = new Set<number>();
-    for (const summary of summaries) {
-        if (summary.level !== null) {
-            levels.add(summary.level);
-        }
-    }
-
-    return [...levels].sort((a, b) => a - b);
 }

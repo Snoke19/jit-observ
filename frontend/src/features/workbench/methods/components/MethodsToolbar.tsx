@@ -2,19 +2,13 @@ import {Search, X} from 'lucide-react';
 import {Button} from '@/components/ui/button.tsx';
 import {InputGroup, InputGroupAddon, InputGroupInput} from '@/components/ui/input-group.tsx';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select.tsx';
-import {LEVEL_LABELS, METHOD_STATUS_LABELS, type MethodStatus} from '../method-summary.ts';
-import type {CompilerFilter, LevelFilter, StatusFilter} from '../hooks/useMethodsQuery.ts';
+import type {CompilerFilter} from '../hooks/useMethodsQuery.ts';
 
 type MethodsToolbarProps = {
     query: string;
     onQueryChange: (value: string) => void;
     compiler: CompilerFilter;
     onCompilerChange: (value: CompilerFilter) => void;
-    levels: number[];
-    level: LevelFilter;
-    onLevelChange: (value: LevelFilter) => void;
-    status: StatusFilter;
-    onStatusChange: (value: StatusFilter) => void;
     hasActiveFilters: boolean;
     onClearFilters: () => void;
     countVisible: number;
@@ -29,11 +23,6 @@ export function MethodsToolbar({
                                    onQueryChange,
                                    compiler,
                                    onCompilerChange,
-                                   levels,
-                                   level,
-                                   onLevelChange,
-                                   status,
-                                   onStatusChange,
                                    hasActiveFilters,
                                    onClearFilters,
                                    countVisible,
@@ -64,30 +53,7 @@ export function MethodsToolbar({
                     {value: 'c1', label: 'C1'},
                     {value: 'c2', label: 'C2'},
                     {value: 'c2n', label: 'C2N'},
-                ]}
-            />
-
-            <FilterSelect
-                label="Level"
-                value={level === 'all' ? 'all' : String(level)}
-                onChange={(next) => onLevelChange(next === 'all' ? 'all' : Number(next))}
-                options={[
-                    {value: 'all', label: 'All levels'},
-                    ...levels.map((candidate) => ({
-                        value: String(candidate),
-                        label: `L${candidate}${LEVEL_LABELS[candidate] ? ` — ${LEVEL_LABELS[candidate]}` : ''}`,
-                    })),
-                ]}
-            />
-
-            <FilterSelect
-                label="Status"
-                value={status}
-                onChange={onStatusChange}
-                options={[
-                    {value: 'all', label: 'All statuses'},
-                    ...(['emitted', 'invalidated', 'deoptimized', 'failed', 'unfinished', 'not-emitted'] as MethodStatus[])
-                        .map((candidate) => ({value: candidate, label: METHOD_STATUS_LABELS[candidate]})),
+                    {value: 'osr', label: 'OSR'},
                 ]}
             />
 
