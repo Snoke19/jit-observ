@@ -88,8 +88,7 @@ export function appRoutes(): RouteObject[] {
                                     HydrateFallback: () => <RouteLoading label="Loading sessions..."/>,
                                     handle: {
                                         breadcrumb: {
-                                            label: (data) =>
-                                                data ? `${data.workspace.name} (ID: ${data.workspace.id})` : null,
+                                            label: (data) => data ? `${data.workspace.name}` : null,
                                             to: '/workspaces/:workspaceId/sessions',
                                         },
                                     } satisfies BreadcrumbHandle<WorkspaceContextLoaderData>,
