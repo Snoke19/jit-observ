@@ -5,6 +5,8 @@ import type {
     ParserInfo,
     SessionListResponse,
     SessionParseInfo,
+    SessionState,
+    SessionStatus,
 } from './types';
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080';
@@ -287,12 +289,21 @@ function isParserInfoStructure(value: unknown): value is ParserInfo {
     );
 }
 
+function isSessionState(value: unknown): value is SessionState {
+    return value === 'PENDING' || value === 'RUNNING' || value === 'DONE' || value === 'FAILED';
+}
+
+function isSessionStatusOrNull(value: unknown): value is SessionStatus | null {
+    return value === null || value === 'OK' || value === 'WARN' || value === 'ERROR';
+}
+
 export function isSessionParseInfo(value: unknown): value is SessionParseInfo {
     return (
         isRecord(value) &&
         hasString(value, 'sessionId') &&
         hasStringOrNull(value, 'sessionName') &&
-        hasString(value, 'state') &&
+        isSessionState(value.state) &&
+        isSessionStatusOrNull(value.status) &&
         isParserInfoStructure(value.parserInfo)
     );
 }

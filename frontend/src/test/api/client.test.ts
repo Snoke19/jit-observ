@@ -418,12 +418,47 @@ describe('per-endpoint validators', () => {
             };
         }
 
-        function seedParseInfo(parserInfo: unknown = seedParserInfo()): unknown {
-            return {sessionId: 'sess-1', sessionName: 'run', state: 'DONE', parserInfo};
+        function seedParseInfo(
+            parserInfo: unknown = seedParserInfo(),
+            overrides: Record<string, unknown> = {},
+        ): unknown {
+            return {sessionId: 'sess-1', sessionName: 'run', state: 'DONE', status: 'OK', parserInfo, ...overrides};
         }
 
         it('accepts a parserInfo carrying every list the report renders', () => {
             expect(isSessionParseInfo(seedParseInfo())).toBe(true);
+        });
+
+        it('accepts a valid response with a null status', () => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo(), {status: null}))).toBe(true);
+        });
+
+        it.each(['OK', 'WARN', 'ERROR'] as const)('accepts a valid response with status %s', (status) => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo(), {status}))).toBe(true);
+        });
+
+        it.each(['PENDING', 'RUNNING', 'DONE', 'FAILED'] as const)('accepts a valid response with state %s', (state) => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo(), {state, status: null}))).toBe(true);
+        });
+
+        it('rejects a response without status', () => {
+            const broken = seedParseInfo() as Record<string, unknown>;
+            delete broken.status;
+            expect(isSessionParseInfo(broken)).toBe(false);
+        });
+
+        it.each(['ok', 'SUCCESS', 42, ''])('rejects an invalid status value (%s)', (status) => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo(), {status}))).toBe(false);
+        });
+
+        it('rejects a response without state', () => {
+            const broken = seedParseInfo() as Record<string, unknown>;
+            delete broken.state;
+            expect(isSessionParseInfo(broken)).toBe(false);
+        });
+
+        it.each(['FINISHED', 'done', 7, null])('rejects an invalid state value (%s)', (state) => {
+            expect(isSessionParseInfo(seedParseInfo(seedParserInfo(), {state}))).toBe(false);
         });
 
         it('rejects a missing or non-object parserInfo', () => {
