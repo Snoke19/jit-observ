@@ -5,7 +5,7 @@ import ErrorView from '@/components/common/status-panel/ErrorView.tsx';
 import {classifyLoaderError} from '@/lib/router/loaderError.ts';
 import {WorkspaceNotFoundError} from '@/features/sessions/sessionsLoader.ts';
 
-export function SessionLayoutErrorBoundary() {
+export function SessionErrorBoundary() {
     const navigate = useNavigate();
     const {revalidate} = useRevalidator();
     const error = useRouteError();

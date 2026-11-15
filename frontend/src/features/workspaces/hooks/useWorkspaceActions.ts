@@ -1,8 +1,9 @@
 import {useRevalidator} from 'react-router';
-import {createWorkspace, updateWorkspace} from '@/lib/api/workspaces.ts';
-import type {WorkspaceFormValues} from '../WorkspaceDialog.tsx';
+import {createWorkspace, deleteWorkspace as deleteWorkspaceRequest, updateWorkspace} from '@/lib/api/workspaces.ts';
+import type {WorkspaceFormValues} from '../dialog/WorkspaceDialog.tsx';
 import {toast} from '@/components/ui/toast.tsx';
-import type {WorkspaceRequest} from '@/lib/api/types.ts';
+import type {DeleteResult} from '@/components/common/dialog/DeleteDialog.tsx';
+import type {WorkspaceRequest, WorkspaceSummary} from '@/lib/api/types.ts';
 
 function toWorkspaceRequest(values: WorkspaceFormValues): WorkspaceRequest {
     return {
@@ -11,13 +12,10 @@ function toWorkspaceRequest(values: WorkspaceFormValues): WorkspaceRequest {
     };
 }
 
-export function useWorkspaceSubmissions() {
+export function useWorkspaceActions() {
     const revalidate = useRevalidator();
 
-    const handleDialogSubmit = async (
-        id: string | null,
-        values: WorkspaceFormValues,
-    ) => {
+    const saveWorkspace = async (id: string | null, values: WorkspaceFormValues) => {
         if (id === null) {
             const created = await createWorkspace(toWorkspaceRequest(values));
 
@@ -41,5 +39,19 @@ export function useWorkspaceSubmissions() {
         }
     };
 
-    return {handleDialogSubmit};
+    const deleteWorkspace = async (workspace: WorkspaceSummary): Promise<DeleteResult> => {
+        await deleteWorkspaceRequest(workspace.id);
+
+        void revalidate.revalidate();
+
+        toast.add({
+            type: 'success',
+            title: 'Workspace deleted',
+            description: `${workspace.name} was deleted successfully.`,
+        });
+
+        return 'deleted';
+    };
+
+    return {saveWorkspace, deleteWorkspace};
 }

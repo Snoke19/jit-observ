@@ -1,4 +1,3 @@
-import {useState} from 'react';
 import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.ts';
 import {ChartNoAxesCombined, FilterX, Plus} from 'lucide-react';
 import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty.tsx';
@@ -15,6 +14,8 @@ import {
 import CreateSessionDialog from './dialog/CreateSessionDialog.tsx';
 import DeleteSessionDialog from './dialog/DeleteSessionDialog.tsx';
 import SessionTableRow from './SessionTableRow.tsx';
+import {useDisclosure} from '@/hooks/useDisclosure.ts';
+import {useItemDialog} from '@/hooks/useItemDialog.ts';
 import {useFilter} from '@/hooks/useFilter.ts';
 import type {SessionSummary} from '@/lib/api/types.ts';
 
@@ -25,18 +26,15 @@ type SessionTableProps = {
 };
 
 export default function SessionTable({workspaceId, sessions, refreshing = false}: SessionTableProps) {
-    const [isCreateOpen, setIsCreateOpen] = useState(false);
-    const [deletingSession, setDeletingSession] = useState<SessionSummary | null>(null);
-    const {
-        filterQuery,
-        setFilterQuery,
-        visibleItems
-    } = useFilter(sessions, (session: SessionSummary): string => session.name ?? '');
+    const createDialog = useDisclosure();
+    const deleteDialog = useItemDialog<SessionSummary>();
+
+    const {filterQuery, setFilterQuery, visibleItems} = useFilter(sessions, (session: SessionSummary) => session.name);
+    const {createSession, deleteSession} = useSessionActions({workspaceId});
 
     const countSessions = visibleItems.length;
     const hasSessions = sessions.length > 0;
     const showTable = hasSessions && countSessions > 0;
-    const {handleCreateSubmit, handleDeleteConfirm} = useSessionActions({workspaceId});
 
     return (
         <>
@@ -49,7 +47,7 @@ export default function SessionTable({workspaceId, sessions, refreshing = false}
                     countItems={showTable ? countSessions : 0}
                     refreshing={refreshing}
                     action={
-                        <Button onClick={() => setIsCreateOpen(true)}>
+                        <Button onClick={createDialog.open}>
                             <Plus data-icon="inline-start"/> New Session
                         </Button>
                     }
@@ -94,7 +92,7 @@ export default function SessionTable({workspaceId, sessions, refreshing = false}
                                     key={session.id}
                                     session={session}
                                     workspaceId={workspaceId}
-                                    onDelete={setDeletingSession}
+                                    onDelete={deleteDialog.open}
                                 />
                             ))}
                         </TableBody>
@@ -103,16 +101,16 @@ export default function SessionTable({workspaceId, sessions, refreshing = false}
             </TableCard>
 
             <CreateSessionDialog
-                open={isCreateOpen}
-                onOpenChange={setIsCreateOpen}
-                onSubmit={handleCreateSubmit}
+                open={createDialog.isOpen}
+                onOpenChange={createDialog.setOpen}
+                onSubmit={createSession}
             />
 
             <DeleteSessionDialog
-                open={deletingSession !== null}
-                session={deletingSession}
-                onOpenChange={(open) => !open && setDeletingSession(null)}
-                onConfirm={handleDeleteConfirm}
+                open={deleteDialog.isOpen}
+                session={deleteDialog.item}
+                onOpenChange={deleteDialog.setOpen}
+                onConfirm={deleteSession}
             />
         </>
     );

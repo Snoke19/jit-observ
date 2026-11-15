@@ -4,8 +4,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {ReactNode} from 'react';
 import type {WorkspaceSummary} from '@/lib/api/types.ts';
 import {toast} from '@/components/ui/toast.tsx';
-import {useWorkspaceSubmissions} from '@/features/workspaces/hooks/useWorkspaceSubmissions.ts';
-import {useDeleteWorkspace} from '@/features/workspaces/hooks/useDeleteWorkspace.ts';
+import {useWorkspaceActions} from '@/features/workspaces/hooks/useWorkspaceActions.ts';
+
 
 const fetchMock = vi.fn();
 
@@ -42,12 +42,12 @@ describe('workspace mutation errors', () => {
     it('rethrows a failed create without a success toast', async () => {
         fetchMock.mockRejectedValueOnce(new TypeError('connection refused'));
         const toastAdd = vi.spyOn(toast, 'add');
-        const {result} = setupHook(() => useWorkspaceSubmissions());
+        const {result} = setupHook(() => useWorkspaceActions());
 
         let failure: unknown;
         await act(async () => {
             try {
-                await result.current.handleDialogSubmit(null, {
+                await result.current.saveWorkspace(null, {
                     name: 'alpha',
                     description: '',
                 });
@@ -63,12 +63,12 @@ describe('workspace mutation errors', () => {
     it('rethrows a failed update without a success toast', async () => {
         fetchMock.mockRejectedValueOnce(new TypeError('connection refused'));
         const toastAdd = vi.spyOn(toast, 'add');
-        const {result} = setupHook(() => useWorkspaceSubmissions());
+        const {result} = setupHook(() => useWorkspaceActions());
 
         let failure: unknown;
         await act(async () => {
             try {
-                await result.current.handleDialogSubmit('ws-1', {
+                await result.current.saveWorkspace('ws-1', {
                     name: 'alpha',
                     description: '',
                 });
@@ -84,12 +84,12 @@ describe('workspace mutation errors', () => {
     it('rethrows a failed delete without success side effects', async () => {
         fetchMock.mockRejectedValueOnce(new TypeError('connection refused'));
         const toastAdd = vi.spyOn(toast, 'add');
-        const {result} = setupHook(() => useDeleteWorkspace());
+        const {result} = setupHook(() => useWorkspaceActions());
 
         let failure: unknown;
         await act(async () => {
             try {
-                await result.current.handleDeleteConfirm(seedWorkspace());
+                await result.current.deleteWorkspace(seedWorkspace());
             } catch (error) {
                 failure = error;
             }
@@ -103,10 +103,10 @@ describe('workspace mutation errors', () => {
         fetchMock.mockResolvedValueOnce(new Response(null, {status: 204}));
         const workspace = seedWorkspace();
         const toastAdd = vi.spyOn(toast, 'add');
-        const {result} = setupHook(() => useDeleteWorkspace());
+        const {result} = setupHook(() => useWorkspaceActions());
 
         await act(async () => {
-            await expect(result.current.handleDeleteConfirm(workspace)).resolves.eq('deleted');
+            await expect(result.current.deleteWorkspace(workspace)).resolves.eq('deleted');
         });
 
         expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({type: 'success'}));

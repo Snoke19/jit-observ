@@ -2,7 +2,7 @@ import {cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {WorkspaceSummary} from '@/lib/api/types.ts';
-import {WorkspaceRow} from '@/features/workspaces/WorkspaceRow.tsx';
+import {WorkspaceTableRow} from '@/features/workspaces/WorkspaceTableRow.tsx';
 
 const workspace: WorkspaceSummary = {
     id: 'ws-1',
@@ -26,7 +26,7 @@ function renderRow() {
                 Component: () => (
                     <table>
                         <tbody>
-                        <WorkspaceRow workspace={workspace} onEdit={onEdit} onDelete={onDelete}/>
+                        <WorkspaceTableRow workspace={workspace} onEdit={onEdit} onDelete={onDelete}/>
                         </tbody>
                     </table>
                 ),

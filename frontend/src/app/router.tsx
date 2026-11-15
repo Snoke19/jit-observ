@@ -7,7 +7,7 @@ import RouteLoading from './layout/RouteLoading.tsx';
 import NotFoundPage from './pages/NotFoundPage.tsx';
 import WorkspacesPage from '@/features/workspaces/WorkspacesPage.tsx';
 import WorkspacesErrorBoundary from '@/features/workspaces/WorkspacesErrorBoundary.tsx';
-import {SessionLayoutErrorBoundary} from '@/features/sessions/SessionLayoutError.tsx';
+import {SessionErrorBoundary} from '@/features/sessions/SessionErrorBoundary.tsx';
 import {workspacesLoader} from '@/features/workspaces/workspacesLoader.ts';
 import SessionsPage from '@/features/sessions/SessionsPage.tsx';
 import {
@@ -16,7 +16,7 @@ import {
     type WorkspaceContextLoaderData,
 } from '@/features/sessions/sessionsLoader.ts';
 import SessionWorkbench from '@/features/workbench/overview/SessionWorkbench.tsx';
-import SessionErrorBoundary from '@/features/workbench/overview/SessionErrorBoundary.tsx';
+import SessionWorkbenchErrorBoundary from '@/features/workbench/overview/SessionWorkbenchErrorBoundary.tsx';
 import {SESSION_ROUTE_ID, sessionLoader, type SessionLoaderData,} from '@/features/workbench/overview/sessionLoader.ts';
 import {OverviewSection} from '@/features/workbench/overview/views/OverviewSection.tsx';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
@@ -45,10 +45,10 @@ import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
  *   fallback ever renders. Client-side navigations never render these —
  *   RootLayout shows its progress bar there instead.
  * - The session layout route (no component of its own) wraps the nested
- *   routes; its boundary (SessionLayoutErrorBoundary) reports unknown
+ *   routes; its boundary (SessionErrorBoundary) reports unknown
  *   workspaces and session-list failures for the layout and index route alike.
  * - The session workbench route owns its data loading (sessionLoader) and
- *   error handling (SessionErrorBoundary); the analysis shell renders the
+ *   error handling (SessionWorkbenchErrorBoundary); the analysis shell renders the
  *   sidebar plus the section routes: the index shows the overview, the
  *   methods section loads its report through methodsLoader when entered and
  *   reports its own failures through MethodsErrorBoundary.
@@ -84,7 +84,7 @@ export function appRoutes(): RouteObject[] {
                                 {
                                     path: 'workspaces/:workspaceId/sessions',
                                     loader: workspaceContextLoader,
-                                    ErrorBoundary: SessionLayoutErrorBoundary,
+                                    ErrorBoundary: SessionErrorBoundary,
                                     HydrateFallback: () => <RouteLoading label="Loading sessions..."/>,
                                     handle: {
                                         breadcrumb: {
@@ -103,7 +103,7 @@ export function appRoutes(): RouteObject[] {
                                             id: SESSION_ROUTE_ID,
                                             loader: sessionLoader,
                                             Component: SessionWorkbench,
-                                            ErrorBoundary: SessionErrorBoundary,
+                                            ErrorBoundary: SessionWorkbenchErrorBoundary,
                                             handle: {
                                                 breadcrumb: {
                                                     label: (data) => data?.session?.name ?? null,

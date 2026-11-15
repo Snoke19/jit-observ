@@ -71,7 +71,7 @@ function appendUploadConfig(form: FormData, config: SessionUploadConfig = {}): v
 }
 
 /** Deletes the session and its persisted report files. 204 on success. */
-export function deleteSession(workspaceId: string, sessionId: string,): Promise<void> {
+export function deleteSessionRequest(workspaceId: string, sessionId: string,): Promise<void> {
     return apiFetch<void>(
         `/api/workspaces/${workspaceId}/sessions/${sessionId}`,
         {method: 'DELETE'},

@@ -31,7 +31,7 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   index route loads the session list (`sessionsLoader`), and
   `/workspaces/:workspaceId/sessions/:sessionId` the session workbench (route
   id `session`, data via `sessionLoader` in
-  `features/workbench/overview/sessionLoader.ts`, errors via `SessionErrorBoundary`
+  `features/workbench/overview/sessionLoader.ts`, errors via `SessionWorkbenchErrorBoundary`
   retrying with `useRevalidator`) with the `methods` child route loading its
   report through `methodsLoader` and errors via `MethodsErrorBoundary`; bare
   `/workspaces/:workspaceId` and `*`
@@ -56,7 +56,7 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
     `refreshing` flag: background revalidation keeps the current rows
     visible and shows a refresh indicator, while loader failures never reach
     it. Navigation to a workspace is a semantic link on the row's workspace
-    name (`WorkspaceRow`); its dialogs show request errors and mutations
+    name (`WorkspaceTableRow`); its dialogs show request errors and mutations
     revalidate.
   - Breadcrumbs are route-driven: every route that appears in the trail
     defines `handle.breadcrumb` (`{label, to?}`) in `src/app/router.tsx`, and
@@ -78,7 +78,7 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
     retryable `ApiError`s. A list body the frontend
     cannot read stays a retryable error instead.
     Failures throw into
-    `SessionLayoutErrorBoundary` (Retry revalidates, Back goes to
+    the sessions feature`s `SessionErrorBoundary` (Retry revalidates, Back goes to
     /workspaces). `SessionsPage` renders the controlled `SessionTable`
     (`sessions`, `refreshing`); `SessionTable` owns filter, status states,
     create/upload/delete dialogs and toasts — no data fetching.

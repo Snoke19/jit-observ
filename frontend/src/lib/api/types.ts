@@ -3,7 +3,6 @@ export type WorkspaceSummary = {
     name: string;
     description: string | null;
     createdAt: string;
-    /** Current number of sessions in the workspace (all session states counted). */
     sessionCount: number;
 };
 

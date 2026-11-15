@@ -93,7 +93,7 @@ describe('useSessionActions — create-and-upload flow', () => {
         const {result} = await setup();
 
         await act(async () => {
-            await result.current.handleCreateSubmit({name: 'run', file, config: {}});
+            await result.current.createSession({name: 'run', file, config: {}});
         });
 
         // Exactly one request: the combined create-and-upload POST.
@@ -128,7 +128,7 @@ describe('useSessionActions — create-and-upload flow', () => {
         const {result} = await setup();
 
         await act(async () => {
-            await result.current.handleCreateSubmit({name: '', file, config: {}});
+            await result.current.createSession({name: '', file, config: {}});
         });
 
         const form = fetchMock.mock.calls[0][1].body as FormData;
@@ -147,7 +147,7 @@ describe('useSessionActions — create-and-upload flow', () => {
         const {result} = await setup();
 
         await act(async () => {
-            await result.current.handleCreateSubmit({
+            await result.current.createSession({
                 name: 'run',
                 file,
                 config: {
@@ -177,7 +177,7 @@ describe('useSessionActions — create-and-upload flow', () => {
         const {result} = await setup();
 
         await act(async () => {
-            await result.current.handleCreateSubmit({name: 'run', file, config: {includeJdkSources: true}});
+            await result.current.createSession({name: 'run', file, config: {includeJdkSources: true}});
         });
 
         const form = fetchMock.mock.calls[0][1].body as FormData;
@@ -191,7 +191,7 @@ describe('useSessionActions — create-and-upload flow', () => {
         const {result} = await setup();
 
         await act(async () => {
-            await expect(result.current.handleCreateSubmit({name: 'run', file, config: {}}))
+            await expect(result.current.createSession({name: 'run', file, config: {}}))
                 .rejects.toMatchObject({code: 'INVALID_LOG', status: 422});
         });
 
@@ -212,7 +212,7 @@ describe('useSessionActions — create-and-upload flow', () => {
         const {result} = await setup();
 
         await act(async () => {
-            const pending = result.current.handleCreateSubmit({name: 'run', file, config: {}});
+            const pending = result.current.createSession({name: 'run', file, config: {}});
             rejectRequest(new Error('nope'));
             await expect(pending).rejects.toThrow('nope');
         });

@@ -417,7 +417,7 @@ describe('routes', () => {
         expect(await screen.findByText('session-one')).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-1/sessions');
         expect(
-            within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByText('alpha (ID: ws-1)'),
+            within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByText('alpha'),
         ).not.toBeNull();
 
         // The session list is state/status only: no "Loaded At" column.
@@ -441,7 +441,7 @@ describe('routes', () => {
             fetchMock.mock.calls.some(([url]) => String(url).endsWith('/workspaces/ws-2/sessions')),
         ).toBe(true);
         expect(
-            await within(screen.getByRole('navigation', {name: 'breadcrumb'})).findByText('beta (ID: ws-2)'),
+            await within(screen.getByRole('navigation', {name: 'breadcrumb'})).findByText('beta'),
         ).not.toBeNull();
     });
 
@@ -452,7 +452,7 @@ describe('routes', () => {
         expect(requestsFor('/api/workspaces')).toBe(0);
 
         clickBreadcrumb();
-        await screen.findByText('alpha');
+        await waitFor(() => expect(currentPath()).toBe('/workspaces'));
         openWorkspace(0);
         await screen.findByText('session-one');
 
@@ -471,8 +471,8 @@ describe('routes', () => {
 
         clickBreadcrumb();
 
-        expect(await screen.findByText('alpha')).not.toBeNull();
-        expect(currentPath()).toBe('/workspaces');
+        await waitFor(() => expect(currentPath()).toBe('/workspaces'));
+        expect(await screen.findByRole('link', {name: 'alpha'})).not.toBeNull();
     });
 
     it('supports browser-style back and forward navigation', async () => {
@@ -482,8 +482,8 @@ describe('routes', () => {
         await screen.findByText('session-one');
 
         fireEvent.click(screen.getByRole('button', {name: 'history back'}));
-        expect(await screen.findByText('alpha')).not.toBeNull();
-        expect(currentPath()).toBe('/workspaces');
+        await waitFor(() => expect(currentPath()).toBe('/workspaces'));
+        expect(await screen.findByRole('link', {name: 'alpha'})).not.toBeNull();
 
         fireEvent.click(screen.getByRole('button', {name: 'history forward'}));
         expect(await screen.findByText('session-one')).not.toBeNull();
@@ -592,7 +592,7 @@ describe('routes', () => {
 
         expect(await screen.findByText('session-two')).not.toBeNull();
         expect(
-            await within(screen.getByRole('navigation', {name: 'breadcrumb'})).findByText('beta (ID: ws-2)'),
+            await within(screen.getByRole('navigation', {name: 'breadcrumb'})).findByText('beta'),
         ).not.toBeNull();
         // Retry revalidates the active loaders, which share one request.
         expect(sessionsRequests).toBe(2);
@@ -684,7 +684,7 @@ describe('routes', () => {
         await screen.findByText('session-one');
 
         clickBreadcrumb();
-        await screen.findByText('alpha');
+        await waitFor(() => expect(currentPath()).toBe('/workspaces'));
 
         fireEvent.click(screen.getAllByRole('button', {name: 'Delete Workspace'})[0]);
         const deleteDialog = await screen.findByRole('dialog', {name: 'Delete Workspace'});
@@ -730,7 +730,7 @@ describe('routes', () => {
         expect(currentPath()).toBe('/workspaces/ws-2/sessions/sess-2');
 
         const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
-        expect(await within(navigation).findByText('beta (ID: ws-2)')).not.toBeNull();
+        expect(await within(navigation).findByText('beta')).not.toBeNull();
         expect(await within(navigation).findByText('session-two')).not.toBeNull();
         // No collection request: the workspace name rides on the session list.
         expect(requestsFor('/api/workspaces')).toBe(0);
@@ -763,7 +763,7 @@ describe('routes', () => {
         await screen.findByRole('heading', {name: 'session-one'});
 
         fireEvent.click(
-            within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByRole('link', {name: 'alpha (ID: ws-1)'}),
+            within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByRole('link', {name: 'alpha'}),
         );
 
         expect(await screen.findByRole('table', {name: 'Sessions'})).not.toBeNull();
@@ -773,7 +773,7 @@ describe('routes', () => {
             within(screen.getByRole('navigation', {name: 'breadcrumb'})).queryByText('session-one'),
         ).toBeNull();
         expect(
-            within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByText('alpha (ID: ws-1)'),
+            within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByText('alpha'),
         ).not.toBeNull();
     });
 
@@ -804,7 +804,7 @@ describe('routes', () => {
         const crumbs = within(navigation).getAllByRole('listitem');
         expect(crumbs.map((item) => item.textContent)).toEqual([
             'WORKSPACES',
-            'alpha (ID: ws-1)',
+            'alpha',
             'session-one',
             'Compiled Methods',
         ]);
@@ -834,7 +834,7 @@ describe('routes', () => {
 
         expect(await screen.findByRole('heading', {name: 'Compiled Methods'})).not.toBeNull();
         const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
-        expect(within(navigation).getByText('alpha (ID: ws-1)')).not.toBeNull();
+        expect(within(navigation).getByText('alpha')).not.toBeNull();
         expect(within(navigation).queryByText('session-one')).toBeNull();
         expect(within(navigation).getByText('Compiled Methods')).not.toBeNull();
     });
@@ -1087,7 +1087,7 @@ describe('routes', () => {
         expect(requestsFor('/parser-info')).toBe(1);
 
         fireEvent.click(
-            within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByRole('link', {name: 'alpha (ID: ws-1)'}),
+            within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByRole('link', {name: 'alpha'}),
         );
         expect(await screen.findByRole('table', {name: 'Sessions'})).not.toBeNull();
         await waitFor(() => expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2));
@@ -1200,7 +1200,7 @@ describe('routes', () => {
         expect(await screen.findByText('Session not found.')).not.toBeNull();
         const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
         expect(within(navigation).queryByText('session-one')).toBeNull();
-        expect(await within(navigation).findByText('beta (ID: ws-2)')).not.toBeNull();
+        expect(await within(navigation).findByText('beta')).not.toBeNull();
     });
 
     it('does not navigate when a session action button is used', async () => {
@@ -1272,7 +1272,7 @@ describe('routes', () => {
         expect(screen.getAllByText('JIT Observatory')).toHaveLength(1);
 
         clickBreadcrumb();
-        await screen.findByText('alpha');
+        await waitFor(() => expect(currentPath()).toBe('/workspaces'));
 
         expect(screen.getByRole('banner')).toBe(banner);
         expect(screen.getByRole('main')).toBe(main);
@@ -1288,7 +1288,7 @@ describe('routes', () => {
         // and the workspace-level breadcrumb stay mounted.
         expect(within(screen.getByRole('banner')).getByText('JIT Observatory')).not.toBeNull();
         const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
-        expect(within(navigation).getByText('alpha (ID: ws-1)').getAttribute('aria-current')).toBe('page');
+        expect(within(navigation).getByText('alpha').getAttribute('aria-current')).toBe('page');
         expect(within(navigation).queryByText('session-one')).toBeNull();
 
         expect(screen.getByRole('button', {name: /Back to Sessions/i})).not.toBeNull();
@@ -1372,8 +1372,8 @@ describe('browser history', () => {
         expect(window.location.pathname).toBe('/workspaces/ws-1/sessions');
 
         act(() => window.history.back());
-        expect(await screen.findByText('alpha')).not.toBeNull();
-        expect(window.location.pathname).toBe('/workspaces');
+        await waitFor(() => expect(window.location.pathname).toBe('/workspaces'));
+        expect(await screen.findByRole('link', {name: 'alpha'})).not.toBeNull();
 
         act(() => window.history.forward());
         expect(await screen.findByText('session-one')).not.toBeNull();

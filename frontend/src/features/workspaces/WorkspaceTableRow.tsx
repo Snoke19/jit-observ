@@ -13,7 +13,7 @@ type WorkspaceRowProps = {
     onDelete: (workspace: WorkspaceSummary) => void;
 };
 
-export function WorkspaceRow({workspace, onEdit, onDelete}: WorkspaceRowProps) {
+export function WorkspaceTableRow({workspace, onEdit, onDelete}: WorkspaceRowProps) {
     const navigate = useNavigate();
 
     const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {

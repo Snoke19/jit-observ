@@ -2,7 +2,7 @@ import {useRevalidator} from 'react-router';
 import {toast} from '@/components/ui/toast.tsx';
 import type {CreateSessionValues} from '../dialog/CreateSessionDialog.tsx';
 import type {DeleteResult} from '@/components/common/dialog/DeleteDialog.tsx';
-import {createAndUploadSession, deleteSession} from '@/lib/api/sessions.ts';
+import {createAndUploadSession, deleteSessionRequest} from '@/lib/api/sessions.ts';
 import type {SessionSummary} from '@/lib/api/types.ts';
 
 type UseSessionActionsProps = {
@@ -12,7 +12,7 @@ type UseSessionActionsProps = {
 export function useSessionActions({workspaceId}: UseSessionActionsProps) {
     const revalidate = useRevalidator();
 
-    const handleCreateSubmit = async (values: CreateSessionValues) => {
+    const createSession = async (values: CreateSessionValues) => {
         const name = values.name || values.file?.name || '';
         let created;
 
@@ -31,8 +31,9 @@ export function useSessionActions({workspaceId}: UseSessionActionsProps) {
         });
     };
 
-    const handleDeleteConfirm = async (session: SessionSummary): Promise<DeleteResult> => {
-        await deleteSession(workspaceId, session.id);
+    const deleteSession = async (session: SessionSummary): Promise<DeleteResult> => {
+        await deleteSessionRequest(workspaceId, session.id);
+
         void revalidate.revalidate();
         toast.add({
             type: 'success',
@@ -42,5 +43,5 @@ export function useSessionActions({workspaceId}: UseSessionActionsProps) {
         return 'deleted';
     };
 
-    return {handleCreateSubmit, handleDeleteConfirm};
+    return {createSession, deleteSession};
 }

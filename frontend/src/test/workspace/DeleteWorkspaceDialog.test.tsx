@@ -1,7 +1,7 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {WorkspaceSummary} from '@/lib/api/types.ts';
-import DeleteWorkspaceDialog from '../../features/workspaces/DeleteWorkspaceDialog.tsx';
+import DeleteWorkspaceDialog from '../../features/workspaces/dialog/DeleteWorkspaceDialog.tsx';
 import type {DeleteResult} from '@/components/common/dialog/DeleteDialog.tsx';
 
 function seedWorkspace(overrides: Partial<WorkspaceSummary> = {}): WorkspaceSummary {

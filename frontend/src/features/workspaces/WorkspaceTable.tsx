@@ -1,6 +1,5 @@
-import {useState} from 'react';
-import DeleteWorkspaceDialog from './DeleteWorkspaceDialog.tsx';
-import WorkspaceDialog from './WorkspaceDialog.tsx';
+import DeleteWorkspaceDialog from './dialog/DeleteWorkspaceDialog.tsx';
+import WorkspaceDialog from './dialog/WorkspaceDialog.tsx';
 import {FilterX, FolderIcon, Plus} from 'lucide-react';
 import {Button} from '@/components/ui/button.tsx';
 import {StatusPanel} from '@/components/common/status-panel/StatusPanel.tsx';
@@ -11,12 +10,12 @@ import {
     dataTableClassName,
     dataTableHeaderClassName
 } from '@/components/common/table/table-styles.ts';
-import {useDeleteWorkspace} from './hooks/useDeleteWorkspace.ts';
-import {useWorkspaceSubmissions} from './hooks/useWorkspaceSubmissions.ts';
+import {useWorkspaceActions} from './hooks/useWorkspaceActions.ts';
 import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty.tsx';
 import {Table, TableBody, TableHead, TableHeader, TableRow} from '@/components/ui/table.tsx';
-import {WorkspaceRow} from '@/features/workspaces/WorkspaceRow.tsx';
-import {useFilter} from '@/hooks/useFilter.ts';
+import {WorkspaceTableRow} from '@/features/workspaces/WorkspaceTableRow.tsx';
+import {useItemDialog} from '@/hooks/useItemDialog.ts';
+import {joinSearchParts, useFilter} from '@/hooks/useFilter.ts';
 import type {WorkspaceSummary} from '@/lib/api/types.ts';
 
 type WorkspaceListProps = {
@@ -24,27 +23,15 @@ type WorkspaceListProps = {
     refreshing?: boolean;
 };
 
-type WorkspaceDialogState =
-    | { open: false; workspace: null }
-    | { open: true; workspace: WorkspaceSummary | null };
-
-const CLOSED_DIALOG: WorkspaceDialogState = {open: false, workspace: null};
-
 export default function WorkspaceTable({workspaces, refreshing = false}: WorkspaceListProps) {
-    const [dialog, setDialog] = useState<WorkspaceDialogState>(CLOSED_DIALOG);
-    const [deletingWorkspace, setDeletingWorkspace] = useState<WorkspaceSummary | null>(null);
+    const workspaceDialog = useItemDialog<WorkspaceSummary>();
+    const deleteDialog = useItemDialog<WorkspaceSummary>();
+    const openEdit = (workspace: WorkspaceSummary) => workspaceDialog.open(workspace);
+
     const {filterQuery, setFilterQuery, visibleItems} = useFilter(
-        workspaces,
-        (workspace: WorkspaceSummary): string => `${workspace.name} ${workspace.description ?? ''}`,
+        workspaces, (workspace: WorkspaceSummary) => joinSearchParts(workspace.name, workspace.description)
     );
-
-    const {handleDialogSubmit} = useWorkspaceSubmissions();
-    const {handleDeleteConfirm} = useDeleteWorkspace();
-
-    const openCreate = () => setDialog({open: true, workspace: null});
-    const openEdit = (workspace: WorkspaceSummary) => setDialog({open: true, workspace});
-    const handleDialogOpenChange = (open: boolean) => setDialog((current) =>
-        open ? {open: true, workspace: current.workspace} : CLOSED_DIALOG);
+    const {saveWorkspace, deleteWorkspace} = useWorkspaceActions();
 
     const hasWorkspaces = workspaces.length > 0;
     const showTable = hasWorkspaces && visibleItems.length > 0;
@@ -60,7 +47,7 @@ export default function WorkspaceTable({workspaces, refreshing = false}: Workspa
                     countItems={showTable ? visibleItems.length : 0}
                     refreshing={refreshing}
                     action={
-                        <Button onClick={openCreate}>
+                        <Button onClick={() => workspaceDialog.open()}>
                             <Plus data-icon="inline-start"/> Create Workspace
                         </Button>
                     }
@@ -101,11 +88,11 @@ export default function WorkspaceTable({workspaces, refreshing = false}: Workspa
                         </TableHeader>
                         <TableBody className={dataTableBodyClassName}>
                             {visibleItems.map((workspace: WorkspaceSummary) => (
-                                <WorkspaceRow
+                                <WorkspaceTableRow
                                     key={workspace.id}
                                     workspace={workspace}
                                     onEdit={openEdit}
-                                    onDelete={setDeletingWorkspace}
+                                    onDelete={deleteDialog.open}
                                 />
                             ))}
                         </TableBody>
@@ -114,21 +101,17 @@ export default function WorkspaceTable({workspaces, refreshing = false}: Workspa
             </TableCard>
 
             <WorkspaceDialog
-                open={dialog.open}
-                workspace={dialog.workspace}
-                onOpenChange={handleDialogOpenChange}
-                onSubmit={handleDialogSubmit}
+                open={workspaceDialog.isOpen}
+                workspace={workspaceDialog.item}
+                onOpenChange={workspaceDialog.setOpen}
+                onSubmit={saveWorkspace}
             />
 
             <DeleteWorkspaceDialog
-                open={deletingWorkspace !== null}
-                workspace={deletingWorkspace}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setDeletingWorkspace(null);
-                    }
-                }}
-                onConfirm={handleDeleteConfirm}
+                open={deleteDialog.isOpen}
+                workspace={deleteDialog.item}
+                onOpenChange={deleteDialog.setOpen}
+                onConfirm={deleteWorkspace}
             />
         </>
     );
