@@ -2,7 +2,7 @@ import type {ParserInfo} from '@/lib/api/types.ts';
 
 import {Binary, Boxes, CheckCircle2, Cpu, FileText, type LucideIcon, TriangleAlert, Zap,} from 'lucide-react';
 
-import {InfoList} from '../components/InfoList.tsx';
+import {InfoList} from './InfoList.tsx';
 import {Separator} from "@/components/ui/separator.tsx";
 import {ParserHealth} from "@/features/workbench/overview/parser-report/ParserHealth.tsx";
 import {ConfiguredLocationList} from "@/features/workbench/overview/parser-report/ConfiguredLocationList.tsx";
