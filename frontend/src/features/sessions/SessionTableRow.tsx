@@ -1,9 +1,9 @@
-import type {MouseEvent} from 'react';
-import {Link, useNavigate} from 'react-router';
+import {Link} from 'react-router';
 import {AlertCircle, ChartNoAxesCombined, Trash2, TriangleAlert} from "lucide-react";
 import {TableCell, TableRow} from "@/components/ui/table";
 import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge.tsx";
+import {useTableRowNavigation} from '@/hooks/useTableRowNavigation.ts';
 import {sessionPath} from '@/features/sessions/sessionPath.ts';
 import type {SessionState, SessionStatus, SessionSummary} from "@/lib/api/types.ts";
 
@@ -14,27 +14,16 @@ type SessionTableRowProps = {
 };
 
 export default function SessionTableRow({workspaceId, session, onDelete}: SessionTableRowProps) {
-    const navigate = useNavigate();
-    const sessionName = session.name ?? session.id;
-
-    const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
-        if ((event.target as HTMLElement).closest('a, button')) {
-            return;
-        }
-        if (window.getSelection()?.toString()) {
-            return;
-        }
-        navigate(sessionPath(workspaceId, session.id));
-    };
 
     return (
-        <TableRow onClick={handleRowClick} className="cursor-pointer transition-colors">
+        <TableRow onClick={useTableRowNavigation(sessionPath(workspaceId, session.id))}
+                  className="cursor-pointer transition-colors">
             <TableCell className="font-mono text-xs font-semibold text-foreground">
                 <div className="flex min-w-0 items-center gap-1">
                     <ChartNoAxesCombined size={18} className="shrink-0 text-primary"/>
                     <Link to={sessionPath(workspaceId, session.id)}
                           className="break-all underline-offset-2 hover:underline">
-                        {sessionName}
+                        {session.name}
                     </Link>
                 </div>
             </TableCell>
@@ -51,7 +40,7 @@ export default function SessionTableRow({workspaceId, session, onDelete}: Sessio
                 <div className="flex items-center justify-end gap-1">
                     <Button variant="ghost"
                             size="icon"
-                            aria-label={`Delete session ${sessionName}`}
+                            aria-label={`Delete session ${session.name}`}
                             title="Delete Session"
                             className="hover:bg-destructive/10 hover:text-destructive"
                             onClick={() => onDelete(session)}>
@@ -119,10 +108,6 @@ function renderStateBadge(state: SessionState) {
     );
 }
 
-/**
- * The session summary carries no diagnostic text fields; diagnostics are
- * derived from the state/status pairing of the spec.
- */
 function renderDiagnostics(session: SessionSummary) {
     if (session.state === 'FAILED') {
         return (
@@ -149,7 +134,6 @@ function renderDiagnostics(session: SessionSummary) {
         );
     }
 
-    // state === 'DONE' — diagnostics follow the parse status.
     if (session.status === 'ERROR') {
         return (
             <span className="flex items-center gap-1 truncate text-destructive">

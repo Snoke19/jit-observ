@@ -1,9 +1,9 @@
-import type {MouseEvent} from 'react';
-import {Link, useNavigate} from 'react-router';
+import {Link} from 'react-router';
 import {Folder, Pencil, Trash2} from 'lucide-react';
 import {Button} from '@/components/ui/button.tsx';
 import {TableCell, TableRow} from '@/components/ui/table.tsx';
 import {formatLocalTimestamp} from '@/lib/format.ts';
+import {useTableRowNavigation} from '@/hooks/useTableRowNavigation.ts';
 import {sessionPath} from '@/features/sessions/sessionPath.ts';
 import type {WorkspaceSummary} from '@/lib/api/types.ts';
 
@@ -14,20 +14,10 @@ type WorkspaceRowProps = {
 };
 
 export function WorkspaceTableRow({workspace, onEdit, onDelete}: WorkspaceRowProps) {
-    const navigate = useNavigate();
-
-    const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
-        if ((event.target as HTMLElement).closest('a, button')) {
-            return;
-        }
-        if (window.getSelection()?.toString()) {
-            return;
-        }
-        navigate(sessionPath(workspace.id));
-    };
 
     return (
-        <TableRow onClick={handleRowClick} className="cursor-pointer transition-colors">
+        <TableRow onClick={useTableRowNavigation(sessionPath(workspace.id))}
+                  className="cursor-pointer transition-colors">
             <TableCell className="font-mono text-xs font-semibold text-foreground">
                 <div className="flex min-w-0 items-center gap-1">
                     <Folder size={18} className="shrink-0 text-primary"/>
