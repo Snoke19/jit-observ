@@ -1080,9 +1080,6 @@ describe('routes', () => {
 
         fireEvent.click(screen.getByRole('link', {name: 'session-one'}));
         expect(await screen.findByText('hotspot.log')).not.toBeNull();
-        // The workbench entry adds no list request: the workspace-context
-        // loader is not re-run for unchanged route params, so its loader data
-        // (workspace name) is reused; only parser-info is fetched.
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(1);
         expect(requestsFor('/parser-info')).toBe(1);
 
@@ -1090,10 +1087,11 @@ describe('routes', () => {
             within(screen.getByRole('navigation', {name: 'breadcrumb'})).getByRole('link', {name: 'alpha'}),
         );
         expect(await screen.findByRole('table', {name: 'Sessions'})).not.toBeNull();
-        await waitFor(() => expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2));
+
+        expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(1);
         fireEvent.click(screen.getByRole('link', {name: 'session-one'}));
         expect(await screen.findByText('hotspot.log')).not.toBeNull();
-        expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2);
+        expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(1);
         expect(requestsFor('/parser-info')).toBe(2);
     });
 

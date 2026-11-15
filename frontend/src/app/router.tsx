@@ -10,11 +10,7 @@ import WorkspacesErrorBoundary from '@/features/workspaces/WorkspacesErrorBounda
 import {SessionErrorBoundary} from '@/features/sessions/SessionErrorBoundary.tsx';
 import {workspacesLoader} from '@/features/workspaces/workspacesLoader.ts';
 import SessionsPage from '@/features/sessions/SessionsPage.tsx';
-import {
-    sessionsLoader,
-    workspaceContextLoader,
-    type WorkspaceContextLoaderData,
-} from '@/features/sessions/sessionsLoader.ts';
+import {SESSIONS_ROUTE_ID, sessionsLoader, type SessionsLoaderData} from '@/features/sessions/sessionsLoader.ts';
 import SessionWorkbench from '@/features/workbench/overview/SessionWorkbench.tsx';
 import SessionWorkbenchErrorBoundary from '@/features/workbench/overview/SessionWorkbenchErrorBoundary.tsx';
 import {SESSION_ROUTE_ID, sessionLoader, type SessionLoaderData,} from '@/features/workbench/overview/sessionLoader.ts';
@@ -29,11 +25,11 @@ import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
  * - App is the root route element: global providers around the routed tree.
  * - RootLayout is the permanent frame (top bar + content area).
  * - `/workspaces` renders the list from its own loader (workspacesLoader);
- *   the sessions routes resolve the URL workspace from the session list's
- *   workspaceName through the workspace guard (workspaceContextLoader) — no
- *   workspace-collection request. loadSessionsList shares only the parallel
- *   fetches of one navigation and caches nothing. Mutations revalidate the
- *   active loaders.
+ *   the sessions layout route's `sessionsLoader` loads the session list of
+ *   the URL workspace and resolves the workspace from the same response's
+ *   workspaceName — no workspace-collection request. The index route reads
+ *   that loader data via useRouteLoaderData (no loader of its own, so
+ *   returning to the list reuses it). Mutations revalidate the active loaders.
  * - RootLayout renders the route-driven breadcrumb (RouteBreadcrumb) from the
  *   `handle.breadcrumb` metadata of the matched routes.
  * - The two deep-link entry routes carry a HydrateFallback for the initial
@@ -83,7 +79,8 @@ export function appRoutes(): RouteObject[] {
                                 },
                                 {
                                     path: 'workspaces/:workspaceId/sessions',
-                                    loader: workspaceContextLoader,
+                                    id: SESSIONS_ROUTE_ID,
+                                    loader: sessionsLoader,
                                     ErrorBoundary: SessionErrorBoundary,
                                     HydrateFallback: () => <RouteLoading label="Loading sessions..."/>,
                                     handle: {
@@ -91,11 +88,10 @@ export function appRoutes(): RouteObject[] {
                                             label: (data) => data ? `${data.workspace.name}` : null,
                                             to: '/workspaces/:workspaceId/sessions',
                                         },
-                                    } satisfies BreadcrumbHandle<WorkspaceContextLoaderData>,
+                                    } satisfies BreadcrumbHandle<SessionsLoaderData>,
                                     children: [
                                         {
                                             index: true,
-                                            loader: sessionsLoader,
                                             Component: SessionsPage,
                                         },
                                         {

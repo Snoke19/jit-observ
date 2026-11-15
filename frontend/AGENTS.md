@@ -26,9 +26,8 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   `/` redirects to `/workspaces` (index `redirect` loader), `/workspaces`
   loads the workspace collection with its own loader (fresh on every entry),
   `/workspaces/:workspaceId/sessions` is the workspace layout whose
-  loader resolves the URL workspace from the session list's `workspaceName`
-  (`workspaceContextLoader`) and whose
-  index route loads the session list (`sessionsLoader`), and
+  `sessionsLoader` loads the session list and resolves the URL workspace from
+  the same response's `workspaceName` in one request, and
   `/workspaces/:workspaceId/sessions/:sessionId` the session workbench (route
   id `session`, data via `sessionLoader` in
   `features/workbench/overview/sessionLoader.ts`, errors via `SessionWorkbenchErrorBoundary`
@@ -42,8 +41,11 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   JSON-encodes plain-object bodies, resolves `undefined` for 204, and throws `ApiError` with `code` + `status`. Branch
   on `ApiError.code` (union in `api/types.ts`), never on `message`.
 - All initial page data comes from React Router loaders; components read it
-  with `useLoaderData`. There is no client-side cache: every page entry
-  refetches, mutations revalidate (`useRevalidator().revalidate()`), and
+  with `useLoaderData`/`useRouteLoaderData`. There is no client-side cache:
+  page entries refetch their loaders, mutations revalidate (`useRevalidator().revalidate()`); a layout route already
+  matched with
+  unchanged params reuses its loader data (e.g. the session list is loaded
+  once per workspace visit and reused when returning from the workbench), and
   router initialization happens in `main.tsx`/tests — never at module scope (a module-level `createBrowserRouter` starts
   loading routes at import time).
   - Workspace collection: the `/workspaces` route loader (`features/workspaces/workspacesLoader.ts`) fetches fresh on
@@ -67,12 +69,13 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
     ancestors. `/workspaces` (`WORKSPACES`), the workspace (name + id), the
     session (its name), and `methods` (`Compiled Methods`) carry metadata;
     index routes, `*` and error-only routes do not.
-  - Sessions: the layout route's `workspaceContextLoader`
-    (`features/sessions/sessionsLoader.ts`) resolves the URL workspace from
-    the session list's `workspaceName` — no workspace-collection request —
-    and the index route's `sessionsLoader` fetches the same list; both share
-    one deduplicated request per navigation (`loadSessionsList`, which caches
-    nothing). `workspaceName` is null only for unknown workspaces; only an
+  - Sessions: the layout route's `sessionsLoader`
+    (`features/sessions/sessionsLoader.ts`) loads the session list of the URL
+    workspace — no workspace-collection request — and resolves the workspace
+    from the same response's `workspaceName`; the index route reads that data
+    via `useRouteLoaderData` (no loader of its own, so returning to the list
+    from the workbench reuses it). `workspaceName` is null only for unknown
+    workspaces; only an
     explicit `WORKSPACE_NOT_FOUND` code (or that null) throws
     `WorkspaceNotFoundError` — malformed ids and server/network failures stay
     retryable `ApiError`s. A list body the frontend

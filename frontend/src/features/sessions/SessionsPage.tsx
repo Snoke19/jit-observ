@@ -1,22 +1,17 @@
-import {useLoaderData, useParams, useRevalidator} from 'react-router';
+import {useRevalidator, useRouteLoaderData} from 'react-router';
 import {PageContainer} from '@/app/layout/PageContainer.tsx';
-import {sessionsLoader} from './sessionsLoader.ts';
+import {SESSIONS_ROUTE_ID, type SessionsLoaderData} from './sessionsLoader.ts';
 import SessionTable from './SessionTable.tsx';
 
 export default function SessionsPage() {
     const revalidate = useRevalidator();
-    const {workspaceId} = useParams();
-    const {sessions} = useLoaderData<typeof sessionsLoader>();
-
-    if (!workspaceId) {
-        throw new Error('Missing workspaceId route parameter');
-    }
+    const {workspace, sessions} = useRouteLoaderData(SESSIONS_ROUTE_ID) as SessionsLoaderData;
 
     return (
         <PageContainer>
             <SessionTable
-                key={workspaceId}
-                workspaceId={workspaceId}
+                key={workspace.id}
+                workspaceId={workspace.id}
                 sessions={sessions}
                 refreshing={revalidate.state !== 'idle'}
             />

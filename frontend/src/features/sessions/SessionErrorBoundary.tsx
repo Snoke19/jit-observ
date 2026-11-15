@@ -3,7 +3,7 @@ import {useNavigate, useRevalidator, useRouteError} from 'react-router';
 import {Button} from '@/components/ui/button.tsx';
 import ErrorView from '@/components/common/status-panel/ErrorView.tsx';
 import {classifyLoaderError} from '@/lib/router/loaderError.ts';
-import {WorkspaceNotFoundError} from '@/features/sessions/sessionsLoader.ts';
+import {WorkspaceNotFoundError} from './sessionsLoader.ts';
 
 export function SessionErrorBoundary() {
     const navigate = useNavigate();
