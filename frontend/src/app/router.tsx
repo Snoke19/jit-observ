@@ -23,7 +23,6 @@ import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
 import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
 
 import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
-import SessionLayout from "@/features/sessions/SessionLayout.tsx";
 
 /**
  * Route tree:
@@ -45,9 +44,9 @@ import SessionLayout from "@/features/sessions/SessionLayout.tsx";
  *   loaders settle atomically, so only the shallowest pending route's
  *   fallback ever renders. Client-side navigations never render these —
  *   RootLayout shows its progress bar there instead.
- * - SessionLayout wraps the nested session routes; its boundary
- *   (SessionLayoutErrorBoundary) reports unknown workspaces and session-list
- *   failures for the layout and the index route alike.
+ * - The session layout route (no component of its own) wraps the nested
+ *   routes; its boundary (SessionLayoutErrorBoundary) reports unknown
+ *   workspaces and session-list failures for the layout and index route alike.
  * - The session workbench route owns its data loading (sessionLoader) and
  *   error handling (SessionErrorBoundary); the analysis shell renders the
  *   sidebar plus the section routes: the index shows the overview, the
@@ -85,7 +84,6 @@ export function appRoutes(): RouteObject[] {
                                 {
                                     path: 'workspaces/:workspaceId/sessions',
                                     loader: workspaceContextLoader,
-                                    Component: SessionLayout,
                                     ErrorBoundary: SessionLayoutErrorBoundary,
                                     HydrateFallback: () => <RouteLoading label="Loading sessions..."/>,
                                     handle: {

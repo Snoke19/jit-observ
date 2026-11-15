@@ -1,9 +1,9 @@
 import type {ReactNode} from 'react';
-import {act, cleanup, renderHook, waitFor} from '@testing-library/react';
+import {act, cleanup, renderHook} from '@testing-library/react';
 import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {Session} from '@/lib/api/types.ts';
-import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.tsx';
+import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.ts';
 
 const {toastAddMock} = vi.hoisted(() => ({
     toastAddMock: vi.fn(),
@@ -121,7 +121,6 @@ describe('useSessionActions — create-and-upload flow', () => {
             title: 'Session uploaded',
             description: 'run.log was uploaded and parsed successfully.',
         });
-        expect(result.current.isSubmitting).toBe(false);
     });
 
     it('falls back to the file name for the multipart name part when the form name is blank', async () => {
@@ -185,28 +184,25 @@ describe('useSessionActions — create-and-upload flow', () => {
         expect(form.get('includeJdkSources')).toBe('true');
     });
 
-    it('422 INVALID_LOG failure: error toast and revalidation to pick up the FAILED row', async () => {
+    it('422 INVALID_LOG failure: revalidates to pick up the FAILED row and rethrows for the dialog', async () => {
         fetchMock.mockResolvedValue(
             jsonResponse({code: 'INVALID_LOG', message: 'not a hotspot log'}, 422),
         );
         const {result} = await setup();
 
         await act(async () => {
-            await result.current.handleCreateSubmit({name: 'run', file, config: {}});
+            await expect(result.current.handleCreateSubmit({name: 'run', file, config: {}}))
+                .rejects.toMatchObject({code: 'INVALID_LOG', status: 422});
         });
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(fetchMock.mock.calls[0][0]).toBe(createSessionUrl);
-        // No optimistic insert: the session (if any) is reconciled via revalidation.
+
         expect(loaderRuns).toBe(2);
-        expect(toastAddMock).toHaveBeenCalledWith({
-            type: 'error',
-            title: 'Failed to create session',
-            description: 'Failed: not a hotspot log (HTTP 422)',
-        });
+        expect(toastAddMock).not.toHaveBeenCalled();
     });
 
-    it('releases the submitting flag after a failed request', async () => {
+    it('rethrows transport failures without a toast so the dialog shows the error', async () => {
         let rejectRequest!: (error: unknown) => void;
         fetchMock.mockReturnValueOnce(
             new Promise((_resolve, reject) => {
@@ -215,18 +211,11 @@ describe('useSessionActions — create-and-upload flow', () => {
         );
         const {result} = await setup();
 
-        expect(result.current.isSubmitting).toBe(false);
-        let pending!: Promise<void>;
-        act(() => {
-            pending = result.current.handleCreateSubmit({name: 'run', file, config: {}});
-        });
-
-        await waitFor(() => expect(result.current.isSubmitting).toBe(true));
-
         await act(async () => {
+            const pending = result.current.handleCreateSubmit({name: 'run', file, config: {}});
             rejectRequest(new Error('nope'));
-            await pending;
+            await expect(pending).rejects.toThrow('nope');
         });
-        expect(result.current.isSubmitting).toBe(false);
+        expect(toastAddMock).not.toHaveBeenCalled();
     });
 });

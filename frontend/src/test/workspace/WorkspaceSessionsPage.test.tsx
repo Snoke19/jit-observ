@@ -116,7 +116,7 @@ describe('session empty states', () => {
 });
 
 describe('session writes', () => {
-    it('shows an error and adds no row when creation fails', async () => {
+    it('keeps the create dialog open with the error and adds no row when creation fails', async () => {
         renderSessionsPage();
 
         await screen.findByText('No sessions yet');
@@ -130,9 +130,12 @@ describe('session writes', () => {
         );
         fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
 
-        const alert = await screen.findByText('Failed to create session');
-        expect(alert).not.toBeNull();
-        // The revalidated list still has no row.
+
+        const dialog = await screen.findByRole('dialog', {name: 'Create New Session'});
+        expect(within(dialog).getByText(/Failed to create session/)).not.toBeNull();
+        const alerts = screen.queryAllByRole('alert');
+        expect(alerts).toHaveLength(1);
+
         await waitFor(() => expect(screen.queryByText('broken-session')).toBeNull());
     });
 
@@ -182,7 +185,7 @@ describe('session writes', () => {
         expect(form.get('log')).toBeInstanceOf(File);
     });
 
-    it('surfaces an error toast and reconciles the FAILED row after a failed creation', async () => {
+    it('shows the error in the dialog and reconciles the FAILED row after a failed creation', async () => {
         // A 422 INVALID_LOG means the server created a FAILED session row; the
         // error path revalidates the list, which then returns that reconciled row.
         const failedOnServer: SessionSummary = {
@@ -231,9 +234,9 @@ describe('session writes', () => {
         );
         fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
 
-        // Error toast surfaces and the FAILED session row appears after the revalidation.
-        const errorTitle = await screen.findByText('Failed to create session');
-        expect(errorTitle).not.toBeNull();
+
+        const dialog = await screen.findByRole('dialog', {name: 'Create New Session'});
+        expect(within(dialog).getByText(/Failed to create session/)).not.toBeNull();
         expect(await screen.findByText('bad-run')).not.toBeNull();
     });
 

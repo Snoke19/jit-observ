@@ -1,11 +1,12 @@
-import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.tsx';
-import {useSessionDialog} from '@/features/sessions/hooks/useSessionDialog.ts';
-import {ChartNoAxesCombined, FilterX} from 'lucide-react';
+import {useState} from 'react';
+import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.ts';
+import {ChartNoAxesCombined, FilterX, Plus} from 'lucide-react';
 import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty.tsx';
 import {Table, TableBody, TableHead, TableHeader, TableRow} from '@/components/ui/table.tsx';
 import {StatusPanel} from '@/components/common/status-panel/StatusPanel.tsx';
 import {Button} from '@/components/ui/button.tsx';
 import {TableCard} from '@/components/common/table/TableCard.tsx';
+import FilterToolbar from '@/components/common/toolbar/FilterToolbar.tsx';
 import {
     dataTableBodyClassName,
     dataTableClassName,
@@ -14,9 +15,8 @@ import {
 import CreateSessionDialog from './dialog/CreateSessionDialog.tsx';
 import DeleteSessionDialog from './dialog/DeleteSessionDialog.tsx';
 import SessionTableRow from './SessionTableRow.tsx';
-import SessionToolbar from './SessionToolbar.tsx';
-import {useFilter} from "@/hooks/useFilter.ts";
-import type {SessionSummary} from "@/lib/api/types.ts";
+import {useFilter} from '@/hooks/useFilter.ts';
+import type {SessionSummary} from '@/lib/api/types.ts';
 
 type SessionTableProps = {
     workspaceId: string;
@@ -26,6 +26,8 @@ type SessionTableProps = {
 };
 
 export default function SessionTable({workspaceId, sessions, refreshing = false, onOpenSession}: SessionTableProps) {
+    const [isCreateOpen, setIsCreateOpen] = useState(false);
+    const [deletingSession, setDeletingSession] = useState<SessionSummary | null>(null);
     const {
         filterQuery,
         setFilterQuery,
@@ -35,18 +37,23 @@ export default function SessionTable({workspaceId, sessions, refreshing = false,
     const countSessions = visibleItems.length;
     const hasSessions = sessions.length > 0;
     const showTable = hasSessions && countSessions > 0;
-    const dialog = useSessionDialog();
     const {handleCreateSubmit, handleDeleteConfirm} = useSessionActions({workspaceId});
 
     return (
         <>
             <TableCard>
-                <SessionToolbar
+                <FilterToolbar
                     filterValue={filterQuery}
                     onFilterChange={setFilterQuery}
-                    countSessions={showTable ? countSessions : 0}
+                    filterLabel="Filter sessions"
+                    placeholder="Filter sessions..."
+                    countItems={showTable ? countSessions : 0}
                     refreshing={refreshing}
-                    onCreateSession={dialog.openCreate}
+                    action={
+                        <Button onClick={() => setIsCreateOpen(true)}>
+                            <Plus data-icon="inline-start"/> New Session
+                        </Button>
+                    }
                 />
                 {!hasSessions && (
                     <Empty>
@@ -88,7 +95,7 @@ export default function SessionTable({workspaceId, sessions, refreshing = false,
                                     key={session.id}
                                     session={session}
                                     onOpen={onOpenSession}
-                                    onDelete={dialog.openDelete}
+                                    onDelete={setDeletingSession}
                                 />
                             ))}
                         </TableBody>
@@ -97,15 +104,15 @@ export default function SessionTable({workspaceId, sessions, refreshing = false,
             </TableCard>
 
             <CreateSessionDialog
-                open={dialog.isCreateOpen}
-                onOpenChange={dialog.closeCreate}
+                open={isCreateOpen}
+                onOpenChange={setIsCreateOpen}
                 onSubmit={handleCreateSubmit}
             />
 
             <DeleteSessionDialog
-                open={dialog.deletingSession !== null}
-                session={dialog.deletingSession}
-                onOpenChange={(open) => !open && dialog.closeDelete()}
+                open={deletingSession !== null}
+                session={deletingSession}
+                onOpenChange={(open) => !open && setDeletingSession(null)}
                 onConfirm={handleDeleteConfirm}
             />
         </>
