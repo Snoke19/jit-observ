@@ -462,7 +462,12 @@ describe('per-endpoint validators', () => {
         });
 
         it('rejects a missing or non-object parserInfo', () => {
-            expect(isSessionParseInfo({sessionId: 'sess-1', sessionName: 'run', state: 'DONE'})).toBe(false);
+            expect(isSessionParseInfo({
+                sessionId: 'sess-1',
+                sessionName: 'run',
+                state: 'DONE',
+                status: null,
+            })).toBe(false);
             expect(isSessionParseInfo(seedParseInfo('broken'))).toBe(false);
             expect(isSessionParseInfo(seedParseInfo([]))).toBe(false);
         });
@@ -540,11 +545,18 @@ describe('per-endpoint validators', () => {
         });
 
         it('rejects a wrapper with wrong primitive types', () => {
-            expect(isSessionParseInfo(seedParseInfo({sessionId: 1, sessionName: 'run', state: 'DONE'}))).toBe(false);
+            expect(isSessionParseInfo({
+                sessionId: 1,
+                sessionName: 'run',
+                state: 'DONE',
+                status: null,
+                parserInfo: seedParserInfo(),
+            })).toBe(false);
             expect(isSessionParseInfo({
                 sessionId: 'sess-1',
                 sessionName: 5,
                 state: 'DONE',
+                status: null,
                 parserInfo: seedParserInfo(),
             })).toBe(false);
         });
