@@ -5,7 +5,6 @@ import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api/types.ts';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
 import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
 import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
-import type {AnalysisOutletContext} from '@/features/workbench/overview/analysis-outlet-context.ts';
 
 const fetchMock = vi.fn();
 
@@ -129,13 +128,7 @@ const populatedReport = seedReport([
 ]);
 
 function SessionStub() {
-    const context: AnalysisOutletContext = {
-        workspaceId: 'ws-1',
-        sessionId: 'sess-1',
-        session: {id: 'sess-1', name: 'demo run', state: 'DONE', status: 'OK'},
-        parser: {status: 'unavailable'},
-    };
-    return <Outlet context={context}/>;
+    return <Outlet/>;
 }
 
 function renderSection() {

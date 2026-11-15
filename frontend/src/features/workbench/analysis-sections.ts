@@ -19,3 +19,10 @@ export const ANALYSIS_SECTIONS: readonly AnalysisSection[] = [
         hint: 'Methods with their compilations',
     }
 ];
+
+export function sectionHref(section: AnalysisSection, sessionBase: string): string | null {
+    if (section.path === null) {
+        return null;
+    }
+    return section.path === '' ? sessionBase : `${sessionBase}/${section.path}`;
+}

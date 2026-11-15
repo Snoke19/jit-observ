@@ -4,7 +4,7 @@ import {cn} from 'cn';
 import type {ParserState, SessionHeader} from '../sessionLoader.ts';
 import {Panel} from '@/features/workbench/overview/components/Panel.tsx';
 import ReportUnavailableNotice from '@/features/workbench/ReportUnavailableNotice.tsx';
-import {ParserReport} from "@/features/workbench/overview/general_info/ParserReport.tsx";
+import {ParserReport} from "@/features/workbench/overview/parser-report/ParserReport.tsx";
 
 type OverviewViewProps = {
     sessionId: string;

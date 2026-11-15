@@ -1,8 +1,8 @@
 import {NavLink} from 'react-router';
-import {Activity, Braces, ChartNoAxesCombined, GitMerge, type LucideIcon, Undo2,} from 'lucide-react';
+import {Braces, ChartNoAxesCombined, type LucideIcon} from 'lucide-react';
 import {cn} from 'cn';
 import {sessionPath} from '@/features/sessions/sessionPath.ts';
-import {ANALYSIS_SECTIONS, type AnalysisSection} from '../analysis-sections.ts';
+import {ANALYSIS_SECTIONS, type AnalysisSection, sectionHref} from './analysis-sections.ts';
 
 type AnalysisSidebarProps = {
     workspaceId: string;
@@ -13,9 +13,6 @@ type AnalysisSidebarProps = {
 const SECTION_ICONS: Record<string, LucideIcon> = {
     overview: ChartNoAxesCombined,
     methods: Braces,
-    timeline: Activity,
-    inlining: GitMerge,
-    deoptimization: Undo2,
 };
 
 export function AnalysisSidebar({workspaceId, sessionId, sessionName}: AnalysisSidebarProps) {
@@ -42,7 +39,7 @@ export function AnalysisSidebar({workspaceId, sessionId, sessionName}: AnalysisS
 
 function SectionLink({section, base}: { section: AnalysisSection; base: string }) {
     const Icon = SECTION_ICONS[section.id] ?? ChartNoAxesCombined;
-    const to = section.path === null ? null : section.path === '' ? base : `${base}/${section.path}`;
+    const to = sectionHref(section, base);
 
     if (to === null) {
         return (

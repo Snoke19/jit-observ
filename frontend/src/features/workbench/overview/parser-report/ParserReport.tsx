@@ -2,12 +2,12 @@ import type {ParserInfo} from '@/lib/api/types.ts';
 
 import {Binary, Boxes, CheckCircle2, Cpu, FileText, type LucideIcon, TriangleAlert, Zap,} from 'lucide-react';
 
-import {InfoList} from '../components/MetadataGrid.tsx';
+import {InfoList} from '../components/InfoList.tsx';
 import {Separator} from "@/components/ui/separator.tsx";
-import {ParserHealth} from "@/features/workbench/overview/general_info/ParserHealth.tsx";
-import {ConfiguredLocationList} from "@/features/workbench/overview/general_info/ConfiguredLocationList.tsx";
-import {ClassLocationsExplorer} from "@/features/workbench/overview/general_info/ClassLocationsExplorer.tsx";
-import {LineDistribution} from "@/features/workbench/overview/general_info/LineDistribution.tsx";
+import {ParserHealth} from "@/features/workbench/overview/parser-report/ParserHealth.tsx";
+import {ConfiguredLocationList} from "@/features/workbench/overview/parser-report/ConfiguredLocationList.tsx";
+import {ClassLocationsExplorer} from "@/features/workbench/overview/parser-report/ClassLocationsExplorer.tsx";
+import {LineDistribution} from "@/features/workbench/overview/parser-report/LineDistribution.tsx";
 import type {ReactNode} from "react";
 import {formatBaseTimestamp, formatNumber, formatPercent} from "@/lib/format.ts";
 import {ReportSection} from "@/features/workbench/overview/components/ReportSection.tsx";

@@ -3,15 +3,6 @@ import {Search} from 'lucide-react';
 import {Input} from '@/components/ui/input.tsx';
 import {cn} from 'cn';
 
-export function MetadataItem({label, value}: { label: string; value: string }) {
-    return (
-        <div className="min-w-0">
-            <dt className="font-mono text-xs tracking-wider text-muted-foreground uppercase">{label}</dt>
-            <dd className="truncate font-mono text-xs text-foreground" title={value}>{value}</dd>
-        </div>
-    );
-}
-
 type InfoListTone = 'default' | 'error' | 'warning';
 
 type InfoListProps = {
