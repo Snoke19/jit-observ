@@ -780,7 +780,7 @@ describe('routes', () => {
     it('renders the compiled-methods section from a direct URL', async () => {
         renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
 
-        expect(await screen.findByRole('heading', {name: 'Compiled Methods'})).not.toBeNull();
+        expect(await screen.findByText('Compiled methods')).not.toBeNull();
         expect(screen.getByText('run')).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
 
@@ -796,7 +796,7 @@ describe('routes', () => {
     it('derives the breadcrumb trail from the matched routes', async () => {
         renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
 
-        expect(await screen.findByRole('heading', {name: 'Compiled Methods'})).not.toBeNull();
+        expect(await screen.findByText('Compiled methods')).not.toBeNull();
 
         // One crumb per route with a handle, in hierarchy order. The workspace
         // and session labels come from their loader data.
@@ -832,7 +832,7 @@ describe('routes', () => {
 
         renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
 
-        expect(await screen.findByRole('heading', {name: 'Compiled Methods'})).not.toBeNull();
+        expect(await screen.findByText('Compiled methods')).not.toBeNull();
         const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
         expect(within(navigation).getByText('alpha')).not.toBeNull();
         expect(within(navigation).queryByText('session-one')).toBeNull();
@@ -846,7 +846,7 @@ describe('routes', () => {
         fireEvent.click(within(screen.getByRole('complementary', {name: 'Session analysis'}))
             .getByRole('link', {name: 'Compiled Methods'}));
 
-        expect(await screen.findByRole('heading', {name: 'Compiled Methods'})).not.toBeNull();
+        expect(await screen.findByText('Compiled methods')).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
 
         fireEvent.click(within(screen.getByRole('complementary', {name: 'Session analysis'}))
@@ -884,7 +884,7 @@ describe('routes', () => {
 
         fireEvent.click(screen.getByRole('button', {name: 'Retry'}));
 
-        expect(await screen.findByRole('heading', {name: 'Compiled Methods'})).not.toBeNull();
+        expect(await screen.findByText('Compiled methods')).not.toBeNull();
         expect(methodsRequests).toBe(2);
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
     });

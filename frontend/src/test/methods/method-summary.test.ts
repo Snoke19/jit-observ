@@ -47,13 +47,31 @@ describe('compilerOf', () => {
 });
 
 describe('summarizeMethod', () => {
-    it('uses the compiler of the latest attempt as the last compilation state', () => {
+    it('uses the compiler of the latest compilation as the last compilation state', () => {
         const summary = summarizeMethod(seedMethod([
             seedEntry({compiler: 'c2', queuedSeconds: 1}),
             seedEntry({compiler: 'c1', queuedSeconds: 5}),
         ]))!;
 
         expect(summary.lastCompiler).toBe('c1');
+    });
+
+    it('ignores c2n stubs when picking the last compilation', () => {
+        const summary = summarizeMethod(seedMethod([
+            seedEntry({compiler: 'c1', queuedSeconds: 2}),
+            // Stubs arrive later and carry a compiler tag, but are not compilations.
+            seedEntry({compiler: 'c1', compileKind: 'c2n', c2n: true, queuedSeconds: 9}),
+        ]))!;
+
+        expect(summary.lastCompiler).toBe('c1');
+    });
+
+    it('falls back to a stub when the method was never compiled', () => {
+        const summary = summarizeMethod(seedMethod([
+            seedEntry({compiler: 'c1', compileKind: 'c2n', c2n: true}),
+        ]))!;
+
+        expect(summary.lastCompiler).toBe('c2n');
     });
 
     it('aggregates compilations, compiler counts, deopts and executions', () => {
@@ -75,6 +93,17 @@ describe('summarizeMethod', () => {
         // Executions use the invocation count (iicount) of the latest attempt
         // that recorded one — not the attempt count.
         expect(summary.executions).toBe(500);
+    });
+
+    it('does not count c2n stubs as C1/C2 compilations', () => {
+        const summary = summarizeMethod(seedMethod([
+            seedEntry({compiler: 'c1'}),
+            seedEntry({compiler: 'c1', compileKind: 'c2n', c2n: true}),
+        ]))!;
+
+        expect(summary.compilations).toBe(2);
+        expect(summary.c1Count).toBe(1);
+        expect(summary.c2Count).toBe(0);
     });
 
     it('leaves executions unavailable when no attempt recorded an invocation count', () => {

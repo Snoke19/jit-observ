@@ -190,6 +190,26 @@ describe('MethodsSection', () => {
         expect(rows.length).toBe(3); // header + 2 methods
     });
 
+    it('keeps report warnings collapsed until the header is clicked', async () => {
+        fetchMock.mockResolvedValue(jsonResponse(seedReport(
+            [seedMethod({
+                memberSignature: 'com.demo.Alpha.compute',
+                memberName: 'compute',
+                classSignature: 'com.demo.Alpha'
+            })],
+            {warnings: ['log truncated', 'no class locations']},
+        )));
+        renderSection();
+
+        const trigger = await screen.findByRole('button', {name: /2 report warnings/});
+        expect(screen.queryByText('log truncated')).toBeNull();
+
+        fireEvent.click(trigger);
+
+        expect(await screen.findByText('log truncated')).not.toBeNull();
+        expect(screen.getByText('no class locations')).not.toBeNull();
+    });
+
     it('renders the empty state when the report lists no methods', async () => {
         fetchMock.mockResolvedValue(jsonResponse(seedReport([], {
             compiledMemberCount: 0,

@@ -23,11 +23,15 @@ export function compilerOf(entry: CompilationEntry): CompilerKey {
 
 export type MethodSummary = {
     method: CompiledMethod;
-    /** Compiler of the latest compilation attempt (any outcome) — the "last compilation state". */
+    /**
+     * Compiler of the latest real compilation (any outcome) — the "last
+     * compilation state". C2N records are runtime stubs, not compilations, so
+     * they only count when the method has nothing else.
+     */
     lastCompiler: CompilerKey;
     /** Unique compilation tasks recorded for the method. */
     compilations: number;
-    /** Tasks whose compiler attribute was C1 / C2 (c2n stubs and unknown are neither). */
+    /** Tasks compiled by C1 / C2 (c2n stubs and unknown compounders are neither). */
     c1Count: number;
     c2Count: number;
     /** Recorded deoptimization events across all compilations (lifecycle deoptReasons). */
@@ -58,10 +62,11 @@ function latestAttemptOf(compilations: CompilationEntry[]): CompilationEntry {
     return latest;
 }
 
-/**
- * Invocation count (iicount) of the latest attempt that recorded one — the
- * count grows over time, so the most recent value is the current figure.
- */
+function lastCompilationOf(compilations: CompilationEntry[]): CompilationEntry {
+    const compiled = compilations.filter((entry) => !entry.c2n);
+    return latestAttemptOf(compiled.length > 0 ? compiled : compilations);
+}
+
 function latestInvocationCount(compilations: CompilationEntry[]): number | null {
     let latestCount: number | null = null;
     let latestTime: number | null = null;
@@ -88,10 +93,10 @@ export function summarizeMethod(method: CompiledMethod): MethodSummary | null {
 
     return {
         method,
-        lastCompiler: compilerOf(latestAttemptOf(method.compilations)),
+        lastCompiler: compilerOf(lastCompilationOf(method.compilations)),
         compilations: method.compilations.length,
-        c1Count: method.compilations.filter((entry) => entry.compiler === 'c1').length,
-        c2Count: method.compilations.filter((entry) => entry.compiler === 'c2').length,
+        c1Count: method.compilations.filter((entry) => compilerOf(entry) === 'c1').length,
+        c2Count: method.compilations.filter((entry) => compilerOf(entry) === 'c2').length,
         deoptCount: method.compilations.reduce(
             (sum, entry) => sum + entry.lifecycle.deoptReasons.length,
             0,

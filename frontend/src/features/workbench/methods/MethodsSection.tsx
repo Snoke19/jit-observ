@@ -1,5 +1,6 @@
 import {useMemo} from 'react';
 import {useLoaderData, useRevalidator} from 'react-router';
+import {ChevronDown, TriangleAlert} from 'lucide-react';
 import {deriveMethodSummaries} from './method-summary.ts';
 import {methodsLoader} from './methodsLoader.ts';
 import {useMethodsQuery} from './hooks/useMethodsQuery.ts';
@@ -8,6 +9,7 @@ import {MethodsTable} from './components/MethodsTable.tsx';
 import {MethodsToolbar} from './components/MethodsToolbar.tsx';
 import ReportUnavailableNotice from '@/features/workbench/ReportUnavailableNotice.tsx';
 import {TableCard} from '@/components/common/table/TableCard.tsx';
+import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible.tsx';
 
 export default function MethodsSection() {
     const data = useLoaderData<typeof methodsLoader>();
@@ -48,14 +50,28 @@ export default function MethodsSection() {
             <MethodsStats report={loadedReport}/>
 
             {loadedReport.warnings.length > 0 && (
-                <div className="flex flex-col gap-1.5 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2.5"
-                     role="note" aria-label="Report warnings">
-                    {loadedReport.warnings.map((warning, index) => (
-                        <p key={`${index}-${warning.slice(0, 24)}`} className="text-xs leading-relaxed text-warning">
-                            {warning}
-                        </p>
-                    ))}
-                </div>
+                <Collapsible defaultOpen={false} className="rounded-xl bg-warning/10 text-warning">
+                    <CollapsibleTrigger
+                        className="group flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left transition-colors hover:bg-warning/15">
+                        <TriangleAlert size={16} aria-hidden="true" className="shrink-0"/>
+                        <span className="flex-1 text-xs font-medium">
+                            {loadedReport.warnings.length === 1
+                                ? '1 report warning'
+                                : `${loadedReport.warnings.length} report warnings`}
+                        </span>
+                        <ChevronDown size={16} aria-hidden="true"
+                                     className="shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"/>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent
+                        className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200
+                        ease-out data-ending-style:h-0 data-starting-style:h-0">
+                        <ul className="flex list-disc flex-col gap-1 px-3.5 pb-3 pl-8 text-xs leading-relaxed">
+                            {loadedReport.warnings.map((warning, index) => (
+                                <li key={`${index}-${warning.slice(0, 24)}`}>{warning}</li>
+                            ))}
+                        </ul>
+                    </CollapsibleContent>
+                </Collapsible>
             )}
 
             <TableCard className="w-full">

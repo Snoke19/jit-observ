@@ -51,4 +51,20 @@ describe('useMethodsQuery', () => {
 
         expect(result.current.visibleSummaries.map((item) => item.method.memberName)).toEqual(['osr']);
     });
+
+    it('leaves methods with a real compilation out of the C2N filter', () => {
+        const compiledThenStub = summarizeMethod(seedMethod([
+            seedEntry({compiler: 'c1'}),
+            seedEntry({compiler: 'c1', compileKind: 'c2n', c2n: true, queuedSeconds: 9}),
+        ], {memberName: 'compiled'}))!;
+        const stubOnly = summarizeMethod(seedMethod([
+            seedEntry({compiler: 'c1', compileKind: 'c2n', c2n: true}),
+        ], {memberName: 'stub'}))!;
+
+        const {result} = renderHook(() => useMethodsQuery([compiledThenStub, stubOnly]));
+
+        act(() => result.current.setCompiler('c2n'));
+
+        expect(result.current.visibleSummaries.map((item) => item.method.memberName)).toEqual(['stub']);
+    });
 });
