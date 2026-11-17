@@ -6,10 +6,7 @@ import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
 import com.observe.domain.analysis.parser.ParseConfiguration;
-import com.observe.domain.session.dto.SessionListResponse;
-import com.observe.domain.session.dto.SessionParseInfo;
-import com.observe.domain.session.dto.SessionResponse;
-import com.observe.domain.session.dto.SessionSummaryResponse;
+import com.observe.domain.session.dto.*;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
@@ -138,14 +135,46 @@ public class SessionService {
         return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
     }
 
-    public CompiledMethodsInfo findReportMethods(String workspaceId, String sessionId) {
+    public MethodsInfoDto findReportMethods(String workspaceId, String sessionId) {
         Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
 
         CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
         if (compiledMethodsInfo == null) {
             throw new ReportFileNotFoundException(sessionId);
         }
-        return compiledMethodsInfo;
+
+        return MethodsInfoDto.builder()
+            .compiledMemberCount(compiledMethodsInfo.getCompiledMemberCount())
+            .compilationCount(compiledMethodsInfo.getCompilationCount())
+            .emittedCount(compiledMethodsInfo.getEmittedCount())
+            .failedCount(compiledMethodsInfo.getFailedCount())
+            .c1Count(compiledMethodsInfo.getC1Count())
+            .c2Count(compiledMethodsInfo.getC2Count())
+            .c2nCount(compiledMethodsInfo.getC2nCount())
+            .osrCount(compiledMethodsInfo.getOsrCount())
+            .unfinishedCount(compiledMethodsInfo.getUnfinishedCount())
+            .nativeBytesKnown(compiledMethodsInfo.getNativeBytesKnown())
+            .unknownNativeSizeCount(compiledMethodsInfo.getUnknownNativeSizeCount())
+            .methods(compiledMethodsInfo.getMethods().stream().map(method ->
+                    MethodDto.builder()
+                        .methodName(method.getMemberName())
+                        .signature(method.getClassSignature())
+                        .lastCompiler(method.getLastCompiler())
+                        .lastCompilationKind(method.getLastCompilationKind())
+                        .lastLevel(method.getLastLevel())
+                        .iicount(method.getLastiicount())
+                        .nativeSize(method.getLastNativeSize())
+                        .totalCompiles(method.getCompilerCountsSum())
+                        .compilerCounts(method.getCompilerCounts())
+                        .queuedSeconds(method.getLastQueuedSeconds())
+                        .compileStartSeconds(method.getLastCompileStartSeconds())
+                        .methodEmitSeconds(method.getLastCompileEmitSeconds())
+                        .lastCompilationStatus(method.getLastCompilationStatus())
+                        .lastCompileId(method.getLastCompileId())
+                        .lastFailureReason(method.getLastFailureReason())
+                        .build()
+                ).toList()
+            ).build();
     }
 
     public AnalysisReport findAnalysisReport(Session session, String sessionId) {

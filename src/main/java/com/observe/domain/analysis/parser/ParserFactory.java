@@ -24,9 +24,11 @@ public final class ParserFactory {
 
     public static ILogParser create(String formatKey, IJITListener listener) {
         LogFormat format = LogFormat.fromKey(formatKey);
+
         if (format == null) {
             throw new IllegalArgumentException("Unknown log format: '" + formatKey + "'. Known formats: " + LogFormat.keys());
         }
+
         return create(format, listener);
     }
 }

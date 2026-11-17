@@ -1,7 +1,5 @@
-package com.observe.analysis.parser;
+package com.observe.domain.analysis.parser;
 
-import com.observe.domain.analysis.parser.LogFormat;
-import com.observe.domain.analysis.parser.ParseConfiguration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

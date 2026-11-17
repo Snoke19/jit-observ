@@ -1,6 +1,5 @@
-package com.observe.analysis.report;
+package com.observe.domain.analysis.report;
 
-import com.observe.domain.analysis.report.ParserInfoExtractor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

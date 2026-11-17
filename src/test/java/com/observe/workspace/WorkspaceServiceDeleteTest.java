@@ -5,7 +5,7 @@ import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
-import com.observe.domain.session.serialization.JavaReportSerializer;
+import com.observe.domain.session.serialization.JsonReportSerializer;
 import com.observe.domain.workspace.WorkspaceService;
 import com.observe.domain.workspace.dto.WorkspaceDto;
 import com.observe.domain.workspace.model.Workspace;
@@ -190,7 +190,7 @@ class WorkspaceServiceDeleteTest {
         String workspaceId = workspace.id().toString();
         SessionFileStore realStore = SessionFileStore.atPath(tempDir.resolve("race-store"));
         SessionService sessionService = new SessionService(
-            new JavaReportSerializer(),
+            new JsonReportSerializer(),
             sessions,
             realStore,
             workspaces

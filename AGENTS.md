@@ -2,7 +2,7 @@
 
 JIT Observatory: a Javalin REST API (Java 17 / Maven) that accepts HotSpot
 `-XX:+LogCompilation` logs, parses them with JITWatch 1.7.0, and persists a
-report (`report.ser`, Java object serialization) plus workspace/session
+report (`report.json`, Java object serialization) plus workspace/session
 metadata in SQLite. Entry point: `com.observe.ApiServer`. It observes JIT
 behavior; it does not optimize or benchmark anything.
 
@@ -73,7 +73,7 @@ mvn -q -DskipTests compile
   known open issue, not a bug to fix inline.
 - Upload parsing is synchronous: create-and-upload inserts the session row as
   `RUNNING` in one transaction (creation is the claim) -> staged temp file in
-  `java.io.tmpdir/jit-observ-uploads` -> parse -> serialize `report.ser` ->
+  `java.io.tmpdir/jit-observ-uploads` -> parse -> serialize `report.json` ->
   atomic move -> update row. Each request creates its own session, so there is
   no claim race; `RUNNING` orphans become `FAILED` during startup reconciliation.
 

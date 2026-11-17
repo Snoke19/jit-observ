@@ -4,18 +4,14 @@ import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-
-import java.io.Serial;
-import java.io.Serializable;
+import lombok.NoArgsConstructor;
 
 @Data
 @Builder
+@NoArgsConstructor
 @AllArgsConstructor
-public final class AnalysisReport implements Serializable {
+public final class AnalysisReport {
 
-    @Serial
-    private static final long serialVersionUID = 1L;
-
-    private final ParserInfo parserInfo;
+    private ParserInfo parserInfo;
     private CompiledMethodsInfo compiledMethodsInfo;
 }

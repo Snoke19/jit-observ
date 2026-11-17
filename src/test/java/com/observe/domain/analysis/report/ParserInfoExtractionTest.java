@@ -1,14 +1,11 @@
-package com.observe.analysis.report;
+package com.observe.domain.analysis.report;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.SessionAnalysis;
 import com.observe.domain.analysis.SessionAnalysisResult;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.model.methods.CompiledMethodsExtractor;
 import com.observe.domain.analysis.parser.*;
-import com.observe.domain.analysis.report.AnalysisReportFactory;
-import com.observe.domain.analysis.report.ParserInfoExtractor;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.BeforeEach;
@@ -362,7 +359,7 @@ class ParserInfoExtractionTest {
 
             assertThat(info.getModelClasses()).contains("com.observe.probe.ProbeOuter$Nested");
             assertThat(info.getModelClasses()).isSorted();
-            assertThat(info.getModelClasses()).isEqualTo(registeredClassNames(info));
+            assertThat(info.getModelClasses()).isEqualTo(registeredClassNames());
         }
 
         /**
@@ -370,7 +367,7 @@ class ParserInfoExtractionTest {
          * of ParserInfo, so the field is pinned to "classes registered in the
          * model" — not "classes with bytecode" and not "classpath entries".
          */
-        private List<String> registeredClassNames(ParserInfo info) throws SessionParseException {
+        private List<String> registeredClassNames() throws SessionParseException {
             ParseCollector collected = new ParseCollector();
             ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, collected);
             parser.getConfig().setClassLocations(List.of(tempDir.resolve("target/classes").toString()));
@@ -483,7 +480,7 @@ class ParserInfoExtractionTest {
                 .anySatisfy(entry -> assertThat(entry)
                     .startsWith("Adding configured classpath: ")
                     .isEqualTo("Adding configured classpath: "
-                        + new java.io.File(classes.toString()).toURI().toString()));
+                        + new java.io.File(classes.toString()).toURI()));
             assertThat(info.getParserWarnings()).isEmpty();
             assertThat(info.getParseErrors()).isEmpty();
             assertThat(info.isHasParseError()).isFalse();

@@ -1,7 +1,6 @@
 package com.observe.domain.analysis.report;
 
 import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.model.methods.CompiledMethodsExtractor;
 import com.observe.domain.analysis.parser.ParseCollector;
 import com.observe.domain.analysis.parser.SessionParserConfigurer;
 import lombok.Builder;
