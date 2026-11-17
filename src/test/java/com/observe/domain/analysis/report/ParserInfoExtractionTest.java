@@ -1,11 +1,16 @@
 package com.observe.domain.analysis.report;
 
+import com.chrisnewland.jitwatch.model.MetaClass;
+import com.chrisnewland.jitwatch.model.MetaPackage;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.SessionAnalysis;
 import com.observe.domain.analysis.SessionAnalysisResult;
-import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.parser.*;
+import com.observe.domain.analysis.parser.LogFormat;
+import com.observe.domain.analysis.parser.ParseCollector;
+import com.observe.domain.analysis.parser.ParserFactory;
+import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
+import com.observe.domain.analysis.parser.configuration.SessionParserConfigurer;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,31 +22,19 @@ import org.junit.jupiter.api.io.TempDir;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Populates {@link ParserInfo} through the real JITWatch parser on synthetic
- * HotSpot logs, pinning the semantics of the general parser-info contract.
- *
- * <p>The fixtures use the multi-line {@code <name>}/<code>&lt;release&gt;</code>/
- * {@code <info>} shape the JVM actually writes. JITWatch 1.7.0 mis-nests tags
- * that are opened and closed on a single line (e.g. {@code <release>27.0</release>}),
- * which silently disables version detection and end-of-log handling — the
- * fixtures avoid that shape.</p>
- */
 @DisplayName("ParserInfo extraction from a parsed log")
 class ParserInfoExtractionTest {
 
-    /**
-     * Header shaped like a real JDK 27 log, with deliberately sensitive
-     * producer-side content in {@code <args>} and {@code <properties>} that
-     * must never surface in the report.
-     */
     private static final String VM_VERSION_BLOCK = """
         <vm_version>
         <name>
@@ -79,6 +72,13 @@ class ParserInfoExtractionTest {
     Path tempDir;
 
     private Path logFile;
+    private Path jdkHome;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
+        createSourceZip(Files.createDirectory(jdkHome.resolve("lib")).resolve("src.zip"));
+    }
 
     private void writeLog(String content) throws IOException {
         logFile = tempDir.resolve("hotspot.log");
@@ -86,30 +86,11 @@ class ParserInfoExtractionTest {
     }
 
     private ParserInfo parse() throws SessionParseException {
-        return parse(null, null);
-    }
-
-    /**
-     * @param classLocations server-side class locations to configure for the
-     *                       parser, or null for none
-     */
-    private ParserInfo parse(List<String> classLocations, List<String> sourceLocations) throws SessionParseException {
         ParseCollector collected = new ParseCollector();
         ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, collected);
 
-        SessionParserConfigurer.ResolvedLocations configuredLocations = null;
-        if (classLocations != null || sourceLocations != null) {
-            ParseConfiguration configuration = new ParseConfiguration(
-                null,
-                tempDir.toString(),
-                classLocations == null ? List.of() : classLocations,
-                sourceLocations == null ? List.of() : sourceLocations,
-                null,
-                false,
-                null
-            );
-            configuredLocations = SessionParserConfigurer.configure(parser, logFile, configuration);
-        }
+        ParseConfiguration parseConfiguration = new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString());
+        SessionParserConfigurer.ResolvedLocations configuredLocations = SessionParserConfigurer.configure(parser, logFile, parseConfiguration);
 
         try {
             parser.processLogFile(logFile.toFile(), collected);
@@ -117,16 +98,23 @@ class ParserInfoExtractionTest {
             throw new SessionParseException("JITWatch failed to process the log", e);
         }
 
-        AnalysisReportFactory reportFactory = AnalysisReportFactory.builder()
+        return AnalysisReportFactory.builder()
             .parserInfoExtractor(new ParserInfoExtractor(parser, LogFormat.HOTSPOT))
             .compiledMethodsExtractor(new CompiledMethodsExtractor(parser))
             .logFile("hotspot.log")
             .collected(collected)
             .configuredLocations(configuredLocations)
-            .build();
+            .build()
+            .analysisReport()
+            .getParserInfo();
+    }
 
-        AnalysisReport report = reportFactory.analysisReport();
-        return report.getParserInfo();
+    private void createSourceZip(Path target) throws IOException {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(target))) {
+            zip.putNextEntry(new ZipEntry("java/lang/Object.java"));
+            zip.write("package java.lang;\n".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
     }
 
     @Nested
@@ -199,9 +187,7 @@ class ParserInfoExtractionTest {
         @Test
         @DisplayName("headerLines is counted, but no raw header content is in the report")
         void test_header_is_counted_but_not_retained() throws SessionParseException {
-            ParserInfo info = parse();
-
-            assertThat(info.getHeaderLines()).isPositive();
+            assertThat(parse().getHeaderLines()).isPositive();
         }
 
         @Test
@@ -249,9 +235,6 @@ class ParserInfoExtractionTest {
             assertThat(info.isParseCompleted()).isFalse();
             assertThat(info.isHasParseError()).isFalse();
             assertThat(info.getParseErrors()).isEmpty();
-            // An unresolvable member in the truncated tail surfaces as a
-            // parser WARNING (SessionAnalysis maps those to WARN, never to
-            // ERROR); the message text carries no artificial prefix.
             assertThat(info.getParserWarnings()).hasSize(1);
             assertThat(info.getParserWarnings().get(0)).contains("com.example.Foo");
             assertThat(info.getParserWarnings().get(0)).doesNotStartWith("ERR:");
@@ -289,18 +272,12 @@ class ParserInfoExtractionTest {
         @Test
         @DisplayName("loggedClassLocations fall back to java.class.path, deduplicated and normalized")
         void test_header_classpath_fallback_deduplicates_and_normalizes() throws SessionParseException {
-            ParserInfo info = parse();
-
-            // Order is the java.class.path source order: the duplicate
-            // 'target/classes' is dropped keeping its first occurrence and '.'
-            // is dropped, while 'libs/dep.jar' stays in the position the
-            // producer declared it — classpath order can matter for resolution.
-            assertThat(info.getLoggedClassLocations())
+            assertThat(parse().getLoggedClassLocations())
                 .containsExactly("target/classes", "libs/dep.jar");
         }
 
         @Test
-        @DisplayName("modelClasses stays empty without configured class locations")
+        @DisplayName("modelClasses stays empty without compiled classes under the project directory")
         void test_no_model_classes_without_class_locations() throws SessionParseException {
             assertThat(parse().getModelClasses()).isEmpty();
         }
@@ -326,9 +303,6 @@ class ParserInfoExtractionTest {
                 </hotspot_log>
                 """);
 
-            // Encounter order would be b.jar, a.jar, b.jar. JITWatch collects
-            // parsed locations in a set and returns them alphabetically sorted,
-            // so the report shows the deduplicated, sorted order instead.
             assertThat(parse().getLoggedClassLocations())
                 .containsExactly("/C:/app/lib/a.jar", "/C:/app/lib/b.jar");
         }
@@ -354,19 +328,13 @@ class ParserInfoExtractionTest {
                 </hotspot_log>
                 """);
 
-            List<String> classLocations = List.of(tempDir.resolve("target/classes").toString());
-            ParserInfo info = parse(classLocations, List.of());
+            ParserInfo info = parse();
 
             assertThat(info.getModelClasses()).contains("com.observe.probe.ProbeOuter$Nested");
             assertThat(info.getModelClasses()).isSorted();
             assertThat(info.getModelClasses()).isEqualTo(registeredClassNames());
         }
 
-        /**
-         * Walks the PackageManager the same way the extractor does, independently
-         * of ParserInfo, so the field is pinned to "classes registered in the
-         * model" — not "classes with bytecode" and not "classpath entries".
-         */
         private List<String> registeredClassNames() throws SessionParseException {
             ParseCollector collected = new ParseCollector();
             ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, collected);
@@ -378,21 +346,21 @@ class ParserInfoExtractionTest {
             }
 
             List<String> names = new java.util.ArrayList<>();
-            for (com.chrisnewland.jitwatch.model.MetaPackage root : parser.getModel().getPackageManager().getRootPackages()) {
+            for (MetaPackage root : parser.getModel().getPackageManager().getRootPackages()) {
                 collect(root, names);
             }
             java.util.Collections.sort(names);
             return names;
         }
 
-        private void collect(com.chrisnewland.jitwatch.model.MetaPackage metaPackage, List<String> target) {
+        private void collect(MetaPackage metaPackage, List<String> target) {
             if (metaPackage.getPackageClasses() != null) {
-                for (com.chrisnewland.jitwatch.model.MetaClass metaClass : metaPackage.getPackageClasses()) {
+                for (MetaClass metaClass : metaPackage.getPackageClasses()) {
                     target.add(metaClass.getFullyQualifiedName());
                 }
             }
             if (metaPackage.getChildPackages() != null) {
-                for (com.chrisnewland.jitwatch.model.MetaPackage child : metaPackage.getChildPackages()) {
+                for (MetaPackage child : metaPackage.getChildPackages()) {
                     collect(child, target);
                 }
             }
@@ -404,7 +372,6 @@ class ParserInfoExtractionTest {
             Path sourceFile = sources.resolve("ProbeOuter.java");
             Files.writeString(sourceFile, """
                 package com.observe.probe;
-                
                 public class ProbeOuter {
                     public static class Nested {
                         public int compiledMethod(int value) {
@@ -450,32 +417,30 @@ class ParserInfoExtractionTest {
         }
 
         @Test
-        @DisplayName("configured class and source locations are recorded separately from logged ones")
+        @DisplayName("auto-derived class locations are recorded separately from logged ones")
         void test_configured_locations_are_recorded_separately_from_logged_ones() throws Exception {
             writeLogWithLoadedClass();
-            Path classes = Files.createDirectories(tempDir.resolve("app-classes"));
-            Path sources = Files.createFile(tempDir.resolve("src.zip"));
+            Path classes = Files.createDirectories(tempDir.resolve("target/classes"));
 
-            ParserInfo info = parse(List.of(classes.toString()), List.of(sources.toString()));
+            ParserInfo info = parse();
 
-            // Server-side configuration, exactly as the configurer resolved it.
+            // Auto-derived from the project directory structure.
             assertThat(info.getConfiguredClassLocations()).containsExactly(classes.toString());
-            assertThat(info.getConfiguredSourceLocations()).containsExactly(sources.toString());
-            // Producer-side locations from the log stay a separate list.
+            // Producer-side [Loaded] locations stay in a separate list.
             assertThat(info.getLoggedClassLocations()).containsExactly("/C:/app/classes/");
+            // The two lists never overlap.
+            assertThat(info.getConfiguredClassLocations())
+                .doesNotContainAnyElementsOf(info.getLoggedClassLocations());
         }
 
         @Test
         @DisplayName("configuring locations produces informational parser messages, not warnings")
         void test_configuring_locations_produces_informational_messages_only() throws Exception {
             writeLogWithoutLoadedClass();
-            Path classes = Files.createDirectories(tempDir.resolve("app-classes"));
+            Path classes = Files.createDirectories(tempDir.resolve("target/classes"));
 
-            ParserInfo info = parse(List.of(classes.toString()), List.of());
+            ParserInfo info = parse();
 
-            // 'Adding configured classpath: ...' is INFO: it reaches the parser
-            // through the informational channel and is never a problem.
-            // JITWatch logs File#toURI, whose form is 'file:/...' (one slash).
             assertThat(info.getParserMessages())
                 .anySatisfy(entry -> assertThat(entry)
                     .startsWith("Adding configured classpath: ")
@@ -490,18 +455,15 @@ class ParserInfoExtractionTest {
         @DisplayName("a class missing from the configured locations is a resolution warning, not a parse error")
         void test_unresolvable_class_from_configured_location_is_a_warning() throws Exception {
             writeLogWithLoadedClass();
-            Path classes = Files.createDirectories(tempDir.resolve("app-classes"));
+            // target/classes exists but does not contain com.example.Foo.
+            Files.createDirectories(tempDir.resolve("target/classes"));
 
-            ParserInfo info = parse(List.of(classes.toString()), List.of());
+            ParserInfo info = parse();
 
-            // JITWatch tries to resolve com.example.Foo from the configured
-            // location, fails, and logs a ClassNotFoundException through its
-            // non-fatal channel. Parsing itself stayed clean.
             assertThat(info.getParserWarnings()).anySatisfy(
                 entry -> assertThat(entry).contains("ClassNotFoundException").contains("com.example.Foo"));
             assertThat(info.getParseErrors()).isEmpty();
             assertThat(info.isHasParseError()).isFalse();
-            // JITWatch diagnostics and configuration warnings keep separate lists.
             assertThat(info.getConfigurationWarnings()).isEmpty();
         }
 
@@ -509,30 +471,15 @@ class ParserInfoExtractionTest {
         @DisplayName("configuration warnings are recorded on the report, not merged into parser diagnostics")
         void test_configuration_warnings_are_recorded_separately() throws Exception {
             writeLogWithoutLoadedClass();
-
-            // An empty class-location configuration triggers the configurer's
-            // "No class locations were configured..." warning.
-            ParserInfo info = parse(List.of(), List.of());
-
-            assertThat(info.getConfigurationWarnings()).hasSize(1);
-            assertThat(info.getConfigurationWarnings().get(0)).contains("No class locations were configured");
-            // The same information appears exactly once: no duplication into
-            // the JITWatch channels and no second copy elsewhere.
-            assertThat(info.getParserWarnings()).isEmpty();
-            assertThat(info.getParseErrors()).isEmpty();
-            assertThat(info.isHasParseError()).isFalse();
-        }
-
-        @Test
-        @DisplayName("without configuration the configured location lists are empty")
-        void test_no_configuration_yields_empty_configured_lists() throws Exception {
-            writeLogWithoutLoadedClass();
+            // No target/classes under tempDir — auto-derivation finds no class locations.
 
             ParserInfo info = parse();
 
-            assertThat(info.getConfiguredClassLocations()).isEmpty();
-            assertThat(info.getConfiguredSourceLocations()).isEmpty();
-            assertThat(info.getConfigurationWarnings()).isEmpty();
+            assertThat(info.getConfigurationWarnings()).hasSize(1);
+            assertThat(info.getConfigurationWarnings().get(0)).contains("No class locations were found");
+            assertThat(info.getParserWarnings()).isEmpty();
+            assertThat(info.getParseErrors()).isEmpty();
+            assertThat(info.isHasParseError()).isFalse();
         }
     }
 
@@ -557,8 +504,6 @@ class ParserInfoExtractionTest {
 
             ParserInfo info = parse();
 
-            // Only ONE line is compilation-related (<task_queued>); the closing
-            // </tty>, <hotspot_log_done/> and </hotspot_log> are plain tag lines.
             assertThat(info.getCompilationLines()).isEqualTo(4);
             assertThat(info.getClassLoaderLines()).isEqualTo(1);
             assertThat(info.getAssemblyLines()).isZero();
@@ -626,7 +571,6 @@ class ParserInfoExtractionTest {
 
             ParserInfo info = parse();
 
-            // ERROR would require hasParseError or parseErrors; neither is set.
             assertThat(info.isHasParseError()).isFalse();
             assertThat(info.getParseErrors()).isEmpty();
         }
@@ -643,12 +587,8 @@ class ParserInfoExtractionTest {
                 <task_queued compile_id='1' method='com.example.Foo run ()V' bytes='2' count='1' iicount='1' level='3' stamp='0.1'/>
                 """);
 
-            // A configured (empty) class location keeps configuration warnings
-            // out of the way, so the WARN can only come from the parser's
-            // non-fatal diagnostic about the unresolvable tail member.
             SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(null, tempDir.toString(),
-                    List.of(tempDir.resolve("target/classes").toString()), null, null, false, null));
+                new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
 
             assertThat(result.status()).isEqualTo(Session.Status.WARN);
             assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
@@ -657,7 +597,7 @@ class ParserInfoExtractionTest {
         }
 
         @Test
-        @DisplayName("a clean complete log with a configured class location parses to OK")
+        @DisplayName("a clean complete log with auto-derived class locations parses to OK")
         void test_clean_complete_log_is_ok_with_configuration() throws Exception {
             Files.createDirectories(tempDir.resolve("target/classes"));
             writeLog("""
@@ -671,11 +611,8 @@ class ParserInfoExtractionTest {
                 """);
 
             SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(null, tempDir.toString(),
-                    List.of(tempDir.resolve("target/classes").toString()), null, null, false, null));
+                new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
 
-            // A clean, complete parse is healthy even though analysis resolved
-            // nothing: the log registers no classes here.
             assertThat(result.status()).isEqualTo(Session.Status.OK);
             assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
             assertThat(result.report().getParserInfo().isParseCompleted()).isTrue();
@@ -694,20 +631,18 @@ class ParserInfoExtractionTest {
                 <hotspot_log_done method_count='0' stamps='0.10'/>
                 </hotspot_log>
                 """);
+            // No target/classes under tempDir — auto-derivation finds nothing.
 
             SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(null, tempDir.toString(), null, null, null, false, null));
+                new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
 
             assertThat(result.status()).isEqualTo(Session.Status.WARN);
-            // The warning is about missing configuration, not the parse: every
-            // JITWatch diagnostic channel stays clean, and the report carries
-            // exactly the configuration warning that drove the WARN status.
             assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
             assertThat(result.report().getParserInfo().getParseErrors()).isEmpty();
             assertThat(result.report().getParserInfo().getParserWarnings()).isEmpty();
             assertThat(result.report().getParserInfo().getConfigurationWarnings())
                 .hasSize(1)
-                .first().asString().contains("No class locations were configured");
+                .first().asString().contains("No class locations were found");
             assertThat(result.report().getParserInfo().getConfiguredClassLocations()).isEmpty();
         }
     }
@@ -738,24 +673,12 @@ class ParserInfoExtractionTest {
         }
 
         @Test
-        @DisplayName("an omitted logFormat defaults to HotSpot LogCompilation")
-        void test_omitted_log_format_defaults_to_hotspot() throws Exception {
-            writeSimpleLog();
-
-            SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(null, null, null, null, null, null, null));
-
-            assertThat(result.report().getParserInfo().getLogFormat())
-                .isEqualTo(LogFormat.HOTSPOT.displayName());
-        }
-
-        @Test
         @DisplayName("an explicit HotSpot selection parses and is recorded on the report")
         void test_explicit_hotspot_selection_is_recorded() throws Exception {
             writeSimpleLog();
 
             SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(LogFormat.HOTSPOT, null, null, null, null, null, null));
+                new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
 
             assertThat(result.report().getParserInfo().getLogFormat())
                 .isEqualTo(LogFormat.HOTSPOT.displayName());
@@ -768,7 +691,7 @@ class ParserInfoExtractionTest {
 
             for (LogFormat unsupported : List.of(LogFormat.J9, LogFormat.GRAAL)) {
                 assertThatThrownBy(() -> SessionAnalysis.parse("id", "name", logFile,
-                    new ParseConfiguration(unsupported, null, null, null, null, null, null)))
+                    new ParseConfiguration(unsupported, tempDir.toString(), jdkHome.toString())))
                     .isInstanceOf(SessionParseException.class)
                     .hasMessageContaining("Failed to parse/build report")
                     .hasCauseInstanceOf(IllegalArgumentException.class)

@@ -21,6 +21,8 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -82,6 +84,8 @@ class ApiIntegrationTest {
     private static ObjectMapper json;
     private static String base;
     private static Path storeRoot;
+    private static Path projectDirectory;
+    private static Path jdkHome;
 
     @TempDir
     static Path tempDir;
@@ -95,6 +99,17 @@ class ApiIntegrationTest {
         base = "http://localhost:" + server.port() + "/api";
         http = HttpClient.newHttpClient();
         json = new ObjectMapper();
+
+        projectDirectory = Files.createDirectory(tempDir.resolve("project"));
+        Files.createDirectories(projectDirectory.resolve("target/classes"));
+
+        jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
+        Path lib = Files.createDirectories(jdkHome.resolve("lib"));
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(lib.resolve("src.zip")))) {
+            zip.putNextEntry(new ZipEntry("java/lang/Object.java"));
+            zip.write("package java.lang;\n".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
     }
 
     @AfterAll
@@ -154,8 +169,22 @@ class ApiIntegrationTest {
             .build());
     }
 
+    private static Map<String, List<String>> defaultConfiguration() {
+        return Map.of(
+            "logFormat", List.of("hotspot"),
+            "projectDirectory", List.of(projectDirectory.toString()),
+            "jdkHome", List.of(jdkHome.toString())
+        );
+    }
+
+    private static Map<String, List<String>> configuration(String field, List<String> values) {
+        Map<String, List<String>> configuration = new HashMap<>(defaultConfiguration());
+        configuration.put(field, values);
+        return configuration;
+    }
+
     private static HttpResponse<String> postMultipart(String path, String filename, byte[] content, String name) throws Exception {
-        return postMultipart(path, filename, content, name, Map.of());
+        return postMultipart(path, filename, content, name, defaultConfiguration());
     }
 
     private static HttpResponse<String> postMultipart(String path,
@@ -550,6 +579,10 @@ class ApiIntegrationTest {
             assertThat(parser.get(field).isArray()).as(field).isTrue();
         }
 
+        assertThat(parser.get("configuredClassLocations").get(0).asText())
+            .isEqualTo(projectDirectory.resolve("target/classes").toString());
+        assertThat(parser.get("configuredSourceLocations")).hasSize(1);
+
         assertThat(parser.get("mainClass").isNull()).isTrue();
         assertThat(parser.get("vmVersion").isNull()).isTrue();
         assertThat(parser.has("header")).as("raw header lines are not exposed").isFalse();
@@ -582,7 +615,8 @@ class ApiIntegrationTest {
         assertThat(parser.get("hasParseError").asBoolean()).isFalse();
         assertThat(parser.get("classLoaderLines").asInt()).isEqualTo(1);
         assertThat(parser.get("loggedClassLocations").toString()).contains("/C:/app/classes/");
-        assertThat(parser.get("configuredClassLocations").toString()).isEqualTo("[]");
+        assertThat(parser.get("configuredClassLocations").get(0).asText())
+            .isEqualTo(projectDirectory.resolve("target/classes").toString());
 
         assertThat(body).doesNotContain("hunter2");
         assertThat(body).doesNotContain("letmein");
@@ -664,26 +698,9 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("an invalid class location fails parsing")
-    void invalid_class_location_fails_parsing() throws Exception {
-        String workspaceId = createWorkspace("config-invalid-" + UUID.randomUUID());
-        Path missingClasses = tempDir.resolve("missing-classes-" + UUID.randomUUID());
-
-        HttpResponse<String> response = postMultipart(
-            "/workspaces/" + workspaceId + "/sessions",
-            "hotspot.log",
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "test",
-            Map.of("classLocations", List.of(missingClasses.toString()))
-        );
-
-        assertError(response, 422, "INVALID_LOG");
-    }
-
-    @Test
-    @DisplayName("request configuration fields are accepted")
-    void request_configuration_fields_are_accepted() throws Exception {
-        String workspaceId = createWorkspace("config-fields-" + UUID.randomUUID());
+    @DisplayName("a missing projectDirectory answers INVALID_REQUEST")
+    void missing_project_directory_is_rejected() throws Exception {
+        String workspaceId = createWorkspace("config-no-project-" + UUID.randomUUID());
 
         HttpResponse<String> response = postMultipart(
             "/workspaces/" + workspaceId + "/sessions",
@@ -691,71 +708,76 @@ class ApiIntegrationTest {
             MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
             "test",
             Map.of(
-                "includeJdkSources", List.of("false"),
-                "projectDirectory", List.of(tempDir.toString())
+                "logFormat", List.of("hotspot"),
+                "jdkHome", List.of(jdkHome.toString())
             )
         );
 
-        assertThat(response.statusCode()).isEqualTo(201);
-        assertThat(jsonBody(response).get("state").asText()).isEqualTo("DONE");
+        assertError(response, 400, "INVALID_REQUEST");
+        assertThat(listSessions(workspaceId)).isEmpty();
     }
 
     @Test
-    @DisplayName("omitted includeJdkSources defaults to true without failing upload")
-    void omitted_include_jdk_sources_defaults_to_true() throws Exception {
-        String workspaceId = createWorkspace("config-default-" + UUID.randomUUID());
+    @DisplayName("a missing jdkHome answers INVALID_REQUEST")
+    void missing_jdk_home_is_rejected() throws Exception {
+        String workspaceId = createWorkspace("config-no-jdk-" + UUID.randomUUID());
 
         HttpResponse<String> response = postMultipart(
             "/workspaces/" + workspaceId + "/sessions",
             "hotspot.log",
             MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
             "test",
-            Map.of("projectDirectory", List.of(tempDir.toString()))
+            Map.of(
+                "logFormat", List.of("hotspot"),
+                "projectDirectory", List.of(projectDirectory.toString())
+            )
         );
 
-        assertThat(response.statusCode()).isEqualTo(201);
-
-        JsonNode body = jsonBody(response);
-        assertThat(body.get("state").asText()).isEqualTo("DONE");
-
-        HttpResponse<String> info = get(parserInfoPath(workspaceId, body.get("id").asText()));
-        assertThat(info.statusCode()).isEqualTo(200);
-        assertThat(jsonBody(info).get("parserInfo").get("configuredSourceLocations").isArray()).isTrue();
+        assertError(response, 400, "INVALID_REQUEST");
+        assertThat(listSessions(workspaceId)).isEmpty();
     }
 
     @Test
-    @DisplayName("comma-separated classLocations are split into separate locations")
-    void comma_separated_class_locations_are_split() throws Exception {
-        String workspaceId = createWorkspace("config-comma-" + UUID.randomUUID());
-        Path missingOne = tempDir.resolve("missing-one-" + UUID.randomUUID());
-        Path missingTwo = tempDir.resolve("missing-two-" + UUID.randomUUID());
+    @DisplayName("a project directory that does not exist fails parsing")
+    void missing_project_directory_path_fails_parsing() throws Exception {
+        String workspaceId = createWorkspace("config-invalid-" + UUID.randomUUID());
+        Path missingProject = tempDir.resolve("missing-project-" + UUID.randomUUID());
 
         HttpResponse<String> response = postMultipart(
             "/workspaces/" + workspaceId + "/sessions",
             "hotspot.log",
             MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
             "test",
-            Map.of("classLocations", List.of(missingOne + "," + missingTwo))
+            configuration("projectDirectory", List.of(missingProject.toString()))
         );
 
         assertError(response, 422, "INVALID_LOG");
     }
 
     @Test
-    @DisplayName("a non-boolean includeJdkSources field answers INVALID_REQUEST")
-    void malformed_include_jdk_sources_is_rejected() throws Exception {
-        String workspaceId = createWorkspace("config-broken-" + UUID.randomUUID());
+    @DisplayName("a project without target/classes parses with a configuration warning")
+    void missing_class_locations_warns() throws Exception {
+        String workspaceId = createWorkspace("config-warn-" + UUID.randomUUID());
+        Path project = Files.createDirectory(tempDir.resolve("empty-project-" + UUID.randomUUID()));
 
         HttpResponse<String> response = postMultipart(
             "/workspaces/" + workspaceId + "/sessions",
             "hotspot.log",
             MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
             "test",
-            Map.of("includeJdkSources", List.of("maybe"))
+            configuration("projectDirectory", List.of(project.toString()))
         );
 
-        assertError(response, 400, "INVALID_REQUEST");
-        assertThat(listSessions(workspaceId)).isEmpty();
+        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(jsonBody(response).get("state").asText()).isEqualTo("DONE");
+
+        HttpResponse<String> info = get(parserInfoPath(workspaceId, jsonBody(response).get("id").asText()));
+        assertThat(info.statusCode()).isEqualTo(200);
+
+        JsonNode parser = jsonBody(info).get("parserInfo");
+        assertThat(parser.get("configuredClassLocations")).isEmpty();
+        assertThat(parser.get("configurationWarnings").toString())
+            .contains("No class locations were found");
     }
 
     @Test
@@ -768,7 +790,7 @@ class ApiIntegrationTest {
             "hotspot.log",
             MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
             "test",
-            Map.of("logFormat", List.of("zing"))
+            configuration("logFormat", List.of("zing"))
         );
 
         assertError(response, 400, "INVALID_REQUEST");
@@ -785,7 +807,7 @@ class ApiIntegrationTest {
             "hotspot.log",
             MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
             "test",
-            Map.of("logFormat", List.of("j9"))
+            configuration("logFormat", List.of("j9"))
         );
 
         assertError(response, 422, "INVALID_LOG");
@@ -801,7 +823,7 @@ class ApiIntegrationTest {
             "hotspot.log",
             MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
             "test",
-            Map.of("logFormat", List.of("hotspot"))
+            configuration("logFormat", List.of("hotspot"))
         );
 
         assertThat(response.statusCode()).isEqualTo(201);

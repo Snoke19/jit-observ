@@ -5,7 +5,7 @@ import com.observe.domain.analysis.SessionAnalysisResult;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
-import com.observe.domain.analysis.parser.ParseConfiguration;
+import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
 import com.observe.domain.session.dto.*;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
@@ -49,16 +49,16 @@ public class SessionService {
         return Path.of(System.getProperty("java.io.tmpdir"), "jit-observ-uploads");
     }
 
-    public SessionResponse createAndUpload(String workspaceId, String name, InputStream logInputStream, String originalFilename,
-                                           ParseConfiguration configuration) {
+    public SessionResponse createAndUpload(String workspaceId, String name, InputStream logStream, String fileName, ParseConfiguration configuration) {
         Objects.requireNonNull(workspaceId, "workspaceId");
-        Objects.requireNonNull(logInputStream, "logInputStream");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(logStream, "logStream");
         Objects.requireNonNull(configuration, "configuration");
         workspaceId = workspaceId.toLowerCase(Locale.ROOT);
 
         Session session = Session.builder()
             .id(UUID.randomUUID())
-            .name(sessionName(name, originalFilename))
+            .name(name)
             .workspaceId(workspaceId)
             .state(Session.State.RUNNING)
             .createdAt(Instant.now())
@@ -74,14 +74,7 @@ public class SessionService {
             throw exception;
         }
 
-        return processUpload(session, logInputStream, originalFilename, configuration);
-    }
-
-    private static String sessionName(String requestedName, String originalFilename) {
-        if (requestedName != null && !requestedName.isBlank()) {
-            return requestedName;
-        }
-        return originalFilename;
+        return processUpload(session, logStream, fileName, configuration);
     }
 
     public Optional<Session> find(String sessionId, String workspaceId) {
@@ -195,20 +188,19 @@ public class SessionService {
         }
     }
 
-    private SessionResponse processUpload(Session session, InputStream logInputStream, String originalFilename,
-                                          ParseConfiguration configuration) {
+    private SessionResponse processUpload(Session session, InputStream logStream, String originalFilename, ParseConfiguration configuration) {
         String sessionId = session.getId().toString();
-        String analysisSessionName = session.getName() != null ? session.getName() : originalFilename;
+        String sessionName = session.getName();
         Path stagedLogFile = null;
 
         try {
             Path temporaryUploadDirectory = temporaryUploadDirectory();
             Files.createDirectories(temporaryUploadDirectory);
             stagedLogFile = Files.createTempFile(temporaryUploadDirectory, "upload-", ".log");
-            Files.copy(logInputStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(logStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
             SessionAnalysisResult analysisResult = SessionAnalysis.parse(sessionId, originalFilename, stagedLogFile, configuration);
 
-            return saveReportAndUpdateSession(session, analysisSessionName, analysisResult);
+            return saveReportAndUpdateSession(session, sessionName, analysisResult);
         } catch (IOException ioException) {
             log.error("Failed to stage or read upload [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
 

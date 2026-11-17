@@ -110,6 +110,7 @@ public class SessionRepositorySaveTest {
 
         Session duplicate = Session.builder()
             .id(UUID.fromString(session.getId().toString()))
+            .name("test-session")
             .createdAt(Instant.now())
             .state(Session.State.PENDING)
             .build();
@@ -151,6 +152,7 @@ public class SessionRepositorySaveTest {
     void test_rejects_null_state() {
         Session session = Session.builder()
             .id(UUID.randomUUID())
+            .name("test-session")
             .state(null)
             .build();
 
@@ -200,6 +202,7 @@ public class SessionRepositorySaveTest {
     @Test
     void test_rejects_null_session_id() {
         Session session = Session.builder()
+            .name("test-session")
             .state(Session.State.PENDING)
             .build();
 
@@ -226,10 +229,10 @@ public class SessionRepositorySaveTest {
     @Test
     void test_persists_null_name() {
         Session session = newPendingSession().name(null).build();
-        sessionRepository.save(session, workspaceId);
 
-        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
-        assertThat(loaded.getName()).isNull();
+        assertThatThrownBy(() -> sessionRepository.save(session, workspaceId))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessageContaining("session.name");
     }
 
     @Test

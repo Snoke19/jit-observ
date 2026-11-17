@@ -5,7 +5,7 @@ import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.parser.LogFormat;
 import com.observe.domain.analysis.parser.ParseCollector;
-import com.observe.domain.analysis.parser.SessionParserConfigurer;
+import com.observe.domain.analysis.parser.configuration.SessionParserConfigurer;
 import lombok.Getter;
 
 import java.util.ArrayList;
