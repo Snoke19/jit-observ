@@ -2,15 +2,17 @@ package com.observe.domain.analysis.parser.configuration;
 
 import com.observe.domain.analysis.parser.LogFormat;
 import io.javalin.http.Context;
+import lombok.Data;
 
 import java.util.Objects;
 
-public record ParseConfiguration(
-    LogFormat logFormat,
-    String projectDirectory,
-    String jdkHome) {
+@Data
+public final class ParseConfiguration {
+    private final LogFormat logFormat;
+    private final String projectDirectory;
+    private final String jdkHome;
 
-    public ParseConfiguration {
+    public ParseConfiguration(LogFormat logFormat, String projectDirectory, String jdkHome) {
         Objects.requireNonNull(logFormat, "logFormat is required");
 
         if (projectDirectory == null || projectDirectory.isBlank()) {
@@ -20,6 +22,9 @@ public record ParseConfiguration(
         if (jdkHome == null || jdkHome.isBlank()) {
             throw new IllegalArgumentException("jdkHome is required");
         }
+        this.logFormat = logFormat;
+        this.projectDirectory = projectDirectory;
+        this.jdkHome = jdkHome;
     }
 
     public static ParseConfiguration from(Context ctx) {

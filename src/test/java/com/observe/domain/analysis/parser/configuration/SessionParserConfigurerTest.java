@@ -1,10 +1,8 @@
-package com.observe.session;
+package com.observe.domain.analysis.parser.configuration;
 
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.parser.LogFormat;
-import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
-import com.observe.domain.analysis.parser.configuration.SessionParserConfigurer;
 import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

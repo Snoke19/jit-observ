@@ -25,7 +25,7 @@ public final class SessionParserConfigurer {
         }
 
         Path workingDirectory = Path.of("").toAbsolutePath().normalize();
-        Path projectDirectory = resolve(configuration.projectDirectory(), workingDirectory);
+        Path projectDirectory = resolve(configuration.getProjectDirectory(), workingDirectory);
         requireDirectory(projectDirectory);
 
         Set<String> classes = new LinkedHashSet<>();
@@ -39,7 +39,7 @@ public final class SessionParserConfigurer {
             addIfReadableDirectory(projectDirectory.resolve(name), classes);
         }
 
-        Path jdkHome = resolveJdkHome(configuration.jdkHome(), projectDirectory, warnings);
+        Path jdkHome = resolveJdkHome(configuration.getJdkHome(), projectDirectory, warnings);
         if (jdkHome != null) {
             Path archive = findJdkSourceZip(jdkHome);
             if (archive == null) {

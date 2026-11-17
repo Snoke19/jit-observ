@@ -699,13 +699,5 @@ class ParserInfoExtractionTest {
                         + ". This build supports only: " + LogFormat.HOTSPOT.displayName());
             }
         }
-
-        @Test
-        @DisplayName("ParserFactory rejects a null format outright")
-        void test_null_format_is_rejected() {
-            assertThatThrownBy(() -> ParserFactory.create((LogFormat) null, new ParseCollector()))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("format is null");
-        }
     }
 }

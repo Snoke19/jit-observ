@@ -66,7 +66,7 @@ public final class SessionAnalysis {
         }
 
         ParseCollector collected = new ParseCollector();
-        LogFormat format = configuration.logFormat();
+        LogFormat format = configuration.getLogFormat();
         SessionParserConfigurer.ResolvedLocations locations;
 
         final AnalysisReport report;
