@@ -54,8 +54,10 @@ class CompiledMethodsExtractorTest {
         <hotspot_log_done method_count='3' stamps='0.400'/>
         </hotspot_log>
         """;
+
     @TempDir
-    Path tempDir;
+    private Path tempDir;
+
     private CompiledMethodsInfo info;
 
     @BeforeEach

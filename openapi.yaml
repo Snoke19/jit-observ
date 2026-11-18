@@ -11,10 +11,10 @@ info:
     Input validation (deterministic on both endpoints that apply it):
     workspace `name` is trimmed, must be non-blank, at most 128 characters;
     `description` is optional, stored verbatim, at most 1024 characters;
-    upload `name` is required, must be non-blank, and is limited to 100
-    characters; upload `log` filenames longer than 255 characters or
-    containing control characters are rejected. Violations answer
-    400 INVALID_REQUEST.
+    upload `name` is required, must be non-blank, at most 128 characters, and
+    is stored verbatim (not trimmed); upload `log` filenames longer than 255
+    characters or containing control characters are rejected. Violations
+    answer 400 INVALID_REQUEST.
     Malformed path ids answer 400 INVALID_REQUEST before any lookup. An
     unknown but well-formed workspace id still answers 200 with an empty list
     and a null workspaceName on the session list endpoint.
@@ -28,8 +28,14 @@ info:
     `INTERNAL_ERROR` (unexpected failure); the body is always the Error object.
     Workspace create/update answer 409 `WORKSPACE_NAME_CONFLICT` when the name
     already exists (exact, case-sensitive match on the trimmed name).
-    Reports are persisted as opaque Java object files; clients consume only the
-    JSON resources below and must not depend on the on-disk layout.
+    Reports are persisted as JSON documents (`AnalysisReport` serialized by
+    Jackson) whose unknown properties are ignored on read, so reports written
+    by an earlier application version still load; clients consume only the JSON
+    resources below and must not depend on the on-disk layout. A report written
+    by a version that did not build a section has that section null, which the
+    parser-info and methods endpoints answer with 404 REPORT_READ_FAILED.
+    The stored report file is capped at 64 MiB; a larger file is treated as
+    unreadable (422 REPORT_READ_FAILED).
     CORS: every path also accepts OPTIONS (preflight) and answers 204 with no
     body; CORS headers are only sent for an allowed origin. Allowed origins
     come from the `jit.observ.cors.allowed-origins` system property or the
@@ -262,32 +268,33 @@ paths:
       summary: Create a session and upload a JIT log in one request
       description: >
         Creates a new session and immediately uploads a JIT compilation log in
-        a single synchronous request. The session is created with a server-generated
-        UUID, the current time as createdAt, and the required `name`. Parsing,
-        report persistence, and the state transition all complete inside the request.
-        The request must be `multipart/form-data` with the required `log` file part
-        and the required `name` text part.
-        A missing or blank `name`, a missing `log` part, a malformed multipart body,
-        or a `log` filename longer than 255 characters or containing control
-        characters answers 400 INVALID_REQUEST; a blank log filename is accepted.
-        Per-request parsing configuration is passed as optional multipart form
-        fields (logFormat, projectDirectory, classLocations, sourceLocations,
-        artifactsDirectory, includeJdkSources, jdkHome - see the field
-        descriptions below); omitted fields mean "use the defaults". A
-        non-boolean `includeJdkSources` value or an unknown `logFormat` key
-        answers 400 INVALID_REQUEST.
-        Configuration values are validated before parsing starts: an invalid
-        `classLocations`/`sourceLocations`/`artifactsDirectory`/`projectDirectory`
-        fails the parse with 422 INVALID_LOG, while an invalid optional `jdkHome`
-        only produces a warning.
+        a single synchronous request. The session is created with a
+        server-generated UUID, the current time as createdAt, and the required
+        `name`; parsing, report persistence and the state transition all
+        complete inside the request.
+        The request must be `multipart/form-data` with five required form
+        fields: the `log` file part, the `name` text part, and the parsing
+        configuration fields `logFormat`, `projectDirectory`, `jdkHome`.
+        A missing or blank `name`, a missing `log` part, a malformed multipart
+        body, a `log` filename longer than 255 characters or containing control
+        characters, or a missing, blank or unknown parsing configuration field
+        answers 400 INVALID_REQUEST; a blank log filename is accepted.
+        Configuration values are validated before parsing starts: a
+        `projectDirectory` that is not an existing, readable directory fails the
+        parse with 422 INVALID_LOG, while a `jdkHome` that is missing or
+        unreadable only records a configuration warning and parsing continues
+        without JDK sources.
+        Class and source locations are not request fields: the server derives
+        them from `projectDirectory` and `jdkHome` (see the field descriptions
+        below), so the same project directory always yields the same locations.
         The total multipart request is limited to 100 MiB including headers and
         boundaries; each individual file is also limited to 100 MiB, and parts
         up to 10 MiB stay in memory (larger parts spill to the temp cache).
         Since the total includes all parts and multipart overhead, a log must be
         smaller than 100 MiB; logs at or above 100 MiB are not supported.
         Oversized multipart requests are rejected with 413 PAYLOAD_TOO_LARGE.
-        Validation order: multipart form and filename first (400/413), then
-        workspace existence (404 WORKSPACE_NOT_FOUND).
+        Validation order: multipart form, filename and parsing configuration
+        first (400/413), then workspace existence (404 WORKSPACE_NOT_FOUND).
         On success the session is created, the report is persisted, the session
         becomes DONE with `done=true`, and the full session is returned with 201.
         `status` is OK for a clean parse, WARN when the parser or configuration
@@ -304,13 +311,13 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [ name, log ]
+              required: [ name, log, logFormat, projectDirectory, jdkHome ]
               properties:
                 name:
                   type: string
                   description: >
-                    Required session name. Must be non-blank and at most 100
-                    characters.
+                    Required session name. Must be non-blank and at most 128
+                    characters; stored verbatim (not trimmed).
                 log:
                   type: string
                   format: binary
@@ -319,101 +326,57 @@ paths:
                     but the whole request is also limited to 100 MiB including
                     all parts, boundaries, and headers, so the log must be smaller.
                     The client filename is limited to 255 characters and must not
-                    contain control characters; it is never used as the session name.
+                    contain control characters; it is never used as the session
+                    name but is reported verbatim as ParserInfo.logFile (null when
+                    the filename is blank).
+                logFormat:
+                  type: string
+                  description: >
+                    Required log format key. JITWatch 1.7.0 exposes no automatic
+                    log-format detection, so the format is chosen per request.
+                    Known keys are hotspot, j9 and graal; this build registers a
+                    parser for hotspot only. An unknown key answers 400
+                    INVALID_REQUEST with the known keys listed; a known key
+                    without a registered parser (j9, graal) fails the parse with
+                    422 INVALID_LOG. The selected format is reported back in
+                    ParserInfo.logFormat.
                 projectDirectory:
                   type: string
                   description: >
-                    Base directory other relative configuration paths are
-                    resolved against. Absolute paths in the other fields ignore
-                    it. Omitted or blank: the staged upload log's directory is
-                    used. Must be an existing, readable directory when supplied.
-                classLocations:
-                  type: array
-                  items: { type: string }
-                  description: >
-                    Directories or JAR/ZIP archives used for bytecode/class
-                    resolution (NOT the class locations extracted from the log
-                    itself; those are reported separately in
-                    ParserInfo.classLocations). Send as one or more repeated
-                    classLocations fields, or as a single comma-separated value;
-                    entries are trimmed and blanks are dropped. Relative paths
-                    resolve against projectDirectory. Validated strictly: a
-                    location that is not a readable directory or JAR/ZIP
-                    archive fails the parse with 422 INVALID_LOG. Omitted: no
-                    application class locations.
-                sourceLocations:
-                  type: array
-                  items: { type: string }
-                  description: >
-                    Directories or JAR/ZIP archives used for source-code lookup
-                    (not bytecode lookup); same repeated/comma-separated and
-                    relative-path rules as classLocations. Validated strictly
-                    like classLocations. Omitted: no source locations (in
-                    addition to any JDK sources included below).
-                artifactsDirectory:
-                  type: string
-                  description: >
-                    Directory searched for the JITWatch class dump directories
-                    DUMP_LAMBDA_PROXY_CLASS_FILES and DUMP_CLASS_FILES; each
-                    directory found there and readable is added to the class
-                    locations. Relative paths resolve against projectDirectory.
-                    Omitted or blank: the staged upload log's directory is
-                    searched. Must be an existing, readable directory when
-                    supplied.
-                includeJdkSources:
-                  type: boolean
-                  default: true
-                  description: >
-                    Whether to resolve the JDK's src.zip for JDK source viewing.
-                    Sent as the string 'true' or 'false'; any other value
-                    answers 400 INVALID_REQUEST. Omitted: true (an explicit
-                    false stays false - omission is distinguishable from an
-                    explicit false). When false, jdkHome is not inspected at all.
+                    Required. Existing, readable project base directory; relative
+                    values resolve against the server's working directory. A
+                    missing, unreadable or malformed value fails the parse with
+                    422 INVALID_LOG. Class locations are discovered here:
+                    `<projectDirectory>/target/classes`, plus
+                    `DUMP_LAMBDA_PROXY_CLASS_FILES` and `DUMP_CLASS_FILES` when
+                    they are readable directories. Source locations are
+                    discovered at `<projectDirectory>/src/main/java`. When no
+                    class location is found, parsing continues and the report
+                    records a configuration warning (session status WARN).
                 jdkHome:
                   type: string
                   description: >
-                    JDK installation used for JDK source resolution. Omitted or
-                    blank: the running JVM's java.home. Optional enrichment: a
-                    missing, unreadable, or malformed jdkHome does not fail the
-                    parse - it records a session warning and parsing continues
-                    without JDK sources; the same applies when no readable
-                    src.zip exists under the home.
-                logFormat:
-                  type: string
-                  default: hotspot
-                  description: >
-                    Log format used to parse the uploaded log. JITWatch 1.7.0
-                    exposes no automatic log-format detection, so the format is
-                    chosen per request; omitting the field selects HotSpot
-                    LogCompilation (the only format this build registers a
-                    parser for). Unknown keys answer 400 INVALID_REQUEST with
-                    the known keys listed; a known key without a registered
-                    parser (j9, graal) fails the parse with 422 INVALID_LOG.
-                    The selected format is reported back in
-                    ParserInfo.logFormat.
+                    Required. JDK installation used for JDK source resolution. A
+                    readable `lib/src.zip`, `src.zip`, `jre/src.zip` or
+                    `jre/lib/src.zip` under the home is added to the source
+                    locations. A missing, unreadable or malformed jdkHome does
+                    not fail the parse: it records a configuration warning and
+                    JDK sources are simply unavailable.
             examples:
               minimal:
-                summary: Only the required parts (all parsing defaults)
+                summary: The five required parts
                 description: >
-                  `name` text part and `log` file part. No configuration
-                  fields: parsing uses the defaults - the staged log's
-                  directory as project/artifact base, no application
-                  class/source locations, and JDK sources resolved from the
-                  running JVM's java.home (includeJdkSources defaults to
-                  true).
+                  `name` and `log` parts plus the required configuration fields
+                  logFormat=hotspot, projectDirectory=/path/to/project and
+                  jdkHome=/path/to/jdk. Class and source locations come from the
+                  project directory; no further fields are accepted.
               withConfiguration:
-                summary: Request-level parsing configuration fields
+                summary: Same fields with explicit values
                 description: >
-                  Optional multipart form fields alongside `name` and `log`:
-                  logFormat=hotspot,
-                  projectDirectory=/path/to/project,
-                  classLocations=/path/to/classes (repeat the field or send
-                  one comma-separated value),
-                  sourceLocations=/path/to/sources,
-                  artifactsDirectory=/path/to/artifacts,
-                  includeJdkSources=true, jdkHome=/path/to/jdk.
-                  All fields are optional; see the field descriptions above
-                  for the per-field defaults and validation behavior.
+                  logFormat=hotspot, projectDirectory=/path/to/project,
+                  jdkHome=/path/to/jdk. Parsing configuration has no other
+                  fields: class/source locations and artifact dumps are
+                  discovered under projectDirectory and jdkHome.
       responses:
         '201':
           description: Session created and log parsed; returns the finished session
@@ -478,9 +441,8 @@ paths:
         '422':
           description: >
             The log could not be parsed (code INVALID_LOG). Causes: the log
-            itself is unparseable; an invalid `projectDirectory`,
-            `classLocations`, `sourceLocations` or `artifactsDirectory`
-            configuration field; or a known but unregistered `logFormat` (j9,
+            itself is unparseable; a `projectDirectory` that is not an existing,
+            readable directory; or a known but unregistered `logFormat` (j9,
             graal - this build registers a parser for HotSpot only). The
             session is marked FAILED and remains retryable when the state
             update succeeds.
@@ -500,7 +462,7 @@ paths:
         in: path
         required: true
         description: Session UUID, matched case-insensitively within the given workspace.
-        schema: { type: string }
+        schema: { type: string, format: uuid }
     delete:
       operationId: deleteSession
       tags: [ Sessions ]
@@ -532,7 +494,7 @@ paths:
         in: path
         required: true
         description: Session UUID, matched case-insensitively within the given workspace.
-        schema: { type: string }
+        schema: { type: string, format: uuid }
     get:
       operationId: getSessionParserInfo
       tags: [ Sessions ]
@@ -550,9 +512,9 @@ paths:
         RUNNING, or FAILED), has no report file on disk, or the readable report
         has no parser-info section. Answers 422
         REPORT_READ_FAILED when a report file exists but cannot be read or
-        deserialized. Reports are opaque Java object files and are not
-        migrated: the only recovery for an unreadable report is to delete the
-        session and upload the log again.
+        deserialized (including a stored report larger than 64 MiB). Reports
+        are JSON documents and are not migrated: the only recovery for an
+        unreadable report is to delete the session and upload the log again.
       responses:
         '200':
           description: >
@@ -699,19 +661,39 @@ paths:
         in: path
         required: true
         description: Session UUID, matched case-insensitively within the given workspace.
-        schema: { type: string }
+        schema: { type: string, format: uuid }
     get:
       operationId: getCompiledMethods
       tags: [ Sessions ]
       summary: Get the compiled-methods analysis of a session
       description: >
-        Returns the compiled-methods section of the persisted report: aggregate
-        compilation statistics plus every method with at least one compilation
-        record (failed and unfinished attempts included). Counts describe
-        compilations unless the name says otherwise; `compiledMemberCount`
-        counts distinct methods with at least one emitted nmethod. All
-        timestamps inside the report are log-relative (JVM uptime seconds),
-        not wall-clock instants.
+        Returns the compiled-methods section of the persisted report, flattened
+        to one row per method: aggregate compilation counters plus the method's
+        current (last) compilation state. Every method with at least one
+        compilation record is listed; failed and unfinished attempts included,
+        methods JITWatch never compiled excluded. Rows are ordered by declaring
+        class, then by member name (the report's own sort order).
+        `signature` is the declaring class's fully-qualified name (not a JVM
+        method signature) and `methodName` is the member name; together they
+        identify the method.
+        `last*`, `iicount`, `nativeSize` and the three timing fields describe
+        the final compilation recorded for the method, in log order. A method
+        that was queued and later failed therefore reports FAILED; a method with
+        a single never-finished attempt reports its queued state. `totalCompiles`
+        is the number of recorded attempts and `compilerCounts` counts them per
+        compiler, so the map values sum to `totalCompiles`.
+        Counts describe compilation attempts unless the name says otherwise:
+        `compiledMemberCount` counts distinct methods with at least one emitted
+        nmethod, `emittedCount` attempts that produced an nmethod, `failedCount`
+        attempts whose completion record says failure, `unfinishedCount`
+        attempts with neither an nmethod nor a completion record,
+        `nativeBytesKnown` the sum of known native sizes (unknown sizes are
+        excluded, not zeroed), and `unknownNativeSizeCount` the attempts without
+        one. `c1Count`/`c2Count` count by compiler attribute; `c2nCount` counts
+        runtime-stub compilations (compile_kind=c2n) and `osrCount`
+        on-stack-replacement attempts (compile_kind=osr).
+        All timestamps are log-relative (JVM uptime seconds), not wall-clock
+        instants.
         Lookup is scoped to the owning workspace, and both ids are matched
         case-insensitively.
         Answers 400 INVALID_REQUEST when either path id is malformed. Answers
@@ -721,86 +703,52 @@ paths:
         file on disk, or the readable report has no compiled-methods section
         (reports written before this section existed). Answers 422
         REPORT_READ_FAILED when a report file exists but cannot be read or
-        deserialized. Reports are opaque Java object files and are not
-        migrated: the only recovery for an unreadable report is to delete the
-        session and upload the log again.
+        deserialized (including a stored report larger than 64 MiB). Reports
+        are JSON documents and are not migrated: the only recovery for an
+        unreadable report is to delete the session and upload the log again.
       responses:
         '200':
           description: >
             The compiled-methods report. All counter fields are always
-            present (0 when empty); nullable fields are marked in the schema.
+            present (0 when empty) and `methods` is always present (empty when
+            no method was compiled); nullable per-method fields are marked in
+            the schema. `compilerCounts` omits compilers that never compiled
+            the method.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/CompiledMethodsReport'
               examples:
                 basic:
-                  summary: One compiled method with one emitted compilation
+                  summary: One method with a C1 emission followed by a failed C2 attempt
                   value:
-                    modelClassCount: 3
-                    rootPackageCount: 2
-                    memberCount: 8
                     compiledMemberCount: 1
-                    compilationCount: 1
+                    compilationCount: 2
                     emittedCount: 1
-                    unfinishedCount: 0
-                    failedCount: 0
+                    failedCount: 1
                     c1Count: 1
-                    c2Count: 0
+                    c2Count: 1
                     c2nCount: 0
                     osrCount: 0
+                    unfinishedCount: 0
                     nativeBytesKnown: 1234
-                    unknownNativeSizeCount: 0
-                    nmethodTagsInLog: 1
-                    droppedCompilations: 0
-                    codeCacheCompilationEvents: 1
-                    lifecycleSummary: 'invalidations=0 deopts=0 traps=0'
+                    unknownNativeSizeCount: 1
                     methods:
-                      - memberSignature: com.example.Foo.bar
-                        classSignature: com.example.Foo
-                        memberName: bar
-                        returnTypeName: void
-                        paramTypeNames: [ 'int' ]
-                        constructor: false
-                        compiled: true
-                        hasClassBytecode: true
-                        missingClassDefinition: false
-                        compilations:
-                          - compileId: '42'
-                            compiler: c1
-                            compileKind: normal
-                            level: 3
-                            osrBci: null
-                            nativeSize: 1234
-                            codeSize: 567
-                            bytecodeSize: 89
-                            queuedSeconds: 1.5
-                            startSeconds: 1.6
-                            emitSeconds: 1.7
-                            durationSeconds: 0.1
-                            emitted: true
-                            finished: true
-                            success: true
-                            hotCount: null
-                            count: 10000
-                            backedgeCount: null
-                            iicount: null
-                            compilerThread: 'C1 CompilerThread'
-                            inline: { inlined: 1, failed: 0, calls: 2, maxParseDepth: 2, firstFailureReason: null, decisions: 1, display: '1/1', empty: false }
-                            lifecycle: { invalidationCount: 0, invalidatedSeconds: null, deoptReasons: [ ], trapReasons: [ ], lastTrapSeconds: null, untimedDeoptCount: 0, invalidatedAtLine: null, empty: true }
-                            failed: false
-                            osr: false
-                            c2n: false
-                            unfinished: false
-                        compilationCount: 1
-                        emittedCount: 1
-                        unknownNativeSizeCount: 0
-                        nativeBytesKnown: 1234
-                        firstEmitSeconds: 1.7
-                        lastEmitSeconds: 1.7
-                        emitted: true
-                    warnings: [ ]
-                    summary: 'classes=3 members=8 compiledMembers=1 compilations=1 emitted=1 unfinished=0 failed=0 c1=1 c2=0 c2n=0 osr=0 nativeBytes=1234 nativeSizeUnknown=0 nmethodTags=1 dropped=0'
+                      - methodName: bar
+                        signature: com.example.Foo
+                        lastCompiler: C2
+                        lastCompilationKind: NORMAL
+                        lastLevel: LEVEL_4
+                        lastCompilationStatus: FAILED
+                        lastCompileId: '42'
+                        lastFailureReason: hot method
+                        iicount: 20000
+                        nativeSize: null
+                        totalCompiles: 2
+                        compilerCounts: { C1: 1, C2: 1 }
+                        queuedSeconds: 2.5
+                        compileStartSeconds: 2.6
+                        methodEmitSeconds: null
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -1256,19 +1204,11 @@ components:
     CompiledMethodsReport:
       type: object
       description: >
-        Mirrors CompiledMethodsInfo. Counts describe compilation attempts
-        unless the name says otherwise; all counters are always present.
-        `lifecycleSummary` and `summary` are backend-formatted one-line
-        strings carrying the same information as the counters (display
-        convenience).
+        Mirrors MethodsInfoDto, the flattened view of
+        com.observe.domain.analysis.model.methods.CompiledMethodsInfo. One
+        entry per method with at least one compilation record, plus aggregate
+        counters; all counters are always present (0 when empty).
       properties:
-        modelClassCount:
-          type: integer
-          description: Classes registered in the parser model (class metadata, not compilations).
-        rootPackageCount: { type: integer }
-        memberCount:
-          type: integer
-          description: Members seen in the model, compiled or not.
         compiledMemberCount:
           type: integer
           description: Distinct methods with at least one emitted nmethod (at most methods.length).
@@ -1278,312 +1218,163 @@ components:
         emittedCount:
           type: integer
           description: Attempts that produced an nmethod.
-        unfinishedCount:
-          type: integer
-          description: Attempts with neither an nmethod nor a completion record.
         failedCount:
           type: integer
           description: Attempts whose completion record says success=false.
-        c1Count: { type: integer }
-        c2Count: { type: integer }
+        c1Count:
+          type: integer
+          description: Attempts compiled by C1 (compiler=c1, excluding c2n stubs).
+        c2Count:
+          type: integer
+          description: Attempts compiled by C2 (compiler=c2, excluding c2n stubs).
         c2nCount:
           type: integer
-          description: Runtime stub compilations (compile_kind=c2n); compiler is null there.
+          description: Runtime stub compilations (compile_kind=c2n).
         osrCount:
           type: integer
           description: On-stack-replacement attempts (compile_kind=osr).
+        unfinishedCount:
+          type: integer
+          description: Attempts with neither an nmethod nor a completion record.
         nativeBytesKnown:
           type: integer
+          format: int64
           description: Sum of known native sizes; unknown sizes are excluded, not zeroed.
         unknownNativeSizeCount:
           type: integer
           description: Compilations without an nmsize record (truncated log or c2n stub).
-        nmethodTagsInLog: { type: integer }
-        droppedCompilations:
-          type: integer
-          description: nmethod tags that did not land on a model method (class did not resolve).
-        codeCacheCompilationEvents: { type: integer }
-        lifecycleSummary: { type: string }
         methods:
           type: array
+          description: Methods ordered by declaring class, then by member name.
           items:
             $ref: '#/components/schemas/CompiledMethod'
-        warnings:
-          type: array
-          items: { type: string }
-          description: Data-quality notes produced while building the report.
-        summary: { type: string }
       required:
-        - modelClassCount
-        - rootPackageCount
-        - memberCount
         - compiledMemberCount
         - compilationCount
         - emittedCount
-        - unfinishedCount
         - failedCount
         - c1Count
         - c2Count
         - c2nCount
         - osrCount
+        - unfinishedCount
         - nativeBytesKnown
         - unknownNativeSizeCount
-        - nmethodTagsInLog
-        - droppedCompilations
-        - codeCacheCompilationEvents
-        - lifecycleSummary
         - methods
-        - warnings
-        - summary
     CompiledMethod:
       type: object
-      description: Mirrors CompiledMethodInfo; a single method with all of its compilation records.
-      properties:
-        memberSignature:
-          type: string
-          description: Fully qualified member name without parameter/return types.
-        classSignature:
-          type: string
-          nullable: true
-          description: Fully qualified declaring class; null for metadata-only members (hidden classes, generated lambdas).
-        memberName: { type: string }
-        returnTypeName:
-          type: string
-          nullable: true
-        paramTypeNames:
-          type: array
-          nullable: true
-          items: { type: string }
-        constructor: { type: boolean }
-        compiled:
-          type: boolean
-          description: JITWatch marked the member as compiled (has an nmethod in the model).
-        hasClassBytecode: { type: boolean }
-        missingClassDefinition: { type: boolean }
-        compilations:
-          type: array
-          items:
-            $ref: '#/components/schemas/CompilationEntry'
-        compilationCount: { type: integer }
-        emittedCount:
-          type: integer
-          description: Emissions (nmethod installs) among the attempts.
-        unknownNativeSizeCount: { type: integer }
-        nativeBytesKnown: { type: integer }
-        firstEmitSeconds:
-          type: number
-          format: double
-          nullable: true
-          description: Log-relative timestamp (JVM uptime seconds) of the earliest emission; null when none emitted.
-        lastEmitSeconds:
-          type: number
-          format: double
-          nullable: true
-          description: Log-relative timestamp of the latest emission; null when none emitted.
-        emitted:
-          type: boolean
-          description: Always emittedCount > 0.
-      required:
-        - memberSignature
-        - classSignature
-        - memberName
-        - returnTypeName
-        - paramTypeNames
-        - constructor
-        - compiled
-        - hasClassBytecode
-        - missingClassDefinition
-        - compilations
-        - compilationCount
-        - emittedCount
-        - unknownNativeSizeCount
-        - nativeBytesKnown
-        - firstEmitSeconds
-        - lastEmitSeconds
-        - emitted
-    CompilationEntry:
-      type: object
       description: >
-        Mirrors CompilationEntry; one compilation attempt for a method with
-        its inlining and lifecycle views. Nullable numeric fields are null
-        when the log does not carry the attribute - they are never zero-filled.
+        Mirrors MethodDto: one method reduced to its last compilation (the last
+        entry in log order). Every listed method has at least one compilation,
+        so the compiler, kind and status fields are always present; the
+        remaining per-compilation fields are null when that compilation does
+        not carry them and are never zero-filled.
       properties:
-        compileId: { type: string }
-        compiler:
+        methodName:
+          type: string
+          description: Member name (no class, parameter or return types).
+        signature:
           type: string
           nullable: true
-          description: "'c1' or 'c2'; null for failed attempts and c2n stubs."
-        compileKind:
+          description: >
+            Declaring class fully-qualified name (the report's classSignature,
+            not a JVM method signature). Null for metadata-only members (hidden
+            classes, generated lambdas).
+        lastCompiler:
+          $ref: '#/components/schemas/Compiler'
+        lastCompilationKind:
+          $ref: '#/components/schemas/CompilationKind'
+        lastLevel:
+          allOf:
+            - $ref: '#/components/schemas/Level'
+          nullable: true
+          description: HotSpot tier of the last compilation; null when the log carries none or the value is out of range.
+        lastCompilationStatus:
+          $ref: '#/components/schemas/CompilationStatus'
+        lastCompileId:
           type: string
-          description: "'normal', 'osr', or 'c2n'; 'normal' when the log carries no kind."
-        level:
-          type: integer
           nullable: true
-          description: HotSpot tier (0-4); null when the log carries none.
-        osrBci:
-          type: integer
+          description: compile_id of the last compilation; null when the log carried none.
+        lastFailureReason:
+          type: string
           nullable: true
-          description: Bytecode index of the OSR entry point; null for non-OSR attempts.
+          description: Failure reason attribute of the last compilation; null unless it failed.
+        iicount:
+          type: integer
+          format: int64
+          nullable: true
+          description: Invocation/backedge counter of the last compilation's queue record.
         nativeSize:
           type: integer
           nullable: true
-          description: Native size from the completion record (nmsize); null = unknown.
-        codeSize:
+          description: Native size from the last compilation's completion record (nmsize); null = unknown.
+        totalCompiles:
           type: integer
-          nullable: true
-          description: Code size attribute of the nmethod tag; null when absent.
-        bytecodeSize:
-          type: integer
-          nullable: true
+          description: Number of compilation attempts recorded for this method.
+        compilerCounts:
+          type: object
+          description: >
+            Attempts per compiler, keyed by Compiler name (C1, C2, C2N,
+            UNKNOWN). Only compilers that compiled the method appear; the
+            values sum to totalCompiles.
+          additionalProperties: { type: integer }
+          example: { C1: 1, C2: 1 }
         queuedSeconds:
           type: number
           format: double
           nullable: true
-          description: Log-relative timestamp (JVM uptime seconds); null when the tag is absent.
-        startSeconds:
+          description: Log-relative queue timestamp (JVM uptime seconds) of the last compilation; null when the tag is absent.
+        compileStartSeconds:
           type: number
           format: double
           nullable: true
-        emitSeconds:
+          description: Log-relative start timestamp of the last compilation; null when the tag is absent.
+        methodEmitSeconds:
           type: number
           format: double
           nullable: true
-        durationSeconds:
-          type: number
-          format: double
-          nullable: true
-          description: emitSeconds - startSeconds; null when either is missing.
-        emitted:
-          type: boolean
-          description: An nmethod was installed for this attempt.
-        finished:
-          type: boolean
-          description: A completion record (task_done) exists.
-        success:
-          type: boolean
-          nullable: true
-          description: Success flag of the completion record; null when no record exists.
-        hotCount:
-          type: integer
-          nullable: true
-          format: int64
-        count:
-          type: integer
-          nullable: true
-          format: int64
-        backedgeCount:
-          type: integer
-          nullable: true
-          format: int64
-        iicount:
-          type: integer
-          nullable: true
-          format: int64
-        compilerThread:
-          type: string
-          nullable: true
-        inline:
-          $ref: '#/components/schemas/InlineSummary'
-        lifecycle:
-          $ref: '#/components/schemas/LifecycleView'
-        failed:
-          type: boolean
-          description: Always success == false.
-        osr:
-          type: boolean
-          description: Always compileKind == 'osr'.
-        c2n:
-          type: boolean
-          description: Always compileKind == 'c2n'.
-        unfinished:
-          type: boolean
-          description: No nmethod and no completion record.
+          description: Log-relative emission timestamp of the last compilation; null when it never emitted.
       required:
-        - compileId
-        - compiler
-        - compileKind
-        - level
-        - osrBci
-        - nativeSize
-        - codeSize
-        - bytecodeSize
-        - queuedSeconds
-        - startSeconds
-        - emitSeconds
-        - durationSeconds
-        - emitted
-        - finished
-        - success
-        - hotCount
-        - count
-        - backedgeCount
+        - methodName
+        - signature
+        - lastCompiler
+        - lastCompilationKind
+        - lastLevel
+        - lastCompilationStatus
+        - lastCompileId
+        - lastFailureReason
         - iicount
-        - compilerThread
-        - inline
-        - lifecycle
-        - failed
-        - osr
-        - c2n
-        - unfinished
-    InlineSummary:
-      type: object
-      description: Mirrors InlineSummary; inlining decisions recorded inside the attempt's parse tree.
-      properties:
-        inlined: { type: integer }
-        failed: { type: integer }
-        calls: { type: integer }
-        maxParseDepth: { type: integer }
-        firstFailureReason:
-          type: string
-          nullable: true
-          description: Reason attribute of the first inline_fail; null when none failed.
-        decisions:
-          type: integer
-          description: Always inlined + failed.
-        display:
-          type: string
-          description: Backend-formatted "inlined/decisions" ratio.
-        empty:
-          type: boolean
-          description: No inlining data at all (inlined, failed, and calls all 0).
-      required: [ inlined, failed, calls, maxParseDepth, firstFailureReason, decisions, display, empty ]
-    LifecycleView:
-      type: object
+        - nativeSize
+        - totalCompiles
+        - compilerCounts
+        - queuedSeconds
+        - compileStartSeconds
+        - methodEmitSeconds
+    Compiler:
+      type: string
       description: >
-        Mirrors LifecycleView; lifecycle events observed for this attempt's
-        compile id: invalidations (make_not_entrant), deoptimizations and
-        uncommon traps. Absence of events does not prove the code is still
-        active - the log may simply end first.
-      properties:
-        invalidationCount: { type: integer }
-        invalidatedSeconds:
-          type: number
-          format: double
-          nullable: true
-          description: Timestamp of the first invalidation; null when untimed or none.
-        deoptReasons:
-          type: array
-          items: { type: string }
-          description: Untimed deopts record the placeholder reason "unknown reason".
-        trapReasons:
-          type: array
-          items: { type: string }
-        lastTrapSeconds:
-          type: number
-          format: double
-          nullable: true
-          description: Timestamp of the latest timed trap; null when all traps were untimed or none occurred.
-        untimedDeoptCount:
-          type: integer
-          description: Deoptimizations without a stamp attribute.
-        invalidatedAtLine:
-          type: integer
-          nullable: true
-          description: Log line of the first invalidation; null when none or untimed.
-        empty:
-          type: boolean
-          description: No lifecycle events at all.
-      required: [ invalidationCount, invalidatedSeconds, deoptReasons, trapReasons, lastTrapSeconds, untimedDeoptCount, invalidatedAtLine, empty ]
+        Compiler that performed a compilation, normalized from the log's
+        compiler attribute. UNKNOWN covers values the log did not carry or that
+        are not recognized.
+      enum: [ C1, C2, C2N, UNKNOWN ]
+    CompilationKind:
+      type: string
+      description: >
+        Kind of compilation, mapped from the log's compile_kind attribute
+        (osr, c2n, c2i, a, ap, cnt); NORMAL when the attribute is absent or
+        blank, UNKNOWN for an unrecognized value.
+      enum: [ NORMAL, OSR, C2N, C2I, AOT, AOT_PRELOAD, CONTINUATION_NATIVE, UNKNOWN ]
+    CompilationStatus:
+      type: string
+      description: >
+        Classification of a compilation's facts, in precedence order: FAILED
+        beats EMITTED, which beats a finished task (UNKNOWN), which beats a
+        started task (COMPILING), which beats a queue entry (QUEUED).
+      enum: [ QUEUED, COMPILING, EMITTED, FAILED, UNKNOWN ]
+    Level:
+      type: string
+      description: HotSpot compilation tier (level 0-4).
+      enum: [ LEVEL_0, LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4 ]
     Error:
       type: object
       description: >
