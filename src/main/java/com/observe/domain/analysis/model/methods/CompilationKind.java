@@ -1,6 +1,8 @@
-package com.observe.domain.session.dto;
+package com.observe.domain.analysis.model.methods;
 
 import lombok.Getter;
+
+import java.util.Locale;
 
 @Getter
 public enum CompilationKind {
@@ -21,14 +23,11 @@ public enum CompilationKind {
     }
 
     public static CompilationKind from(String value) {
-
-        System.out.println("CompilationKind: " + value);
-
         if (value == null || value.isBlank()) {
             return NORMAL;
         }
 
-        return switch (value.toLowerCase()) {
+        return switch (value.toLowerCase(Locale.ROOT)) {
             case "osr" -> OSR;
             case "c2n" -> C2N;
             case "c2i" -> C2I;

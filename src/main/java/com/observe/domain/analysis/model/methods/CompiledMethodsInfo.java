@@ -7,6 +7,17 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * The report's compiled-method section: every method that JITWatch recorded a
+ * compilation for, plus the aggregate counters derived from those entries while
+ * they are collected.
+ *
+ * <p>The counters are not free data: each one is incremented exactly once by
+ * {@link #addMethod(CompiledMethodInfo)} or {@link #addCompilation(CompilationEntry)},
+ * so they always agree with {@link #methods}. Mutating the counters or the list
+ * from outside would break that agreement — the setters exist only for JSON
+ * deserialization.</p>
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -45,9 +56,9 @@ public class CompiledMethodsInfo {
 
         if (entry.isC2n()) {
             c2nCount++;
-        } else if ("c1".equals(entry.getCompiler())) {
+        } else if (Compiler.C1.name().toLowerCase().equals(entry.getCompiler())) {
             c1Count++;
-        } else if ("c2".equals(entry.getCompiler())) {
+        } else if (Compiler.C2.name().toLowerCase().equals(entry.getCompiler())) {
             c2Count++;
         }
 

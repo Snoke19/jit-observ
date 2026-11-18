@@ -1,22 +1,28 @@
 package com.observe.domain.analysis.model.methods;
 
-import com.chrisnewland.jitwatch.model.IMetaMember;
-import com.observe.domain.session.dto.CompilationKind;
-import com.observe.domain.session.dto.CompilationStatus;
-import com.observe.domain.session.dto.Compiler;
-import com.observe.domain.session.dto.Level;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.*;
 
+/**
+ * One method that JITWatch knows about, with its identity, its verifiable
+ * bytecode state and every compilation recorded for it. The {@code last*}
+ * accessors read the final compilation, so the report can show the method's
+ * current state without reshaping the list.
+ *
+ * <p>Plain report data — built by {@code CompiledMethodsExtractor}, never from
+ * a JITWatch type. {@code compilations} is getter-only; add to it through
+ * {@link #addCompilation(CompilationEntry)}.</p>
+ */
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class CompiledMethodInfo {
 
-    private final List<CompilationEntry> compilations = new ArrayList<>();
     private String memberSignature;
     private String classSignature;
     private String memberName;
@@ -28,32 +34,8 @@ public class CompiledMethodInfo {
     private int emittedCount;
     private boolean missingClassDefinition;
 
-    public CompiledMethodInfo(IMetaMember member) {
-        this.memberSignature = member.getFullyQualifiedMemberName();
-        this.memberName = member.getMemberName();
-        this.returnTypeName = member.getReturnTypeName();
-        this.paramTypeNames = member.getParamTypeNames();
-        this.constructor = member.isConstructor();
-        this.compiled = member.isCompiled();
-
-        String className = null;
-        boolean hasBytecode = false;
-        boolean missingDef = false;
-
-        try {
-            if (member.getMetaClass() != null) {
-                className = member.getMetaClass().getFullyQualifiedName();
-                hasBytecode = member.getMetaClass().hasClassBytecode();
-                missingDef = member.getMetaClass().isMissingDef();
-            }
-        } catch (RuntimeException ignored) {
-            // Metadata-only member (hidden class, generated lambda).
-        }
-
-        this.classSignature = className;
-        this.hasClassBytecode = hasBytecode;
-        this.missingClassDefinition = missingDef;
-    }
+    @Builder.Default
+    private final List<CompilationEntry> compilations = new ArrayList<>();
 
     private static Compiler toCompiler(String value) {
         if (value == null) {
@@ -62,16 +44,8 @@ public class CompiledMethodInfo {
 
         try {
             return Compiler.valueOf(value.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException notACompiler) {
             return Compiler.UNKNOWN;
-        }
-    }
-
-    public void addCompilation(CompilationEntry entry) {
-        compilations.add(Objects.requireNonNull(entry));
-
-        if (entry.isEmitted()) {
-            emittedCount++;
         }
     }
 
@@ -79,10 +53,14 @@ public class CompiledMethodInfo {
         return emittedCount > 0;
     }
 
-    public CompilationEntry lastCompilation() {
-        return compilations.isEmpty()
-            ? null
-            : compilations.get(compilations.size() - 1);
+    public void addCompilation(CompilationEntry entry) {
+        if (entry == null) return;
+
+        compilations.add(entry);
+
+        if (entry.isEmitted()) {
+            emittedCount++;
+        }
     }
 
     public Compiler getLastCompiler() {
@@ -110,27 +88,22 @@ public class CompiledMethodInfo {
         return last != null ? last.getFailureReason() : null;
     }
 
+    public CompilationEntry lastCompilation() {
+        return compilations.isEmpty() ? null : compilations.get(compilations.size() - 1);
+    }
+
     public Level getLastLevel() {
         CompilationEntry last = lastCompilation();
+        Integer level = last != null ? last.getLevel() : null;
 
-        if (last == null || last.getLevel() == null) {
-            return null;
-        }
+        if (level == null || level < 0 || level >= Level.values().length) return null;
 
-        return Arrays.stream(Level.values())
-            .filter(level -> level.ordinal() == last.getLevel())
-            .findFirst()
-            .orElse(null);
+        return Level.values()[level];
     }
 
     public Long getLastiicount() {
         CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getIicount();
-    }
-
-    public Integer getLastNativeSize() {
-        CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getNativeSize();
+        return last != null ? last.getIicount() : null;
     }
 
     public Map<Compiler, Integer> getCompilerCounts() {
@@ -147,18 +120,23 @@ public class CompiledMethodInfo {
         return compilations.size();
     }
 
+    public Integer getLastNativeSize() {
+        CompilationEntry last = lastCompilation();
+        return last != null ? last.getNativeSize() : null;
+    }
+
     public Double getLastQueuedSeconds() {
         CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getQueuedSeconds();
+        return last != null ? last.getQueuedSeconds() : null;
     }
 
     public Double getLastCompileStartSeconds() {
         CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getStartSeconds();
+        return last != null ? last.getStartSeconds() : null;
     }
 
     public Double getLastCompileEmitSeconds() {
         CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getEmitSeconds();
+        return last != null ? last.getEmitSeconds() : null;
     }
 }

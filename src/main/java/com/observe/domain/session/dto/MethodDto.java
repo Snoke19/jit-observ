@@ -1,5 +1,9 @@
 package com.observe.domain.session.dto;
 
+import com.observe.domain.analysis.model.methods.CompilationKind;
+import com.observe.domain.analysis.model.methods.CompilationStatus;
+import com.observe.domain.analysis.model.methods.Compiler;
+import com.observe.domain.analysis.model.methods.Level;
 import lombok.Builder;
 import lombok.Data;
 

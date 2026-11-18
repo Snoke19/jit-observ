@@ -1,4 +1,4 @@
-package com.observe.domain.session.dto;
+package com.observe.domain.analysis.model.methods;
 
 public enum CompilationStatus {
     QUEUED,

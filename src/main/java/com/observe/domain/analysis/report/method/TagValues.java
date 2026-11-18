@@ -1,17 +1,19 @@
-package com.observe.domain.analysis.model.methods;
+package com.observe.domain.analysis.report.method;
 
 import com.chrisnewland.jitwatch.model.Tag;
-import lombok.Data;
 
 import java.util.Locale;
 
-@Data
-public final class TagValues {
+/**
+ * Reads JITWatch tag attributes defensively: an absent, blank or malformed
+ * value becomes {@code null}, never an exception or a zero.
+ */
+final class TagValues {
 
     private TagValues() {
     }
 
-    public static String string(Tag tag, String attribute) {
+    static String string(Tag tag, String attribute) {
         if (tag == null) {
             return null;
         }
@@ -19,7 +21,7 @@ public final class TagValues {
         return value == null || value.isEmpty() ? null : value;
     }
 
-    public static Integer integer(Tag tag, String attribute) {
+    static Integer integer(Tag tag, String attribute) {
         String value = string(tag, attribute);
         if (value == null) {
             return null;
@@ -31,7 +33,7 @@ public final class TagValues {
         }
     }
 
-    public static Long longValue(Tag tag, String attribute) {
+    static Long longValue(Tag tag, String attribute) {
         String value = string(tag, attribute);
         if (value == null) {
             return null;
@@ -43,7 +45,7 @@ public final class TagValues {
         }
     }
 
-    public static Boolean bool(Tag tag, String attribute) {
+    static Boolean bool(Tag tag, String attribute) {
         String value = string(tag, attribute);
         if (value == null) {
             return null;
@@ -57,16 +59,18 @@ public final class TagValues {
         return null;
     }
 
-    public static Double stampSeconds(Tag tag) {
+    static Double stampSeconds(Tag tag) {
         if (tag == null) {
             return null;
         }
+
         String completed = string(tag, "stamp_completed");
         String plain = string(tag, "stamp");
         String value = completed != null ? completed : plain;
         if (value == null) {
             return null;
         }
+
         try {
             return Double.valueOf(value.trim());
         } catch (NumberFormatException notANumber) {
@@ -74,7 +78,7 @@ public final class TagValues {
         }
     }
 
-    public static String lower(String value) {
+    static String lower(String value) {
         return value == null ? null : value.toLowerCase(Locale.ROOT);
     }
 }
