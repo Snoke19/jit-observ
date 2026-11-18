@@ -1,4 +1,4 @@
-package com.observe.domain.analysis.report;
+package com.observe.domain.analysis.report.method;
 
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;

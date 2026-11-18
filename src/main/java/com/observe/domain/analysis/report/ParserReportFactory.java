@@ -4,6 +4,7 @@ import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.parser.ParseCollector;
 import com.observe.domain.analysis.parser.configuration.SessionParserConfigurer;
 import com.observe.domain.analysis.report.info.ParserInfoExtractor;
+import com.observe.domain.analysis.report.method.CompiledMethodsExtractor;
 import lombok.Builder;
 
 @Builder
@@ -18,8 +19,8 @@ public final class ParserReportFactory {
 
     public AnalysisReport analysisReport() {
         return new AnalysisReport(
-            parserInfoExtractor.buildParserInfo(logFile, configuredLocations, collected),
-            compiledMethodsExtractor.buildCompiledMethods()
+            parserInfoExtractor == null ? null : parserInfoExtractor.buildParserInfo(logFile, configuredLocations, collected),
+            compiledMethodsExtractor == null ? null : compiledMethodsExtractor.buildCompiledMethods()
         );
     }
 }

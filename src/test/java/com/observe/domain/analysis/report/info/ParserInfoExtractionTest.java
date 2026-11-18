@@ -11,7 +11,6 @@ import com.observe.domain.analysis.parser.ParseCollector;
 import com.observe.domain.analysis.parser.ParserFactory;
 import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
 import com.observe.domain.analysis.parser.configuration.SessionParserConfigurer;
-import com.observe.domain.analysis.report.CompiledMethodsExtractor;
 import com.observe.domain.analysis.report.ParserReportFactory;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
@@ -104,7 +103,6 @@ class ParserInfoExtractionTest {
 
         return ParserReportFactory.builder()
             .parserInfoExtractor(new ParserInfoExtractor(parser, LogFormat.HOTSPOT))
-            .compiledMethodsExtractor(new CompiledMethodsExtractor(parser))
             .logFile("hotspot.log")
             .collected(collected)
             .configuredLocations(configuredLocations)
