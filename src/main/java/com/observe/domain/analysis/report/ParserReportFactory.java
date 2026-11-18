@@ -3,10 +3,11 @@ package com.observe.domain.analysis.report;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.parser.ParseCollector;
 import com.observe.domain.analysis.parser.configuration.SessionParserConfigurer;
+import com.observe.domain.analysis.report.info.ParserInfoExtractor;
 import lombok.Builder;
 
 @Builder
-public final class AnalysisReportFactory {
+public final class ParserReportFactory {
 
     private final ParserInfoExtractor parserInfoExtractor;
     private final CompiledMethodsExtractor compiledMethodsExtractor;

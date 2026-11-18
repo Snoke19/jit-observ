@@ -670,7 +670,7 @@ src/main/java/com/observe/
 │   ├── analysis/
 │   │   ├── model/          Parsed report/domain models (AnalysisReport, ParserInfo)
 │   │   ├── parser/         Log-format selection, parse listeners, configuration loading
-│   │   └── report/         Report construction (AnalysisReportFactory, ParserInfoExtractor)
+│   │   └── report/         Report construction (ParserReportFactory, info/ParserInfoExtractor)
 │   │
 │   ├── session/            SessionController, SessionService
 │   │   ├── dto/            HTTP session response DTOs

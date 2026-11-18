@@ -8,9 +8,9 @@ import com.observe.domain.analysis.parser.ParseCollector;
 import com.observe.domain.analysis.parser.ParserFactory;
 import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
 import com.observe.domain.analysis.parser.configuration.SessionParserConfigurer;
-import com.observe.domain.analysis.report.AnalysisReportFactory;
 import com.observe.domain.analysis.report.CompiledMethodsExtractor;
-import com.observe.domain.analysis.report.ParserInfoExtractor;
+import com.observe.domain.analysis.report.ParserReportFactory;
+import com.observe.domain.analysis.report.info.ParserInfoExtractor;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import lombok.extern.slf4j.Slf4j;
@@ -82,7 +82,7 @@ public final class SessionAnalysis {
 
             parser.processLogFile(input.toFile(), collected);
 
-            AnalysisReportFactory factory = AnalysisReportFactory.builder()
+            ParserReportFactory factory = ParserReportFactory.builder()
                 .parserInfoExtractor(new ParserInfoExtractor(parser, format))
                 .compiledMethodsExtractor(new CompiledMethodsExtractor(parser))
                 .logFile(name)

@@ -1,4 +1,4 @@
-package com.observe.domain.analysis.report;
+package com.observe.domain.analysis.report.info;
 
 import com.chrisnewland.jitwatch.model.MetaClass;
 import com.chrisnewland.jitwatch.model.MetaPackage;
@@ -11,6 +11,8 @@ import com.observe.domain.analysis.parser.ParseCollector;
 import com.observe.domain.analysis.parser.ParserFactory;
 import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
 import com.observe.domain.analysis.parser.configuration.SessionParserConfigurer;
+import com.observe.domain.analysis.report.CompiledMethodsExtractor;
+import com.observe.domain.analysis.report.ParserReportFactory;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +28,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -98,7 +102,7 @@ class ParserInfoExtractionTest {
             throw new SessionParseException("JITWatch failed to process the log", e);
         }
 
-        return AnalysisReportFactory.builder()
+        return ParserReportFactory.builder()
             .parserInfoExtractor(new ParserInfoExtractor(parser, LogFormat.HOTSPOT))
             .compiledMethodsExtractor(new CompiledMethodsExtractor(parser))
             .logFile("hotspot.log")
@@ -133,6 +137,19 @@ class ParserInfoExtractionTest {
                 <hotspot_log_done method_count='0' stamps='0.10'/>
                 </hotspot_log>
                 """);
+        }
+
+        @Test
+        @DisplayName("PARSER_VERSION matches the jitwatch dependency version declared in pom.xml")
+        void test_parser_version_matches_the_jitwatch_dependency_version() throws IOException {
+            String pom = Files.readString(Path.of("pom.xml"));
+
+            Matcher matcher = Pattern.compile("<jitwatch\\.version>([^<]+)</jitwatch\\.version>").matcher(pom);
+            assertThat(matcher.find()).as("a <jitwatch.version> property in pom.xml").isTrue();
+
+            assertThat(ParserInfoExtractor.PARSER_VERSION)
+                .as("ParserInfoExtractor.PARSER_VERSION must match the jitwatch.version property in pom.xml")
+                .isEqualTo(matcher.group(1).trim());
         }
 
         @Test

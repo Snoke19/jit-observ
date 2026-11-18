@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<hotspot_log version='160 1' process='35292' time_ms='1794175368794'>
+<vm_version>
+<name>
+OpenJDK 64-Bit Server VM
+</name>
+<release>
+17.0.21+11-LTS
+</release>
+<info>
+OpenJDK 64-Bit Server VM (17.0.21+11-LTS) for windows-amd64 JRE (17.0.21+11-LTS), built on Oct 25 2026 02:55:49 by &quot;Administrator&quot; with MS VC++ 17.14 (VS2022)
+</info>
+</vm_version>
+<vm_arguments>
+<args>
+-XX:+UnlockDiagnosticVMOptions -XX:+LogCompilation -XX:+PrintAssembly -Xshare:off -XX:LogFile=C:\Users\Asus\IdeaProjects\test-test\hotspot_Xshare.log -Dfile.encoding=UTF-8 </args>
+<command>
+com.observe.demo.Test
+</command>
+<launcher>
+SUN_STANDARD
+</launcher>
+<properties>
+java.vm.specification.name=Java Virtual Machine Specification
+java.vm.version=17.0.21+11-LTS
+java.vm.name=OpenJDK 64-Bit Server VM
+jdk.debug=release
+java.home=C:\Users\Asus\.jdks\corretto-17.0.21
+java.class.path=C:\Users\Asus\IdeaProjects\test-test\target\classes;C:\Users\Asus\.m2\repository\org\liquibase\liquibase-core\5.0.4\liquibase-core-5.0.4.jar;C:\Users\Asus\IdeaProjects\test-test\lib\jitwatch-ui-1.7.0-shaded-win-x64.jar
+jdk.boot.class.path.append=
+java.vm.info=mixed mode, sharing
+java.vm.specification.vendor=Oracle Corporation
+java.vm.specification.version=17
+java.vm.vendor=Amazon.com Inc.
+file.encoding=UTF-8
+sun.java.command=com.observe.demo.Test
+sun.java.launcher=SUN_STANDARD
+</properties>
+</vm_arguments>
+</hotspot_log>
