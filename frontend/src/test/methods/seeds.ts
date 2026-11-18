@@ -1,80 +1,46 @@
-import type {CompilationEntry, CompiledMethod} from '@/lib/api/types.ts';
+import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api/types.ts';
 
 let nextCompileId = 1;
 
-/** Minimal compilation entry with backend-computed convenience fields. */
-export function seedEntry(overrides: Partial<CompilationEntry> = {}): CompilationEntry {
+export function seedMethod(overrides: Partial<CompiledMethod> = {}): CompiledMethod {
     const compileId = String(nextCompileId++);
     return {
-        compileId,
-        compiler: 'c2',
-        compileKind: 'normal',
-        level: 4,
-        osrBci: null,
+        methodName: 'run',
+        signature: 'com.demo.Test',
+        lastCompiler: 'C2',
+        lastCompilationKind: 'NORMAL',
+        lastLevel: 'LEVEL_4',
+        lastCompilationStatus: 'EMITTED',
+        lastCompileId: compileId,
+        lastFailureReason: null,
+        iicount: 1000,
         nativeSize: 1024,
-        codeSize: 2048,
-        bytecodeSize: 100,
-        queuedSeconds: 1,
-        startSeconds: 1.5,
-        emitSeconds: 2,
-        durationSeconds: 0.5,
-        emitted: true,
-        finished: true,
-        success: true,
-        hotCount: null,
-        count: null,
-        backedgeCount: null,
-        iicount: null,
-        compilerThread: null,
-        inline: {
-            inlined: 0,
-            failed: 0,
-            calls: 0,
-            maxParseDepth: 0,
-            firstFailureReason: null,
-            decisions: 0,
-            display: '0/0',
-            empty: true
-        },
-        lifecycle: {
-            invalidationCount: 0,
-            invalidatedSeconds: null,
-            deoptReasons: [],
-            trapReasons: [],
-            lastTrapSeconds: null,
-            untimedDeoptCount: 0,
-            invalidatedAtLine: null,
-            empty: true
-        },
-        failed: false,
-        osr: false,
-        c2n: false,
-        unfinished: false,
+        totalCompiles: 1,
+        compilerCounts: {C2: 1},
+        queuedSeconds: 1.0,
+        compileStartSeconds: 1.5,
+        methodEmitSeconds: 2.0,
         ...overrides,
     };
 }
 
-export function seedMethod(compilations: CompilationEntry[], overrides: Omit<Partial<CompiledMethod>, 'constructor'> = {}): CompiledMethod {
-    const emittedCount = compilations.filter((entry) => entry.emitted).length;
-    const emitSeconds = compilations.map((entry) => entry.emitSeconds).filter((value): value is number => value !== null);
+export function seedReport(
+    methods: CompiledMethod[] = [],
+    overrides: Partial<CompiledMethodsReport> = {},
+): CompiledMethodsReport {
     return {
-        memberSignature: 'com.demo.Test.run',
-        classSignature: 'com.demo.Test',
-        memberName: 'run',
-        returnTypeName: 'int',
-        paramTypeNames: ['long'],
-        constructor: false,
-        compiled: emittedCount > 0,
-        hasClassBytecode: true,
-        missingClassDefinition: false,
-        compilations,
-        compilationCount: compilations.length,
-        emittedCount,
-        unknownNativeSizeCount: compilations.filter((entry) => entry.nativeSize === null).length,
-        nativeBytesKnown: compilations.reduce((sum, entry) => sum + (entry.nativeSize ?? 0), 0),
-        firstEmitSeconds: emitSeconds.length > 0 ? Math.min(...emitSeconds) : null,
-        lastEmitSeconds: emitSeconds.length > 0 ? Math.max(...emitSeconds) : null,
-        emitted: emittedCount > 0,
+        compiledMemberCount: methods.length,
+        compilationCount: methods.reduce((sum, m) => sum + m.totalCompiles, 0),
+        emittedCount: methods.filter((m) => m.lastCompilationStatus === 'EMITTED').length,
+        failedCount: methods.filter((m) => m.lastCompilationStatus === 'FAILED').length,
+        c1Count: methods.reduce((sum, m) => sum + (m.compilerCounts.C1 ?? 0), 0),
+        c2Count: methods.reduce((sum, m) => sum + (m.compilerCounts.C2 ?? 0), 0),
+        c2nCount: methods.reduce((sum, m) => sum + (m.compilerCounts.C2N ?? 0), 0),
+        osrCount: methods.filter((m) => m.lastCompilationKind === 'OSR').length,
+        unfinishedCount: 0,
+        nativeBytesKnown: methods.reduce((sum, m) => sum + (m.nativeSize ?? 0), 0),
+        unknownNativeSizeCount: methods.filter((m) => m.nativeSize === null).length,
+        methods,
         ...overrides,
     };
 }

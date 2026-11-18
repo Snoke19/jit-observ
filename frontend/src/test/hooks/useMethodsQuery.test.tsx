@@ -1,70 +1,64 @@
 import {act, renderHook} from '@testing-library/react';
 import {describe, expect, it} from 'vitest';
 import {useMethodsQuery} from '@/features/workbench/methods/hooks/useMethodsQuery.ts';
-import {type CompilerKey, type MethodSummary, summarizeMethod,} from '@/features/workbench/methods/method-summary.ts';
-import {seedEntry, seedMethod} from '@/test/methods/seeds.ts';
+import {type CompilerKey, type MethodSummary, summarizeMethod} from '@/features/workbench/methods/method-summary.ts';
+import {seedMethod} from '@/test/methods/seeds.ts';
+import type {Compiler} from '@/lib/api/types.ts';
 
-function summary(memberName: string, lastCompiler: CompilerKey, hasOsr = false): MethodSummary {
-    return summarizeMethod(seedMethod([
-        seedEntry({
-            compiler: lastCompiler === 'c1' || lastCompiler === 'c2' ? lastCompiler : null,
-            c2n: lastCompiler === 'c2n',
-            osr: hasOsr,
-            compileKind: hasOsr ? 'osr' : 'normal',
-        }),
-    ], {memberName}))!;
+function summary(methodName: string, lastCompiler: CompilerKey, hasOsr = false): MethodSummary {
+    const compiler = lastCompiler.toUpperCase() as Compiler;
+    return summarizeMethod(seedMethod({
+        methodName,
+        lastCompiler: compiler,
+        lastCompilationKind: hasOsr ? 'OSR' : 'NORMAL',
+    }));
 }
 
 describe('useMethodsQuery', () => {
     it('sorts by the last compilation state c1 -> c2 -> c2n -> unknown', () => {
         const {result} = renderHook(() => useMethodsQuery([
-            summary('unknown', 'unknown'),
-            summary('c2', 'c2'),
-            summary('c1', 'c1'),
-            summary('c2n', 'c2n'),
+            summary('unknown', 'UNKNOWN'),
+            summary('c2', 'C2'),
+            summary('c1', 'C1'),
+            summary('c2n', 'C2N'),
         ]));
 
-        act(() => result.current.toggleSort('compilation'));
+        act(() => result.current.toggleSort('compiler'));
 
-        expect(result.current.visibleSummaries.map((item) => item.method.memberName))
+        expect(result.current.visibleSummaries.map((item) => item.method.methodName))
             .toEqual(['c1', 'c2', 'c2n', 'unknown']);
     });
 
     it('filters on the same last compilation state the table shows', () => {
         const {result} = renderHook(() => useMethodsQuery([
-            summary('a', 'c1'),
-            summary('b', 'c2'),
+            summary('a', 'C1'),
+            summary('b', 'C2'),
         ]));
 
         act(() => result.current.setCompiler('c2'));
 
-        expect(result.current.visibleSummaries.map((item) => item.method.memberName)).toEqual(['b']);
+        expect(result.current.visibleSummaries.map((item) => item.method.methodName)).toEqual(['b']);
     });
 
     it('narrows to methods with an on-stack replacement when OSR is the selected compiler', () => {
         const {result} = renderHook(() => useMethodsQuery([
-            summary('plain', 'c2'),
-            summary('osr', 'c2', true),
+            summary('plain', 'C2'),
+            summary('osr', 'C2', true),
         ]));
 
         act(() => result.current.setCompiler('osr'));
 
-        expect(result.current.visibleSummaries.map((item) => item.method.memberName)).toEqual(['osr']);
+        expect(result.current.visibleSummaries.map((item) => item.method.methodName)).toEqual(['osr']);
     });
 
     it('leaves methods with a real compilation out of the C2N filter', () => {
-        const compiledThenStub = summarizeMethod(seedMethod([
-            seedEntry({compiler: 'c1'}),
-            seedEntry({compiler: 'c1', compileKind: 'c2n', c2n: true, queuedSeconds: 9}),
-        ], {memberName: 'compiled'}))!;
-        const stubOnly = summarizeMethod(seedMethod([
-            seedEntry({compiler: 'c1', compileKind: 'c2n', c2n: true}),
-        ], {memberName: 'stub'}))!;
+        const compiled = summary('compiled', 'C1');
+        const stubOnly = summary('stub', 'C2N');
 
-        const {result} = renderHook(() => useMethodsQuery([compiledThenStub, stubOnly]));
+        const {result} = renderHook(() => useMethodsQuery([compiled, stubOnly]));
 
         act(() => result.current.setCompiler('c2n'));
 
-        expect(result.current.visibleSummaries.map((item) => item.method.memberName)).toEqual(['stub']);
+        expect(result.current.visibleSummaries.map((item) => item.method.methodName)).toEqual(['stub']);
     });
 });

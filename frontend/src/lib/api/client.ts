@@ -309,70 +309,33 @@ export function isSessionParseInfo(value: unknown): value is SessionParseInfo {
 }
 
 /**
- * Lifecycle events consumed by method-summary's status derivation: the
- * invalidation counter and the deopt-reason list it reads `.length` on.
- * trapReasons and the timing fields are not read by the frontend and stay
- * trusted to the TypeScript types.
- */
-function isLifecycleViewStructure(value: unknown): boolean {
-    return (
-        isRecord(value) &&
-        hasNumber(value, 'invalidationCount') &&
-        hasStringArray(value, 'deoptReasons')
-    );
-}
-
-/**
- * One compilation attempt as consumed by method-summary / MethodsTable:
- * the flags that derive compiler and status, the timestamps that pick the
- * latest attempt/emission, and the nullable fields rendered as "Unknown"/"—".
- * Attempt bookkeeping fields not read by the frontend stay trusted.
- */
-function isCompilationEntryStructure(value: unknown): boolean {
-    return (
-        isRecord(value) &&
-        hasString(value, 'compileId') &&
-        hasStringOrNull(value, 'compiler') &&
-        hasNumberOrNull(value, 'level') &&
-        hasNumberOrNull(value, 'queuedSeconds') &&
-        hasNumberOrNull(value, 'startSeconds') &&
-        hasNumberOrNull(value, 'emitSeconds') &&
-        hasNumberOrNull(value, 'nativeSize') &&
-        hasBoolean(value, 'emitted') &&
-        hasBoolean(value, 'failed') &&
-        hasBoolean(value, 'unfinished') &&
-        hasBoolean(value, 'osr') &&
-        hasBoolean(value, 'c2n') &&
-        isLifecycleViewStructure(value.lifecycle)
-    );
-}
-
-/**
- * One method as consumed by method-summary / MethodsTable / signatures:
- * identity fields rendered and keyed, the counters shown per row, and the
- * compilations list driving the whole summary derivation.
+ * One method reduced to its last compilation: identity fields, compiler/level/kind/status,
+ * metrics, and timestamps per the OpenAPI schema.
  */
 function isCompiledMethodStructure(value: unknown): boolean {
     return (
         isRecord(value) &&
-        hasString(value, 'memberSignature') &&
-        hasString(value, 'memberName') &&
-        hasStringOrNull(value, 'classSignature') &&
-        (value.paramTypeNames === null || hasStringArray(value, 'paramTypeNames')) &&
-        hasBoolean(value, 'constructor') &&
-        hasNumber(value, 'compilationCount') &&
-        hasNumber(value, 'emittedCount') &&
-        hasNumberOrNull(value, 'lastEmitSeconds') &&
-        Array.isArray(value.compilations) &&
-        value.compilations.every(isCompilationEntryStructure)
+        hasString(value, 'methodName') &&
+        hasStringOrNull(value, 'signature') &&
+        hasString(value, 'lastCompiler') &&
+        hasString(value, 'lastCompilationKind') &&
+        (value.lastLevel === null || typeof value.lastLevel === 'string') &&
+        hasString(value, 'lastCompilationStatus') &&
+        hasStringOrNull(value, 'lastCompileId') &&
+        hasStringOrNull(value, 'lastFailureReason') &&
+        hasNumberOrNull(value, 'iicount') &&
+        hasNumberOrNull(value, 'nativeSize') &&
+        hasNumber(value, 'totalCompiles') &&
+        isRecord(value.compilerCounts) &&
+        hasNumberOrNull(value, 'queuedSeconds') &&
+        hasNumberOrNull(value, 'compileStartSeconds') &&
+        hasNumberOrNull(value, 'methodEmitSeconds')
     );
 }
 
 /**
- * Methods report structure actually consumed by the frontend: the counters
- * MethodsStats renders, the warnings list MethodsSection maps over, and every
- * method with its compilation entries. Report bookkeeping the UI never reads
- * (modelClassCount, memberCount, lifecycleSummary, summary, …) stays trusted.
+ * Methods report structure per OpenAPI: the counters MethodsStats renders
+ * and every method with its compilation state.
  */
 export function isCompiledMethodsReport(value: unknown): value is CompiledMethodsReport {
     return (
@@ -388,7 +351,6 @@ export function isCompiledMethodsReport(value: unknown): value is CompiledMethod
         hasNumber(value, 'osrCount') &&
         hasNumber(value, 'nativeBytesKnown') &&
         hasNumber(value, 'unknownNativeSizeCount') &&
-        hasStringArray(value, 'warnings') &&
         Array.isArray(value.methods) &&
         value.methods.every(isCompiledMethodStructure)
     );

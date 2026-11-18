@@ -58,26 +58,16 @@ export type SessionListResponse = {
 };
 
 /**
- * Optional per-request parsing configuration for session creation. Every
- * field means "use the default" when omitted (or blank for strings / empty
- * for arrays): the staged log's directory as project/artifact base, no
- * application class/source locations, JDK sources from the running JVM.
+ * Parsing configuration for session creation: logFormat, projectDirectory, and jdkHome.
+ * All three are required in the multipart request.
  */
 export type SessionUploadConfig = {
-    /** Log format key; unknown keys answer 400, known-but-unregistered (j9, graal) fail with 422. */
-    logFormat?: string;
+    /** Log format key: hotspot, j9, graal. */
+    logFormat: string;
     /** Base directory other relative config paths resolve against. */
-    projectDirectory?: string;
-    /** Directories or JAR/ZIP archives for bytecode resolution. */
-    classLocations?: string[];
-    /** Directories or JAR/ZIP archives for source-code lookup. */
-    sourceLocations?: string[];
-    /** Directory searched for JITWatch class dump directories. */
-    artifactsDirectory?: string;
-    /** Whether to resolve the JDK's src.zip; omission is distinguishable from an explicit false. */
-    includeJdkSources?: boolean;
+    projectDirectory: string;
     /** JDK installation for source resolution; invalid values only warn. */
-    jdkHome?: string;
+    jdkHome: string;
 };
 
 /** parser-info response: the persisted report wrapped with session metadata. */
@@ -165,157 +155,71 @@ export type ParserInfo = {
     parserMessages: string[];
 };
 
+export type Compiler = 'C1' | 'C2' | 'C2N' | 'UNKNOWN';
+
+export type CompilationKind =
+    | 'NORMAL'
+    | 'OSR'
+    | 'C2N'
+    | 'C2I'
+    | 'AOT'
+    | 'AOT_PRELOAD'
+    | 'CONTINUATION_NATIVE'
+    | 'UNKNOWN';
+
+export type CompilationStatus = 'QUEUED' | 'COMPILING' | 'EMITTED' | 'FAILED' | 'UNKNOWN';
+
+export type Level = 'LEVEL_0' | 'LEVEL_1' | 'LEVEL_2' | 'LEVEL_3' | 'LEVEL_4';
+
 /**
- * Methods report from GET …/sessions/{sessionId}/methods: analysis-level
- * compilation statistics plus every method that has at least one compilation
- * record (failed and unfinished attempts included). Counts describe
- * compilations unless the name says otherwise; `compiledMemberCount` counts
- * distinct methods with at least one emitted nmethod.
+ * Compiled-methods analysis of a persisted session report: aggregate
+ * compilation statistics plus every method with at least one compilation record.
  */
 export type CompiledMethodsReport = {
-    /** Classes registered in the parser model (class metadata, not compilations). */
-    modelClassCount: number;
-    rootPackageCount: number;
-    /** Members seen in the model, compiled or not. */
-    memberCount: number;
-    /** Distinct methods with at least one emitted nmethod (≤ methods.length). */
+    /** Distinct methods with at least one emitted nmethod. */
     compiledMemberCount: number;
     /** Compilation attempts recorded for the listed methods. */
     compilationCount: number;
     /** Attempts that produced an nmethod. */
     emittedCount: number;
-    /** Attempts with neither an nmethod nor a completion record. */
-    unfinishedCount: number;
     /** Attempts whose completion record says success=false. */
     failedCount: number;
     c1Count: number;
     c2Count: number;
-    /** Runtime stub compilations (compile_kind=c2n); compiler stays null there. */
+    /** Runtime stub compilations (compile_kind=c2n). */
     c2nCount: number;
     /** On-stack-replacement attempts (compile_kind=osr). */
     osrCount: number;
+    /** Attempts with neither an nmethod nor a completion record. */
+    unfinishedCount: number;
     /** Sum of known native sizes; unknown sizes are excluded, not zeroed. */
     nativeBytesKnown: number;
     /** Compilations without an nmsize record (truncated log or c2n stub). */
     unknownNativeSizeCount: number;
-    nmethodTagsInLog: number;
-    /** nmethod tags that did not land on a model method (class did not resolve). */
-    droppedCompilations: number;
-    codeCacheCompilationEvents: number;
-    /** One-line lifecycle tag census; same information as the counters below. */
-    lifecycleSummary: string;
     methods: CompiledMethod[];
-    /** Data-quality notes produced while building the report. */
-    warnings: string[];
-    /** Backend-formatted one-line summary of the counters (display convenience). */
-    summary: string;
-};
-
-/** A single method with all of its compilation records. */
-export type CompiledMethod = {
-    /** Fully qualified member name without parameter/return types. */
-    memberSignature: string;
-    /** Fully qualified declaring class; null for metadata-only members. */
-    classSignature: string | null;
-    memberName: string;
-    returnTypeName: string | null;
-    paramTypeNames: string[] | null;
-    constructor: boolean;
-    /** JITWatch marked the member as compiled (has an nmethod in the model). */
-    compiled: boolean;
-    hasClassBytecode: boolean;
-    missingClassDefinition: boolean;
-    compilations: CompilationEntry[];
-    compilationCount: number;
-    /** Emissions (nmethod installs) among the attempts. */
-    emittedCount: number;
-    unknownNativeSizeCount: number;
-    nativeBytesKnown: number;
-    /** Log-relative timestamps (JVM uptime seconds) of the first/latest emission. */
-    firstEmitSeconds: number | null;
-    lastEmitSeconds: number | null;
-    /** Backend-computed: emittedCount > 0. */
-    emitted: boolean;
-};
-
-/** One compilation attempt for a method, with its inlining and lifecycle views. */
-export type CompilationEntry = {
-    compileId: string;
-    /** 'c1' | 'c2' | null — null for failed attempts and c2n stubs. */
-    compiler: string | null;
-    /** 'normal' | 'osr' | 'c2n'. */
-    compileKind: string;
-    /** HotSpot tier (0–4); null when the log carries none. */
-    level: number | null;
-    /** Bytecode index of the OSR entry point; null for non-OSR attempts. */
-    osrBci: number | null;
-    /** Native size from the completion record (@nmsize); null = unknown, never zero-filled. */
-    nativeSize: number | null;
-    /** Code size attribute of the nmethod tag; null when absent. */
-    codeSize: number | null;
-    bytecodeSize: number | null;
-    /** Log-relative timestamps (JVM uptime seconds); null when the tag is absent. */
-    queuedSeconds: number | null;
-    startSeconds: number | null;
-    emitSeconds: number | null;
-    /** emitSeconds − startSeconds; null when either is missing. */
-    durationSeconds: number | null;
-    /** An nmethod was installed for this attempt. */
-    emitted: boolean;
-    /** A completion record (<task_done>) exists. */
-    finished: boolean;
-    /** Success flag of the completion record; null when no record exists. */
-    success: boolean | null;
-    hotCount: number | null;
-    count: number | null;
-    backedgeCount: number | null;
-    iicount: number | null;
-    compilerThread: string | null;
-    inline: InlineSummary;
-    lifecycle: LifecycleView;
-    /** Backend-computed: success === false. */
-    failed: boolean;
-    /** Backend-computed: compileKind === 'osr'. */
-    osr: boolean;
-    /** Backend-computed: compileKind === 'c2n'. */
-    c2n: boolean;
-    /** Backend-computed: no nmethod and no completion record. */
-    unfinished: boolean;
-};
-
-/** Inlining decisions recorded inside the attempt's parse tree. */
-export type InlineSummary = {
-    inlined: number;
-    failed: number;
-    calls: number;
-    maxParseDepth: number;
-    firstFailureReason: string | null;
-    /** Backend-computed: inlined + failed. */
-    decisions: number;
-    /** Backend-computed display ratio "inlined/decisions". */
-    display: string;
-    /** Backend-computed: no inlining data at all. */
-    empty: boolean;
 };
 
 /**
- * Lifecycle events observed for this attempt's compile id: invalidations
- * (make_not_entrant), deoptimizations and uncommon traps. Absence of events
- * does not prove the code is still active — the log may simply end first.
+ * One method reduced to its last compilation (the last entry in log order).
  */
-export type LifecycleView = {
-    invalidationCount: number;
-    /** Timestamp of the first invalidation; null when untimed or none. */
-    invalidatedSeconds: number | null;
-    deoptReasons: string[];
-    trapReasons: string[];
-    lastTrapSeconds: number | null;
-    /** Deoptimizations without a @stamp; ordered by file position. */
-    untimedDeoptCount: number;
-    /** Log line of the first invalidation; null when none. */
-    invalidatedAtLine: number | null;
-    /** Backend-computed: no lifecycle events at all. */
-    empty: boolean;
+export type CompiledMethod = {
+    /** Member name (no class, parameter or return types). */
+    methodName: string;
+    /** Declaring class fully-qualified name; null for metadata-only members. */
+    signature: string | null;
+    lastCompiler: Compiler;
+    lastCompilationKind: CompilationKind;
+    lastLevel: Level | null;
+    lastCompilationStatus: CompilationStatus;
+    lastCompileId: string | null;
+    lastFailureReason: string | null;
+    iicount: number | null;
+    nativeSize: number | null;
+    totalCompiles: number;
+    compilerCounts: Partial<Record<Compiler, number>>;
+    queuedSeconds: number | null;
+    compileStartSeconds: number | null;
+    methodEmitSeconds: number | null;
 };
 
 export type HealthStatus = 'UP' | 'DOWN';

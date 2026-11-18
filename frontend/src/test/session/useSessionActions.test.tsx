@@ -2,7 +2,7 @@ import type {ReactNode} from 'react';
 import {act, cleanup, renderHook} from '@testing-library/react';
 import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {Session} from '@/lib/api/types.ts';
+import type {Session, SessionUploadConfig} from '@/lib/api/types.ts';
 import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.ts';
 
 const {toastAddMock} = vi.hoisted(() => ({
@@ -87,13 +87,19 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
+const defaultConfig: SessionUploadConfig = {
+    logFormat: 'hotspot',
+    projectDirectory: '.',
+    jdkHome: '/usr/lib/jvm/corretto-17',
+};
+
 describe('useSessionActions — create-and-upload flow', () => {
     it('submits one multipart POST and revalidates the loaders', async () => {
         fetchMock.mockResolvedValue(jsonResponse(createdSession(), 201));
         const {result} = await setup();
 
         await act(async () => {
-            await result.current.createSession({name: 'run', file, config: {}});
+            await result.current.createSession({name: 'run', file, config: defaultConfig});
         });
 
         // Exactly one request: the combined create-and-upload POST.
@@ -108,10 +114,9 @@ describe('useSessionActions — create-and-upload flow', () => {
         expect(form.get('name')).toBe('run');
         const logPart = form.get('log') as File;
         expect(logPart.name).toBe('run.log');
-        // An empty config adds no parts beyond name and log.
-        expect(form.has('projectDirectory')).toBe(false);
-        expect(form.has('classLocations')).toBe(false);
-        expect(form.has('includeJdkSources')).toBe(false);
+        expect(form.get('logFormat')).toBe('hotspot');
+        expect(form.get('projectDirectory')).toBe('.');
+        expect(form.get('jdkHome')).toBe('/usr/lib/jvm/corretto-17');
 
         // No optimistic update: the list is refreshed by revalidating.
         expect(loaderRuns).toBe(2);
@@ -128,7 +133,7 @@ describe('useSessionActions — create-and-upload flow', () => {
         const {result} = await setup();
 
         await act(async () => {
-            await result.current.createSession({name: '', file, config: {}});
+            await result.current.createSession({name: '', file, config: defaultConfig});
         });
 
         const form = fetchMock.mock.calls[0][1].body as FormData;
@@ -151,37 +156,17 @@ describe('useSessionActions — create-and-upload flow', () => {
                 name: 'run',
                 file,
                 config: {
+                    logFormat: 'j9',
                     projectDirectory: '  /data/project  ',
-                    classLocations: ['/data/classes', '   ', 'lib/app.jar'],
-                    sourceLocations: [],
-                    artifactsDirectory: '   ',
-                    includeJdkSources: false,
-                    jdkHome: '/usr/jdk',
+                    jdkHome: '  /usr/jdk  ',
                 },
             });
         });
 
         const form = fetchMock.mock.calls[0][1].body as FormData;
+        expect(form.get('logFormat')).toBe('j9');
         expect(form.get('projectDirectory')).toBe('/data/project');
-        // List entries are trimmed and sent as repeated fields; blanks are dropped.
-        expect(form.getAll('classLocations')).toEqual(['/data/classes', 'lib/app.jar']);
-        // Empty lists and blank scalars mean "use the defaults" and are omitted.
-        expect(form.has('sourceLocations')).toBe(false);
-        expect(form.has('artifactsDirectory')).toBe(false);
-        expect(form.get('includeJdkSources')).toBe('false');
         expect(form.get('jdkHome')).toBe('/usr/jdk');
-    });
-
-    it('sends includeJdkSources as the literal string true when enabled', async () => {
-        fetchMock.mockResolvedValue(jsonResponse(createdSession(), 201));
-        const {result} = await setup();
-
-        await act(async () => {
-            await result.current.createSession({name: 'run', file, config: {includeJdkSources: true}});
-        });
-
-        const form = fetchMock.mock.calls[0][1].body as FormData;
-        expect(form.get('includeJdkSources')).toBe('true');
     });
 
     it('422 INVALID_LOG failure: revalidates to pick up the FAILED row and rethrows for the dialog', async () => {
@@ -191,7 +176,7 @@ describe('useSessionActions — create-and-upload flow', () => {
         const {result} = await setup();
 
         await act(async () => {
-            await expect(result.current.createSession({name: 'run', file, config: {}}))
+            await expect(result.current.createSession({name: 'run', file, config: defaultConfig}))
                 .rejects.toMatchObject({code: 'INVALID_LOG', status: 422});
         });
 
@@ -212,7 +197,7 @@ describe('useSessionActions — create-and-upload flow', () => {
         const {result} = await setup();
 
         await act(async () => {
-            const pending = result.current.createSession({name: 'run', file, config: {}});
+            const pending = result.current.createSession({name: 'run', file, config: defaultConfig});
             rejectRequest(new Error('nope'));
             await expect(pending).rejects.toThrow('nope');
         });

@@ -563,36 +563,23 @@ describe('per-endpoint validators', () => {
     });
 
     describe('isCompiledMethodsReport', () => {
-        function seedCompilation(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-            return {
-                compileId: '1',
-                compiler: 'c2',
-                level: 4,
-                queuedSeconds: 1,
-                startSeconds: 1.5,
-                emitSeconds: 2,
-                nativeSize: 1024,
-                emitted: true,
-                failed: false,
-                unfinished: false,
-                osr: false,
-                c2n: false,
-                lifecycle: {invalidationCount: 0, deoptReasons: []},
-                ...overrides,
-            };
-        }
-
         function seedMethod(overrides: Record<string, unknown> = {}): Record<string, unknown> {
             return {
-                memberSignature: 'com.demo.Test.run',
-                memberName: 'run',
-                classSignature: 'com.demo.Test',
-                paramTypeNames: ['long'],
-                constructor: false,
-                compilationCount: 1,
-                emittedCount: 1,
-                lastEmitSeconds: 2,
-                compilations: [seedCompilation()],
+                methodName: 'run',
+                signature: 'com.demo.Test',
+                lastCompiler: 'C2',
+                lastCompilationKind: 'NORMAL',
+                lastLevel: 'LEVEL_4',
+                lastCompilationStatus: 'EMITTED',
+                lastCompileId: '1',
+                lastFailureReason: null,
+                iicount: 1000,
+                nativeSize: 1024,
+                totalCompiles: 1,
+                compilerCounts: {C2: 1},
+                queuedSeconds: 1,
+                compileStartSeconds: 1.5,
+                methodEmitSeconds: 2,
                 ...overrides,
             };
         }
@@ -610,13 +597,12 @@ describe('per-endpoint validators', () => {
                 osrCount: 0,
                 nativeBytesKnown: 1024,
                 unknownNativeSizeCount: 0,
-                warnings: [],
                 methods: [seedMethod()],
                 ...overrides,
             };
         }
 
-        it('accepts a complete report with method and compilation structures', () => {
+        it('accepts a complete report with method structures', () => {
             expect(isCompiledMethodsReport(seedReport())).toBe(true);
         });
 
@@ -642,91 +628,33 @@ describe('per-endpoint validators', () => {
             expect(isCompiledMethodsReport(seedReport({c2Count: null}))).toBe(false);
         });
 
-        it('rejects a report without the warnings list', () => {
-            const broken = seedReport() as Record<string, unknown>;
-            delete broken.warnings;
-            expect(isCompiledMethodsReport(broken)).toBe(false);
-            expect(isCompiledMethodsReport(seedReport({warnings: 'none'}))).toBe(false);
-        });
-
-        it('rejects a method missing consumed identity or counter fields', () => {
+        it('rejects a method missing consumed fields', () => {
             const noName = seedMethod() as Record<string, unknown>;
-            delete noName.memberName;
+            delete noName.methodName;
             expect(isCompiledMethodsReport(seedReport({methods: [noName]}))).toBe(false);
 
-            const noCount = seedMethod() as Record<string, unknown>;
-            delete noCount.compilationCount;
-            expect(isCompiledMethodsReport(seedReport({methods: [noCount]}))).toBe(false);
+            const noCompiler = seedMethod() as Record<string, unknown>;
+            delete noCompiler.lastCompiler;
+            expect(isCompiledMethodsReport(seedReport({methods: [noCompiler]}))).toBe(false);
         });
 
-        it('rejects a method with wrong types for identity fields', () => {
-            expect(isCompiledMethodsReport(seedReport({methods: [seedMethod({memberName: 5})]}))).toBe(false);
-            expect(isCompiledMethodsReport(seedReport({methods: [seedMethod({classSignature: 9})]}))).toBe(false);
+        it('rejects a method with wrong types for fields', () => {
+            expect(isCompiledMethodsReport(seedReport({methods: [seedMethod({methodName: 5})]}))).toBe(false);
+            expect(isCompiledMethodsReport(seedReport({methods: [seedMethod({totalCompiles: 'many'})]}))).toBe(false);
         });
 
         it('accepts nullable method fields with valid null values', () => {
             expect(isCompiledMethodsReport(seedReport({
-                methods: [seedMethod({classSignature: null, paramTypeNames: null, lastEmitSeconds: null})],
-            }))).toBe(true);
-        });
-
-        it('rejects a paramTypeNames list with non-string entries', () => {
-            expect(isCompiledMethodsReport(seedReport({
-                methods: [seedMethod({paramTypeNames: ['long', 7]})],
-            }))).toBe(false);
-        });
-
-        it('rejects a compilation entry missing consumed fields or nested lifecycle', () => {
-            const noId = seedCompilation() as Record<string, unknown>;
-            delete noId.compileId;
-            expect(isCompiledMethodsReport(seedReport({methods: [seedMethod({compilations: [noId]})]}))).toBe(false);
-
-            const noLifecycle = seedCompilation() as Record<string, unknown>;
-            delete noLifecycle.lifecycle;
-            expect(isCompiledMethodsReport(seedReport({methods: [seedMethod({compilations: [noLifecycle]})]})))
-                .toBe(false);
-        });
-
-        it('rejects a compilation entry with wrong types for flags or timestamps', () => {
-            expect(isCompiledMethodsReport(seedReport({
-                methods: [seedMethod({compilations: [seedCompilation({emitted: 'yes'})]})],
-            }))).toBe(false);
-            expect(isCompiledMethodsReport(seedReport({
-                methods: [seedMethod({compilations: [seedCompilation({emitSeconds: 'later'})]})],
-            }))).toBe(false);
-        });
-
-        it('rejects a compilation lifecycle with wrong shape or invalid nested arrays', () => {
-            expect(isCompiledMethodsReport(seedReport({
-                methods: [seedMethod({compilations: [seedCompilation({lifecycle: {invalidationCount: 0}})]})],
-            }))).toBe(false);
-            expect(isCompiledMethodsReport(seedReport({
                 methods: [seedMethod({
-                    compilations: [seedCompilation({
-                        lifecycle: {invalidationCount: 'none', deoptReasons: []},
-                    })]
-                })],
-            }))).toBe(false);
-            expect(isCompiledMethodsReport(seedReport({
-                methods: [seedMethod({
-                    compilations: [seedCompilation({
-                        lifecycle: {invalidationCount: 0, deoptReasons: [1]},
-                    })]
-                })],
-            }))).toBe(false);
-        });
-
-        it('accepts nullable compilation fields with valid null values', () => {
-            expect(isCompiledMethodsReport(seedReport({
-                methods: [seedMethod({
-                    compilations: [seedCompilation({
-                        compiler: null,
-                        level: null,
-                        queuedSeconds: null,
-                        startSeconds: null,
-                        emitSeconds: null,
-                        nativeSize: null,
-                    })]
+                    signature: null,
+                    lastLevel: null,
+                    lastCompileId: null,
+                    lastFailureReason: null,
+                    iicount: null,
+                    nativeSize: null,
+                    queuedSeconds: null,
+                    compileStartSeconds: null,
+                    methodEmitSeconds: null,
                 })],
             }))).toBe(true);
         });

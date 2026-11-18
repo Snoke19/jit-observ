@@ -4,6 +4,7 @@ import {createBrowserRouter, createMemoryRouter, Outlet, RouterProvider, useLoca
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {appRoutes} from '../app/router.tsx';
 import type {
+    CompiledMethod,
     CompiledMethodsReport,
     ParserInfo,
     Session,
@@ -158,93 +159,36 @@ function seedSessionParseInfo(overrides: Partial<SessionParseInfo> = {}): Sessio
 
 /** Minimal methods report for the Compiled Methods section. */
 function seedMethodsReport(): CompiledMethodsReport {
-    const compilation = {
-        compileId: '1',
-        compiler: 'c2',
-        compileKind: 'normal',
-        level: 4,
-        osrBci: null,
-        nativeSize: 1024,
-        codeSize: 2048,
-        bytecodeSize: 100,
-        queuedSeconds: 1,
-        startSeconds: 1.5,
-        emitSeconds: 2,
-        durationSeconds: 0.5,
-        emitted: true,
-        finished: true,
-        success: true,
-        hotCount: null,
-        count: null,
-        backedgeCount: null,
+    const method: CompiledMethod = {
+        methodName: 'run',
+        signature: 'example.Foo',
+        lastCompiler: 'C2',
+        lastCompilationKind: 'NORMAL',
+        lastLevel: 'LEVEL_4',
+        lastCompilationStatus: 'EMITTED',
+        lastCompileId: '1',
+        lastFailureReason: null,
         iicount: null,
-        compilerThread: null,
-        inline: {
-            inlined: 0,
-            failed: 0,
-            calls: 0,
-            maxParseDepth: 0,
-            firstFailureReason: null,
-            decisions: 0,
-            display: '0/0',
-            empty: true
-        },
-        lifecycle: {
-            invalidationCount: 0,
-            invalidatedSeconds: null,
-            deoptReasons: [],
-            trapReasons: [],
-            lastTrapSeconds: null,
-            untimedDeoptCount: 0,
-            invalidatedAtLine: null,
-            empty: true
-        },
-        failed: false,
-        osr: false,
-        c2n: false,
-        unfinished: false,
-    };
-    const method = {
-        memberSignature: 'example.Foo.run',
-        classSignature: 'example.Foo',
-        memberName: 'run',
-        returnTypeName: 'void',
-        paramTypeNames: [],
-        constructor: false,
-        compiled: true,
-        hasClassBytecode: true,
-        missingClassDefinition: false,
-        compilations: [compilation],
-        compilationCount: 1,
-        emittedCount: 1,
-        unknownNativeSizeCount: 0,
-        nativeBytesKnown: 1024,
-        firstEmitSeconds: 2,
-        lastEmitSeconds: 2,
-        emitted: true,
+        nativeSize: 1024,
+        totalCompiles: 1,
+        compilerCounts: {C2: 1},
+        queuedSeconds: 1,
+        compileStartSeconds: 1.5,
+        methodEmitSeconds: 2,
     };
     return {
-        modelClassCount: 1,
-        rootPackageCount: 1,
-        memberCount: 1,
         compiledMemberCount: 1,
         compilationCount: 1,
         emittedCount: 1,
-        unfinishedCount: 0,
         failedCount: 0,
         c1Count: 0,
         c2Count: 1,
         c2nCount: 0,
         osrCount: 0,
+        unfinishedCount: 0,
         nativeBytesKnown: 1024,
         unknownNativeSizeCount: 0,
-        nmethodTagsInLog: 1,
-        droppedCompilations: 0,
-        codeCacheCompilationEvents: 1,
-        lifecycleSummary: '',
         methods: [method],
-        warnings: [],
-        summary: '',
     };
 }
 
@@ -1246,6 +1190,10 @@ describe('routes', () => {
         fireEvent.change(
             document.querySelector('#session-log-file-input') as HTMLInputElement,
             {target: {files: [new File(['x'], 'fresh-run.log')]}},
+        );
+        fireEvent.change(
+            document.querySelector('#session-jdk-home-input') as HTMLInputElement,
+            {target: {value: '/usr/lib/jvm/corretto-17'}},
         );
         fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
 

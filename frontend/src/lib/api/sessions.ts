@@ -10,20 +10,20 @@ export function listSessions(workspaceId: string, signal?: AbortSignal,): Promis
 
 /**
  * Create a session and upload its JIT log in one synchronous multipart
- * request (required `name` text part + `log` file part); parsing completes
- * inside the request, so the returned session is DONE with done=true.
- * Optional parsing configuration rides along as extra form fields (see
- * SessionUploadConfig): blank strings and empty arrays are dropped so the
- * server sees "use the defaults", list entries are sent trimmed as repeated
- * fields, and includeJdkSources is sent as 'true'/'false' only when defined.
- * 400 INVALID_REQUEST for a missing/blank name, malformed multipart body, an
- * over-long/control-character filename, a non-boolean includeJdkSources, or
- * an unknown logFormat key; 404 WORKSPACE_NOT_FOUND; 413 PAYLOAD_TOO_LARGE;
- * 422 INVALID_LOG marks the session FAILED (retrying means creating a new
- * session) — also the outcome of invalid config paths or a known but
- * unregistered logFormat; an invalid jdkHome only warns; 500 STORAGE_ERROR.
+ * request (required `name` text part + `log` file part + required parsing
+ * configuration fields: `logFormat`, `projectDirectory`, `jdkHome`).
+ * Parsing completes inside the request, so the returned session is DONE with done=true.
+ * 400 INVALID_REQUEST for a missing/blank name, missing log part, malformed multipart body,
+ * over-long/control-character filename, or missing/blank/unknown parsing configuration field;
+ * 404 WORKSPACE_NOT_FOUND; 413 PAYLOAD_TOO_LARGE; 422 INVALID_LOG for unparseable logs,
+ * an unreadable projectDirectory, or known-but-unregistered logFormat; an invalid jdkHome
+ * records a warning; 500 STORAGE_ERROR.
  */
-export function createAndUploadSession(workspaceId: string, name: string, log: File | Blob, config?: SessionUploadConfig, filename?: string,): Promise<Session> {
+export function createAndUploadSession(workspaceId: string,
+                                       name: string,
+                                       log: File | Blob,
+                                       config?: Partial<SessionUploadConfig>,
+                                       filename?: string): Promise<Session> {
     const form = new FormData();
     form.append('name', name);
     form.append('log', log, filename ?? (log instanceof File ? log.name : 'log'));
@@ -35,38 +35,17 @@ export function createAndUploadSession(workspaceId: string, name: string, log: F
     );
 }
 
-/** Appends the config fields per the multipart contract; blank/empty means omitted. */
-function appendUploadConfig(form: FormData, config: SessionUploadConfig = {}): void {
-    const scalars: Array<[string, string | undefined]> = [
-        ['logFormat', config.logFormat],
-        ['projectDirectory', config.projectDirectory],
-        ['artifactsDirectory', config.artifactsDirectory],
-        ['jdkHome', config.jdkHome],
-    ];
-
-    for (const [field, value] of scalars) {
-        const trimmed = value?.trim();
-        if (trimmed) {
-            form.append(field, trimmed);
-        }
+/** Appends the required parsing configuration fields (logFormat, projectDirectory, jdkHome). */
+function appendUploadConfig(form: FormData, config?: Partial<SessionUploadConfig>): void {
+    if (!config) return;
+    if (config.logFormat?.trim()) {
+        form.append('logFormat', config.logFormat.trim());
     }
-
-    const lists: Array<[string, string[] | undefined]> = [
-        ['classLocations', config.classLocations],
-        ['sourceLocations', config.sourceLocations],
-    ];
-
-    for (const [field, entries] of lists) {
-        for (const entry of entries ?? []) {
-            const trimmed = entry.trim();
-            if (trimmed) {
-                form.append(field, trimmed);
-            }
-        }
+    if (config.projectDirectory?.trim()) {
+        form.append('projectDirectory', config.projectDirectory.trim());
     }
-
-    if (config.includeJdkSources !== undefined) {
-        form.append('includeJdkSources', String(config.includeJdkSources));
+    if (config.jdkHome?.trim()) {
+        form.append('jdkHome', config.jdkHome.trim());
     }
 }
 
