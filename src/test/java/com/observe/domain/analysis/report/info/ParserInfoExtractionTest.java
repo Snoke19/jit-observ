@@ -121,6 +121,26 @@ class ParserInfoExtractionTest {
         }
     }
 
+    private void compileProbeClass() throws IOException {
+        Path sources = Files.createDirectories(tempDir.resolve("src/main/java/com/observe/probe"));
+        Path classes = Files.createDirectories(tempDir.resolve("target/classes"));
+        Path sourceFile = sources.resolve("ProbeOuter.java");
+        Files.writeString(sourceFile, """
+            package com.observe.probe;
+            public class ProbeOuter {
+                public static class Nested {
+                    public int compiledMethod(int value) {
+                        return value + 1;
+                    }
+                }
+            }
+            """);
+
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertThat(compiler).as("Tests must run on a JDK so they can compile an isolated probe class").isNotNull();
+        assertThat(compiler.run(null, null, null, "-d", classes.toString(), sourceFile.toString())).isZero();
+    }
+
     @Nested
     @DisplayName("a complete, realistic log")
     class CompleteLog {
@@ -226,6 +246,114 @@ class ParserInfoExtractionTest {
                 entry -> assertThat(entry).doesNotContain("hunter2").doesNotContain("letmein"));
             assertThat(info.getParserMessages()).allSatisfy(
                 entry -> assertThat(entry).doesNotContain("hunter2").doesNotContain("letmein"));
+        }
+    }
+
+    @Nested
+    @DisplayName("an ideal log — every ParserInfo field populated")
+    class IdealScenario {
+
+        /**
+         * A complete log of a run that did everything the report can see: JVM version
+         * and arguments in the header, a class-load record, one compiled method with
+         * assembly, and the end-of-log marker. The compiled method names the probe
+         * class, which is compiled into target/classes so JITWatch can resolve it.
+         */
+        private static final String IDEAL_LOG = """
+            <?xml version='1.0' encoding='UTF-8'?>
+            <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+            <vm_version>
+            <name>
+            OpenJDK 64-Bit Server VM
+            </name>
+            <release>
+            21.0.2+13-LTS
+            </release>
+            <info>
+            OpenJDK 64-Bit Server VM (21.0.2+13-LTS) for windows-amd64 JRE (21.0.2+13-LTS), built on 2026-01-20T00:00:00Z
+            </info>
+            </vm_version>
+            <vm_arguments>
+            <args>
+            -XX:+UnlockDiagnosticVMOptions -XX:+LogCompilation -XX:+PrintAssembly -Ddb.password=hunter2
+            </args>
+            <command>
+            com.observe.probe.Main
+            </command>
+            <launcher>
+            SUN_STANDARD
+            </launcher>
+            <properties>
+            sun.boot.library.path=C:/Users/somebody/jdk/bin
+            java.class.path=target/classes;libs/dep.jar
+            db.token=letmein
+            </properties>
+            </vm_arguments>
+            <tty>
+            [Loaded com.observe.probe.ProbeOuter$Nested from file:/C:/app/classes/]
+            <task_queued compile_id='1' method='com.observe.probe.ProbeOuter$Nested compiledMethod (I)I' bytes='9' count='10000' iicount='10000' level='3' stamp='0.100'/>
+            <nmethod compile_id='1' compiler='c2' level='4' entry='0x000001' size='120' address='0x000001' method='com.observe.probe.ProbeOuter$Nested compiledMethod (I)I' stamp='0.110'/>
+            <print_nmethod compile_id='1' compiler='c2' level='4' stamp='0.120'>
+            <![CDATA[
+              0x000001: mov %r10,%rax
+            ]]>
+            </print_nmethod>
+            </tty>
+            <hotspot_log_done method_count='1' stamps='0.130'/>
+            </hotspot_log>
+            """;
+
+        @BeforeEach
+        void createLog() throws IOException {
+            compileProbeClass();
+            writeLog(IDEAL_LOG);
+        }
+
+        @Test
+        @DisplayName("the whole ParserInfo object is filled in and clean")
+        void test_ideal_log_yields_a_fully_populated_parser_info() throws SessionParseException {
+            ParserInfo info = parse();
+
+            // Log identity and parser environment.
+            assertThat(info.getLogFile()).isEqualTo("hotspot.log");
+            assertThat(info.getMainClass()).isEqualTo("com.observe.probe.Main");
+            assertThat(info.getVmVersion()).isEqualTo("21.0.2+13-LTS");
+            assertThat(info.getParserName()).isEqualTo(ParserInfoExtractor.PARSER_NAME);
+            assertThat(info.getParserVersion()).isEqualTo(ParserInfoExtractor.PARSER_VERSION);
+            assertThat(info.getLogFormat()).isEqualTo(LogFormat.HOTSPOT.displayName());
+            assertThat(info.getJdkMajorVersion()).isEqualTo(21);
+            assertThat(info.getBaseTimestamp()).isEqualTo(1791305269617L);
+
+            // Parse health: complete and clean.
+            assertThat(info.isParseCompleted()).isTrue();
+            assertThat(info.isHasParseError()).isFalse();
+            assertThat(info.getParseErrors()).isEmpty();
+            assertThat(info.getParserWarnings()).isEmpty();
+            assertThat(info.getConfigurationWarnings()).isEmpty();
+            assertThat(info.isHiddenClassWarningNeeded()).isFalse();
+            assertThat(info.getHiddenClassWarning()).isEmpty();
+
+            // Split-log counts: every category is non-empty and the total adds up.
+            assertThat(info.getHeaderLines()).isEqualTo(29);
+            assertThat(info.getClassLoaderLines()).isEqualTo(1);
+            assertThat(info.getCompilationLines()).isEqualTo(7);
+            assertThat(info.getAssemblyLines()).isEqualTo(1);
+            assertThat(info.getTotalClassifiedLines()).isEqualTo(38);
+
+            // Resolution: producer-side, server-side and model-side data together.
+            assertThat(info.getLoggedClassLocations()).containsExactly("/C:/app/classes/");
+            assertThat(info.getConfiguredClassLocations())
+                .containsExactly(tempDir.resolve("target/classes").toString());
+            assertThat(info.getConfiguredSourceLocations()).containsExactly(
+                tempDir.resolve("src/main/java").toString(),
+                jdkHome.resolve("lib/src.zip").toString());
+            assertThat(info.getModelClasses()).containsExactly("com.observe.probe.ProbeOuter$Nested");
+            assertThat(info.getParserMessages()).containsExactly(
+                "Adding configured classpath: "
+                    + new java.io.File(tempDir.resolve("target/classes").toString()).toURI());
+
+            // Nothing sensitive from the header reaches any field.
+            assertThat(info.toString()).doesNotContain("hunter2", "letmein", "somebody", "-XX:+LogCompilation");
         }
     }
 
@@ -381,26 +509,6 @@ class ParserInfoExtractionTest {
                     collect(child, target);
                 }
             }
-        }
-
-        private void compileProbeClass() throws IOException {
-            Path sources = Files.createDirectories(tempDir.resolve("src/main/java/com/observe/probe"));
-            Path classes = Files.createDirectories(tempDir.resolve("target/classes"));
-            Path sourceFile = sources.resolve("ProbeOuter.java");
-            Files.writeString(sourceFile, """
-                package com.observe.probe;
-                public class ProbeOuter {
-                    public static class Nested {
-                        public int compiledMethod(int value) {
-                            return value + 1;
-                        }
-                    }
-                }
-                """);
-
-            JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-            assertThat(compiler).as("Tests must run on a JDK so they can compile an isolated probe class").isNotNull();
-            assertThat(compiler.run(null, null, null, "-d", classes.toString(), sourceFile.toString())).isZero();
         }
     }
 
@@ -715,6 +823,202 @@ class ParserInfoExtractionTest {
                     .hasRootCauseMessage("No parser registered for format: " + unsupported.displayName()
                         + ". This build supports only: " + LogFormat.HOTSPOT.displayName());
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("edge cases in the input log")
+    class EdgeCases {
+
+        private SessionAnalysisResult analyze() throws SessionParseException {
+            return SessionAnalysis.parse("edge", "hotspot.log", logFile,
+                new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
+        }
+
+        @Test
+        @DisplayName("a 1.8 release is JDK 8, not JDK 1")
+        void test_jdk8_release_is_reported_as_major_version_8() throws Exception {
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                <vm_version>
+                <name>
+                OpenJDK 64-Bit Server VM
+                </name>
+                <release>
+                1.8.0_402-b06
+                </release>
+                <info>
+                OpenJDK 64-Bit Server VM (25.402-b06) for windows-amd64 JRE (1.8.0_402-b06), built on 2025-01-20T00:00:00Z
+                </info>
+                </vm_version>
+                <tty>
+                </tty>
+                <hotspot_log_done method_count='0' stamps='0.10'/>
+                </hotspot_log>
+                """);
+
+            ParserInfo info = parse();
+
+            assertThat(info.getVmVersion()).isEqualTo("1.8.0_402-b06");
+            assertThat(info.getJdkMajorVersion()).isEqualTo(8);
+        }
+
+        @Test
+        @DisplayName("a header without time_ms still parses, with a zero base timestamp")
+        void test_header_without_time_ms_parses_with_zero_timestamp() throws Exception {
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1'>
+                <tty>
+                </tty>
+                <hotspot_log_done method_count='0' stamps='0.10'/>
+                </hotspot_log>
+                """);
+
+            ParserInfo info = analyze().report().getParserInfo();
+
+            assertThat(info.getBaseTimestamp()).isZero();
+            assertThat(info.isParseCompleted()).isTrue();
+            assertThat(info.isHasParseError()).isFalse();
+            assertThat(info.getParseErrors()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a percent-encoded [Loaded] location is reported decoded")
+        void test_percent_encoded_class_location_is_decoded() throws Exception {
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                """ + VM_VERSION_BLOCK + """
+                <tty>
+                [Loaded com.example.Spaced from file:/C:/My%20App/classes/]
+                </tty>
+                <hotspot_log_done method_count='0' stamps='0.10'/>
+                </hotspot_log>
+                """);
+
+            ParserInfo info = parse();
+
+            assertThat(info.getLoggedClassLocations()).containsExactly("/C:/My App/classes/");
+        }
+
+        @Test
+        @DisplayName("java.class.path lines after <tty> never become loggedClassLocations")
+        void test_classpath_lines_after_the_tty_tag_are_ignored() throws Exception {
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                """ + VM_VERSION_BLOCK + """
+                <tty>
+                java.class.path=C:/body/classes;D:/body.jar
+                </tty>
+                <hotspot_log_done method_count='0' stamps='0.10'/>
+                </hotspot_log>
+                """);
+
+            ParserInfo info = parse();
+
+            assertThat(info.getLoggedClassLocations()).isEmpty();
+            assertThat(info.getClassLoaderLines()).isZero();
+            assertThat(info.isHasParseError()).isFalse();
+        }
+
+        @Test
+        @DisplayName("a class whose bytecode is missing is a warning, not a parse error")
+        void test_missing_bytecode_is_only_a_warning() throws Exception {
+            Files.createDirectories(tempDir.resolve("target/classes"));
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                """ + VM_VERSION_BLOCK + """
+                <tty>
+                [Loaded com.example.Missing from file:/C:/nowhere/classes/]
+                <task_queued compile_id='1' method='com.example.Missing doIt ()V' bytes='5' count='1' iicount='1' level='3' stamp='0.1'/>
+                <nmethod compile_id='1' compiler='c2' level='4' entry='0x1' size='16' address='0x1' method='com.example.Missing doIt ()V' stamp='0.2'/>
+                </tty>
+                <hotspot_log_done method_count='1' stamps='0.3'/>
+                </hotspot_log>
+                """);
+
+            SessionAnalysisResult result = analyze();
+            ParserInfo info = result.report().getParserInfo();
+
+            assertThat(info.isHasParseError()).isFalse();
+            assertThat(info.getParseErrors()).isEmpty();
+            assertThat(info.getParserWarnings())
+                .anySatisfy(entry -> assertThat(entry).contains("ClassNotFoundException: 'com.example.Missing'"))
+                .anySatisfy(entry -> assertThat(entry).contains("MetaMember not found"));
+            // Without bytecode the class never becomes part of the model.
+            assertThat(info.getModelClasses()).isEmpty();
+            assertThat(result.status()).isEqualTo(Session.Status.WARN);
+        }
+
+        @Test
+        @DisplayName("a class file newer than the parser JVM is reported as an ERROR session")
+        void test_too_new_class_file_is_a_parse_error() throws Exception {
+            compileProbeClass();
+            bumpClassFileMajorVersion(99);
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                """ + VM_VERSION_BLOCK + """
+                <vm_arguments>
+                <args>
+                -Ddb.password=hunter2
+                </args>
+                </vm_arguments>
+                <tty>
+                [Loaded com.observe.probe.ProbeOuter$Nested from file:/C:/app/classes/]
+                </tty>
+                <hotspot_log_done method_count='1' stamps='0.3'/>
+                </hotspot_log>
+                """);
+
+            SessionAnalysisResult result = analyze();
+            ParserInfo info = result.report().getParserInfo();
+
+            assertThat(result.status()).isEqualTo(Session.Status.ERROR);
+            assertThat(info.isHasParseError()).isTrue();
+            assertThat(info.getParseErrors()).anySatisfy(entry -> assertThat(entry)
+                .contains("UnsupportedClassVersionError")
+                .contains("com.observe.probe.ProbeOuter$Nested"));
+            assertThat(info.toString()).doesNotContain("hunter2");
+        }
+
+        @Test
+        @DisplayName("a too-new class referenced by a compilation tag fails cleanly, not with a raw Error")
+        void test_too_new_class_in_a_compilation_tag_is_wrapped_as_a_parse_failure() throws Exception {
+            compileProbeClass();
+            bumpClassFileMajorVersion(99);
+            writeLog("""
+                <?xml version='1.0' encoding='UTF-8'?>
+                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+                """ + VM_VERSION_BLOCK + """
+                <tty>
+                [Loaded com.observe.probe.ProbeOuter$Nested from file:/C:/app/classes/]
+                <task_queued compile_id='1' method='com.observe.probe.ProbeOuter$Nested compiledMethod (I)I' bytes='9' count='1' iicount='1' level='3' stamp='0.1'/>
+                </tty>
+                <hotspot_log_done method_count='1' stamps='0.3'/>
+                </hotspot_log>
+                """);
+
+            // JITWatch's late class load throws UnsupportedClassVersionError (an Error,
+            // not an Exception) from inside the parse; it must come back as the same
+            // SessionParseException every other parse failure uses.
+            assertThatThrownBy(this::analyze)
+                .isInstanceOf(SessionParseException.class)
+                .hasCauseInstanceOf(UnsupportedClassVersionError.class)
+                .hasMessageContaining("Failed to parse/build report")
+                .hasMessageNotContaining("hunter2");
+        }
+
+        private void bumpClassFileMajorVersion(int major) throws IOException {
+            Path classFile = tempDir.resolve("target/classes/com/observe/probe/ProbeOuter$Nested.class");
+            byte[] bytes = Files.readAllBytes(classFile);
+            bytes[6] = (byte) (major >>> 8);
+            bytes[7] = (byte) major;
+            Files.write(classFile, bytes);
         }
     }
 }

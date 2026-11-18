@@ -92,7 +92,11 @@ public final class SessionAnalysis {
 
             report = factory.analysisReport();
 
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
+            // LinkageError, not Exception: a class file in the configured locations
+            // that is newer than this JVM fails class loading with
+            // UnsupportedClassVersionError, which would otherwise escape every
+            // handler below and leave the session in RUNNING.
             throw new SessionParseException("Failed to parse/build report for " + input, e);
         }
 
