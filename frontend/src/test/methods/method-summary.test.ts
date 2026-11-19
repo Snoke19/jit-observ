@@ -62,8 +62,8 @@ describe('deriveMethodSummaries', () => {
 
 describe('methodKey', () => {
     it('creates key from signature, methodName and compileId', () => {
-        const a = seedMethod({signature: 'com.A', methodName: 'run', lastCompileId: '10'});
-        const b = seedMethod({signature: 'com.A', methodName: 'run', lastCompileId: '20'});
+        const a = seedMethod({signature: 'com.A', methodName: 'run', compileId: '10'});
+        const b = seedMethod({signature: 'com.A', methodName: 'run', compileId: '20'});
         expect(methodKey(a)).toBe('com.A.run#10');
         expect(methodKey(b)).toBe('com.A.run#20');
         expect(methodKey(a)).not.toBe(methodKey(b));

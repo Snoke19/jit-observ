@@ -677,11 +677,10 @@ paths:
         method signature) and `methodName` is the member name; together they
         identify the method.
         `last*`, `iicount`, `nativeSize` and the three timing fields describe
-        the final compilation recorded for the method, in log order. A method
-        that was queued and later failed therefore reports FAILED; a method with
-        a single never-finished attempt reports its queued state. `totalCompiles`
-        is the number of recorded attempts and `compilerCounts` counts them per
-        compiler, so the map values sum to `totalCompiles`.
+        the final compilation recorded for the method, in log order, and
+        `compileId` identifies it. `totalCompiles` is the number of recorded
+        attempts and `compilerCounts` counts them per compiler, so the map
+        values sum to `totalCompiles`.
         Counts describe compilation attempts unless the name says otherwise:
         `compiledMemberCount` counts distinct methods with at least one emitted
         nmethod, `emittedCount` attempts that produced an nmethod, `failedCount`
@@ -734,14 +733,12 @@ paths:
                     nativeBytesKnown: 1234
                     unknownNativeSizeCount: 1
                     methods:
-                      - methodName: bar
+                      - compileId: '42'
+                        methodName: bar
                         signature: com.example.Foo
                         lastCompiler: C2
                         lastCompilationKind: NORMAL
                         lastLevel: LEVEL_4
-                        lastCompilationStatus: FAILED
-                        lastCompileId: '42'
-                        lastFailureReason: hot method
                         iicount: 20000
                         nativeSize: null
                         totalCompiles: 2
@@ -1266,10 +1263,14 @@ components:
       description: >
         Mirrors MethodDto: one method reduced to its last compilation (the last
         entry in log order). Every listed method has at least one compilation,
-        so the compiler, kind and status fields are always present; the
-        remaining per-compilation fields are null when that compilation does
-        not carry them and are never zero-filled.
+        so the compiler and kind fields are always present; the remaining
+        per-compilation fields are null when that compilation does not carry
+        them and are never zero-filled.
       properties:
+        compileId:
+          type: string
+          nullable: true
+          description: compile_id of the last compilation; null when the log carried none.
         methodName:
           type: string
           description: Member name (no class, parameter or return types).
@@ -1289,16 +1290,6 @@ components:
             - $ref: '#/components/schemas/Level'
           nullable: true
           description: HotSpot tier of the last compilation; null when the log carries none or the value is out of range.
-        lastCompilationStatus:
-          $ref: '#/components/schemas/CompilationStatus'
-        lastCompileId:
-          type: string
-          nullable: true
-          description: compile_id of the last compilation; null when the log carried none.
-        lastFailureReason:
-          type: string
-          nullable: true
-          description: Failure reason attribute of the last compilation; null unless it failed.
         iicount:
           type: integer
           format: int64
@@ -1314,9 +1305,9 @@ components:
         compilerCounts:
           type: object
           description: >
-            Attempts per compiler, keyed by Compiler name (C1, C2, C2N,
-            UNKNOWN). Only compilers that compiled the method appear; the
-            values sum to totalCompiles.
+            Attempts per compiler, keyed by Compiler name (C1, C2, UNKNOWN).
+            Only compilers that compiled the method appear; the values sum to
+            totalCompiles.
           additionalProperties: { type: integer }
           example: { C1: 1, C2: 1 }
         queuedSeconds:
@@ -1335,14 +1326,12 @@ components:
           nullable: true
           description: Log-relative emission timestamp of the last compilation; null when it never emitted.
       required:
+        - compileId
         - methodName
         - signature
         - lastCompiler
         - lastCompilationKind
         - lastLevel
-        - lastCompilationStatus
-        - lastCompileId
-        - lastFailureReason
         - iicount
         - nativeSize
         - totalCompiles
@@ -1356,7 +1345,7 @@ components:
         Compiler that performed a compilation, normalized from the log's
         compiler attribute. UNKNOWN covers values the log did not carry or that
         are not recognized.
-      enum: [ C1, C2, C2N, UNKNOWN ]
+      enum: [ C1, C2, UNKNOWN ]
     CompilationKind:
       type: string
       description: >
@@ -1364,13 +1353,6 @@ components:
         (osr, c2n, c2i, a, ap, cnt); NORMAL when the attribute is absent or
         blank, UNKNOWN for an unrecognized value.
       enum: [ NORMAL, OSR, C2N, C2I, AOT, AOT_PRELOAD, CONTINUATION_NATIVE, UNKNOWN ]
-    CompilationStatus:
-      type: string
-      description: >
-        Classification of a compilation's facts, in precedence order: FAILED
-        beats EMITTED, which beats a finished task (UNKNOWN), which beats a
-        started task (COMPILING), which beats a queue entry (QUEUED).
-      enum: [ QUEUED, COMPILING, EMITTED, FAILED, UNKNOWN ]
     Level:
       type: string
       description: HotSpot compilation tier (level 0-4).

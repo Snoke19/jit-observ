@@ -10,7 +10,9 @@ export function formatCount(value: number): string {
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB'] as const;
 
 /** Byte sizes in binary units; 1912 → "1,912 B", 616000 → "601.6 KB". */
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number | null): string {
+    if (bytes === null) return 'NA';
+
     let value = bytes;
     let unit = 0;
     while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
@@ -22,6 +24,10 @@ export function formatBytes(bytes: number): string {
     return `${value.toFixed(fractionDigits)} ${BYTE_UNITS[unit]}`;
 }
 
+export function formatSeconds(value: number | null): string {
+    return value === null ? '-' : formatLogSeconds(value);
+}
+
 /**
  * Log-relative timestamps (JVM uptime seconds from the HotSpot log) with
  * millisecond resolution: 1.985 → "1.985 s". These are not wall-clock
@@ -29,15 +35,6 @@ export function formatBytes(bytes: number): string {
  */
 export function formatLogSeconds(seconds: number): string {
     return `${Math.round(seconds * 1000) / 1000} s`;
-}
-
-/** Compilation durations: sub-second values as milliseconds, larger as seconds. */
-export function formatLogDuration(seconds: number): string {
-    if (seconds < 1) {
-        return `${Math.round(seconds * 1000) / 10} ms`;
-    }
-
-    return `${Math.round(seconds * 100) / 100} s`;
 }
 
 /**

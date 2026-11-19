@@ -5,14 +5,12 @@ let nextCompileId = 1;
 export function seedMethod(overrides: Partial<CompiledMethod> = {}): CompiledMethod {
     const compileId = String(nextCompileId++);
     return {
+        compileId: compileId,
         methodName: 'run',
         signature: 'com.demo.Test',
         lastCompiler: 'C2',
         lastCompilationKind: 'NORMAL',
         lastLevel: 'LEVEL_4',
-        lastCompilationStatus: 'EMITTED',
-        lastCompileId: compileId,
-        lastFailureReason: null,
         iicount: 1000,
         nativeSize: 1024,
         totalCompiles: 1,
@@ -31,11 +29,11 @@ export function seedReport(
     return {
         compiledMemberCount: methods.length,
         compilationCount: methods.reduce((sum, m) => sum + m.totalCompiles, 0),
-        emittedCount: methods.filter((m) => m.lastCompilationStatus === 'EMITTED').length,
-        failedCount: methods.filter((m) => m.lastCompilationStatus === 'FAILED').length,
+        emittedCount: methods.reduce((sum, m) => sum + m.totalCompiles, 0),
+        failedCount: 0,
         c1Count: methods.reduce((sum, m) => sum + (m.compilerCounts.C1 ?? 0), 0),
         c2Count: methods.reduce((sum, m) => sum + (m.compilerCounts.C2 ?? 0), 0),
-        c2nCount: methods.reduce((sum, m) => sum + (m.compilerCounts.C2N ?? 0), 0),
+        c2nCount: 0,
         osrCount: methods.filter((m) => m.lastCompilationKind === 'OSR').length,
         unfinishedCount: 0,
         nativeBytesKnown: methods.reduce((sum, m) => sum + (m.nativeSize ?? 0), 0),

@@ -160,14 +160,12 @@ function seedSessionParseInfo(overrides: Partial<SessionParseInfo> = {}): Sessio
 /** Minimal methods report for the Compiled Methods section. */
 function seedMethodsReport(): CompiledMethodsReport {
     const method: CompiledMethod = {
+        compileId: '1',
         methodName: 'run',
         signature: 'example.Foo',
         lastCompiler: 'C2',
         lastCompilationKind: 'NORMAL',
         lastLevel: 'LEVEL_4',
-        lastCompilationStatus: 'EMITTED',
-        lastCompileId: '1',
-        lastFailureReason: null,
         iicount: null,
         nativeSize: 1024,
         totalCompiles: 1,

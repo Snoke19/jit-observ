@@ -1,6 +1,6 @@
-import type {CompiledMethodsReport} from '@/lib/api/types.ts';
 import {formatBytes, formatCount} from '@/lib/format.ts';
 import {cn} from 'cn';
+import type {CompiledMethodsReport} from '@/lib/api/types.ts';
 
 type MethodsStatsProps = {
     report: CompiledMethodsReport;
@@ -11,6 +11,13 @@ type PrimaryStat = {
     value: string;
     title: string;
     tone?: 'destructive';
+};
+
+type SecondaryStatProps = {
+    label: string;
+    value: number;
+    title: string;
+    tone: StatTone;
 };
 
 type StatTone = 'info' | 'success' | 'warning' | 'stub' | 'incomplete';
@@ -92,12 +99,7 @@ export function MethodsStats({report}: MethodsStatsProps) {
     );
 }
 
-function SecondaryStat({label, value, title, tone}: {
-    label: string;
-    value: number;
-    title: string;
-    tone: StatTone;
-}) {
+function SecondaryStat({label, value, title, tone}: SecondaryStatProps) {
     return (
         <div className={cn('rounded-md px-2 py-1', statToneClassName[tone])} title={title}>
             <dt className="sr-only">{label}</dt>

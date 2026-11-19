@@ -14,19 +14,59 @@ function summary(methodName: string, lastCompiler: CompilerKey, hasOsr = false):
     }));
 }
 
+function names(summaries: MethodSummary[]): string[] {
+    return summaries.map((item) => item.method.methodName);
+}
+
 describe('useMethodsQuery', () => {
-    it('sorts by the last compilation state c1 -> c2 -> c2n -> unknown', () => {
+    it('sorts by the last compilation state c1 -> c2 -> unknown', () => {
         const {result} = renderHook(() => useMethodsQuery([
             summary('unknown', 'UNKNOWN'),
             summary('c2', 'C2'),
             summary('c1', 'C1'),
-            summary('c2n', 'C2N'),
         ]));
 
         act(() => result.current.toggleSort('compiler'));
 
-        expect(result.current.visibleSummaries.map((item) => item.method.methodName))
-            .toEqual(['c1', 'c2', 'c2n', 'unknown']);
+        expect(names(result.current.visibleSummaries)).toEqual(['c1', 'c2', 'unknown']);
+    });
+
+    it('sorts by compile id numerically', () => {
+        const nine = summarizeMethod(seedMethod({methodName: 'nine', compileId: '9'}));
+        const ten = summarizeMethod(seedMethod({methodName: 'ten', compileId: '10'}));
+
+        const {result} = renderHook(() => useMethodsQuery([ten, nine]));
+
+        act(() => result.current.toggleSort('compileId'));
+
+        expect(names(result.current.visibleSummaries)).toEqual(['nine', 'ten']);
+    });
+
+    it('sorts each timestamp column by its own time', () => {
+        // Names sort opposite to the timestamps, so the assertions cannot pass by the name fallback.
+        const early = summarizeMethod(seedMethod({
+            methodName: 'zzz',
+            queuedSeconds: 1,
+            compileStartSeconds: 2,
+            methodEmitSeconds: 3,
+        }));
+        const late = summarizeMethod(seedMethod({
+            methodName: 'aaa',
+            queuedSeconds: 4,
+            compileStartSeconds: 5,
+            methodEmitSeconds: 6,
+        }));
+
+        const {result} = renderHook(() => useMethodsQuery([late, early]));
+
+        act(() => result.current.toggleSort('queued'));
+        expect(names(result.current.visibleSummaries)).toEqual(['zzz', 'aaa']);
+
+        act(() => result.current.toggleSort('compile_start'));
+        expect(names(result.current.visibleSummaries)).toEqual(['aaa', 'zzz']);
+
+        act(() => result.current.toggleSort('nmethod_emit'));
+        expect(names(result.current.visibleSummaries)).toEqual(['aaa', 'zzz']);
     });
 
     it('filters on the same last compilation state the table shows', () => {
@@ -37,7 +77,7 @@ describe('useMethodsQuery', () => {
 
         act(() => result.current.setCompiler('c2'));
 
-        expect(result.current.visibleSummaries.map((item) => item.method.methodName)).toEqual(['b']);
+        expect(names(result.current.visibleSummaries)).toEqual(['b']);
     });
 
     it('narrows to methods with an on-stack replacement when OSR is the selected compiler', () => {
@@ -48,17 +88,6 @@ describe('useMethodsQuery', () => {
 
         act(() => result.current.setCompiler('osr'));
 
-        expect(result.current.visibleSummaries.map((item) => item.method.methodName)).toEqual(['osr']);
-    });
-
-    it('leaves methods with a real compilation out of the C2N filter', () => {
-        const compiled = summary('compiled', 'C1');
-        const stubOnly = summary('stub', 'C2N');
-
-        const {result} = renderHook(() => useMethodsQuery([compiled, stubOnly]));
-
-        act(() => result.current.setCompiler('c2n'));
-
-        expect(result.current.visibleSummaries.map((item) => item.method.methodName)).toEqual(['stub']);
+        expect(names(result.current.visibleSummaries)).toEqual(['osr']);
     });
 });

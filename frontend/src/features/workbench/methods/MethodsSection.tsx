@@ -52,8 +52,6 @@ export default function MethodsSection() {
                     <MethodsToolbar
                         query={query}
                         onQueryChange={setQuery}
-                        compiler={compiler}
-                        onCompilerChange={setCompiler}
                         hasActiveFilters={hasActiveFilters}
                         onClearFilters={clearFilters}
                         countVisible={visibleSummaries.length}

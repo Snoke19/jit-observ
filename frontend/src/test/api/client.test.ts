@@ -565,14 +565,12 @@ describe('per-endpoint validators', () => {
     describe('isCompiledMethodsReport', () => {
         function seedMethod(overrides: Record<string, unknown> = {}): Record<string, unknown> {
             return {
+                compileId: '1',
                 methodName: 'run',
                 signature: 'com.demo.Test',
                 lastCompiler: 'C2',
                 lastCompilationKind: 'NORMAL',
                 lastLevel: 'LEVEL_4',
-                lastCompilationStatus: 'EMITTED',
-                lastCompileId: '1',
-                lastFailureReason: null,
                 iicount: 1000,
                 nativeSize: 1024,
                 totalCompiles: 1,
@@ -648,8 +646,7 @@ describe('per-endpoint validators', () => {
                 methods: [seedMethod({
                     signature: null,
                     lastLevel: null,
-                    lastCompileId: null,
-                    lastFailureReason: null,
+                    compileId: null,
                     iicount: null,
                     nativeSize: null,
                     queuedSeconds: null,

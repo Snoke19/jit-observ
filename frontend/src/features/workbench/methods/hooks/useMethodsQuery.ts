@@ -2,6 +2,7 @@ import {useCallback, useMemo, useState} from 'react';
 import type {CompilerKey, MethodSummary} from '../method-summary.ts';
 
 export type SortKey =
+    | 'compileId'
     | 'method'
     | 'compiler'
     | 'level'
@@ -17,6 +18,7 @@ export type SortState = { key: SortKey; direction: SortDirection };
 export type CompilerFilter = 'all' | CompilerKey | 'osr' | 'OSR';
 
 const DEFAULT_DIRECTION: Record<SortKey, SortDirection> = {
+    compileId: 'asc',
     method: 'asc',
     compiler: 'asc',
     level: 'desc',
@@ -32,8 +34,7 @@ function compilerRank(compiler: string): number {
     const key = compiler.toUpperCase();
     if (key === 'C1') return 0;
     if (key === 'C2') return 1;
-    if (key === 'C2N') return 2;
-    return 3;
+    return 2;
 }
 
 function levelRank(level: string | null): number | null {
@@ -90,6 +91,9 @@ export function useMethodsQuery(summaries: MethodSummary[]) {
             let comparison = 0;
 
             switch (sort.key) {
+                case 'compileId':
+                    comparison = (a.method.compileId ?? '').localeCompare(b.method.compileId ?? '', undefined, {numeric: true}) * direction;
+                    break;
                 case 'method':
                     comparison = compareNames(a, b) * direction;
                     break;
@@ -113,23 +117,17 @@ export function useMethodsQuery(summaries: MethodSummary[]) {
                         || ((a.method.nativeSize ?? 0) - (b.method.nativeSize ?? 0)) * direction;
                     break;
                 case 'queued':
+                    comparison = nullPosition(a.method.queuedSeconds, b.method.queuedSeconds)
+                        || ((a.method.queuedSeconds ?? 0) - (b.method.queuedSeconds ?? 0)) * direction;
+                    break;
+                case 'compile_start':
                     comparison = nullPosition(a.method.compileStartSeconds, b.method.compileStartSeconds)
                         || ((a.method.compileStartSeconds ?? 0) - (b.method.compileStartSeconds ?? 0)) * direction;
                     break;
-                case 'compile_start':
+                case 'nmethod_emit':
                     comparison = nullPosition(a.method.methodEmitSeconds, b.method.methodEmitSeconds)
                         || ((a.method.methodEmitSeconds ?? 0) - (b.method.methodEmitSeconds ?? 0)) * direction;
                     break;
-                case 'nmethod_emit': {
-                    const aDur = a.method.compileStartSeconds !== null && a.method.methodEmitSeconds !== null
-                        ? a.method.methodEmitSeconds - a.method.compileStartSeconds
-                        : null;
-                    const bDur = b.method.compileStartSeconds !== null && b.method.methodEmitSeconds !== null
-                        ? b.method.methodEmitSeconds - b.method.compileStartSeconds
-                        : null;
-                    comparison = nullPosition(aDur, bDur) || ((aDur ?? 0) - (bDur ?? 0)) * direction;
-                    break;
-                }
             }
 
             return comparison || compareNames(a, b);

@@ -155,21 +155,36 @@ export type ParserInfo = {
     parserMessages: string[];
 };
 
-export type Compiler = 'C1' | 'C2' | 'C2N' | 'UNKNOWN';
+export const Compiler = {
+    C1: 'C1',
+    C2: 'C2',
+    UNKNOWN: 'UNKNOWN',
+} as const;
 
-export type CompilationKind =
-    | 'NORMAL'
-    | 'OSR'
-    | 'C2N'
-    | 'C2I'
-    | 'AOT'
-    | 'AOT_PRELOAD'
-    | 'CONTINUATION_NATIVE'
-    | 'UNKNOWN';
+export type Compiler = typeof Compiler[keyof typeof Compiler];
 
-export type CompilationStatus = 'QUEUED' | 'COMPILING' | 'EMITTED' | 'FAILED' | 'UNKNOWN';
+export const CompilationKind = {
+    NORMAL: 'NORMAL',
+    OSR: 'OSR',
+    C2N: 'C2N',
+    C2I: 'C2I',
+    AOT: 'AOT',
+    AOT_PRELOAD: 'AOT_PRELOAD',
+    CONTINUATION_NATIVE: 'CONTINUATION_NATIVE',
+    UNKNOWN: 'UNKNOWN',
+} as const;
 
-export type Level = 'LEVEL_0' | 'LEVEL_1' | 'LEVEL_2' | 'LEVEL_3' | 'LEVEL_4';
+export type CompilationKind = typeof CompilationKind[keyof typeof CompilationKind];
+
+export const Level = {
+    LEVEL_0: 'LEVEL_0',
+    LEVEL_1: 'LEVEL_1',
+    LEVEL_2: 'LEVEL_2',
+    LEVEL_3: 'LEVEL_3',
+    LEVEL_4: 'LEVEL_4',
+} as const;
+
+export type Level = typeof Level[keyof typeof Level];
 
 /**
  * Compiled-methods analysis of a persisted session report: aggregate
@@ -203,20 +218,23 @@ export type CompiledMethodsReport = {
  * One method reduced to its last compilation (the last entry in log order).
  */
 export type CompiledMethod = {
-    /** Member name (no class, parameter or return types). */
+    /** compile_id of the last compilation; null when the log carried none. */
+    compileId: string | null;
+
     methodName: string;
-    /** Declaring class fully-qualified name; null for metadata-only members. */
+    /** Declaring class name; null for metadata-only members. */
     signature: string | null;
+
     lastCompiler: Compiler;
     lastCompilationKind: CompilationKind;
     lastLevel: Level | null;
-    lastCompilationStatus: CompilationStatus;
-    lastCompileId: string | null;
-    lastFailureReason: string | null;
+
     iicount: number | null;
     nativeSize: number | null;
+
     totalCompiles: number;
     compilerCounts: Partial<Record<Compiler, number>>;
+
     queuedSeconds: number | null;
     compileStartSeconds: number | null;
     methodEmitSeconds: number | null;

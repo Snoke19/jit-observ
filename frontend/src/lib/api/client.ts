@@ -309,20 +309,18 @@ export function isSessionParseInfo(value: unknown): value is SessionParseInfo {
 }
 
 /**
- * One method reduced to its last compilation: identity fields, compiler/level/kind/status,
+ * One method reduced to its last compilation: identity fields, compiler/level/kind,
  * metrics, and timestamps per the OpenAPI schema.
  */
 function isCompiledMethodStructure(value: unknown): boolean {
     return (
         isRecord(value) &&
+        hasStringOrNull(value, 'compileId') &&
         hasString(value, 'methodName') &&
         hasStringOrNull(value, 'signature') &&
         hasString(value, 'lastCompiler') &&
         hasString(value, 'lastCompilationKind') &&
         (value.lastLevel === null || typeof value.lastLevel === 'string') &&
-        hasString(value, 'lastCompilationStatus') &&
-        hasStringOrNull(value, 'lastCompileId') &&
-        hasStringOrNull(value, 'lastFailureReason') &&
         hasNumberOrNull(value, 'iicount') &&
         hasNumberOrNull(value, 'nativeSize') &&
         hasNumber(value, 'totalCompiles') &&

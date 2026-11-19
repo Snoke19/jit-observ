@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {formatLocalTimestamp} from '@/lib/format.ts';
+import {formatBytes, formatLocalTimestamp, formatSeconds} from '@/lib/format.ts';
 
 // vite.config.ts pins TZ to America/New_York, so these expectations are local time.
 describe('formatLocalTimestamp', () => {
@@ -39,5 +39,19 @@ describe('formatLocalTimestamp', () => {
 
     it('leaves an already-formatted local timestamp unchanged', () => {
         expect(formatLocalTimestamp('2026-10-06 10:00')).toBe('2026-10-06 10:00',);
+    });
+});
+
+describe('formatBytes', () => {
+    it('formats sizes and marks an unknown size with a dash', () => {
+        expect(formatBytes(1536)).toBe('1.5 KB');
+        expect(formatBytes(null)).toBe('NA');
+    });
+});
+
+describe('formatSeconds', () => {
+    it('formats log seconds with millisecond precision and marks missing values', () => {
+        expect(formatSeconds(1.9854)).toBe('1.985 s');
+        expect(formatSeconds(null)).toBe('-');
     });
 });
