@@ -8,6 +8,7 @@ import com.observe.domain.analysis.parser.ParseCollector;
 import com.observe.domain.analysis.parser.ParserFactory;
 import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
 import com.observe.domain.analysis.parser.configuration.SessionParserConfigurer;
+import com.observe.domain.session.dto.MethodDto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -104,16 +105,16 @@ class CompiledMethodsExtractorTest {
     }
 
     @Test
-    @DisplayName("the last compilation drives the last* accessors")
+    @DisplayName("the last compilation drives the last accessors")
     void test_last_compilation_wins() {
         CompiledMethodInfo compiled = method("compiled");
 
         assertThat(compiled.getLastCompilationStatus()).isEqualTo(CompilationStatus.FAILED);
         assertThat(compiled.getLastFailureReason()).isEqualTo("hot method");
-        assertThat(compiled.getLastCompiler()).isEqualTo(Compiler.UNKNOWN);
+        assertThat(compiled.getLastCompiler()).isEqualTo(Compiler.STALE_TASK);
         assertThat(compiled.getCompilerCounts())
-            .containsEntry(Compiler.C2, 1)
-            .containsEntry(Compiler.UNKNOWN, 1);
+            .extracting(MethodDto.CompilerCompilationCount::compiler)
+            .containsExactly(Compiler.C2, Compiler.STALE_TASK);
     }
 
     @Test
@@ -126,7 +127,7 @@ class CompiledMethodsExtractorTest {
         assertThat(queued.getLastLevel()).isEqualTo(Level.LEVEL_1);
         assertThat(queued.getLastiicount()).isEqualTo(100L);
         assertThat(queued.getLastNativeSize()).isNull();
-        assertThat(queued.getLastCompilationKind()).isEqualTo(CompilationKind.NORMAL);
+        assertThat(queued.getLastCompilationKind()).isNull();
         assertThat(queued.getLastFailureReason()).isNull();
         assertThat(queued.lastCompilation().isUnfinished()).isTrue();
     }

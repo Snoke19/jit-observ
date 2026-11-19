@@ -3,13 +3,17 @@ package com.observe.domain.session.dto;
 import com.observe.domain.analysis.model.methods.CompilationKind;
 import com.observe.domain.analysis.model.methods.Compiler;
 import com.observe.domain.analysis.model.methods.Level;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
-import java.util.Map;
+import java.util.List;
 
 @Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class MethodDto {
 
     private String compileId;
@@ -25,9 +29,15 @@ public class MethodDto {
     private Integer nativeSize;
 
     private int totalCompiles;
-    private Map<Compiler, Integer> compilerCounts;
+    private List<CompilerCompilationCount> compilerCounts;
 
     private Double queuedSeconds;
     private Double compileStartSeconds;
     private Double methodEmitSeconds;
+
+    public record CompilerCompilationCount(
+        Compiler compiler,
+        CompilationKind compilationKind
+    ) {
+    }
 }

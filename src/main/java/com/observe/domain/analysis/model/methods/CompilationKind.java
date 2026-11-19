@@ -1,18 +1,21 @@
 package com.observe.domain.analysis.model.methods;
 
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.Locale;
 
+@Slf4j
 @Getter
 public enum CompilationKind {
 
     /**
-     * Standard method compilation.
-     * The method is compiled as a whole and can be entered through its regular entry point.
-     * Used when no specific compilation kind is provided in the LogCompilation data.
+     * Unloaded compilation.
+     * Represents a compiled method that is no longer loaded in the code cache,
+     * typically because the underlying Java method has been garbage collected
+     * or the code has been invalidated.
      */
-    NORMAL("Normal"),
+    UNLOADED("Unloaded"),
 
     /**
      * On-Stack Replacement (OSR) compilation.
@@ -71,17 +74,21 @@ public enum CompilationKind {
 
     public static CompilationKind from(String value) {
         if (value == null || value.isBlank()) {
-            return NORMAL;
+            return null;
         }
 
         return switch (value.toLowerCase(Locale.ROOT)) {
+            case "unloaded" -> UNLOADED;
             case "osr" -> OSR;
             case "c2n" -> C2N;
             case "c2i" -> C2I;
             case "a" -> AOT;
             case "ap" -> AOT_PRELOAD;
             case "cnt" -> CONTINUATION_NATIVE;
-            default -> UNKNOWN;
+            default -> {
+                log.warn("Unknown compilation kind: '{}'", value);
+                yield UNKNOWN;
+            }
         };
     }
 }

@@ -1,11 +1,15 @@
 package com.observe.domain.analysis.model.methods;
 
+import com.observe.domain.session.dto.MethodDto;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * One method that JITWatch knows about, with its identity, its verifiable
@@ -39,13 +43,13 @@ public class CompiledMethodInfo {
 
     private static Compiler toCompiler(String value) {
         if (value == null) {
-            return Compiler.UNKNOWN;
+            return Compiler.STALE_TASK;
         }
 
         try {
             return Compiler.valueOf(value.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException notACompiler) {
-            return Compiler.UNKNOWN;
+            return Compiler.STALE_TASK;
         }
     }
 
@@ -106,14 +110,31 @@ public class CompiledMethodInfo {
         return last != null ? last.getIicount() : null;
     }
 
-    public Map<Compiler, Integer> getCompilerCounts() {
-        Map<Compiler, Integer> counts = new EnumMap<>(Compiler.class);
+    public List<MethodDto.CompilerCompilationCount> getCompilerCounts() {
+        return compilations.stream()
+            .map(entry -> {
+                CompilerCompilationKind key = toCompilerCompilationKind(entry.getCompiler(), entry.getCompilationKind());
+                return new MethodDto.CompilerCompilationCount(key.compiler(), key.compilationKind());
+            })
+            .collect(Collectors.toList());
+    }
 
-        for (CompilationEntry entry : compilations) {
-            counts.merge(toCompiler(entry.getCompiler()), 1, Integer::sum);
+    private CompilerCompilationKind toCompilerCompilationKind(String compilerValue, CompilationKind compilationKindValue) {
+        Compiler compiler;
+
+        try {
+            compiler = compilerValue == null ? Compiler.STALE_TASK : Compiler.valueOf(compilerValue.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            compiler = Compiler.STALE_TASK;
         }
 
-        return counts;
+        return new CompilerCompilationKind(compiler, compilationKindValue);
+    }
+
+    private record CompilerCompilationKind(
+        Compiler compiler,
+        CompilationKind compilationKind
+    ) {
     }
 
     public int getCompilerCountsSum() {

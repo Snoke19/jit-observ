@@ -2,6 +2,9 @@ package com.observe.session.serialization;
 
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.analysis.model.methods.*;
+import com.observe.domain.analysis.model.methods.Compiler;
+import com.observe.domain.session.dto.MethodDto;
 import com.observe.domain.session.serialization.JsonReportSerializer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -271,6 +274,45 @@ class JsonReportSerializerTest {
 
             assertThat(restored).isNotNull();
             assertThat(restored.getParserInfo()).isNotNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("compiled methods")
+    class CompiledMethods {
+
+        @Test
+        void test_compiler_counts_survive_the_round_trip() throws IOException {
+            CompiledMethodsInfo compiledMethodsInfo = new CompiledMethodsInfo();
+            CompiledMethodInfo method = CompiledMethodInfo.builder()
+                .memberSignature("com.observe.probe.Events.compiled")
+                .classSignature("com.observe.probe.Events")
+                .memberName("compiled")
+                .returnTypeName("int")
+                .paramTypeNames(new String[]{"int"})
+                .compiled(true)
+                .emittedCount(1)
+                .build();
+            method.addCompilation(CompilationEntry.builder()
+                .compileId("1")
+                .compiler("c2")
+                .compilationKind(CompilationKind.UNKNOWN)
+                .emitted(true)
+                .level(4)
+                .nativeSize(256)
+                .iicount(10000L)
+                .build());
+            compiledMethodsInfo.addMethod(method);
+
+            AnalysisReport original = AnalysisReport.builder().compiledMethodsInfo(compiledMethodsInfo).build();
+
+            AnalysisReport restored = roundTrip(original);
+
+            assertThat(restored.getCompiledMethodsInfo().getMethods()).hasSize(1);
+            assertThat(restored.getCompiledMethodsInfo().getMethods().get(0).getCompilerCounts()).hasSize(1);
+            MethodDto.CompilerCompilationCount compilerCount = restored.getCompiledMethodsInfo().getMethods().get(0).getCompilerCounts().get(0);
+            assertThat(compilerCount.compiler()).isEqualTo(Compiler.C2);
+            assertThat(compilerCount.compilationKind()).isEqualTo(CompilationKind.UNKNOWN);
         }
     }
 
