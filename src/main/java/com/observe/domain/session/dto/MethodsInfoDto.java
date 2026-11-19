@@ -10,8 +10,6 @@ import java.util.List;
 @Builder
 public class MethodsInfoDto {
 
-    @Builder.Default
-    private final List<MethodDto> methods = new ArrayList<>();
     private int compiledMemberCount;
     private int compilationCount;
     private int emittedCount;
@@ -23,4 +21,7 @@ public class MethodsInfoDto {
     private int unfinishedCount;
     private long nativeBytesKnown;
     private int unknownNativeSizeCount;
+
+    @Builder.Default
+    private final List<MethodDto> methods = new ArrayList<>();
 }

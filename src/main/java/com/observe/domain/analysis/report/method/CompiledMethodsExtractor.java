@@ -9,6 +9,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
+import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_COMPILER;
+import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_COMPILE_KIND;
+
 /**
  * Reads the compiled-method part of a parsed JITWatch model into the report's
  * own model. This is the only place that knows both sides: it walks JITWatch's
@@ -89,14 +92,8 @@ public final class CompiledMethodsExtractor {
 
         return CompilationEntry.builder()
             .compileId(compilation.getCompileID())
-            .compiler(TagValues.lower(firstNonNull(
-                TagValues.string(nMethod, "compiler"),
-                TagValues.string(queued, "compiler")))
-            )
-            .compilationKind(CompilationKind.from(firstNonNull(
-                TagValues.string(nMethod, "compile_kind"),
-                TagValues.string(queued, "compile_kind")))
-            )
+            .compiler(TagValues.lower(TagValues.string(nMethod, ATTR_COMPILER)))
+            .compilationKind(CompilationKind.from(TagValues.string(nMethod, ATTR_COMPILE_KIND)))
             .status(status(emitted, finished, failed, startSeconds, queuedSeconds))
             .level(firstNonNull(
                 TagValues.integer(nMethod, "level"),

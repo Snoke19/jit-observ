@@ -150,6 +150,7 @@ public class SessionService {
             .unknownNativeSizeCount(compiledMethodsInfo.getUnknownNativeSizeCount())
             .methods(compiledMethodsInfo.getMethods().stream().map(method ->
                     MethodDto.builder()
+                        .compileId(method.getLastCompileId())
                         .methodName(method.getMemberName())
                         .signature(method.getClassSignature())
                         .lastCompiler(method.getLastCompiler())
@@ -162,9 +163,6 @@ public class SessionService {
                         .queuedSeconds(method.getLastQueuedSeconds())
                         .compileStartSeconds(method.getLastCompileStartSeconds())
                         .methodEmitSeconds(method.getLastCompileEmitSeconds())
-                        .lastCompilationStatus(method.getLastCompilationStatus())
-                        .lastCompileId(method.getLastCompileId())
-                        .lastFailureReason(method.getLastFailureReason())
                         .build()
                 ).toList()
             ).build();
