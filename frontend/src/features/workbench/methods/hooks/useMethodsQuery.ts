@@ -1,5 +1,5 @@
 import {useCallback, useMemo, useState} from 'react';
-import type {CompilerKey, MethodSummary} from '../method-summary.ts';
+import {COMPILATION_KIND_LABELS, type CompilerKey, type MethodSummary} from '../method-summary.ts';
 
 export type SortKey =
     | 'compileId'
@@ -73,8 +73,12 @@ export function useMethodsQuery(summaries: MethodSummary[]) {
         const needle = query.trim().toLowerCase();
         const filtered = summaries.filter((summary) => {
             if (needle) {
-                const haystack =
-                    `${summary.method.methodName} ${summary.method.signature ?? ''}`.toLowerCase();
+                const haystack = [
+                    summary.method.methodName,
+                    summary.method.signature ?? '',
+                    summary.method.lastCompilationKind,
+                    COMPILATION_KIND_LABELS[summary.method.lastCompilationKind],
+                ].join(' ').toLowerCase();
                 if (!haystack.includes(needle)) {
                     return false;
                 }

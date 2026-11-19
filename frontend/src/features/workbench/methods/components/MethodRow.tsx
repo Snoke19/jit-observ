@@ -17,7 +17,8 @@ export function MethodRow({summary}: MethodRowProps) {
             <TableCell className="px-3 py-2.5">
                 {method.compileId}
             </TableCell>
-            <MethodNameCell methodName={method.methodName} signature={method.signature} hasOsr={summary.hasOsr}/>
+            <MethodNameCell methodName={method.methodName} signature={method.signature}
+                            kind={method.lastCompilationKind}/>
             <TableCell className="px-3 py-2.5">
                 <Badge variant="outline" className={`gap-1 ${TIER_CLASS[summary.lastCompiler] ?? TIER_CLASS.UNKNOWN}`}>
                     {COMPILER_LABELS[summary.lastCompiler] ?? summary.lastCompiler}

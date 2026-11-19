@@ -69,6 +69,20 @@ describe('useMethodsQuery', () => {
         expect(names(result.current.visibleSummaries)).toEqual(['aaa', 'zzz']);
     });
 
+    it('filters on the last compilation kind label in the search field', () => {
+        const {result} = renderHook(() => useMethodsQuery([
+            summary('onstack', 'C2', true),
+            summarizeMethod(seedMethod({methodName: 'native', lastCompilationKind: 'C2N'})),
+            summary('plain', 'C2'),
+        ]));
+
+        act(() => result.current.setQuery('native wrapper'));
+        expect(names(result.current.visibleSummaries)).toEqual(['native']);
+
+        act(() => result.current.setQuery('osr'));
+        expect(names(result.current.visibleSummaries)).toEqual(['onstack']);
+    });
+
     it('filters on the same last compilation state the table shows', () => {
         const {result} = renderHook(() => useMethodsQuery([
             summary('a', 'C1'),

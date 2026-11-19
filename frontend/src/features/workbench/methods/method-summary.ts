@@ -1,4 +1,4 @@
-import type {CompiledMethod, CompiledMethodsReport, Compiler, Level} from '@/lib/api/types.ts';
+import type {CompilationKind, CompiledMethod, CompiledMethodsReport, Compiler, Level} from '@/lib/api/types.ts';
 
 export type CompilerKey = 'C1' | 'C2' | 'UNKNOWN' | 'c1' | 'c2' | 'unknown';
 
@@ -36,6 +36,28 @@ export const COMPILER_COLORS: Record<Compiler, string> = {
     C1: 'bg-info',
     C2: 'bg-success',
     UNKNOWN: 'bg-chart-4',
+};
+
+export const COMPILATION_KIND_LABELS: Record<CompilationKind, string> = {
+    NORMAL: 'Normal',
+    OSR: 'OSR',
+    C2N: 'Native wrapper',
+    C2I: 'Interpreter adapter',
+    AOT: 'AOT',
+    AOT_PRELOAD: 'AOT preload',
+    CONTINUATION_NATIVE: 'Continuation native',
+    UNKNOWN: 'Unknown',
+};
+
+export const COMPILATION_KIND_CLASS: Record<CompilationKind, string> = {
+    NORMAL: 'border-info/30 bg-info/10 text-info',
+    OSR: 'border-warning/30 bg-warning/10 text-warning',
+    C2N: 'border-success/30 bg-success/10 text-success',
+    C2I: 'border-chart-2/30 bg-chart-2/10 text-chart-2',
+    AOT: 'border-chart-3/30 bg-chart-3/10 text-chart-3',
+    AOT_PRELOAD: 'border-chart-1/30 bg-chart-1/10 text-chart-1',
+    CONTINUATION_NATIVE: 'border-chart-4/30 bg-chart-4/10 text-chart-4',
+    UNKNOWN: 'border-border bg-muted/50 text-muted-foreground',
 };
 
 export function formatLevel(level: Level | string | null): string {
