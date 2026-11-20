@@ -101,7 +101,7 @@ public final class CompiledMethodsExtractor {
             .compilationKind(CompilationKind.from(compileKind))
             .status(CompilationStatus.classify(failed, emitted, finished, task != null, queued != null))
             .level(level == -1 ? null : level)
-            .nativeSize(nmsize == null ? 0 : nmsize)
+            .nativeSize(nmsize)
             .iicount(iicount)
             .queuedSeconds(TagValues.stampSeconds(queued))
             .startSeconds(TagValues.stampSeconds(task))

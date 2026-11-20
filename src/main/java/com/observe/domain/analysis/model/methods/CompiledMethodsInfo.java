@@ -65,8 +65,11 @@ public class CompiledMethodsInfo {
             osrCount++;
         }
 
-        int nativeSize = entry.getNativeSize();
-        nativeBytesKnown += nativeSize;
+        Integer nativeSize = entry.getNativeSize();
+
+        if (nativeSize != null) {
+            nativeBytesKnown += nativeSize;
+        }
     }
 
     public void addMethod(CompiledMethodInfo method) {

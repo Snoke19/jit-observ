@@ -15,6 +15,10 @@ info:
     is stored verbatim (not trimmed); upload `log` filenames longer than 255
     characters or containing control characters are rejected. Violations
     answer 400 INVALID_REQUEST.
+    Parsing configuration is supplied per upload as three required multipart
+    form fields (`logFormat`, `projectDirectory`, `jdkHome`); class and source
+    locations are derived server-side from those two directories and are not
+    request fields.
     Malformed path ids answer 400 INVALID_REQUEST before any lookup. An
     unknown but well-formed workspace id still answers 200 with an empty list
     and a null workspaceName on the session list endpoint.
@@ -49,11 +53,22 @@ info:
     multipart request answers 413 PAYLOAD_TOO_LARGE.
 servers:
   - url: http://localhost:8080
-    description: Local server (default port, configurable via CLI arg)
+    description: >
+      Local server. The port and bind host are positional CLI args
+      (port first, then host; defaults 8080 and 127.0.0.1).
 tags:
   - name: Workspaces
+    description: >
+      Named containers for sessions. Workspace names are unique (exact,
+      case-sensitive match on the trimmed value); deleting a workspace
+      cascades to its sessions and their report files.
   - name: Sessions
+    description: >
+      One uploaded JIT log each, created and parsed synchronously by a single
+      create-and-upload request. Nested operations (delete, parser-info,
+      methods) are scoped to the owning workspace.
   - name: System
+    description: Health and readiness of the server itself.
 paths:
   /api/workspaces:
     get:
@@ -332,14 +347,15 @@ paths:
                 logFormat:
                   type: string
                   description: >
-                    Required log format key. JITWatch 1.7.0 exposes no automatic
-                    log-format detection, so the format is chosen per request.
-                    Known keys are hotspot, j9 and graal; this build registers a
-                    parser for hotspot only. An unknown key answers 400
-                    INVALID_REQUEST with the known keys listed; a known key
-                    without a registered parser (j9, graal) fails the parse with
-                    422 INVALID_LOG. The selected format is reported back in
-                    ParserInfo.logFormat.
+                    Required log format key, matched case-insensitively. JITWatch
+                    1.7.0 exposes no automatic log-format detection, so the
+                    format is chosen per request; there is no default - a missing
+                    or blank value answers 400 INVALID_REQUEST. Known keys are
+                    hotspot, j9 and graal; this build registers a parser for
+                    hotspot only. An unknown key answers 400 INVALID_REQUEST with
+                    the known keys listed; a known key without a registered
+                    parser (j9, graal) fails the parse with 422 INVALID_LOG. The
+                    selected format is reported back in ParserInfo.logFormat.
                 projectDirectory:
                   type: string
                   description: >
@@ -356,12 +372,14 @@ paths:
                 jdkHome:
                   type: string
                   description: >
-                    Required. JDK installation used for JDK source resolution. A
+                    Required. JDK installation used for JDK source resolution;
+                    relative values resolve against the project directory. A
                     readable `lib/src.zip`, `src.zip`, `jre/src.zip` or
                     `jre/lib/src.zip` under the home is added to the source
-                    locations. A missing, unreadable or malformed jdkHome does
-                    not fail the parse: it records a configuration warning and
-                    JDK sources are simply unavailable.
+                    locations (when the directory is named `jre`, the parent's
+                    `src.zip` locations are also checked). A missing, unreadable
+                    or malformed jdkHome does not fail the parse: it records a
+                    configuration warning and JDK sources are simply unavailable.
             examples:
               minimal:
                 summary: The five required parts
@@ -369,7 +387,8 @@ paths:
                   `name` and `log` parts plus the required configuration fields
                   logFormat=hotspot, projectDirectory=/path/to/project and
                   jdkHome=/path/to/jdk. Class and source locations come from the
-                  project directory; no further fields are accepted.
+                  project directory; no other configuration fields exist, and
+                  any additional form fields are ignored.
               withConfiguration:
                 summary: Same fields with explicit values
                 description: >
@@ -475,7 +494,8 @@ paths:
         session that belongs to another workspace, answers 404 SESSION_NOT_FOUND.
         Deleting an existing session in an unknown workspace also answers 404
         SESSION_NOT_FOUND; the workspace itself is not checked separately.
-        Once deleted, parser-info answers 404 and upload answers 404. A
+        Once deleted, parser-info and methods answer 404 SESSION_NOT_FOUND for
+        that id; the log can be re-uploaded only as a new session. A
         filesystem cleanup failure is logged but does not change the 204
         response. The response has no body.
       responses:
@@ -684,7 +704,8 @@ paths:
         Counts describe compilation attempts unless the name says otherwise:
         `compiledMemberCount` counts distinct methods with at least one emitted
         nmethod, `emittedCount` attempts that produced an nmethod, `failedCount`
-        attempts whose completion record says failure, `unfinishedCount`
+        attempts recorded as failed (a `<failure>` record on the task, or
+        `success=false` on its completion record), `unfinishedCount`
         attempts with neither an nmethod nor a completion record,
         `nativeBytesKnown` the sum of known native sizes (unknown sizes are
         excluded, not zeroed). `c1Count`/`c2Count` count emitted attempts
@@ -739,7 +760,7 @@ paths:
                         lastCompilationKind: null
                         lastLevel: LEVEL_4
                         iicount: 20000
-                        nativeSize: 0
+                        nativeSize: null
                         totalCompiles: 2
                         compilerCounts:
                           - compiler: C1
@@ -1033,10 +1054,10 @@ components:
           type: string
           description: >
             Display name of the log format actually used to parse this log
-            ("HotSpot LogCompilation" - the format is selected per request via
-            the logFormat upload field and defaults to HotSpot), or "Unknown"
-            on reports written by an earlier application version that did not
-            record parser metadata yet.
+            ("HotSpot LogCompilation" - the format is chosen per request via
+            the required logFormat upload field), or "Unknown" on reports
+            written by an earlier application version that did not record
+            parser metadata yet.
         jdkMajorVersion:
           type: integer
           description: JDK major version (8, 11, 17, ...); 0 when the log carries none.
@@ -1121,27 +1142,31 @@ components:
           type: array
           items: { type: string }
           description: >
-            Server-side class locations configured for this parse via the
-            request's classLocations field, plus class-dump directories
-            discovered under the artifacts directory. Already validated,
-            resolved and deduplicated; these are the locations JITWatch was
-            told to resolve application bytecode from on the analysis server.
-            Empty when none were configured - which usually means application
-            classes could not be resolved (the session carries a warning), not
-            a parse error. Empty on reports written by an earlier application
-            version.
+            Server-side class locations the parser was told to resolve
+            application bytecode from, derived from the request's
+            projectDirectory field: `<projectDirectory>/target/classes`, plus
+            `<projectDirectory>/DUMP_LAMBDA_PROXY_CLASS_FILES` and
+            `<projectDirectory>/DUMP_CLASS_FILES` when they exist as readable
+            directories. Already resolved and deduplicated; there is no
+            classLocations request field. Empty when none of these directories
+            exist - which usually means application classes could not be
+            resolved (the session carries a configuration warning), not a parse
+            error. Empty on reports written by an earlier application version.
         configuredSourceLocations:
           type: array
           items: { type: string }
           description: >
-            Server-side source locations configured for this parse via the
-            request's sourceLocations field, plus the JDK src.zip when the
-            optional JDK-source enrichment found one. Empty when none were
-            configured - source viewing is simply unavailable, which is not a
-            parse failure and does not warn on its own: source lookup is
-            opt-in. Only when JDK sources were requested but could not be
-            resolved does a warning appear on configurationWarnings. Empty on
-            reports written by an earlier application version.
+            Server-side source locations the parser was given for source
+            viewing, derived from the request's projectDirectory and jdkHome
+            fields: `<projectDirectory>/src/main/java` when it is a readable
+            directory, plus the first readable JDK src.zip found under jdkHome
+            (`lib/src.zip`, `src.zip`, `jre/src.zip`, `jre/lib/src.zip`).
+            Empty when neither source yields an entry - source viewing is
+            simply unavailable, which is not a parse failure. A jdkHome that is
+            not a valid or readable directory, or one without a readable
+            src.zip, does not fail the parse: it records a warning on
+            configurationWarnings. Empty on reports written by an earlier
+            application version.
         configurationWarnings:
           type: array
           items: { type: string }
@@ -1220,7 +1245,10 @@ components:
           description: Attempts that produced an nmethod.
         failedCount:
           type: integer
-          description: Attempts whose completion record says success=false.
+          description: >
+            Attempts recorded as failed: a `<failure>` record on the
+            compilation task (with or without a completion record), or
+            `success=false` on its completion record.
         c1Count:
           type: integer
           description: Attempts compiled by C1 (compiler=c1, excluding c2n stubs).
@@ -1263,8 +1291,7 @@ components:
         Mirrors MethodDto: one method reduced to its last compilation (the last
         entry in log order). Every listed method has at least one compilation.
         The per-compilation fields are null when that compilation does not
-        carry them and are never zero-filled; the one exception is nativeSize,
-        which is 0 when the completion record carries no nmsize.
+        carry them and are never zero-filled.
       properties:
         compileId:
           type: string
@@ -1301,7 +1328,11 @@ components:
           allOf:
             - $ref: '#/components/schemas/Level'
           nullable: true
-          description: HotSpot tier of the last compilation; null when the log carries none or the value is out of range.
+          description: >
+            HotSpot tier of the last compilation; null when the log carries
+            none or the value is out of range. A c2 compilation whose record
+            carries no level attribute is reported as LEVEL_4 (JITWatch's
+            tier inference).
         iicount:
           type: integer
           format: int64
@@ -1309,9 +1340,10 @@ components:
           description: Invocation/backedge counter of the last compilation's queue record.
         nativeSize:
           type: integer
+          nullable: true
           description: >
             Native size (nmsize) from the last compilation's completion
-            record; 0 when the record carries none (unknown size).
+            record; null when the record carries none (unknown size).
         totalCompiles:
           type: integer
           description: Number of compilation attempts recorded for this method.

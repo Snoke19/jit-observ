@@ -28,7 +28,7 @@ public class CompilationEntry {
 
     private Integer level;
 
-    private int nativeSize;
+    private Integer nativeSize;
     private Long iicount;
 
     private Double queuedSeconds;

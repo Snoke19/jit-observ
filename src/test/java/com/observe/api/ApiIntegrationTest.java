@@ -798,6 +798,35 @@ class ApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("a missing or blank logFormat answers INVALID_REQUEST")
+    void missing_or_blank_log_format_is_rejected() throws Exception {
+        String workspaceId = createWorkspace("format-missing-" + UUID.randomUUID());
+
+        Map<String, List<String>> withoutLogFormat = new HashMap<>(defaultConfiguration());
+        withoutLogFormat.remove("logFormat");
+
+        HttpResponse<String> missing = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions",
+            "hotspot.log",
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "test",
+            withoutLogFormat
+        );
+
+        HttpResponse<String> blank = postMultipart(
+            "/workspaces/" + workspaceId + "/sessions",
+            "hotspot.log",
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "test",
+            configuration("logFormat", List.of(" "))
+        );
+
+        assertError(missing, 400, "INVALID_REQUEST");
+        assertError(blank, 400, "INVALID_REQUEST");
+        assertThat(listSessions(workspaceId)).isEmpty();
+    }
+
+    @Test
     @DisplayName("a known format without a registered parser fails with INVALID_LOG")
     void unregistered_log_format_fails_parsing() throws Exception {
         String workspaceId = createWorkspace("format-j9-" + UUID.randomUUID());

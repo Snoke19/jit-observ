@@ -21,7 +21,13 @@ class ParseConfigurationTest {
         when(ctx.formParam("logFormat")).thenReturn(null);
 
         assertThatThrownBy(() -> ParseConfiguration.from(ctx))
-            .isInstanceOf(NullPointerException.class)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("logFormat is required");
+
+        when(ctx.formParam("logFormat")).thenReturn(" ");
+
+        assertThatThrownBy(() -> ParseConfiguration.from(ctx))
+            .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("logFormat is required");
 
         when(ctx.formParam("logFormat")).thenReturn("hotspot");

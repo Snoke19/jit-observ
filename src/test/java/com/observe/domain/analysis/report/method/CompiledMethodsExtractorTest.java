@@ -298,11 +298,11 @@ class CompiledMethodsExtractorTest {
         assertThat(entry.isEmitted()).isFalse();
         assertThat(entry.isFailed()).isFalse();
         assertThat(entry.getSuccess()).isTrue();
-        assertThat(entry.getNativeSize()).isZero();
+        assertThat(entry.getNativeSize()).isNull();
     }
 
     @Test
-    void test_malformed_nmsize_becomes_zero() {
+    void test_malformed_nmsize_becomes_null() {
         JITDataModel model = new JITDataModel();
         IMetaMember loop = member(model, Probe.class);
 
@@ -320,7 +320,7 @@ class CompiledMethodsExtractorTest {
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
         assertThat(entry.getStatus()).isEqualTo(CompilationStatus.EMITTED);
         assertThat(entry.getCompiler()).isEqualTo(Compiler.C2);
-        assertThat(entry.getNativeSize()).isZero();
+        assertThat(entry.getNativeSize()).isNull();
     }
 
     @Test
@@ -447,7 +447,7 @@ class CompiledMethodsExtractorTest {
         assertThat(entry.getCompilationKind()).isNull();
         assertThat(entry.getCompileId()).isNull();
         assertThat(entry.getLevel()).isNull();
-        assertThat(entry.getNativeSize()).isZero();
+        assertThat(entry.getNativeSize()).isNull();
         assertThat(entry.getIicount()).isNull();
         assertThat(entry.getQueuedSeconds()).isNull();
         assertThat(entry.getStartSeconds()).isNull();

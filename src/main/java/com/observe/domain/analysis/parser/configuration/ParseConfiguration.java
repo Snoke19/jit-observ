@@ -4,8 +4,6 @@ import com.observe.domain.analysis.parser.LogFormat;
 import io.javalin.http.Context;
 import lombok.Data;
 
-import java.util.Objects;
-
 @Data
 public final class ParseConfiguration {
     private final LogFormat logFormat;
@@ -13,7 +11,9 @@ public final class ParseConfiguration {
     private final String jdkHome;
 
     public ParseConfiguration(LogFormat logFormat, String projectDirectory, String jdkHome) {
-        Objects.requireNonNull(logFormat, "logFormat is required");
+        if (logFormat == null) {
+            throw new IllegalArgumentException("logFormat is required");
+        }
 
         if (projectDirectory == null || projectDirectory.isBlank()) {
             throw new IllegalArgumentException("projectDirectory is required");
