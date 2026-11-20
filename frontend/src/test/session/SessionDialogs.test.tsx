@@ -188,7 +188,7 @@ describe('session dialogs', () => {
         }));
     });
 
-    it('requires a non-empty session name and submits the trimmed value with a file', async () => {
+    it('requires a non-empty session name and submits it verbatim with a file', async () => {
         const onSubmit = vi.fn().mockResolvedValue(undefined);
         const file = new File(['x'], 'run.log');
         render(
@@ -224,7 +224,7 @@ describe('session dialogs', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
 
         await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
-            name: 'valid-session',
+            name: '  valid-session  ',
             file,
             config: {
                 logFormat: 'hotspot',

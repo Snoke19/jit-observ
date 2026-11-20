@@ -11,7 +11,7 @@ const BYTE_UNITS = ['B', 'KB', 'MB', 'GB'] as const;
 
 /** Byte sizes in binary units; 1912 → "1,912 B", 616000 → "601.6 KB". */
 export function formatBytes(bytes: number | null): string {
-    if (bytes === null) return 'NA';
+    if (bytes === null) return 'N/A';
 
     let value = bytes;
     let unit = 0;
@@ -25,7 +25,7 @@ export function formatBytes(bytes: number | null): string {
 }
 
 export function formatSeconds(value: number | null): string {
-    return value === null ? '-' : formatLogSeconds(value);
+    return value === null ? 'N/A' : formatLogSeconds(value);
 }
 
 /**

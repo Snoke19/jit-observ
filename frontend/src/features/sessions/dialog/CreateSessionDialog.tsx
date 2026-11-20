@@ -7,6 +7,7 @@ import {FieldGroup} from "@/components/ui/field.tsx";
 import {useDialogSubmit} from "@/hooks/useDialogSubmit.ts";
 import {FileUploadField} from "@/components/common/file/FileUploadField.tsx";
 import type {SessionUploadConfig} from "@/lib/api/types.ts";
+import {LOG_FORMAT_LABELS, LogFormat, parseLogFormat} from "@/lib/api/types/logFormat.ts";
 import {formatApiRequestError} from "@/lib/api/errors.ts";
 
 export type CreateSessionValues = {
@@ -25,12 +26,12 @@ const FILENAME_MAX_LENGTH = 128;
 const PATH_MAX_LENGTH = 1024;
 
 const CONFIG_FIELDS_ID = 'session-config-fields';
-const LOG_FORMAT_OPTIONS = [
-    {value: 'hotspot', label: 'HotSpot LogCompilation'},
-    {value: 'j9', label: 'OpenJ9'},
-    {value: 'graal', label: 'Graal VM'},
-];
-const DEFAULT_LOG_FORMAT = 'hotspot';
+const LOG_FORMAT_OPTIONS = Object.values(LogFormat).map((format) => ({
+    value: format,
+    label: LOG_FORMAT_LABELS[format],
+}));
+
+const DEFAULT_LOG_FORMAT = LogFormat.hotspot;
 
 export default function CreateSessionDialog({open, onOpenChange, onSubmit}: CreateSessionDialogProps) {
     const {submitting, submitError, setSubmitError, handleOpenChange, submit} =
@@ -44,7 +45,7 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
     const [name, setName] = useState('');
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [showValidationErrors, setShowValidationErrors] = useState(false);
-    const [logFormat, setLogFormat] = useState(DEFAULT_LOG_FORMAT);
+    const [logFormat, setLogFormat] = useState<LogFormat>(DEFAULT_LOG_FORMAT);
     const [projectDirectory, setProjectDirectory] = useState('');
     const [jdkHome, setJdkHome] = useState('');
 
@@ -96,7 +97,7 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
         setShowValidationErrors(false);
         setSubmitError(null);
         void submit(() => onSubmit({
-            name: trimmedName,
+            name,
             file: selectedFile,
             config,
         }));
@@ -152,7 +153,12 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
                         id="session-log-format-input"
                         label="LOG FORMAT"
                         value={logFormat}
-                        onChange={setLogFormat}
+                        onChange={(value) => {
+                            const format = parseLogFormat(value);
+                            if (format !== null) {
+                                setLogFormat(format);
+                            }
+                        }}
                         options={LOG_FORMAT_OPTIONS}
                         disabled={submitting}
                     />

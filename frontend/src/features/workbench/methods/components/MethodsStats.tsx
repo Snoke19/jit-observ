@@ -50,7 +50,7 @@ export function MethodsStats({report}: MethodsStatsProps) {
         {
             label: 'Failed compilations',
             value: formatCount(report.failedCount),
-            title: 'Attempts whose completion record says success=false',
+            title: 'Attempts recorded as failed: a failure record on the task, or success=false on its completion record',
             tone: report.failedCount > 0 ? 'destructive' : undefined,
         },
     ];
@@ -87,11 +87,6 @@ export function MethodsStats({report}: MethodsStatsProps) {
                     <dd className="font-mono tabular-nums text-muted-foreground">
                         <span className="text-foreground">{formatBytes(report.nativeBytesKnown)}</span>
                         {' native code'}
-                        {report.unknownNativeSizeCount > 0 && (
-                            <span className="text-muted-foreground/70">
-                                {` · ${formatCount(report.unknownNativeSizeCount)} unknown size`}
-                            </span>
-                        )}
                     </dd>
                 </div>
             </dl>

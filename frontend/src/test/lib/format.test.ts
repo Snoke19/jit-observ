@@ -43,15 +43,15 @@ describe('formatLocalTimestamp', () => {
 });
 
 describe('formatBytes', () => {
-    it('formats sizes and marks an unknown size with a dash', () => {
+    it('formats sizes and marks an unknown size with N/A', () => {
         expect(formatBytes(1536)).toBe('1.5 KB');
-        expect(formatBytes(null)).toBe('NA');
+        expect(formatBytes(null)).toBe('N/A');
     });
 });
 
 describe('formatSeconds', () => {
     it('formats log seconds with millisecond precision and marks missing values', () => {
         expect(formatSeconds(1.9854)).toBe('1.985 s');
-        expect(formatSeconds(null)).toBe('-');
+        expect(formatSeconds(null)).toBe('N/A');
     });
 });

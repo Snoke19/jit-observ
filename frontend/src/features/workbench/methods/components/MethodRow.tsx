@@ -1,36 +1,35 @@
+import type {CompiledMethod} from '@/lib/api/types.ts';
+import {COMPILER_LABELS, TIER_CLASS} from '@/lib/api/types/compiler.ts';
+import {LEVEL_ABBREV} from '@/lib/api/types/level.ts';
 import {Badge} from '@/components/ui/badge.tsx';
-import {COMPILER_LABELS, formatLevel, methodKey, type MethodSummary, TIER_CLASS} from '../method-summary.ts';
 import {TableCell, TableRow} from '@/components/ui/table.tsx';
 import {formatBytes, formatCount, formatSeconds} from '@/lib/format.ts';
 import {CompilerDistribution} from './CompilerDistribution.tsx';
 import {MethodNameCell} from './MethodNameCell.tsx';
 
-type MethodRowProps = {
-    summary: MethodSummary;
-};
+type MethodRowProps = { method: CompiledMethod };
 
-export function MethodRow({summary}: MethodRowProps) {
-    const {method} = summary;
+export function MethodRow({method}: MethodRowProps) {
+    const {compileId, methodName, signature, lastCompiler, lastCompilationKind, lastLevel, iicount} = method;
+    const name = signature ? `${signature}.${methodName}` : methodName;
+    const dataId = compileId ? `${name}#${compileId}` : name;
 
     return (
-        <TableRow data-id={methodKey(summary.method)} className="border-b">
+        <TableRow data-id={dataId} className="border-b">
+            <TableCell className="px-3 py-2.5">{compileId ?? 'N/A'}</TableCell>
+            <MethodNameCell methodName={methodName} signature={signature} kind={lastCompilationKind}/>
             <TableCell className="px-3 py-2.5">
-                {method.compileId}
+                {lastCompiler === null ? 'N/A' : (
+                    <Badge variant="outline" className={`gap-1 ${TIER_CLASS[lastCompiler]}`}>
+                        {COMPILER_LABELS[lastCompiler]}
+                    </Badge>
+                )}
             </TableCell>
-            <MethodNameCell methodName={method.methodName} signature={method.signature}
-                            kind={method.lastCompilationKind}/>
             <TableCell className="px-3 py-2.5">
-                <Badge variant="outline" className={`gap-1 ${TIER_CLASS[summary.lastCompiler] ?? TIER_CLASS.UNKNOWN}`}>
-                    {COMPILER_LABELS[summary.lastCompiler] ?? summary.lastCompiler}
-                </Badge>
-            </TableCell>
-            <TableCell className="px-3 py-2.5">
-                <Badge variant="outline">
-                    {formatLevel(summary.lastLevel)}
-                </Badge>
+                {lastLevel === null ? 'N/A' : <Badge variant="outline">{LEVEL_ABBREV[lastLevel]}</Badge>}
             </TableCell>
             <TableCell className="num hot px-3 py-2.5 text-left font-mono text-xs tabular-nums text-foreground">
-                {summary.executions === null ? 'NA' : formatCount(summary.executions)}
+                {iicount === null ? 'N/A' : formatCount(iicount)}
             </TableCell>
             <TableCell className="px-3 py-2.5">
                 <CompilerDistribution compilerCounts={method.compilerCounts}/>

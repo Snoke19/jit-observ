@@ -164,12 +164,12 @@ function seedMethodsReport(): CompiledMethodsReport {
         methodName: 'run',
         signature: 'example.Foo',
         lastCompiler: 'C2',
-        lastCompilationKind: 'NORMAL',
+        lastCompilationKind: null,
         lastLevel: 'LEVEL_4',
         iicount: null,
         nativeSize: 1024,
         totalCompiles: 1,
-        compilerCounts: {C2: 1},
+        compilerCounts: [{compiler: 'C2', compilationKind: null}],
         queuedSeconds: 1,
         compileStartSeconds: 1.5,
         methodEmitSeconds: 2,
@@ -185,7 +185,6 @@ function seedMethodsReport(): CompiledMethodsReport {
         osrCount: 0,
         unfinishedCount: 0,
         nativeBytesKnown: 1024,
-        unknownNativeSizeCount: 0,
         methods: [method],
     };
 }

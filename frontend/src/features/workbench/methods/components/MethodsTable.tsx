@@ -1,36 +1,27 @@
 import {useState} from 'react';
 import {ArrowDown, ArrowUp} from 'lucide-react';
 import {cn} from 'cn';
-import {methodKey, type MethodSummary} from '../method-summary.ts';
+import type {CompiledMethod} from '@/lib/api/types.ts';
 import type {SortKey, SortState} from '../hooks/useMethodsQuery.ts';
 import {Table, TableBody, TableHead, TableHeader, TableRow} from '@/components/ui/table.tsx';
 import {
     dataTableBodyClassName,
     dataTableClassName,
-    dataTableHeaderClassName,
+    dataTableHeaderClassName
 } from '@/components/common/table/table-styles.ts';
-
 import {MethodRow} from './MethodRow.tsx';
 import {MethodsPagination} from './MethodsPagination.tsx';
 
 const PAGE_SIZE = 100;
 
 type MethodsTableProps = {
-    summaries: MethodSummary[];
+    methods: readonly CompiledMethod[];
     sort: SortState;
     onSortToggle: (key: SortKey) => void;
 };
 
-type Column = {
-    key: SortKey;
-    label: string;
-};
-
-type SortableHeadProps = {
-    column: Column;
-    sort: SortState;
-    onSortToggle: (key: SortKey) => void;
-};
+type Column = { key: SortKey; label: string };
+type SortableHeadProps = Pick<MethodsTableProps, 'sort' | 'onSortToggle'> & { column: Column };
 
 const COLUMNS: Column[] = [
     {key: 'compileId', label: 'Compile Id'},
@@ -45,43 +36,38 @@ const COLUMNS: Column[] = [
     {key: 'nmethod_emit', label: 'NMethod Emit'},
 ];
 
-export function MethodsTable({summaries, sort, onSortToggle}: MethodsTableProps) {
-    const [page, setPage] = useState(0);
-    const [lastSummaries, setLastSummaries] = useState(summaries);
-    if (lastSummaries !== summaries) {
-        setLastSummaries(summaries);
-        setPage(0);
-    }
+function methodKey(method: CompiledMethod, index: number): string {
+    const prefix = method.signature ? `${method.signature}.${method.methodName}` : method.methodName;
+    return method.compileId ? `${prefix}#${method.compileId}` : `${prefix}:${index}`;
+}
 
-    const pageCount = Math.max(1, Math.ceil(summaries.length / PAGE_SIZE));
-    const currentPage = Math.min(page, pageCount - 1);
-    const visible = summaries.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+export function MethodsTable({methods, sort, onSortToggle}: MethodsTableProps) {
+    // A new filtered/sorted result starts at page zero. No reset effect is needed.
+    const [pagination, setPagination] = useState({methods, page: 0});
+    const pageCount = Math.max(1, Math.ceil(methods.length / PAGE_SIZE));
+    const currentPage = pagination.methods === methods ? Math.min(pagination.page, pageCount - 1) : 0;
+    const start = currentPage * PAGE_SIZE;
+    const visible = methods.slice(start, start + PAGE_SIZE);
 
     return (
         <div>
             <Table className={`${dataTableClassName} min-w-4xl`}>
                 <TableHeader className={dataTableHeaderClassName}>
                     <TableRow className="hover:bg-transparent">
-                        {COLUMNS.map((column) => (
-                            <SortableHead
-                                key={column.key}
-                                column={column}
-                                sort={sort}
-                                onSortToggle={onSortToggle}
-                            />
+                        {COLUMNS.map(column => (
+                            <SortableHead key={column.key} column={column} sort={sort} onSortToggle={onSortToggle}/>
                         ))}
                     </TableRow>
                 </TableHeader>
                 <TableBody className={dataTableBodyClassName}>
-                    {visible.map((summary, index) => (
-                        <MethodRow key={methodKey(summary.method, index)} summary={summary}/>
+                    {visible.map((method, index) => (
+                        <MethodRow key={methodKey(method, start + index)} method={method}/>
                     ))}
                 </TableBody>
             </Table>
-
             {pageCount > 1 && (
-                <MethodsPagination page={currentPage} pageCount={pageCount} total={summaries.length}
-                                   pageSize={PAGE_SIZE} onPageChange={setPage}/>
+                <MethodsPagination page={currentPage} pageCount={pageCount} total={methods.length}
+                                   pageSize={PAGE_SIZE} onPageChange={page => setPagination({methods, page})}/>
             )}
         </div>
     );
@@ -90,17 +76,12 @@ export function MethodsTable({summaries, sort, onSortToggle}: MethodsTableProps)
 export function SortableHead({column, sort, onSortToggle}: SortableHeadProps) {
     const active = sort.key === column.key;
     const direction = active ? sort.direction : null;
-
     return (
         <TableHead>
-            <button
-                type="button"
-                onClick={() => onSortToggle(column.key)}
-                className={cn(
-                    'flex items-center gap-1 rounded-sm text-xs font-semibold uppercase tracking-wider',
-                    active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
-                )}
-            >
+            <button type="button" onClick={() => onSortToggle(column.key)} className={cn(
+                'flex items-center gap-1 rounded-sm text-xs font-semibold uppercase tracking-wider',
+                active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+            )}>
                 {column.label}
                 {direction === 'asc' && <ArrowUp className="size-3"/>}
                 {direction === 'desc' && <ArrowDown className="size-3"/>}

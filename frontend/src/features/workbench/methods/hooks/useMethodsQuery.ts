@@ -1,150 +1,89 @@
 import {useCallback, useMemo, useState} from 'react';
-import {COMPILATION_KIND_LABELS, type CompilerKey, type MethodSummary} from '../method-summary.ts';
-
-export type SortKey =
-    | 'compileId'
-    | 'method'
-    | 'compiler'
-    | 'level'
-    | 'iicount'
-    | 'comp'
-    | 'native_size'
-    | 'queued'
-    | 'compile_start'
-    | 'nmethod_emit';
+import type {CompiledMethod} from '@/lib/api/types.ts';
+import {type Compiler, COMPILER_LABELS} from '@/lib/api/types/compiler.ts';
+import {COMPILATION_KIND_LABELS} from '@/lib/api/types/compilationKind.ts';
+import {type Level, LEVEL_ABBREV, LEVEL_LABELS} from '@/lib/api/types/level.ts';
 
 type SortDirection = 'asc' | 'desc';
+const DEFAULT_DIRECTION = {
+    compileId: 'asc', method: 'asc', compiler: 'asc', level: 'desc', iicount: 'desc',
+    comp: 'desc', native_size: 'desc', queued: 'asc', compile_start: 'desc', nmethod_emit: 'desc',
+} as const satisfies Record<string, SortDirection>;
+export type SortKey = keyof typeof DEFAULT_DIRECTION;
 export type SortState = { key: SortKey; direction: SortDirection };
-export type CompilerFilter = 'all' | CompilerKey | 'osr' | 'OSR';
 
-const DEFAULT_DIRECTION: Record<SortKey, SortDirection> = {
-    compileId: 'asc',
-    method: 'asc',
-    compiler: 'asc',
-    level: 'desc',
-    iicount: 'desc',
-    comp: 'desc',
-    native_size: 'desc',
-    queued: 'asc',
-    compile_start: 'desc',
-    nmethod_emit: 'desc',
-};
+const compilerRank: Record<Compiler, number> = {C1: 0, C2: 1, STALE_TASK: 2};
+const levelRank: Record<Level, number> = {LEVEL_0: 0, LEVEL_1: 1, LEVEL_2: 2, LEVEL_3: 3, LEVEL_4: 4};
 
-function compilerRank(compiler: string): number {
-    const key = compiler.toUpperCase();
-    if (key === 'C1') return 0;
-    if (key === 'C2') return 1;
-    return 2;
+function compareNames(a: CompiledMethod, b: CompiledMethod): number {
+    return (a.signature ?? '').localeCompare(b.signature ?? '')
+        || a.methodName.localeCompare(b.methodName);
 }
 
-function levelRank(level: string | null): number | null {
-    if (!level) return null;
-    const match = level.match(/\d+/);
-    return match ? parseInt(match[0], 10) : null;
-}
-
-function compareNames(a: MethodSummary, b: MethodSummary): number {
-    const aClass = a.method.signature ?? '';
-    const bClass = b.method.signature ?? '';
-    return aClass.localeCompare(bClass) || a.method.methodName.localeCompare(b.method.methodName);
-}
-
-function nullPosition(a: number | null, b: number | null): number {
-    if (a === null && b === null) return 0;
-    if (a === null) return 1;
+function compareNumbers(a: number | null, b: number | null, direction: number): number {
+    if (a === null) return b === null ? 0 : 1;
     if (b === null) return -1;
-    return 0;
+    return (a - b) * direction;
 }
 
-export function useMethodsQuery(summaries: MethodSummary[]) {
-    const [query, setQuery] = useState('');
-    const [compiler, setCompiler] = useState<CompilerFilter>('all');
-    const [sort, setSort] = useState<SortState>({key: 'iicount', direction: 'desc'});
+function numericValue(method: CompiledMethod, key: Exclude<SortKey, 'compileId' | 'method'>): number | null {
+    switch (key) {
+        case 'compiler':
+            return method.lastCompiler === null ? null : compilerRank[method.lastCompiler];
+        case 'level':
+            return method.lastLevel === null ? null : levelRank[method.lastLevel];
+        case 'iicount':
+            return method.iicount;
+        case 'comp':
+            return method.totalCompiles;
+        case 'native_size':
+            return method.nativeSize;
+        case 'queued':
+            return method.queuedSeconds;
+        case 'compile_start':
+            return method.compileStartSeconds;
+        case 'nmethod_emit':
+            return method.methodEmitSeconds;
+    }
+}
 
+function matches(method: CompiledMethod, needle: string): boolean {
+    const {lastCompiler, lastLevel, lastCompilationKind: kind} = method;
+    return [
+        method.methodName, method.signature,
+        kind, kind === null ? null : COMPILATION_KIND_LABELS[kind],
+        lastCompiler, lastCompiler === null ? null : COMPILER_LABELS[lastCompiler],
+        lastLevel, lastLevel === null ? null : LEVEL_LABELS[lastLevel],
+        lastLevel === null ? null : LEVEL_ABBREV[lastLevel],
+    ].filter(value => value !== null).join(' ').toLowerCase().includes(needle);
+}
+
+export function useMethodsQuery(methods: readonly CompiledMethod[]) {
+    const [query, setQuery] = useState('');
+    const [sort, setSort] = useState<SortState>({key: 'iicount', direction: 'desc'});
     const toggleSort = useCallback((key: SortKey) => {
-        setSort((previous) =>
-            previous.key === key
-                ? {key, direction: previous.direction === 'asc' ? 'desc' : 'asc'}
-                : {key, direction: DEFAULT_DIRECTION[key]},
-        );
+        setSort(previous => ({
+            key, direction: previous.key === key
+                ? (previous.direction === 'asc' ? 'desc' : 'asc') : DEFAULT_DIRECTION[key]
+        }));
     }, []);
 
-    const visibleSummaries = useMemo(() => {
+    const visibleMethods = useMemo(() => {
         const needle = query.trim().toLowerCase();
-        const filtered = summaries.filter((summary) => {
-            if (needle) {
-                const haystack = [
-                    summary.method.methodName,
-                    summary.method.signature ?? '',
-                    summary.method.lastCompilationKind,
-                    COMPILATION_KIND_LABELS[summary.method.lastCompilationKind],
-                ].join(' ').toLowerCase();
-                if (!haystack.includes(needle)) {
-                    return false;
-                }
-            }
-
-            if (compiler === 'all') return true;
-            if (compiler.toLowerCase() === 'osr') return summary.hasOsr;
-            return summary.lastCompiler.toLowerCase() === compiler.toLowerCase();
-        });
-
+        const rows = needle ? methods.filter(row => matches(row, needle)) : [...methods];
         const direction = sort.direction === 'asc' ? 1 : -1;
-
-        return [...filtered].sort((a, b) => {
-            let comparison = 0;
-
-            switch (sort.key) {
-                case 'compileId':
-                    comparison = (a.method.compileId ?? '').localeCompare(b.method.compileId ?? '', undefined, {numeric: true}) * direction;
-                    break;
-                case 'method':
-                    comparison = compareNames(a, b) * direction;
-                    break;
-                case 'compiler':
-                    comparison = (compilerRank(a.lastCompiler) - compilerRank(b.lastCompiler)) * direction;
-                    break;
-                case 'level': {
-                    const aL = levelRank(a.lastLevel);
-                    const bL = levelRank(b.lastLevel);
-                    comparison = nullPosition(aL, bL) || (aL! - bL!) * direction;
-                    break;
-                }
-                case 'iicount':
-                    comparison = nullPosition(a.executions, b.executions) || (a.executions! - b.executions!) * direction;
-                    break;
-                case 'comp':
-                    comparison = (a.compilations - b.compilations) * direction;
-                    break;
-                case 'native_size':
-                    comparison = nullPosition(a.method.nativeSize, b.method.nativeSize)
-                        || ((a.method.nativeSize ?? 0) - (b.method.nativeSize ?? 0)) * direction;
-                    break;
-                case 'queued':
-                    comparison = nullPosition(a.method.queuedSeconds, b.method.queuedSeconds)
-                        || ((a.method.queuedSeconds ?? 0) - (b.method.queuedSeconds ?? 0)) * direction;
-                    break;
-                case 'compile_start':
-                    comparison = nullPosition(a.method.compileStartSeconds, b.method.compileStartSeconds)
-                        || ((a.method.compileStartSeconds ?? 0) - (b.method.compileStartSeconds ?? 0)) * direction;
-                    break;
-                case 'nmethod_emit':
-                    comparison = nullPosition(a.method.methodEmitSeconds, b.method.methodEmitSeconds)
-                        || ((a.method.methodEmitSeconds ?? 0) - (b.method.methodEmitSeconds ?? 0)) * direction;
-                    break;
+        return rows.sort((a, b) => {
+            let comparison: number;
+            if (sort.key === 'method') {
+                comparison = compareNames(a, b) * direction;
+            } else if (sort.key === 'compileId') {
+                comparison = (a.compileId ?? '').localeCompare(b.compileId ?? '', undefined, {numeric: true}) * direction;
+            } else {
+                comparison = compareNumbers(numericValue(a, sort.key), numericValue(b, sort.key), direction);
             }
-
             return comparison || compareNames(a, b);
         });
-    }, [summaries, query, compiler, sort]);
+    }, [methods, query, sort]);
 
-    return {
-        query,
-        setQuery,
-        compiler,
-        setCompiler,
-        sort,
-        toggleSort,
-        visibleSummaries,
-    };
+    return {query, setQuery, sort, toggleSort, visibleMethods};
 }

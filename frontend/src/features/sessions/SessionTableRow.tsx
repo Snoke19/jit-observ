@@ -40,7 +40,6 @@ export default function SessionTableRow({workspaceId, session, onDelete}: Sessio
                 <div className="flex items-center justify-end gap-1">
                     <Button variant="ghost"
                             size="icon"
-                            aria-label={`Delete session ${session.name}`}
                             title="Delete Session"
                             className="hover:bg-destructive/10 hover:text-destructive"
                             onClick={() => onDelete(session)}>
@@ -102,7 +101,7 @@ function renderStateBadge(state: SessionState) {
 
     return (
         <Badge variant={variant} className={className}>
-            <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden="true"/>
+            <span className="size-1.5 shrink-0 rounded-full bg-current"/>
             {state}
         </Badge>
     );

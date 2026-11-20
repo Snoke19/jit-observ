@@ -39,7 +39,9 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   shown while deep-link loaders are pending.
 - `src/lib/api/` is the only network layer. `apiFetch` prefixes `VITE_API_BASE_URL` (default `http://localhost:8080`),
   JSON-encodes plain-object bodies, resolves `undefined` for 204, and throws `ApiError` with `code` + `status`. Branch
-  on `ApiError.code` (union in `api/types.ts`), never on `message`.
+  on `ApiError.code` (union in `api/types.ts`), never on `message`. `getHealth` is the one endpoint outside
+  `apiFetch`: the health 503 also carries the `Health` body (not an error body), so it fetches directly and resolves
+  the Health object for both 200 and 503.
 - All initial page data comes from React Router loaders; components read it
   with `useLoaderData`/`useRouteLoaderData`. There is no client-side cache:
   page entries refetch their loaders, mutations revalidate (`useRevalidator().revalidate()`); a layout route already

@@ -1,107 +1,106 @@
 import {act, renderHook} from '@testing-library/react';
 import {describe, expect, it} from 'vitest';
 import {useMethodsQuery} from '@/features/workbench/methods/hooks/useMethodsQuery.ts';
-import {type CompilerKey, type MethodSummary, summarizeMethod} from '@/features/workbench/methods/method-summary.ts';
 import {seedMethod} from '@/test/methods/seeds.ts';
-import type {Compiler} from '@/lib/api/types.ts';
+import type {CompiledMethod} from '@/lib/api/types.ts';
 
-function summary(methodName: string, lastCompiler: CompilerKey, hasOsr = false): MethodSummary {
-    const compiler = lastCompiler.toUpperCase() as Compiler;
-    return summarizeMethod(seedMethod({
-        methodName,
-        lastCompiler: compiler,
-        lastCompilationKind: hasOsr ? 'OSR' : 'NORMAL',
-    }));
-}
-
-function names(summaries: MethodSummary[]): string[] {
-    return summaries.map((item) => item.method.methodName);
+function names(methods: CompiledMethod[]): string[] {
+    return methods.map((item) => item.methodName);
 }
 
 describe('useMethodsQuery', () => {
     it('sorts by the last compilation state c1 -> c2 -> unknown', () => {
         const {result} = renderHook(() => useMethodsQuery([
-            summary('unknown', 'UNKNOWN'),
-            summary('c2', 'C2'),
-            summary('c1', 'C1'),
+            seedMethod({methodName: 'unknown', lastCompiler: 'STALE_TASK'}),
+            seedMethod({methodName: 'c2', lastCompiler: 'C2'}),
+            seedMethod({methodName: 'c1', lastCompiler: 'C1'}),
         ]));
 
         act(() => result.current.toggleSort('compiler'));
 
-        expect(names(result.current.visibleSummaries)).toEqual(['c1', 'c2', 'unknown']);
+        expect(names(result.current.visibleMethods)).toEqual(['c1', 'c2', 'unknown']);
     });
 
-    it('sorts by compile id numerically', () => {
-        const nine = summarizeMethod(seedMethod({methodName: 'nine', compileId: '9'}));
-        const ten = summarizeMethod(seedMethod({methodName: 'ten', compileId: '10'}));
+    it('sorts on the level shown in the table', () => {
+        const high = seedMethod({methodName: 'high', lastLevel: 'LEVEL_4'});
+        const low = seedMethod({methodName: 'low', lastLevel: 'LEVEL_1'});
 
-        const {result} = renderHook(() => useMethodsQuery([ten, nine]));
+        const {result} = renderHook(() => useMethodsQuery([high, low]));
 
-        act(() => result.current.toggleSort('compileId'));
-
-        expect(names(result.current.visibleSummaries)).toEqual(['nine', 'ten']);
+        act(() => result.current.toggleSort('level'));
+        expect(names(result.current.visibleMethods)).toEqual(['high', 'low']);
     });
 
     it('sorts each timestamp column by its own time', () => {
         // Names sort opposite to the timestamps, so the assertions cannot pass by the name fallback.
-        const early = summarizeMethod(seedMethod({
+        const early = seedMethod({
             methodName: 'zzz',
             queuedSeconds: 1,
             compileStartSeconds: 2,
             methodEmitSeconds: 3,
-        }));
-        const late = summarizeMethod(seedMethod({
+        });
+        const late = seedMethod({
             methodName: 'aaa',
             queuedSeconds: 4,
             compileStartSeconds: 5,
             methodEmitSeconds: 6,
-        }));
+        });
 
         const {result} = renderHook(() => useMethodsQuery([late, early]));
 
         act(() => result.current.toggleSort('queued'));
-        expect(names(result.current.visibleSummaries)).toEqual(['zzz', 'aaa']);
+        expect(names(result.current.visibleMethods)).toEqual(['zzz', 'aaa']);
 
         act(() => result.current.toggleSort('compile_start'));
-        expect(names(result.current.visibleSummaries)).toEqual(['aaa', 'zzz']);
+        expect(names(result.current.visibleMethods)).toEqual(['aaa', 'zzz']);
 
         act(() => result.current.toggleSort('nmethod_emit'));
-        expect(names(result.current.visibleSummaries)).toEqual(['aaa', 'zzz']);
+        expect(names(result.current.visibleMethods)).toEqual(['aaa', 'zzz']);
     });
 
-    it('filters on the last compilation kind label in the search field', () => {
-        const {result} = renderHook(() => useMethodsQuery([
-            summary('onstack', 'C2', true),
-            summarizeMethod(seedMethod({methodName: 'native', lastCompilationKind: 'C2N'})),
-            summary('plain', 'C2'),
-        ]));
+    it('filters on method name, signature, kind, compiler and level', () => {
+        const alpha = seedMethod({
+            methodName: 'alpha',
+            signature: 'com.demo.Alpha',
+            lastCompilationKind: 'OSR',
+            lastCompiler: 'C1',
+            lastLevel: 'LEVEL_3',
+        });
+        const beta = seedMethod({
+            methodName: 'beta',
+            signature: 'com.demo.Beta',
+            lastCompilationKind: 'UNLOADED',
+            lastCompiler: 'C2',
+            lastLevel: 'LEVEL_4',
+        });
+        const gamma = seedMethod({
+            methodName: 'gamma',
+            signature: 'com.demo.Gamma',
+            compilerCounts: [
+                {compiler: 'C2', compilationKind: 'OSR'},
+                {compiler: 'C2', compilationKind: null},
+            ],
+        });
 
-        act(() => result.current.setQuery('native wrapper'));
-        expect(names(result.current.visibleSummaries)).toEqual(['native']);
+        const {result} = renderHook(() => useMethodsQuery([alpha, beta, gamma]));
 
+        act(() => result.current.setQuery('alpha'));
+        expect(names(result.current.visibleMethods)).toEqual(['alpha']);
+
+        act(() => result.current.setQuery('com.demo.Beta'));
+        expect(names(result.current.visibleMethods)).toEqual(['beta']);
+
+        act(() => result.current.setQuery('unloaded'));
+        expect(names(result.current.visibleMethods)).toEqual(['beta']);
+
+        act(() => result.current.setQuery('c1'));
+        expect(names(result.current.visibleMethods)).toEqual(['alpha']);
+
+        act(() => result.current.setQuery('l3'));
+        expect(names(result.current.visibleMethods)).toEqual(['alpha']);
+
+        // Only the last compilation is searched: gamma's earlier OSR attempt does not match.
         act(() => result.current.setQuery('osr'));
-        expect(names(result.current.visibleSummaries)).toEqual(['onstack']);
-    });
-
-    it('filters on the same last compilation state the table shows', () => {
-        const {result} = renderHook(() => useMethodsQuery([
-            summary('a', 'C1'),
-            summary('b', 'C2'),
-        ]));
-
-        act(() => result.current.setCompiler('c2'));
-
-        expect(names(result.current.visibleSummaries)).toEqual(['b']);
-    });
-
-    it('narrows to methods with an on-stack replacement when OSR is the selected compiler', () => {
-        const {result} = renderHook(() => useMethodsQuery([
-            summary('plain', 'C2'),
-            summary('osr', 'C2', true),
-        ]));
-
-        act(() => result.current.setCompiler('osr'));
-
-        expect(names(result.current.visibleSummaries)).toEqual(['osr']);
+        expect(names(result.current.visibleMethods)).toEqual(['alpha']);
     });
 });

@@ -2,6 +2,10 @@ import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api/types.ts';
 
 let nextCompileId = 1;
 
+function countByCompiler(method: CompiledMethod, compiler: string): number {
+    return method.compilerCounts.filter((entry) => entry.compiler === compiler).length;
+}
+
 export function seedMethod(overrides: Partial<CompiledMethod> = {}): CompiledMethod {
     const compileId = String(nextCompileId++);
     return {
@@ -9,12 +13,12 @@ export function seedMethod(overrides: Partial<CompiledMethod> = {}): CompiledMet
         methodName: 'run',
         signature: 'com.demo.Test',
         lastCompiler: 'C2',
-        lastCompilationKind: 'NORMAL',
+        lastCompilationKind: null,
         lastLevel: 'LEVEL_4',
         iicount: 1000,
         nativeSize: 1024,
         totalCompiles: 1,
-        compilerCounts: {C2: 1},
+        compilerCounts: [{compiler: 'C2', compilationKind: null}],
         queuedSeconds: 1.0,
         compileStartSeconds: 1.5,
         methodEmitSeconds: 2.0,
@@ -31,13 +35,12 @@ export function seedReport(
         compilationCount: methods.reduce((sum, m) => sum + m.totalCompiles, 0),
         emittedCount: methods.reduce((sum, m) => sum + m.totalCompiles, 0),
         failedCount: 0,
-        c1Count: methods.reduce((sum, m) => sum + (m.compilerCounts.C1 ?? 0), 0),
-        c2Count: methods.reduce((sum, m) => sum + (m.compilerCounts.C2 ?? 0), 0),
+        c1Count: methods.reduce((sum, m) => sum + countByCompiler(m, 'C1'), 0),
+        c2Count: methods.reduce((sum, m) => sum + countByCompiler(m, 'C2'), 0),
         c2nCount: 0,
         osrCount: methods.filter((m) => m.lastCompilationKind === 'OSR').length,
         unfinishedCount: 0,
         nativeBytesKnown: methods.reduce((sum, m) => sum + (m.nativeSize ?? 0), 0),
-        unknownNativeSizeCount: methods.filter((m) => m.nativeSize === null).length,
         methods,
         ...overrides,
     };
