@@ -295,7 +295,7 @@ class JsonReportSerializerTest {
                 .build();
             method.addCompilation(CompilationEntry.builder()
                 .compileId("1")
-                .compiler("c2")
+                .compiler(Compiler.C2)
                 .compilationKind(CompilationKind.UNKNOWN)
                 .emitted(true)
                 .level(4)

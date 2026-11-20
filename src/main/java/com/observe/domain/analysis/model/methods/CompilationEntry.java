@@ -21,15 +21,14 @@ import lombok.NoArgsConstructor;
 public class CompilationEntry {
 
     private String compileId;
-    private String compiler;
+
+    private Compiler compiler;
     private CompilationKind compilationKind;
     private CompilationStatus status;
+
     private Integer level;
-    private Integer osrBci;
 
-    private String failureReason;
-
-    private Integer nativeSize;
+    private int nativeSize;
     private Long iicount;
 
     private Double queuedSeconds;

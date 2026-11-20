@@ -1,177 +1,691 @@
 package com.observe.domain.analysis.report.method;
 
+import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.model.methods.*;
 import com.observe.domain.analysis.model.methods.Compiler;
-import com.observe.domain.analysis.parser.LogFormat;
-import com.observe.domain.analysis.parser.ParseCollector;
-import com.observe.domain.analysis.parser.ParserFactory;
-import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
-import com.observe.domain.analysis.parser.configuration.SessionParserConfigurer;
-import com.observe.domain.session.dto.MethodDto;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-import javax.tools.JavaCompiler;
-import javax.tools.ToolProvider;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-@DisplayName("CompiledMethodsExtractor over a parsed log")
 class CompiledMethodsExtractorTest {
 
-    private static final String LOG = """
-        <?xml version='1.0' encoding='UTF-8'?>
-        <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
-        <vm_version>
-        <name>
-        OpenJDK 64-Bit Server VM
-        </name>
-        <release>
-        21.0.2+13-LTS
-        </release>
-        <info>
-        OpenJDK 64-Bit Server VM (21.0.2+13-LTS) for windows-amd64 JRE (21.0.2+13-LTS), built on 2026-01-20T00:00:00Z
-        </info>
-        </vm_version>
-        <tty>
-        <task_queued compile_id='1' method='com.observe.probe.Events compiled (I)I' bytes='9' count='10000' iicount='10000' level='3' stamp='0.100'/>
-        <nmethod compile_id='1' compiler='c2' level='4' entry='0x000001' size='120' address='0x000001' method='com.observe.probe.Events compiled (I)I' stamp='0.110'/>
-        <task compile_id='1' method='com.observe.probe.Events compiled (I)I' bytes='9' count='10000' iicount='10000' level='4' stamp='0.111'>
-        <task_done success='1' nmsize='256' stamp='0.112'/>
-        </task>
-        <task_queued compile_id='2' method='com.observe.probe.Events compiled (I)I' bytes='9' count='20000' iicount='20000' level='4' stamp='0.200'/>
-        <task compile_id='2' method='com.observe.probe.Events compiled (I)I' bytes='9' count='20000' iicount='20000' level='4' stamp='0.201'>
-        <failure reason='hot method'/>
-        <task_done success='0' stamp='0.202'/>
-        </task>
-        <task_queued compile_id='3' method='com.observe.probe.Events queued ()V' bytes='1' count='100' iicount='100' level='1' stamp='0.300'/>
-        </tty>
-        <hotspot_log_done method_count='3' stamps='0.400'/>
-        </hotspot_log>
-        """;
-
-    @TempDir
-    private Path tempDir;
-
-    private CompiledMethodsInfo info;
-
-    @BeforeEach
-    void parseLog() throws Exception {
-        compileProbeClass();
-        Path logFile = tempDir.resolve("hotspot.log");
-        Files.writeString(logFile, LOG);
-
-        ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, new ParseCollector());
-        ParseConfiguration configuration = new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), tempDir.toString());
-        SessionParserConfigurer.configure(parser, logFile, configuration);
-        parser.processLogFile(logFile.toFile(), new ParseCollector());
-
-        info = new CompiledMethodsExtractor(parser).buildCompiledMethods();
+    private static IMetaMember member(JITDataModel model, Class<?> source) {
+        return member(model.buildAndGetMetaClass(source), "loop");
     }
 
-    @Test
-    @DisplayName("every method with a compilation is reported, sorted by class then signature")
-    void test_methods_are_collected_and_sorted() {
-        assertThat(info.getMethods())
-            .extracting(CompiledMethodInfo::getMemberSignature)
-            .containsExactly(
-                "com.observe.probe.Events.compiled",
-                "com.observe.probe.Events.queued"
-            );
-    }
-
-    @Test
-    @DisplayName("a member's fields, bytecode flags and compilations are mapped as recorded")
-    void test_method_identity_and_compilations() {
-        CompiledMethodInfo compiled = method("compiled");
-
-        assertThat(compiled.getClassSignature()).isEqualTo("com.observe.probe.Events");
-        assertThat(compiled.getMemberName()).isEqualTo("compiled");
-        assertThat(compiled.getReturnTypeName()).isEqualTo("int");
-        assertThat(compiled.getParamTypeNames()).containsExactly("int");
-        assertThat(compiled.isConstructor()).isFalse();
-        assertThat(compiled.isCompiled()).isTrue();
-        assertThat(compiled.isMissingClassDefinition()).isFalse();
-        assertThat(compiled.getCompilations()).hasSize(2);
-        assertThat(compiled.getCompilerCountsSum()).isEqualTo(2);
-        assertThat(compiled.isEmitted()).isTrue();
-        assertThat(compiled.getEmittedCount()).isEqualTo(1);
-    }
-
-    @Test
-    @DisplayName("the last compilation drives the last accessors")
-    void test_last_compilation_wins() {
-        CompiledMethodInfo compiled = method("compiled");
-
-        assertThat(compiled.getLastCompilationStatus()).isEqualTo(CompilationStatus.FAILED);
-        assertThat(compiled.getLastFailureReason()).isEqualTo("hot method");
-        assertThat(compiled.getLastCompiler()).isEqualTo(Compiler.STALE_TASK);
-        assertThat(compiled.getCompilerCounts())
-            .extracting(MethodDto.CompilerCompilationCount::compiler)
-            .containsExactly(Compiler.C2, Compiler.STALE_TASK);
-    }
-
-    @Test
-    @DisplayName("a never-finished compilation stays queued and unfinished")
-    void test_queued_only_method() {
-        CompiledMethodInfo queued = method("queued");
-
-        assertThat(queued.isCompiled()).isFalse();
-        assertThat(queued.getLastCompilationStatus()).isEqualTo(CompilationStatus.QUEUED);
-        assertThat(queued.getLastLevel()).isEqualTo(Level.LEVEL_1);
-        assertThat(queued.getLastiicount()).isEqualTo(100L);
-        assertThat(queued.getLastNativeSize()).isNull();
-        assertThat(queued.getLastCompilationKind()).isNull();
-        assertThat(queued.getLastFailureReason()).isNull();
-        assertThat(queued.lastCompilation().isUnfinished()).isTrue();
-    }
-
-    @Test
-    @DisplayName("aggregate counters add up across methods and compilations")
-    void test_aggregate_counters() {
-        assertThat(info.getCompiledMemberCount()).isEqualTo(1);
-        assertThat(info.getCompilationCount()).isEqualTo(3);
-        assertThat(info.getEmittedCount()).isEqualTo(1);
-        assertThat(info.getFailedCount()).isEqualTo(1);
-        assertThat(info.getC1Count()).isZero();
-        assertThat(info.getC2Count()).isEqualTo(1);
-        assertThat(info.getC2nCount()).isZero();
-        assertThat(info.getOsrCount()).isZero();
-        assertThat(info.getUnfinishedCount()).isEqualTo(1);
-        assertThat(info.getNativeBytesKnown()).isEqualTo(256L);
-        assertThat(info.getUnknownNativeSizeCount()).isEqualTo(2);
-    }
-
-    private CompiledMethodInfo method(String memberName) {
-        return info.getMethods().stream()
-            .filter(method -> method.getMemberSignature().endsWith("." + memberName))
+    private static IMetaMember member(MetaClass metaClass, String memberName) {
+        return metaClass.getMetaMembers().stream()
+            .filter(m -> memberName.equals(m.getMemberName()))
             .findFirst()
-            .orElseThrow();
+            .orElseThrow(() -> new AssertionError(
+                "Expected " + metaClass.getFullyQualifiedName() + "." + memberName + " in the JITWatch model"));
     }
 
-    private void compileProbeClass() throws IOException {
-        Path sources = Files.createDirectories(tempDir.resolve("src/main/java/com/observe/probe"));
-        Path classes = Files.createDirectories(tempDir.resolve("target/classes"));
-        Path sourceFile = sources.resolve("Events.java");
-        Files.writeString(sourceFile, """
-            package com.observe.probe;
-            public class Events {
-                public int compiled(int value) {
-                    return value * 2;
-                }
-                public void queued() {
-                }
-            }
-            """);
+    private static Tag tag(String name, String attributes) {
+        return new Tag(name, attributes, true);
+    }
 
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        assertThat(compiler).as("Tests must run on a JDK so they can compile an isolated probe class").isNotNull();
-        assertThat(compiler.run(null, null, null, "-d", classes.toString(), sourceFile.toString())).isZero();
+    private static Task task(String attributes, Tag... children) {
+        Task task = new Task(attributes, false);
+        for (Tag child : children) {
+            task.addChild(child);
+        }
+        return task;
+    }
+
+    /**
+     * Stores one compilation on the member from the four optional log tags, in
+     * log order: {@code task_queued}, {@code task}, {@code task_done}, {@code nmethod}.
+     */
+    private static void store(IMetaMember member, Tag queued, Task compileTask, Tag taskDone, Tag nMethod) {
+        Compilation compilation = new Compilation(member, 0);
+        if (queued != null) compilation.setTagTaskQueued(queued);
+        if (compileTask != null) compilation.setTagTask(compileTask);
+        if (taskDone != null) compilation.setTagTaskDone(taskDone);
+        if (nMethod != null) compilation.setTagNMethod(nMethod);
+        member.storeCompilation(compilation);
+        member.setCompiled(true);
+    }
+
+    private static CompiledMethodsInfo extract(JITDataModel model) {
+        ILogParser parser = mock(ILogParser.class);
+        when(parser.getModel()).thenReturn(model);
+        return new CompiledMethodsExtractor(parser).buildCompiledMethods();
+    }
+
+    @Test
+    void test_extracts_an_emitted_osr_compilation() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        Tag done = tag("task_done", "success='1' nmsize='256' stamp='0.112'");
+        store(loop,
+            tag("task_queued", "compile_id='42' level='3' osr_bci='12' iicount='15000' stamp='0.100'"),
+            task("compile_id='42' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'", done),
+            done,
+            tag("nmethod", "compile_id='42' compiler='c2' compile_kind='osr' level='4' size='320' stamp='0.110'"));
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getMethods()).hasSize(1);
+        CompiledMethodInfo method = report.getMethods().get(0);
+        assertThat(method.getMemberName()).isEqualTo("loop");
+        assertThat(method.getCompilations()).hasSize(1);
+
+        CompilationEntry entry = method.getCompilations().get(0);
+        assertThat(entry.getCompileId()).isEqualTo("42");
+
+        assertThat(entry.getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(entry.getCompilationKind()).isEqualTo(CompilationKind.OSR);
+        assertThat(entry.getStatus()).isEqualTo(CompilationStatus.EMITTED);
+
+        assertThat(entry.getLevel()).isEqualTo(4);
+
+        assertThat(entry.getNativeSize()).isEqualTo(256);
+        assertThat(entry.getIicount()).isEqualTo(15000L);
+
+        assertThat(entry.getQueuedSeconds()).isEqualTo(0.100);
+        assertThat(entry.getStartSeconds()).isEqualTo(0.105);
+        assertThat(entry.getEmitSeconds()).isEqualTo(0.110);
+
+        assertThat(entry.isEmitted()).isTrue();
+        assertThat(entry.isFinished()).isTrue();
+        assertThat(entry.isFailed()).isFalse();
+        assertThat(entry.getSuccess()).isTrue();
+    }
+
+    @Test
+    void test_empty_model_reports_zero_counters() {
+        CompiledMethodsInfo report = extract(new JITDataModel());
+
+        assertThat(report.getCompiledMemberCount()).isZero();
+        assertThat(report.getCompilationCount()).isZero();
+        assertThat(report.getEmittedCount()).isZero();
+        assertThat(report.getFailedCount()).isZero();
+        assertThat(report.getUnfinishedCount()).isZero();
+        assertThat(report.getC1Count()).isZero();
+        assertThat(report.getC2Count()).isZero();
+        assertThat(report.getC2nCount()).isZero();
+        assertThat(report.getOsrCount()).isZero();
+        assertThat(report.getNativeBytesKnown()).isZero();
+        assertThat(report.getMethods()).isEmpty();
+    }
+
+    @Test
+    void test_emitted_c2_compilation_counts_c2_and_known_native_size() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='5' level='4' iicount='2000' stamp='0.100'"),
+            task("compile_id='5' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'"),
+            tag("task_done", "success='1' nmsize='256' stamp='0.112'"),
+            tag("nmethod", "compile_id='5' compiler='c2' level='4' size='320' stamp='0.110'"));
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getCompiledMemberCount()).isEqualTo(1);
+        assertThat(report.getCompilationCount()).isEqualTo(1);
+        assertThat(report.getEmittedCount()).isEqualTo(1);
+        assertThat(report.getFailedCount()).isZero();
+        assertThat(report.getUnfinishedCount()).isZero();
+        assertThat(report.getC1Count()).isZero();
+        assertThat(report.getC2Count()).isEqualTo(1);
+        assertThat(report.getC2nCount()).isZero();
+        assertThat(report.getOsrCount()).isZero();
+        assertThat(report.getNativeBytesKnown()).isEqualTo(256);
+        assertThat(report.getMethods()).hasSize(1);
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getCompilationKind()).isNull();
+        assertThat(entry.getStatus()).isEqualTo(CompilationStatus.EMITTED);
+        assertThat(entry.getNativeSize()).isEqualTo(256);
+        assertThat(entry.getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(entry.getLevel()).isEqualTo(4);
+    }
+
+    @Test
+    void test_emitted_c1_compilation_counts_c1() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='6' level='1'"),
+            null,
+            null,
+            tag("nmethod", "compile_id='6' compiler='C1' level='1'"));
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getC1Count()).isEqualTo(1);
+        assertThat(report.getC2Count()).isZero();
+        assertThat(report.getC2nCount()).isZero();
+        assertThat(report.getEmittedCount()).isEqualTo(1);
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getCompiler()).isEqualTo(Compiler.C1);
+    }
+
+    @Test
+    void test_c2n_kind_counts_toward_c2n_not_c2() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='7'"),
+            null,
+            null,
+            tag("nmethod", "compile_id='7' compiler='c2' compile_kind='c2n'"));
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getC2nCount()).isEqualTo(1);
+        assertThat(report.getC2Count()).isZero();
+        assertThat(report.getOsrCount()).isZero();
+        assertThat(report.getEmittedCount()).isEqualTo(1);
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(entry.getCompilationKind()).isEqualTo(CompilationKind.C2N);
+    }
+
+    @Test
+    void test_unrecognized_compiler_name_stays_unclassified() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        // a Graal/JVMCI log names the compiler 'jvmci', which classify does not know
+        store(loop,
+            tag("task_queued", "compile_id='18'"),
+            null,
+            null,
+            tag("nmethod", "compile_id='18' compiler='jvmci' level='4'"));
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getEmittedCount()).isEqualTo(1);
+        assertThat(report.getC1Count()).isZero();
+        assertThat(report.getC2Count()).isZero();
+        assertThat(report.getC2nCount()).isZero();
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getCompiler()).isNull();
+        assertThat(entry.getStatus()).isEqualTo(CompilationStatus.EMITTED);
+    }
+
+    @Test
+    void test_osr_kind_counts_toward_both_c2_and_osr() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='8'"),
+            null,
+            null,
+            tag("nmethod", "compile_id='8' compiler='c2' compile_kind='osr' level='4'"));
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getC2Count()).isEqualTo(1);
+        assertThat(report.getOsrCount()).isEqualTo(1);
+        assertThat(report.getC2nCount()).isZero();
+        assertThat(report.getNativeBytesKnown()).isZero();
+    }
+
+    @Test
+    void test_queued_only_compilation_stays_unfinished_and_unclassified() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop, tag("task_queued", "compile_id='9' level='2' iicount='15000' stamp='0.100'"), null, null, null);
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getCompilationCount()).isEqualTo(1);
+        assertThat(report.getUnfinishedCount()).isEqualTo(1);
+        assertThat(report.getEmittedCount()).isZero();
+        assertThat(report.getFailedCount()).isZero();
+        assertThat(report.getC1Count()).isZero();
+        assertThat(report.getC2Count()).isZero();
+        assertThat(report.getC2nCount()).isZero();
+        assertThat(report.getOsrCount()).isZero();
+        assertThat(report.getCompiledMemberCount()).isZero();
+        assertThat(report.getNativeBytesKnown()).isZero();
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getStatus()).isEqualTo(CompilationStatus.QUEUED);
+        assertThat(entry.getCompiler()).isNull();
+        assertThat(entry.getCompilationKind()).isNull();
+        assertThat(entry.getLevel()).isEqualTo(2);
+        assertThat(entry.getIicount()).isEqualTo(15000L);
+        assertThat(entry.getQueuedSeconds()).isEqualTo(0.100);
+        assertThat(entry.getStartSeconds()).isNull();
+        assertThat(entry.getEmitSeconds()).isNull();
+        assertThat(entry.isEmitted()).isFalse();
+        assertThat(entry.isFinished()).isFalse();
+        assertThat(entry.isFailed()).isFalse();
+    }
+
+    @Test
+    void test_finished_without_nmethod_is_unknown() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='14' stamp='0.100'"),
+            task("compile_id='14' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'"),
+            tag("task_done", "success='1' stamp='0.112'"),
+            null);
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getCompilationCount()).isEqualTo(1);
+        assertThat(report.getUnfinishedCount()).isZero();
+        assertThat(report.getEmittedCount()).isZero();
+        assertThat(report.getFailedCount()).isZero();
+        assertThat(report.getNativeBytesKnown()).isZero();
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getStatus()).isEqualTo(CompilationStatus.UNKNOWN);
+        assertThat(entry.isFinished()).isTrue();
+        assertThat(entry.isEmitted()).isFalse();
+        assertThat(entry.isFailed()).isFalse();
+        assertThat(entry.getSuccess()).isTrue();
+        assertThat(entry.getNativeSize()).isZero();
+    }
+
+    @Test
+    void test_malformed_nmsize_becomes_zero() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='17' stamp='0.100'"),
+            task("compile_id='17' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'"),
+            tag("task_done", "success='1' nmsize='12.5' stamp='0.112'"),
+            tag("nmethod", "compile_id='17' compiler='c2' level='4' stamp='0.110'"));
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getEmittedCount()).isEqualTo(1);
+        assertThat(report.getNativeBytesKnown()).isZero();
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getStatus()).isEqualTo(CompilationStatus.EMITTED);
+        assertThat(entry.getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(entry.getNativeSize()).isZero();
+    }
+
+    @Test
+    void test_started_compilation_is_compiling_and_unfinished() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='10' stamp='0.100'"),
+            task("compile_id='10' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'"),
+            null,
+            null);
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getUnfinishedCount()).isEqualTo(1);
+        assertThat(report.getEmittedCount()).isZero();
+        assertThat(report.getCompiledMemberCount()).isZero();
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getStatus()).isEqualTo(CompilationStatus.COMPILING);
+        assertThat(entry.getQueuedSeconds()).isEqualTo(0.100);
+        assertThat(entry.getStartSeconds()).isEqualTo(0.105);
+        assertThat(entry.getEmitSeconds()).isNull();
+    }
+
+    @Test
+    void test_failed_task_is_failed_and_not_compiler_classified() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='11' stamp='0.100'"),
+            task("compile_id='11' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'",
+                tag("failure", "reason='bogus'")),
+            null,
+            null);
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getFailedCount()).isEqualTo(1);
+        assertThat(report.getUnfinishedCount()).isEqualTo(1);
+        assertThat(report.getEmittedCount()).isZero();
+        assertThat(report.getC1Count()).isZero();
+        assertThat(report.getC2Count()).isZero();
+        assertThat(report.getCompiledMemberCount()).isZero();
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getStatus()).isEqualTo(CompilationStatus.FAILED);
+        assertThat(entry.isFailed()).isTrue();
+        assertThat(entry.getCompiler()).isNull();
+        assertThat(entry.getSuccess()).isNull();
+    }
+
+    @Test
+    void test_stale_task_classifies_stale_task_compiler_and_counts_no_compiler() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='12' stamp='0.100'"),
+            task("compile_id='12' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'",
+                tag("failure", "reason='stale task'")),
+            null,
+            null);
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getFailedCount()).isEqualTo(1);
+        assertThat(report.getC1Count()).isZero();
+        assertThat(report.getC2Count()).isZero();
+        assertThat(report.getC2nCount()).isZero();
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getCompiler()).isEqualTo(Compiler.STALE_TASK);
+        assertThat(entry.getStatus()).isEqualTo(CompilationStatus.FAILED);
+        assertThat(entry.isFailed()).isTrue();
+    }
+
+    @Test
+    void test_task_done_success_zero_is_failed_but_finished() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='13' stamp='0.100'"),
+            task("compile_id='13' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'"),
+            tag("task_done", "success='0' nmsize='128' stamp='0.112'"),
+            null);
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getFailedCount()).isEqualTo(1);
+        assertThat(report.getUnfinishedCount()).isZero();
+        assertThat(report.getEmittedCount()).isZero();
+        assertThat(report.getCompiledMemberCount()).isZero();
+        assertThat(report.getNativeBytesKnown()).isEqualTo(128);
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getStatus()).isEqualTo(CompilationStatus.FAILED);
+        assertThat(entry.isFailed()).isTrue();
+        assertThat(entry.isFinished()).isTrue();
+        assertThat(entry.isEmitted()).isFalse();
+        assertThat(entry.getSuccess()).isFalse();
+        assertThat(entry.getNativeSize()).isEqualTo(128);
+    }
+
+    @Test
+    void test_compilation_without_tags_has_no_classification() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop, null, null, null, null);
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getCompilationCount()).isEqualTo(1);
+        assertThat(report.getUnfinishedCount()).isEqualTo(1);
+        assertThat(report.getCompiledMemberCount()).isZero();
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getStatus()).isNull();
+        assertThat(entry.getCompiler()).isNull();
+        assertThat(entry.getCompilationKind()).isNull();
+        assertThat(entry.getCompileId()).isNull();
+        assertThat(entry.getLevel()).isNull();
+        assertThat(entry.getNativeSize()).isZero();
+        assertThat(entry.getIicount()).isNull();
+        assertThat(entry.getQueuedSeconds()).isNull();
+        assertThat(entry.getStartSeconds()).isNull();
+        assertThat(entry.getEmitSeconds()).isNull();
+        assertThat(entry.getSuccess()).isNull();
+        assertThat(entry.isEmitted()).isFalse();
+        assertThat(entry.isFinished()).isFalse();
+        assertThat(entry.isFailed()).isFalse();
+    }
+
+    @Test
+    void test_method_with_two_compilations_counts_one_member() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop, tag("task_queued", "compile_id='15' level='1'"), null, null, null);
+        store(loop,
+            tag("task_queued", "compile_id='16' level='2'"),
+            null,
+            null,
+            tag("nmethod", "compile_id='16' compiler='c2' level='2'"));
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getMethods()).hasSize(1);
+        assertThat(report.getCompilationCount()).isEqualTo(2);
+        assertThat(report.getEmittedCount()).isEqualTo(1);
+        // unfinished counts entries without task_done: the emitted compilation has none, so both are unfinished
+        assertThat(report.getUnfinishedCount()).isEqualTo(2);
+        assertThat(report.getCompiledMemberCount()).isEqualTo(1);
+
+        CompiledMethodInfo method = report.getMethods().get(0);
+        assertThat(method.getCompilations()).extracting(CompilationEntry::getCompileId)
+            .containsExactly("15", "16");
+        assertThat(method.getCompilations()).extracting(CompilationEntry::getStatus)
+            .containsExactly(CompilationStatus.QUEUED, CompilationStatus.EMITTED);
+        assertThat(method.getLastCompileId()).isEqualTo("16");
+        assertThat(method.getLastCompilationStatus()).isEqualTo(CompilationStatus.EMITTED);
+    }
+
+    @Test
+    void test_compile_kind_attribute_maps_to_all_supported_kinds() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        Map<String, CompilationKind> kindsByAttribute = new LinkedHashMap<>();
+        kindsByAttribute.put("unloaded", CompilationKind.UNLOADED);
+        kindsByAttribute.put("c2i", CompilationKind.C2I);
+        kindsByAttribute.put("a", CompilationKind.AOT);
+        kindsByAttribute.put("ap", CompilationKind.AOT_PRELOAD);
+        kindsByAttribute.put("cnt", CompilationKind.CONTINUATION_NATIVE);
+        kindsByAttribute.put("nonsense", CompilationKind.UNKNOWN);
+
+        int compileId = 30;
+        for (Map.Entry<String, CompilationKind> kind : kindsByAttribute.entrySet()) {
+            store(loop,
+                tag("task_queued", "compile_id='" + compileId + "'"),
+                null,
+                null,
+                tag("nmethod", "compile_id='" + compileId + "' compiler='c2' compile_kind='" + kind.getKey() + "'"));
+            compileId++;
+        }
+
+        CompiledMethodsInfo report = extract(model);
+
+        List<CompilationEntry> entries = report.getMethods().get(0).getCompilations();
+        assertThat(entries).extracting(CompilationEntry::getCompilationKind)
+            .containsExactly(CompilationKind.UNLOADED, CompilationKind.C2I, CompilationKind.AOT,
+                CompilationKind.AOT_PRELOAD, CompilationKind.CONTINUATION_NATIVE, CompilationKind.UNKNOWN);
+
+        assertThat(report.getCompilationCount()).isEqualTo(6);
+        assertThat(report.getEmittedCount()).isEqualTo(6);
+        assertThat(report.getC2Count()).isEqualTo(6);
+        assertThat(report.getC2nCount()).isZero();
+        assertThat(report.getOsrCount()).isZero();
+        assertThat(report.getCompiledMemberCount()).isEqualTo(1);
+    }
+
+    @Test
+    void test_level_reads_nmethod_over_task_queued() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='31' level='1'"),
+            null,
+            null,
+            tag("nmethod", "compile_id='31' compiler='c2' level='4'"));
+        store(loop,
+            tag("task_queued", "compile_id='32' level='1'"),
+            null,
+            null,
+            tag("nmethod", "compile_id='32' compiler='c2'"));
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getMethods().get(0).getCompilations())
+            .extracting(CompilationEntry::getLevel)
+            .containsExactly(4, 4);
+    }
+
+    @Test
+    void test_level_falls_back_to_task_queued_attribute() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop, tag("task_queued", "compile_id='33' level='2'"), null, null, null);
+        store(loop, tag("task_queued", "compile_id='34'"), null, null, null);
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getMethods().get(0).getCompilations())
+            .extracting(CompilationEntry::getLevel)
+            .containsExactly(2, null);
+    }
+
+    @Test
+    void test_malformed_iicount_and_stamps_become_null() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='40' iicount='abc' stamp='xyz'"),
+            task("compile_id='40' method='" + Probe.class.getName() + " loop ()V' stamp='xyz'"),
+            tag("task_done", "compile_id='40' nmsize='256' success='1'"),
+            tag("nmethod", "compile_id='40' compiler='c1' stamp='xyz'"));
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getEmittedCount()).isEqualTo(1);
+        assertThat(report.getFailedCount()).isZero();
+        assertThat(report.getC1Count()).isEqualTo(1);
+        assertThat(report.getNativeBytesKnown()).isEqualTo(256L);
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getStatus()).isEqualTo(CompilationStatus.EMITTED);
+        assertThat(entry.getNativeSize()).isEqualTo(256);
+        assertThat(entry.getIicount()).isNull();
+        assertThat(entry.getQueuedSeconds()).isNull();
+        assertThat(entry.getStartSeconds()).isNull();
+        assertThat(entry.getEmitSeconds()).isNull();
+    }
+
+    @Test
+    void test_stamp_completed_preferred_over_stamp() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='41' stamp='1.0' stamp_completed='1.5'"),
+            task("compile_id='41' method='" + Probe.class.getName() + " loop ()V' stamp='3.0'"),
+            null,
+            tag("nmethod", "compile_id='41' compiler='c2' stamp='2.0' stamp_completed='2.5'"));
+
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getQueuedSeconds()).isEqualTo(1.5);
+        assertThat(entry.getStartSeconds()).isEqualTo(3.0);
+        assertThat(entry.getEmitSeconds()).isEqualTo(2.5);
+    }
+
+    @Test
+    void test_methods_sorted_by_class_then_member_signature() {
+        JITDataModel model = new JITDataModel();
+        MetaClass probe = model.buildAndGetMetaClass(Probe.class);
+        IMetaMember zetaLoop = member(model, ZetaProbe.class);
+
+        store(member(probe, "alpha"),
+            tag("task_queued", "compile_id='50'"),
+            null,
+            null,
+            tag("nmethod", "compile_id='50' compiler='c1'"));
+        store(member(probe, "loop"),
+            tag("task_queued", "compile_id='51'"),
+            null,
+            null,
+            tag("nmethod", "compile_id='51' compiler='c1'"));
+        store(zetaLoop,
+            tag("task_queued", "compile_id='52'"),
+            null,
+            null,
+            tag("nmethod", "compile_id='52' compiler='c1'"));
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getMethods())
+            .extracting(CompiledMethodInfo::getMemberName)
+            .containsExactly("alpha", "loop", "loop");
+
+        List<CompiledMethodInfo> methods = report.getMethods();
+        assertThat(methods.get(0).getClassSignature()).isEqualTo(methods.get(1).getClassSignature());
+        assertThat(methods.get(2).getClassSignature()).isNotEqualTo(methods.get(0).getClassSignature());
+    }
+
+    @Test
+    void test_aggregate_counters_across_methods_and_states() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+        IMetaMember zetaLoop = member(model, ZetaProbe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='60' iicount='10000' stamp='0.100'"),
+            task("compile_id='60' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'"),
+            tag("task_done", "success='1' nmsize='100' stamp='0.112'"),
+            tag("nmethod", "compile_id='60' compiler='c2' compile_kind='osr' level='4' stamp='0.110'"));
+        store(loop, tag("task_queued", "compile_id='61' stamp='0.200'"), null, null, null);
+
+        store(zetaLoop,
+            tag("task_queued", "compile_id='62' stamp='0.300'"),
+            task("compile_id='62' method='" + ZetaProbe.class.getName() + " loop ()V' stamp='0.305'",
+                tag("failure", "reason='stale task'")),
+            null,
+            null);
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getMethods()).hasSize(2);
+        assertThat(report.getCompiledMemberCount()).isEqualTo(1);
+        assertThat(report.getCompilationCount()).isEqualTo(3);
+        assertThat(report.getEmittedCount()).isEqualTo(1);
+        assertThat(report.getFailedCount()).isEqualTo(1);
+        assertThat(report.getUnfinishedCount()).isEqualTo(2);
+        assertThat(report.getC1Count()).isZero();
+        assertThat(report.getC2Count()).isEqualTo(1);
+        assertThat(report.getC2nCount()).isZero();
+        assertThat(report.getOsrCount()).isEqualTo(1);
+        assertThat(report.getNativeBytesKnown()).isEqualTo(100);
+    }
+
+    static class Probe {
+        public void loop() {
+        }
+
+        public void alpha() {
+        }
+    }
+
+    static class ZetaProbe {
+        public void loop() {
+        }
     }
 }

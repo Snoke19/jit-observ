@@ -679,17 +679,17 @@ paths:
         `last*`, `iicount`, `nativeSize` and the three timing fields describe
         the final compilation recorded for the method, in log order, and
         `compileId` identifies it. `totalCompiles` is the number of recorded
-        attempts and `compilerCounts` counts them per compiler, so the map
-        values sum to `totalCompiles`.
+        attempts and `compilerCounts` records them as one entry per attempt,
+        so the array length equals `totalCompiles`.
         Counts describe compilation attempts unless the name says otherwise:
         `compiledMemberCount` counts distinct methods with at least one emitted
         nmethod, `emittedCount` attempts that produced an nmethod, `failedCount`
         attempts whose completion record says failure, `unfinishedCount`
         attempts with neither an nmethod nor a completion record,
         `nativeBytesKnown` the sum of known native sizes (unknown sizes are
-        excluded, not zeroed), and `unknownNativeSizeCount` the attempts without
-        one. `c1Count`/`c2Count` count by compiler attribute; `c2nCount` counts
-        runtime-stub compilations (compile_kind=c2n) and `osrCount`
+        excluded, not zeroed). `c1Count`/`c2Count` count emitted attempts
+        classified as C1/C2; `c2nCount` counts runtime-stub compilations
+        (compile_kind=c2n) and `osrCount`
         on-stack-replacement attempts (compile_kind=osr).
         All timestamps are log-relative (JVM uptime seconds), not wall-clock
         instants.
@@ -711,8 +711,8 @@ paths:
             The compiled-methods report. All counter fields are always
             present (0 when empty) and `methods` is always present (empty when
             no method was compiled); nullable per-method fields are marked in
-            the schema. `compilerCounts` omits compilers that never compiled
-            the method.
+            the schema. `compilerCounts` carries one entry per recorded
+            attempt, in log order.
           content:
             application/json:
               schema:
@@ -726,23 +726,26 @@ paths:
                     emittedCount: 1
                     failedCount: 1
                     c1Count: 1
-                    c2Count: 1
+                    c2Count: 0
                     c2nCount: 0
                     osrCount: 0
                     unfinishedCount: 0
                     nativeBytesKnown: 1234
-                    unknownNativeSizeCount: 1
                     methods:
                       - compileId: '42'
                         methodName: bar
                         signature: com.example.Foo
-                        lastCompiler: C2
-                        lastCompilationKind: NORMAL
+                        lastCompiler: null
+                        lastCompilationKind: null
                         lastLevel: LEVEL_4
                         iicount: 20000
-                        nativeSize: null
+                        nativeSize: 0
                         totalCompiles: 2
-                        compilerCounts: { C1: 1, C2: 1 }
+                        compilerCounts:
+                          - compiler: C1
+                            compilationKind: null
+                          - compiler: null
+                            compilationKind: null
                         queuedSeconds: 2.5
                         compileStartSeconds: 2.6
                         methodEmitSeconds: null
@@ -1237,9 +1240,6 @@ components:
           type: integer
           format: int64
           description: Sum of known native sizes; unknown sizes are excluded, not zeroed.
-        unknownNativeSizeCount:
-          type: integer
-          description: Compilations without an nmsize record (truncated log or c2n stub).
         methods:
           type: array
           description: Methods ordered by declaring class, then by member name.
@@ -1256,16 +1256,15 @@ components:
         - osrCount
         - unfinishedCount
         - nativeBytesKnown
-        - unknownNativeSizeCount
         - methods
     CompiledMethod:
       type: object
       description: >
         Mirrors MethodDto: one method reduced to its last compilation (the last
-        entry in log order). Every listed method has at least one compilation,
-        so the compiler and kind fields are always present; the remaining
-        per-compilation fields are null when that compilation does not carry
-        them and are never zero-filled.
+        entry in log order). Every listed method has at least one compilation.
+        The per-compilation fields are null when that compilation does not
+        carry them and are never zero-filled; the one exception is nativeSize,
+        which is 0 when the completion record carries no nmsize.
       properties:
         compileId:
           type: string
@@ -1282,9 +1281,22 @@ components:
             not a JVM method signature). Null for metadata-only members (hidden
             classes, generated lambdas).
         lastCompiler:
-          $ref: '#/components/schemas/Compiler'
+          allOf:
+            - $ref: '#/components/schemas/Compiler'
+          nullable: true
+          description: >
+            Compiler classification of the last compilation; null when the
+            last attempt never emitted (queued-only or failed) or its compiler
+            attribute is not c1/c2.
         lastCompilationKind:
-          $ref: '#/components/schemas/CompilationKind'
+          allOf:
+            - $ref: '#/components/schemas/CompilationKind'
+          nullable: true
+          description: >
+            Kind of the last compilation, read from the compile_kind attribute
+            of its nmethod record only; null when the last attempt emitted no
+            nmethod record or the record carries no kind (ordinary C1/C2
+            compilations, which carry none).
         lastLevel:
           allOf:
             - $ref: '#/components/schemas/Level'
@@ -1297,19 +1309,20 @@ components:
           description: Invocation/backedge counter of the last compilation's queue record.
         nativeSize:
           type: integer
-          nullable: true
-          description: Native size from the last compilation's completion record (nmsize); null = unknown.
+          description: >
+            Native size (nmsize) from the last compilation's completion
+            record; 0 when the record carries none (unknown size).
         totalCompiles:
           type: integer
           description: Number of compilation attempts recorded for this method.
         compilerCounts:
-          type: object
+          type: array
           description: >
-            Attempts per compiler, keyed by Compiler name (C1, C2, UNKNOWN).
-            Only compilers that compiled the method appear; the values sum to
-            totalCompiles.
-          additionalProperties: { type: integer }
-          example: { C1: 1, C2: 1 }
+            One entry per recorded compilation attempt, in log order, so the
+            array length equals totalCompiles. Each entry classifies the
+            attempt's compiler and kind; either field can be null.
+          items:
+            $ref: '#/components/schemas/CompilerCompilationCount'
         queuedSeconds:
           type: number
           format: double
@@ -1339,20 +1352,48 @@ components:
         - queuedSeconds
         - compileStartSeconds
         - methodEmitSeconds
+    CompilerCompilationCount:
+      type: object
+      description: >
+        One recorded compilation attempt of a method: its compiler
+        classification and, when its nmethod record carries one, its
+        compilation kind.
+      properties:
+        compiler:
+          allOf:
+            - $ref: '#/components/schemas/Compiler'
+          nullable: true
+          description: >
+            Null for attempts that neither emitted nor went stale, and for
+            unrecognized compiler names.
+        compilationKind:
+          allOf:
+            - $ref: '#/components/schemas/CompilationKind'
+          nullable: true
+          description: >
+            Null when the attempt emitted no nmethod record or the record
+            carries no compile_kind attribute.
+      required:
+        - compiler
+        - compilationKind
     Compiler:
       type: string
       description: >
-        Compiler that performed a compilation, normalized from the log's
-        compiler attribute. UNKNOWN covers values the log did not carry or that
-        are not recognized.
-      enum: [ C1, C2, UNKNOWN ]
+        Compiler classification of a compilation attempt. C1 and C2 are
+        normalized from the compiler attribute of an attempt that emitted an
+        nmethod. STALE_TASK marks an attempt whose task was recorded as
+        stale, i.e. made obsolete before it emitted. Attempts that neither
+        emitted nor went stale, and attempts with an unrecognized compiler
+        attribute, are served as null, not as an enum value.
+      enum: [ C1, C2, STALE_TASK ]
     CompilationKind:
       type: string
       description: >
-        Kind of compilation, mapped from the log's compile_kind attribute
-        (osr, c2n, c2i, a, ap, cnt); NORMAL when the attribute is absent or
-        blank, UNKNOWN for an unrecognized value.
-      enum: [ NORMAL, OSR, C2N, C2I, AOT, AOT_PRELOAD, CONTINUATION_NATIVE, UNKNOWN ]
+        Kind of compilation, mapped from the compile_kind attribute of the
+        nmethod record (unloaded, osr, c2n, c2i, a, ap, cnt); null when the
+        attribute is absent (ordinary C1/C2 compilations) and UNKNOWN for an
+        unrecognized value.
+      enum: [ UNLOADED, OSR, C2N, C2I, AOT, AOT_PRELOAD, CONTINUATION_NATIVE, UNKNOWN ]
     Level:
       type: string
       description: HotSpot compilation tier (level 0-4).

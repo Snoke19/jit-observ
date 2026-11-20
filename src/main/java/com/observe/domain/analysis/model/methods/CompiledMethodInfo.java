@@ -8,7 +8,6 @@ import lombok.NoArgsConstructor;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
@@ -41,18 +40,6 @@ public class CompiledMethodInfo {
     @Builder.Default
     private final List<CompilationEntry> compilations = new ArrayList<>();
 
-    private static Compiler toCompiler(String value) {
-        if (value == null) {
-            return Compiler.STALE_TASK;
-        }
-
-        try {
-            return Compiler.valueOf(value.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException notACompiler) {
-            return Compiler.STALE_TASK;
-        }
-    }
-
     public boolean isEmitted() {
         return emittedCount > 0;
     }
@@ -69,7 +56,7 @@ public class CompiledMethodInfo {
 
     public Compiler getLastCompiler() {
         CompilationEntry last = lastCompilation();
-        return last == null ? null : toCompiler(last.getCompiler());
+        return last == null ? null : last.getCompiler();
     }
 
     public CompilationKind getLastCompilationKind() {
@@ -85,11 +72,6 @@ public class CompiledMethodInfo {
     public String getLastCompileId() {
         CompilationEntry last = lastCompilation();
         return last != null ? last.getCompileId() : null;
-    }
-
-    public String getLastFailureReason() {
-        CompilationEntry last = lastCompilation();
-        return last != null ? last.getFailureReason() : null;
     }
 
     public CompilationEntry lastCompilation() {
@@ -112,29 +94,10 @@ public class CompiledMethodInfo {
 
     public List<MethodDto.CompilerCompilationCount> getCompilerCounts() {
         return compilations.stream()
-            .map(entry -> {
-                CompilerCompilationKind key = toCompilerCompilationKind(entry.getCompiler(), entry.getCompilationKind());
-                return new MethodDto.CompilerCompilationCount(key.compiler(), key.compilationKind());
-            })
+            .map(entry -> new MethodDto.CompilerCompilationCount(
+                entry.getCompiler(),
+                entry.getCompilationKind()))
             .collect(Collectors.toList());
-    }
-
-    private CompilerCompilationKind toCompilerCompilationKind(String compilerValue, CompilationKind compilationKindValue) {
-        Compiler compiler;
-
-        try {
-            compiler = compilerValue == null ? Compiler.STALE_TASK : Compiler.valueOf(compilerValue.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            compiler = Compiler.STALE_TASK;
-        }
-
-        return new CompilerCompilationKind(compiler, compilationKindValue);
-    }
-
-    private record CompilerCompilationKind(
-        Compiler compiler,
-        CompilationKind compilationKind
-    ) {
     }
 
     public int getCompilerCountsSum() {

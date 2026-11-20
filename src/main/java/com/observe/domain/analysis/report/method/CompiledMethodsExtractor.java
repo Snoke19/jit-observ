@@ -1,16 +1,17 @@
 package com.observe.domain.analysis.report.method;
 
+import com.chrisnewland.jitwatch.compilation.CompilationUtil;
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.model.methods.*;
+import com.observe.domain.analysis.model.methods.Compiler;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_COMPILER;
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_COMPILE_KIND;
+import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
 /**
  * Reads the compiled-method part of a parsed JITWatch model into the report's
@@ -79,31 +80,31 @@ public final class CompiledMethodsExtractor {
     private static CompilationEntry toEntry(Compilation compilation) {
         Tag nMethod = compilation.getTagNMethod();
         Tag queued = compilation.getTagTaskQueued();
-        Tag task = compilation.getTagTask();
+        Task task = compilation.getTagTask();
         Tag taskDone = compilation.getTagTaskDone();
-        Tag failure = task == null ? null : task.getFirstNamedChild("failure");
 
         boolean emitted = nMethod != null;
         boolean finished = taskDone != null;
         Boolean success = TagValues.bool(taskDone, "success");
         boolean failed = compilation.isFailed() || Boolean.FALSE.equals(success);
-        Double queuedSeconds = TagValues.stampSeconds(queued);
-        Double startSeconds = TagValues.stampSeconds(task);
+        boolean staleTask = task != null && CompilationUtil.isStaleTask(task);
+
+        String compilerName = compilation.getCompiledAttribute(ATTR_COMPILER);
+        String compileKind = compilation.getCompiledAttribute(ATTR_COMPILE_KIND);
+        int level = compilation.getLevel();
+        Integer nmsize = TagValues.integer(taskDone, ATTR_NMSIZE);
+        Long iicount = TagValues.longValue(queued, ATTR_IICOUNT);
 
         return CompilationEntry.builder()
             .compileId(compilation.getCompileID())
-            .compiler(TagValues.lower(TagValues.string(nMethod, ATTR_COMPILER)))
-            .compilationKind(CompilationKind.from(TagValues.string(nMethod, ATTR_COMPILE_KIND)))
-            .status(status(emitted, finished, failed, startSeconds, queuedSeconds))
-            .level(firstNonNull(
-                TagValues.integer(nMethod, "level"),
-                TagValues.integer(queued, "level")))
-            .osrBci(TagValues.integer(queued, "osr_bci"))
-            .failureReason(TagValues.string(failure, "reason"))
-            .nativeSize(TagValues.integer(taskDone, "nmsize"))
-            .iicount(TagValues.longValue(queued, "iicount"))
-            .queuedSeconds(queuedSeconds)
-            .startSeconds(startSeconds)
+            .compiler(Compiler.classify(compilerName, emitted, staleTask))
+            .compilationKind(CompilationKind.from(compileKind))
+            .status(CompilationStatus.classify(failed, emitted, finished, task != null, queued != null))
+            .level(level == -1 ? null : level)
+            .nativeSize(nmsize == null ? 0 : nmsize)
+            .iicount(iicount)
+            .queuedSeconds(TagValues.stampSeconds(queued))
+            .startSeconds(TagValues.stampSeconds(task))
             .emitSeconds(TagValues.stampSeconds(nMethod))
             .emitted(emitted)
             .finished(finished)
@@ -112,31 +113,8 @@ public final class CompiledMethodsExtractor {
             .build();
     }
 
-    /**
-     * Classification of the compilation's facts, in precedence order: a failure
-     * beats an emitted nmethod, which beats a finished task, which beats a
-     * started task, which beats a mere queue entry.
-     */
-    private static CompilationStatus status(boolean emitted,
-                                            boolean finished,
-                                            boolean failed,
-                                            Double startSeconds,
-                                            Double queuedSeconds) {
-        if (failed) return CompilationStatus.FAILED;
-        if (emitted) return CompilationStatus.EMITTED;
-        if (finished) return CompilationStatus.UNKNOWN;
-        if (startSeconds != null) return CompilationStatus.COMPILING;
-        if (queuedSeconds != null) return CompilationStatus.QUEUED;
-
-        return null;
-    }
-
     private static <T> List<T> orEmpty(List<T> list) {
         return list == null ? List.of() : list;
-    }
-
-    private static <T> T firstNonNull(T first, T second) {
-        return first != null ? first : second;
     }
 
     public CompiledMethodsInfo buildCompiledMethods() {

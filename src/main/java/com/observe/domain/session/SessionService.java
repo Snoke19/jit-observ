@@ -147,7 +147,6 @@ public class SessionService {
             .osrCount(compiledMethodsInfo.getOsrCount())
             .unfinishedCount(compiledMethodsInfo.getUnfinishedCount())
             .nativeBytesKnown(compiledMethodsInfo.getNativeBytesKnown())
-            .unknownNativeSizeCount(compiledMethodsInfo.getUnknownNativeSizeCount())
             .methods(compiledMethodsInfo.getMethods().stream().map(method ->
                     MethodDto.builder()
                         .compileId(method.getLastCompileId())

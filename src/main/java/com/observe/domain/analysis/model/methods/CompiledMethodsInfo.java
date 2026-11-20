@@ -35,7 +35,6 @@ public class CompiledMethodsInfo {
     private int unfinishedCount;
 
     private long nativeBytesKnown;
-    private int unknownNativeSizeCount;
 
     private final List<CompiledMethodInfo> methods = new ArrayList<>();
 
@@ -56,9 +55,9 @@ public class CompiledMethodsInfo {
 
         if (entry.isC2n()) {
             c2nCount++;
-        } else if (Compiler.C1.name().toLowerCase().equals(entry.getCompiler())) {
+        } else if (entry.getCompiler() == Compiler.C1) {
             c1Count++;
-        } else if (Compiler.C2.name().toLowerCase().equals(entry.getCompiler())) {
+        } else if (entry.getCompiler() == Compiler.C2) {
             c2Count++;
         }
 
@@ -66,13 +65,8 @@ public class CompiledMethodsInfo {
             osrCount++;
         }
 
-        Integer nativeSize = entry.getNativeSize();
-
-        if (nativeSize == null) {
-            unknownNativeSizeCount++;
-        } else {
-            nativeBytesKnown += nativeSize;
-        }
+        int nativeSize = entry.getNativeSize();
+        nativeBytesKnown += nativeSize;
     }
 
     public void addMethod(CompiledMethodInfo method) {
