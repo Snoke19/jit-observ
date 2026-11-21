@@ -232,14 +232,18 @@ describe('MethodsSection package filtering', () => {
     }
 
     function packageInput() {
-        return screen.getByRole('combobox', {name: 'Filter by package'});
+        return screen.getByRole('combobox', {name: 'Search and filter by package'});
     }
 
     function searchCount(): string {
-        const searchInput = screen.getByPlaceholderText('Search...');
-        const group = searchInput.closest('[data-slot=input-group]');
+        const group = packageInput().closest('[data-slot=input-group]');
         if (!group) throw new Error('search input group not found');
-        return group.textContent ?? '';
+        // The count is the field's last addon; the chips share the group, so the
+        // whole-group text would mix chip names into the number.
+        const addons = group.querySelectorAll('[data-slot=input-group-addon]');
+        const count = addons[addons.length - 1];
+        if (!count) throw new Error('count addon not found');
+        return count.textContent ?? '';
     }
 
     afterEach(() => {
@@ -252,7 +256,8 @@ describe('MethodsSection package filtering', () => {
         await screen.findByText('alphaWorker');
 
         const input = packageInput();
-        fireEvent.change(input, {target: {value: 'alpha'}});
+        // The dropdown opens on a field click too; typing narrows it by prefix.
+        fireEvent.click(input);
         fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
 
         // The loader refetch runs asynchronously; wait for the filtered table.
@@ -260,7 +265,9 @@ describe('MethodsSection package filtering', () => {
         expect(screen.getByText('alphaWorker')).not.toBeNull();
         expect(screen.queryByText('gammaWorker')).toBeNull();
         expect(lastMethodsRequest()).toContain('packageFilter=alpha.one');
-        expect(searchCount()).toBe('1 / 3');
+        // The counter compares the word against the chip-selected rows; with
+        // no word typed the two are equal, so only the plain count shows.
+        expect(searchCount()).toBe('1');
     });
 
     it('matches methods across several tokens (OR semantics) via the typed value', async () => {
@@ -269,12 +276,13 @@ describe('MethodsSection package filtering', () => {
         await screen.findByText('alphaWorker');
 
         const input = packageInput();
-        fireEvent.change(input, {target: {value: 'alpha'}});
+        // The dropdown opens on a field click too; typing narrows it by prefix.
+        fireEvent.click(input);
         fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
         // Let the first token's navigation settle before adding the second one.
         await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull());
 
-        // No suggestion is highlighted after typing, so Enter adds the typed value itself.
+        // No suggestion is highlighted after typing, so Enter takes the exact package match.
         const typedInput = packageInput();
         fireEvent.change(typedInput, {target: {value: 'beta'}});
         fireEvent.keyDown(typedInput, {key: 'Enter'});
@@ -284,7 +292,7 @@ describe('MethodsSection package filtering', () => {
         expect(screen.getByText('alphaWorker')).not.toBeNull();
         expect(screen.queryByText('gammaWorker')).toBeNull();
         expect(lastMethodsRequest()).toContain('packageFilter=alpha.one,beta');
-        expect(searchCount()).toBe('2 / 3');
+        expect(searchCount()).toBe('2');
     });
 
     it('shows the chosen chip before the filtered fetch resolves', async () => {
@@ -306,7 +314,8 @@ describe('MethodsSection package filtering', () => {
         await screen.findByText('alphaWorker');
 
         const input = packageInput();
-        fireEvent.change(input, {target: {value: 'alpha'}});
+        // The dropdown opens on a field click too; typing narrows it by prefix.
+        fireEvent.click(input);
         fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
 
         // The chip renders immediately; the server-filtered table arrives later.
@@ -326,7 +335,8 @@ describe('MethodsSection package filtering', () => {
         await screen.findByText('alphaWorker');
 
         const input = packageInput();
-        fireEvent.change(input, {target: {value: 'alpha'}});
+        // The dropdown opens on a field click too; typing narrows it by prefix.
+        fireEvent.click(input);
         fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
         await waitFor(() => expect(screen.getAllByRole('button', {name: 'Remove package alpha.one'})).toHaveLength(1));
 
@@ -344,7 +354,8 @@ describe('MethodsSection package filtering', () => {
         await screen.findByText('alphaWorker');
 
         const input = packageInput();
-        fireEvent.change(input, {target: {value: 'alpha'}});
+        // The dropdown opens on a field click too; typing narrows it by prefix.
+        fireEvent.click(input);
         fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
         await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull());
 
@@ -362,43 +373,64 @@ describe('MethodsSection package filtering', () => {
         await screen.findByText('alphaWorker');
 
         const input = packageInput();
-        fireEvent.change(input, {target: {value: 'alpha'}});
+        // The dropdown opens on a field click too; typing narrows it by prefix.
+        fireEvent.click(input);
         fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
         await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull());
 
-        fireEvent.click(screen.getByRole('button', {name: 'Clear all package filters'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
 
         expect(await screen.findByText('betaWorker')).not.toBeNull();
         expect(screen.getByText('gammaWorker')).not.toBeNull();
         expect(lastMethodsRequest()).not.toContain('packageFilter');
         expect(searchCount()).toBe('3');
-        expect(screen.queryByRole('button', {name: 'Clear all package filters'})).toBeNull();
+        expect(screen.queryByRole('button', {name: 'Clear filters'})).toBeNull();
     });
 
-    it('clears the search and the package filters independently', async () => {
+    it('empties the word and the chips with one clear action', async () => {
         mockPackageServer();
         renderSection();
         await screen.findByText('alphaWorker');
 
-        const input = packageInput();
-        fireEvent.change(input, {target: {value: 'alpha'}});
+        const input = packageInput() as HTMLInputElement;
+        // The dropdown opens on a field click too; typing narrows it by prefix.
+        fireEvent.click(input);
         fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
         await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull());
 
-        const searchInput = screen.getByPlaceholderText('Search...') as HTMLInputElement;
-        fireEvent.change(searchInput, {target: {value: 'alphaWorker'}});
+        fireEvent.change(input, {target: {value: 'alphaWorker'}});
+        fireEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
 
-        // Clearing the search keeps the package chip and its server filter.
-        fireEvent.click(screen.getByRole('button', {name: 'Clear search'}));
-        expect(searchInput.value).toBe('');
-        expect(screen.getByRole('button', {name: 'Remove package alpha.one'})).not.toBeNull();
-        expect(lastMethodsRequest()).toContain('packageFilter=alpha.one');
-
-        // Clearing the package chips keeps the search text.
-        fireEvent.change(searchInput, {target: {value: 'beta'}});
-        fireEvent.click(screen.getByRole('button', {name: 'Clear all package filters'}));
-        expect(searchInput.value).toBe('beta');
+        // The one cross removes the search word and the package chips together.
+        expect(input.value).toBe('');
+        expect(screen.queryByRole('button', {name: 'Remove package alpha.one'})).toBeNull();
         expect(await screen.findByText('betaWorker')).not.toBeNull();
-        expect(screen.queryByText('alphaWorker')).toBeNull();
+        expect(screen.getByText('gammaWorker')).not.toBeNull();
+        expect(lastMethodsRequest()).not.toContain('packageFilter');
+    });
+
+    it('counts the table rows, not the emitted-only compiledMemberCount', async () => {
+        // A queued-only compilation is listed in the table but is NOT counted
+        // by compiledMemberCount; the field counter must not use it as its
+        // total, or the ratio goes impossible ("4 / 3").
+        fetchMock.mockImplementation((input: RequestInfo | URL) => {
+            const url = String(input);
+            if (url.includes('/methods/packages')) {
+                return Promise.resolve(jsonResponse({}));
+            }
+            const queuedOnly = seedMethod({
+                signature: 'delta.four.Queued', methodName: 'queuedOnly',
+                compileId: '9', lastCompiler: null, lastLevel: null,
+            });
+            return Promise.resolve(jsonResponse(seedReport(
+                [...packageReport.methods, queuedOnly],
+                {compiledMemberCount: 3},
+            )));
+        });
+        renderSection();
+        await screen.findByText('alphaWorker');
+
+        expect(screen.getByText('queuedOnly')).not.toBeNull();
+        expect(searchCount()).toBe('4');
     });
 });
