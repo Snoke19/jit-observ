@@ -25,6 +25,7 @@ export function MethodsPagination({
             <p>Showing {start}–{end} of {formatCount(total)}</p>
             <div className="flex items-center gap-1">
                 <Button variant="ghost" size="icon" className="size-7" disabled={page === 0}
+                        aria-label="Previous page"
                         onClick={() => onPageChange(page - 1)}>
                     <ChevronLeft/>
                 </Button>
@@ -32,6 +33,7 @@ export function MethodsPagination({
                     {page + 1} / {pageCount}
                 </span>
                 <Button variant="ghost" size="icon" className="size-7" disabled={page >= pageCount - 1}
+                        aria-label="Next page"
                         onClick={() => onPageChange(page + 1)}>
                     <ChevronRight/>
                 </Button>

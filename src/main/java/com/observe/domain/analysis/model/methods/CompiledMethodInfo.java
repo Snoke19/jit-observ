@@ -26,16 +26,12 @@ import java.util.stream.Collectors;
 @AllArgsConstructor
 public class CompiledMethodInfo {
 
-    private String memberSignature;
     private String classSignature;
     private String memberName;
     private String returnTypeName;
     private String[] paramTypeNames;
-    private boolean constructor;
-    private boolean compiled;
-    private boolean hasClassBytecode;
+
     private int emittedCount;
-    private boolean missingClassDefinition;
 
     @Builder.Default
     private final List<CompilationEntry> compilations = new ArrayList<>();

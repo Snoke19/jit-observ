@@ -20,6 +20,8 @@ public class MethodDto {
 
     private String methodName;
     private String signature;
+    private String returnTypeName;
+    private String[] paramTypeNames;
 
     private Compiler lastCompiler;
     private CompilationKind lastCompilationKind;

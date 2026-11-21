@@ -30,10 +30,6 @@ public final class CompiledMethodsExtractor {
         this.model = Objects.requireNonNull(parser, "parser").getModel();
     }
 
-    /**
-     * The member with all its compilations, or {@code null} when JITWatch
-     * recorded none (or only empty entries).
-     */
     private static CompiledMethodInfo toMethod(IMetaMember member, CompiledMethodsInfo info) {
         if (member == null) return null;
 
@@ -41,29 +37,20 @@ public final class CompiledMethodsExtractor {
         if (compilations.isEmpty()) return null;
 
         String classSignature = null;
-        boolean hasClassBytecode = false;
-        boolean missingClassDefinition = false;
 
         try {
             if (member.getMetaClass() != null) {
                 classSignature = member.getMetaClass().getFullyQualifiedName();
-                hasClassBytecode = member.getMetaClass().hasClassBytecode();
-                missingClassDefinition = member.getMetaClass().isMissingDef();
             }
         } catch (RuntimeException metadataOnlyMember) {
             log.error("metadataOnlyMember: {}", metadataOnlyMember.getMessage(), metadataOnlyMember);
         }
 
         CompiledMethodInfo method = CompiledMethodInfo.builder()
-            .memberSignature(member.getFullyQualifiedMemberName())
             .classSignature(classSignature)
             .memberName(member.getMemberName())
             .returnTypeName(member.getReturnTypeName())
             .paramTypeNames(member.getParamTypeNames())
-            .constructor(member.isConstructor())
-            .compiled(member.isCompiled())
-            .hasClassBytecode(hasClassBytecode)
-            .missingClassDefinition(missingClassDefinition)
             .build();
 
         for (Compilation compilation : compilations) {
@@ -75,6 +62,24 @@ public final class CompiledMethodsExtractor {
         }
 
         return method.getCompilations().isEmpty() ? null : method;
+    }
+
+    private void collect(MetaPackage metaPackage, CompiledMethodsInfo info) {
+        if (metaPackage == null) return;
+
+        for (MetaClass metaClass : orEmpty(metaPackage.getPackageClasses())) {
+            if (metaClass == null) continue;
+
+            for (IMetaMember member : orEmpty(metaClass.getMetaMembers())) {
+                CompiledMethodInfo method = toMethod(member, info);
+
+                if (method != null) info.addMethod(method);
+            }
+        }
+
+        for (MetaPackage child : orEmpty(metaPackage.getChildPackages())) {
+            collect(child, info);
+        }
     }
 
     private static CompilationEntry toEntry(Compilation compilation) {
@@ -130,26 +135,8 @@ public final class CompiledMethodsExtractor {
 
         info.getMethods().sort(Comparator
             .comparing((CompiledMethodInfo method) -> Objects.toString(method.getClassSignature(), ""))
-            .thenComparing(method -> Objects.toString(method.getMemberSignature(), "")));
+            .thenComparing(method -> Objects.toString(method.getMemberName(), "")));
 
         return info;
-    }
-
-    private void collect(MetaPackage metaPackage, CompiledMethodsInfo info) {
-        if (metaPackage == null) return;
-
-        for (MetaClass metaClass : orEmpty(metaPackage.getPackageClasses())) {
-            if (metaClass == null) continue;
-
-            for (IMetaMember member : orEmpty(metaClass.getMetaMembers())) {
-                CompiledMethodInfo method = toMethod(member, info);
-
-                if (method != null) info.addMethod(method);
-            }
-        }
-
-        for (MetaPackage child : orEmpty(metaPackage.getChildPackages())) {
-            collect(child, info);
-        }
     }
 }

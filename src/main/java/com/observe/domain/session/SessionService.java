@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Stream;
 
 @Slf4j
 public class SessionService {
@@ -128,13 +129,18 @@ public class SessionService {
         return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
     }
 
-    public MethodsInfoDto findReportMethods(String workspaceId, String sessionId) {
+    public MethodsInfoDto findReportMethods(String workspaceId, String sessionId, String packageFilter) {
         Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
 
         CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
         if (compiledMethodsInfo == null) {
             throw new ReportFileNotFoundException(sessionId);
         }
+
+        // Tokens are comma-separated package prefixes; without any, the table is unfiltered.
+        List<String> packageTokens = packageFilter == null || packageFilter.isBlank()
+            ? List.of()
+            : Stream.of(packageFilter.split(",")).map(String::trim).filter(token -> !token.isEmpty()).toList();
 
         return MethodsInfoDto.builder()
             .compiledMemberCount(compiledMethodsInfo.getCompiledMemberCount())
@@ -147,11 +153,16 @@ public class SessionService {
             .osrCount(compiledMethodsInfo.getOsrCount())
             .unfinishedCount(compiledMethodsInfo.getUnfinishedCount())
             .nativeBytesKnown(compiledMethodsInfo.getNativeBytesKnown())
-            .methods(compiledMethodsInfo.getMethods().stream().map(method ->
+            .methods(compiledMethodsInfo.getMethods().stream()
+                .filter(data -> packageTokens.isEmpty() ||
+                    MethodPackageService.matchesAnyPackageFilter(data.getClassSignature(), packageTokens))
+                .map(method ->
                     MethodDto.builder()
                         .compileId(method.getLastCompileId())
                         .methodName(method.getMemberName())
                         .signature(method.getClassSignature())
+                        .returnTypeName(SimpleTypeNames.simple(method.getReturnTypeName()))
+                        .paramTypeNames(SimpleTypeNames.simpleAll(method.getParamTypeNames()))
                         .lastCompiler(method.getLastCompiler())
                         .lastCompilationKind(method.getLastCompilationKind())
                         .lastLevel(method.getLastLevel())

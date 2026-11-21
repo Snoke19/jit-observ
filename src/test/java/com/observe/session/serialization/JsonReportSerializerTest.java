@@ -285,12 +285,10 @@ class JsonReportSerializerTest {
         void test_compiler_counts_survive_the_round_trip() throws IOException {
             CompiledMethodsInfo compiledMethodsInfo = new CompiledMethodsInfo();
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .memberSignature("com.observe.probe.Events.compiled")
                 .classSignature("com.observe.probe.Events")
                 .memberName("compiled")
                 .returnTypeName("int")
                 .paramTypeNames(new String[]{"int"})
-                .compiled(true)
                 .emittedCount(1)
                 .build();
             method.addCompilation(CompilationEntry.builder()

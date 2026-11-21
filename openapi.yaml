@@ -686,6 +686,23 @@ paths:
       operationId: getCompiledMethods
       tags: [ Sessions ]
       summary: Get the compiled-methods analysis of a session
+      parameters:
+        - name: packageFilter
+          in: query
+          required: false
+          description: >
+            Comma-separated package tokens (`com.observe.demo,java.util.concurrent`).
+            A method is listed when its declaring class falls under at least one
+            token (OR semantics); matching is boundary-aware, so `com.observe`
+            includes `com.observe.demo.Alpha` but excludes
+            `com.observer.Alpha`. Blank, absent, or whitespace-only values mean
+            no package filtering; a token that matches no class yields an empty
+            `methods` array. Methods without a
+            declaring class (hidden classes, generated lambdas) are excluded
+            while any token is set. The aggregate counter fields of the report
+            are never filtered; only the `methods` array is.
+          schema: { type: string }
+          example: 'com.observe.demo,java.util.concurrent'
       description: >
         Returns the compiled-methods section of the persisted report, flattened
         to one row per method: aggregate compilation counters plus the method's
@@ -770,6 +787,73 @@ paths:
                         queuedSeconds: 2.5
                         compileStartSeconds: 2.6
                         methodEmitSeconds: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: >
+            SESSION_NOT_FOUND when the session does not exist or belongs to
+            another workspace; REPORT_READ_FAILED when the session exists but
+            is not DONE, has no report file, or the readable report has no
+            compiled-methods section.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+                reportMissing:
+                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
+        '422':
+          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unreadable:
+                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/methods/packages:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCompiledMethodPackages
+      tags: [ Sessions ]
+      summary: Get the packages of a session's compiled methods
+      description: >
+        Every package that contains at least one compiled method of the
+        session, mapped to the number of methods the package would match as a
+        `packageFilter` token on the methods endpoint (the methods in the
+        package itself plus everything below it). Ancestor packages are
+        included even when no class sits in them directly, so a coarse token
+        such as `java.util` is selectable. Methods without a declaring class
+        (hidden classes, generated lambdas) are not attributed to any package.
+        Lookup is scoped to the owning workspace, and both ids are matched
+        case-insensitively. The same 400 / 404 / 422 rules as the methods
+        endpoint apply.
+      responses:
+        '200':
+          description: >
+            Package names mapped to their match counts, in no particular
+            order; an empty object when no compiled method has a package.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MethodPackageCounts'
+              examples:
+                basic:
+                  summary: Two sibling packages under one root
+                  value:
+                    com.observe.demo: 2
+                    com.observe.demo.service: 1
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -1285,6 +1369,19 @@ components:
         - unfinishedCount
         - nativeBytesKnown
         - methods
+    MethodPackageCounts:
+      type: object
+      description: >
+        Mirrors the response of the methods/packages endpoint: package names
+        mapped to the number of compiled methods the package would match as a
+        `packageFilter` token (the methods in the package itself plus
+        everything below it). Ancestor packages are included even when no
+        class sits in them directly. Order is not defined; clients sort for
+        presentation. Keyed by the package's fully-qualified name.
+      additionalProperties:
+        type: integer
+        description: Number of compiled methods the package token would match.
+        minimum: 1
     CompiledMethod:
       type: object
       description: >
@@ -1307,6 +1404,21 @@ components:
             Declaring class fully-qualified name (the report's classSignature,
             not a JVM method signature). Null for metadata-only members (hidden
             classes, generated lambdas).
+        returnTypeName:
+          type: string
+          description: >
+            Return type of the method in simple form (package qualifier
+            stripped from every dotted name; generics, arrays and wildcards
+            keep their separators); void for constructors. The declaring
+            class (signature) keeps its fully-qualified name.
+        paramTypeNames:
+          type: array
+          description: >
+            Parameter types in simple form (package qualifier stripped, as
+            with returnTypeName), in declaration order; empty for a method
+            without parameters.
+          items:
+            type: string
         lastCompiler:
           allOf:
             - $ref: '#/components/schemas/Compiler'
@@ -1374,6 +1486,8 @@ components:
         - compileId
         - methodName
         - signature
+        - returnTypeName
+        - paramTypeNames
         - lastCompiler
         - lastCompilationKind
         - lastLevel

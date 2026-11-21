@@ -121,6 +121,8 @@ export const CompiledMethodSchema = z.object({
     compileId: text.nullable(),
     signature: text.nullable(),
     methodName: text,
+    returnTypeName: text,
+    paramTypeNames: text.array(),
     lastCompiler: CompilerSchema.nullable(),
     lastCompilationKind: CompilationKindSchema.nullable(),
     lastLevel: LevelSchema.nullable(),
@@ -148,6 +150,11 @@ export const CompiledMethodsReportSchema = z.object({
     methods: CompiledMethodSchema.array(),
 });
 export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
+
+export const MethodPackageCountsSchema = z.record(text, num);
+export type MethodPackageCounts = z.infer<typeof MethodPackageCountsSchema>;
+
+export type PackageOption = { name: string; count: number };
 
 export const HealthStatusSchema = z.enum(["UP", "DOWN"]);
 export type HealthStatus = z.infer<typeof HealthStatusSchema>;

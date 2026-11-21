@@ -88,6 +88,9 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (url.endsWith('/api/workspaces/ws-2/sessions')) {
         return Promise.resolve(jsonResponse({workspaceName: 'beta', sessions: [betaSession]}));
     }
+    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods/packages')) {
+        return Promise.resolve(jsonResponse({}));
+    }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods')) {
         return Promise.resolve(jsonResponse(seedMethodsReport()));
     }
@@ -163,6 +166,8 @@ function seedMethodsReport(): CompiledMethodsReport {
         compileId: '1',
         methodName: 'run',
         signature: 'example.Foo',
+        returnTypeName: 'void',
+        paramTypeNames: ['int'],
         lastCompiler: 'C2',
         lastCompilationKind: null,
         lastLevel: 'LEVEL_4',
@@ -722,7 +727,8 @@ describe('routes', () => {
         renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
 
         expect(await screen.findByText('Compiled methods')).not.toBeNull();
-        expect(screen.getByText('run')).not.toBeNull();
+        const runName = screen.getByText('run');
+        expect(runName.closest('td')?.textContent).toContain('void run(int)');
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
 
         // The analysis sidebar identifies the session and the section routes.

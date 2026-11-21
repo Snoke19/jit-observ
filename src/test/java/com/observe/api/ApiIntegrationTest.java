@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.ApiServer;
 import com.observe.domain.analysis.model.AnalysisReport;
+import com.observe.domain.analysis.model.methods.*;
+import com.observe.domain.analysis.model.methods.Compiler;
 import com.observe.domain.session.SessionService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -695,6 +697,117 @@ class ApiIntegrationTest {
             404,
             "REPORT_READ_FAILED"
         );
+    }
+
+    /**
+     * A report row the way the extractor writes it: one emitted C2 compilation,
+     * registered on the method and on the section counters.
+     */
+    private static void compiledMethod(CompiledMethodsInfo info,
+                                       String signature,
+                                       String memberName,
+                                       String compileId,
+                                       String returnTypeName,
+                                       String[] paramTypeNames) {
+        CompiledMethodInfo method = CompiledMethodInfo.builder()
+            .classSignature(signature)
+            .memberName(memberName)
+            .returnTypeName(returnTypeName)
+            .paramTypeNames(paramTypeNames)
+            .build();
+
+        CompilationEntry entry = CompilationEntry.builder()
+            .compileId(compileId)
+            .compiler(Compiler.C2)
+            .status(CompilationStatus.EMITTED)
+            .level(4)
+            .emitted(true)
+            .finished(true)
+            .success(true)
+            .build();
+
+        method.addCompilation(entry);
+        info.addCompilation(entry);
+        info.addMethod(method);
+    }
+
+    @Test
+    @DisplayName("a legacy report without a compiled-methods section answers REPORT_READ_FAILED")
+    void report_without_methods_section_answers_report_read_failed() throws Exception {
+        String workspaceId = createWorkspace("legacy-methods-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "test"
+        );
+
+        json.writeValue(
+            reportPath(sessionId).toFile(),
+            AnalysisReport.builder().compiledMethodsInfo(null).build()
+        );
+
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+        assertError(get(methodsPath), 404, "REPORT_READ_FAILED");
+        assertError(get(methodsPath + "/packages"), 404, "REPORT_READ_FAILED");
+    }
+
+    @Test
+    @DisplayName("methods endpoints filter rows server-side while counters stay global")
+    void methods_endpoints_filter_rows_and_count_packages() throws Exception {
+        String workspaceId = createWorkspace("methods-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "test"
+        );
+
+        CompiledMethodsInfo info = new CompiledMethodsInfo();
+        compiledMethod(info, "com.demo.service.Alpha", "compute", "1", "java.util.List", new String[]{"java.lang.String", "int"});
+        compiledMethod(info, "com.demo.service.impl.Beta", "run", "2", "void", new String[]{});
+        compiledMethod(info, "com.other.Gamma", "work", "3", "int", new String[]{});
+
+        json.writeValue(reportPath(sessionId).toFile(), AnalysisReport.builder().compiledMethodsInfo(info).build());
+
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+
+        JsonNode unfiltered = jsonBody(get(methodsPath));
+        assertThat(unfiltered.get("methods")).hasSize(3);
+        assertThat(unfiltered.get("compiledMemberCount").asInt()).isEqualTo(3);
+        assertThat(unfiltered.get("compilationCount").asInt()).isEqualTo(3);
+        assertThat(unfiltered.get("emittedCount").asInt()).isEqualTo(3);
+
+        JsonNode compute = unfiltered.get("methods").get(0);
+        assertThat(compute.get("signature").asText()).isEqualTo("com.demo.service.Alpha");
+        assertThat(compute.get("methodName").asText()).isEqualTo("compute");
+        assertThat(compute.get("returnTypeName").asText()).isEqualTo("List");
+        assertThat(compute.get("paramTypeNames").toString()).isEqualTo("[\"String\",\"int\"]");
+
+        JsonNode oneToken = jsonBody(get(methodsPath + "?packageFilter=com.demo.service"));
+        assertThat(oneToken.get("methods")).hasSize(2);
+        assertThat(oneToken.get("compiledMemberCount").asInt()).isEqualTo(3);
+        assertThat(oneToken.get("compilationCount").asInt()).isEqualTo(3);
+
+        assertThat(jsonBody(get(methodsPath + "?packageFilter=com.demo.service.impl")).get("methods")).hasSize(1);
+        assertThat(jsonBody(get(methodsPath + "?packageFilter=com.demo.serv")).get("methods")).isEmpty();
+
+        JsonNode orFiltered = jsonBody(get(methodsPath + "?packageFilter=com.other,com.demo.service.impl"));
+        assertThat(orFiltered.get("methods")).hasSize(2);
+
+        JsonNode unknownToken = jsonBody(get(methodsPath + "?packageFilter=zzz.unknown"));
+        assertThat(unknownToken.get("methods")).isEmpty();
+        assertThat(unknownToken.get("compiledMemberCount").asInt()).isEqualTo(3);
+
+        assertThat(jsonBody(get(methodsPath + "?packageFilter=%20")).get("methods")).hasSize(3);
+
+        HttpResponse<String> packages = get(methodsPath + "/packages");
+        assertThat(packages.statusCode()).isEqualTo(200);
+
+        assertThat(jsonBody(packages)).isEqualTo(json.readTree(
+            "{\"com\":3,\"com.demo\":2,\"com.demo.service\":2,\"com.demo.service.impl\":1,\"com.other\":1}"));
     }
 
     @Test

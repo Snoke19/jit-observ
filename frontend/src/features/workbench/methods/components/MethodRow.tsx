@@ -17,7 +17,11 @@ export function MethodRow({method}: MethodRowProps) {
     return (
         <TableRow data-id={dataId}>
             <TableCell className="px-3 py-2.5">{compileId ?? 'N/A'}</TableCell>
-            <MethodNameCell methodName={methodName} signature={signature} kind={lastCompilationKind}/>
+            <MethodNameCell returnTypeName={method.returnTypeName}
+                            paramTypeNames={method.paramTypeNames}
+                            methodName={methodName}
+                            signature={signature}
+                            kind={lastCompilationKind}/>
             <TableCell className="px-3 py-2.5">
                 {lastCompiler === null ? 'N/A' : (
                     <Badge variant="outline" className={`gap-1 ${TIER_CLASS[lastCompiler]}`}>
@@ -28,29 +32,33 @@ export function MethodRow({method}: MethodRowProps) {
             <TableCell className="px-3 py-2.5">
                 {lastLevel === null ? 'N/A' : <Badge variant="outline">{LEVEL_ABBREV[lastLevel]}</Badge>}
             </TableCell>
-            <TableCell className="num hot px-3 py-2.5 text-left font-mono text-xs tabular-nums text-foreground">
+            <TableCell className="px-3 py-2.5 font-mono text-xs tabular-nums text-muted-foreground">
                 {iicount === null ? 'N/A' : formatCount(iicount)}
             </TableCell>
             <TableCell className="px-3 py-2.5">
                 <CompilerDistribution compilerCounts={method.compilerCounts}/>
             </TableCell>
             <TableCell className="px-3 py-2.5">
-                <div className="size-col font-mono text-xs tabular-nums text-muted-foreground">
+                <div className="font-mono text-xs tabular-nums text-muted-foreground"
+                     title={method.nativeSize !== null ? String(method.nativeSize) : undefined}>
                     {formatBytes(method.nativeSize)}
                 </div>
             </TableCell>
             <TableCell className="px-3 py-2.5">
-                <div className="tstamp font-mono text-xs tabular-nums text-muted-foreground">
+                <div className="font-mono text-xs tabular-nums text-muted-foreground"
+                     title={method.queuedSeconds !== null ? String(method.queuedSeconds) : undefined}>
                     {formatSeconds(method.queuedSeconds)}
                 </div>
             </TableCell>
             <TableCell className="px-3 py-2.5">
-                <div className="tstamp font-mono text-xs tabular-nums text-muted-foreground">
+                <div className="font-mono text-xs tabular-nums text-muted-foreground"
+                     title={method.compileStartSeconds !== null ? String(method.compileStartSeconds) : undefined}>
                     {formatSeconds(method.compileStartSeconds)}
                 </div>
             </TableCell>
             <TableCell className="px-3 py-2.5">
-                <div className="tstamp font-mono text-xs tabular-nums text-muted-foreground">
+                <div className="font-mono text-xs tabular-nums text-muted-foreground"
+                     title={method.methodEmitSeconds !== null ? String(method.methodEmitSeconds) : undefined}>
                     {formatSeconds(method.methodEmitSeconds)}
                 </div>
             </TableCell>

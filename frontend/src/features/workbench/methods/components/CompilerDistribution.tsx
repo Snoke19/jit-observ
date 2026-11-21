@@ -26,7 +26,7 @@ export function CompilerDistribution({compilerCounts}: CompilerDistributionProps
     return (
         <div className="flex h-8 items-center gap-2">
             <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                {compilerCountsTotal}
+                {compilerCountsTotal} →
             </span>
 
             <div className="relative h-8 flex-1">

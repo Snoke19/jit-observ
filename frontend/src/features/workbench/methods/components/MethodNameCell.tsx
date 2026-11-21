@@ -1,6 +1,6 @@
+import {Fragment} from 'react';
 import {TableCell} from "@/components/ui/table.tsx";
 import {Badge} from "@/components/ui/badge.tsx";
-import {shortTypeName} from '../signatures.ts';
 import {
     COMPILATION_KIND_CLASS,
     COMPILATION_KIND_LABELS,
@@ -8,22 +8,44 @@ import {
 } from "@/lib/api/types/compilationKind.ts";
 
 type MethodNameCellProps = {
+    returnTypeName: string;
+    paramTypeNames: string[];
     methodName: string;
     signature: string | null;
     kind: CompilationKind | null;
 };
 
-export function MethodNameCell({methodName, signature, kind}: MethodNameCellProps) {
+type ClassParts = { packageName: string; simpleName: string };
+
+/** Splits "com.demo.Alpha" after the last dot; null when there is no package part. */
+function splitClassName(signature: string): ClassParts | null {
+    const lastDot = signature.lastIndexOf('.');
+    return lastDot >= 0
+        ? {packageName: signature.slice(0, lastDot + 1), simpleName: signature.slice(lastDot + 1)}
+        : null;
+}
+
+export function MethodNameCell({returnTypeName, paramTypeNames, methodName, signature, kind}: MethodNameCellProps) {
     const sigTitle = signature ? `${signature}.${methodName}` : methodName;
     const kindLabel = kind !== null ? COMPILATION_KIND_LABELS[kind] : '';
     const kindClass = kind !== null ? COMPILATION_KIND_CLASS[kind] : '';
+    const classParts = signature ? splitClassName(signature) : null;
 
     return (
         <TableCell className="max-w-md px-3 py-2.5">
             <div className="flex min-w-0 items-baseline gap-2">
-                <span
-                    className="min-w-0 wrap-anywhere whitespace-normal font-mono text-xs font-semibold text-foreground">
-                    {methodName}
+                <span className="min-w-0 wrap-anywhere whitespace-normal font-mono text-xs leading-snug">
+                    <span className="text-sig-type">{returnTypeName}</span>
+                    {' '}
+                    <span className="font-semibold text-sig-name">{methodName}</span>
+                    <span className="text-muted-foreground">{'('}</span>
+                    {paramTypeNames.map((paramType, index) => (
+                        <Fragment key={`${index}-${paramType}`}>
+                            {index > 0 && <span className="text-muted-foreground">{', '}</span>}
+                            <span className="text-sig-type">{paramType}</span>
+                        </Fragment>
+                    ))}
+                    <span className="text-muted-foreground">{')'}</span>
                 </span>
                 {kind !== null && (
                     <Badge variant="outline"
@@ -37,7 +59,15 @@ export function MethodNameCell({methodName, signature, kind}: MethodNameCellProp
             {signature && (
                 <p className="mt-1 wrap-anywhere whitespace-normal font-mono text-xs leading-snug text-muted-foreground"
                    title={sigTitle}>
-                    <span className="cls">{shortTypeName(signature)}</span>.{methodName}
+                    <span className="text-muted-foreground/70">└─ </span>
+                    {classParts ? (
+                        <>
+                            <span className="text-muted-foreground/70">{classParts.packageName}</span>
+                            <span className="font-medium text-sig-class">{classParts.simpleName}</span>
+                        </>
+                    ) : (
+                        signature
+                    )}
                 </p>
             )}
         </TableCell>

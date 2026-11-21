@@ -1,8 +1,8 @@
 import {afterEach, expect, it, vi} from 'vitest';
 import {z} from 'zod';
-import {apiFetch, NoContentSchema} from '../../lib/api/client.ts';
-import {getHealth} from '../../lib/api/health.ts';
-import {CompiledMethodSchema, SessionListResponseSchema, WorkspaceSummaryArraySchema} from '../../lib/api/types.ts';
+import {apiFetch, NoContentSchema} from '@/lib/api/client.ts';
+import {getHealth} from '@/lib/api/health.ts';
+import {CompiledMethodSchema, SessionListResponseSchema, WorkspaceSummaryArraySchema} from '@/lib/api/types.ts';
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -52,7 +52,8 @@ it('reports the nested field while retaining HTTP status', async () => {
 
 it('accepts a queued method with one compiler/kind pair and no emitted compiler', () => {
     const row = {
-        compileId: '3', signature: null, methodName: 'queued', lastCompiler: null,
+        compileId: '3', signature: null, methodName: 'queued', returnTypeName: 'void',
+        paramTypeNames: [], lastCompiler: null,
         lastCompilationKind: null, lastLevel: 'LEVEL_1', iicount: 100, nativeSize: null,
         queuedSeconds: 0.3, compileStartSeconds: null, methodEmitSeconds: null, totalCompiles: 1,
         compilerCounts: [{compiler: null, compilationKind: null}]
@@ -62,7 +63,8 @@ it('accepts a queued method with one compiler/kind pair and no emitted compiler'
 
 it('accepts a method whose last compilation carries no tier', () => {
     const row = {
-        compileId: null, signature: null, methodName: 'stale', lastCompiler: null,
+        compileId: null, signature: null, methodName: 'stale', returnTypeName: 'void',
+        paramTypeNames: ['int'], lastCompiler: null,
         lastCompilationKind: null, lastLevel: null, iicount: null, nativeSize: null,
         queuedSeconds: null, compileStartSeconds: null, methodEmitSeconds: null,
         totalCompiles: 1, compilerCounts: [{compiler: null, compilationKind: null}]
@@ -85,7 +87,7 @@ it('resolves the Health body of a degraded 503 probe', async () => {
 });
 
 it('maps a non-spec error body to INTERNAL_ERROR with the HTTP status', async () => {
-    vi.stubGlobal('fetch', async () => new Response('<html>Bad Gateway</html>', {status: 502}));
+    vi.stubGlobal('fetch', async () => new Response('<html lang="en">Bad Gateway</html>', {status: 502}));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {
     });
     await expect(apiFetch('/test', z.string())).rejects.toMatchObject({
