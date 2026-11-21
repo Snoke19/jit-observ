@@ -40,6 +40,7 @@ export default function SessionTableRow({workspaceId, session, onDelete}: Sessio
                 <div className="flex items-center justify-end gap-1">
                     <Button variant="ghost"
                             size="icon"
+                            aria-label={`Delete session ${session.name ?? session.id}`}
                             title="Delete Session"
                             className="hover:bg-destructive/10 hover:text-destructive"
                             onClick={() => onDelete(session)}>

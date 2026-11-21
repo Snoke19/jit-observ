@@ -53,8 +53,8 @@ function CompilerSegment({entry, showLabel}: CompilerSegmentProps) {
         <div
             className={`group/segment flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden ${color}`}>
             {showLabel && (
-                <span className="min-w-0 whitespace-normal text-center rounded px-1.5 py-0.5 text-[10px] font-semibold
-                leading-tight text-white opacity-0 scale-90 transition-all duration-200 group-hover:text-xs
+                <span className="min-w-0 whitespace-nowrap text-center rounded px-1.5 py-0.5 text-[10px] font-semibold
+                leading-tight text-white opacity-0 scale-90 transition-all duration-200
                 group-hover:scale-100 group-hover:opacity-100">
                     {label}
                 </span>
