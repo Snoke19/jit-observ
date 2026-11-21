@@ -15,7 +15,7 @@ export function MethodRow({method}: MethodRowProps) {
     const dataId = compileId ? `${name}#${compileId}` : name;
 
     return (
-        <TableRow data-id={dataId} className="border-b">
+        <TableRow data-id={dataId}>
             <TableCell className="px-3 py-2.5">{compileId ?? 'N/A'}</TableCell>
             <MethodNameCell methodName={methodName} signature={signature} kind={lastCompilationKind}/>
             <TableCell className="px-3 py-2.5">

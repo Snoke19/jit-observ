@@ -20,16 +20,16 @@ type MethodsTableProps = {
     onSortToggle: (key: SortKey) => void;
 };
 
-type Column = { key: SortKey; label: string };
+type Column = { key: SortKey; label: string; width?: string };
 type SortableHeadProps = Pick<MethodsTableProps, 'sort' | 'onSortToggle'> & { column: Column };
 
 const COLUMNS: Column[] = [
     {key: 'compileId', label: 'Compile Id'},
-    {key: 'method', label: 'Method'},
+    {key: 'method', label: 'Method', width: 'w-90'},
     {key: 'compiler', label: 'Tier'},
     {key: 'level', label: 'Level'},
     {key: 'iicount', label: 'iicount'},
-    {key: 'comp', label: 'Compiles'},
+    {key: 'comp', label: 'Compiles', width: 'w-50'},
     {key: 'native_size', label: 'Native Size'},
     {key: 'queued', label: 'Queued'},
     {key: 'compile_start', label: 'Compile Start'},
@@ -42,7 +42,6 @@ function methodKey(method: CompiledMethod, index: number): string {
 }
 
 export function MethodsTable({methods, sort, onSortToggle}: MethodsTableProps) {
-    // A new filtered/sorted result starts at page zero. No reset effect is needed.
     const [pagination, setPagination] = useState({methods, page: 0});
     const pageCount = Math.max(1, Math.ceil(methods.length / PAGE_SIZE));
     const currentPage = pagination.methods === methods ? Math.min(pagination.page, pageCount - 1) : 0;
@@ -52,6 +51,7 @@ export function MethodsTable({methods, sort, onSortToggle}: MethodsTableProps) {
     return (
         <div>
             <Table className={`${dataTableClassName} min-w-4xl`}>
+                {/*// border-border [&_th:not(:first-child)]:border-l [&_thead_th]:border-b-2 [&_td:not(:first-child)]:border-l [&_tbody_tr]:border-t`}>*/}
                 <TableHeader className={dataTableHeaderClassName}>
                     <TableRow className="hover:bg-transparent">
                         {COLUMNS.map(column => (
@@ -77,7 +77,7 @@ export function SortableHead({column, sort, onSortToggle}: SortableHeadProps) {
     const active = sort.key === column.key;
     const direction = active ? sort.direction : null;
     return (
-        <TableHead>
+        <TableHead className={column.width}>
             <button type="button" onClick={() => onSortToggle(column.key)} className={cn(
                 'flex items-center gap-1 rounded-sm text-xs font-semibold uppercase tracking-wider',
                 active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
