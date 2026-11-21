@@ -2,6 +2,7 @@ import type {CompilerCompilationCount} from '@/lib/api/types.ts';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip.tsx';
 import {COMPILER_COLORS, COMPILER_LABELS} from '@/lib/api/types/compiler.ts';
 import {COMPILATION_KIND_LABELS, CompilationKind} from '@/lib/api/types/compilationKind.ts';
+import * as React from "react";
 
 type CompilerDistributionProps = {
     compilerCounts: readonly CompilerCompilationCount[];
@@ -10,11 +11,17 @@ type CompilerDistributionProps = {
 type CompilerSegmentProps = {
     entry: CompilerCompilationCount;
     showLabel: boolean;
+};
+
+function getHoverExpandRem(segmentCount: number): number {
+    const t = Math.min(1, Math.max(0, (segmentCount - 5) / 25));
+    return 1 + t * 5;
 }
 
 export function CompilerDistribution({compilerCounts}: CompilerDistributionProps) {
     const compilerCountsTotal = compilerCounts.length;
     const showLabels = compilerCountsTotal <= 5;
+    const hoverExpandRem = getHoverExpandRem(compilerCountsTotal);
 
     return (
         <div className="flex h-8 items-center gap-2">
@@ -23,19 +30,22 @@ export function CompilerDistribution({compilerCounts}: CompilerDistributionProps
             </span>
 
             <div className="relative h-8 flex-1">
-                <div className="group absolute inset-y-0 inset-x-0 flex items-center transition-all duration-300
-                ease-out hover:-inset-x-24 hover:z-50">
-                    <div className="flex h-1.5 w-full divide-x divide-black/30 overflow-hidden rounded-full
-                    bg-muted/50 shadow-sm ring-1 ring-inset ring-black/5 transition-all duration-300 ease-out
-                    group-hover:h-6 group-hover:shadow-xl group-hover:shadow-black/25 group-hover:ring-black/10">
-                        {compilerCounts.map((entry, index) => (
-                            <CompilerSegment
-                                key={`${index}-${entry.compiler}-${entry.compilationKind}`}
-                                entry={entry}
-                                showLabel={showLabels}
-                            />
-                        ))}
-                    </div>
+                <div
+                    className="group absolute left-0 right-0 top-1/2 flex h-2.5 -translate-y-1/2
+                    items-center divide-x divide-black/30 overflow-hidden rounded-full bg-muted/50
+                    shadow-sm ring-1 ring-inset ring-black/5
+                    transition-[left,right,height,box-shadow] duration-200 ease-out
+                    hover:z-50 hover:h-6 hover:shadow-xl hover:shadow-black/25 hover:ring-black/10
+                    hover:-left-(--hover-expand) hover:-right-(--hover-expand)"
+                    style={{'--hover-expand': `${hoverExpandRem}rem`} as React.CSSProperties}
+                >
+                    {compilerCounts.map((entry, index) => (
+                        <CompilerSegment
+                            key={`${index}-${entry.compiler}-${entry.compilationKind}`}
+                            entry={entry}
+                            showLabel={showLabels}
+                        />
+                    ))}
                 </div>
             </div>
         </div>
@@ -50,12 +60,11 @@ function CompilerSegment({entry, showLabel}: CompilerSegmentProps) {
         ? compilerLabel : `${compilerLabel} ${COMPILATION_KIND_LABELS[compilationKind]}`;
 
     const segment = (
-        <div
-            className={`group/segment flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden ${color}`}>
+        <div className={`flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden ${color}`}>
             {showLabel && (
-                <span className="min-w-0 whitespace-nowrap text-center rounded px-1.5 py-0.5 text-[10px] font-semibold
-                leading-tight text-white opacity-0 scale-90 transition-all duration-200
-                group-hover:scale-100 group-hover:opacity-100">
+                <span className="pointer-events-none min-w-0 whitespace-nowrap rounded px-1.5 py-0.5 text-center
+                text-[10px] font-semibold leading-tight text-white opacity-0 scale-90
+                transition-[opacity,transform] duration-150 group-hover:scale-100 group-hover:opacity-100">
                     {label}
                 </span>
             )}
