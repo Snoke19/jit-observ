@@ -54,4 +54,14 @@ describe('formatSeconds', () => {
         expect(formatSeconds(1.9854)).toBe('1.985 s');
         expect(formatSeconds(null)).toBe('N/A');
     });
+
+    it('gradates to larger units as the value grows', () => {
+        expect(formatSeconds(59.999)).toBe('59.999 s');
+        expect(formatSeconds(90)).toBe('1.5 min');
+        expect(formatSeconds(7200)).toBe('2 h');
+        expect(formatSeconds(90000)).toBe('1.04 d');
+        expect(formatSeconds(1209600)).toBe('2 w');
+        expect(formatSeconds(6574365)).toBe('2.5 mo');
+        expect(formatSeconds(63113904)).toBe('2 y');
+    });
 });

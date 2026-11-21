@@ -21,7 +21,8 @@ export function MethodNameCell({methodName, signature, kind}: MethodNameCellProp
     return (
         <TableCell className="max-w-md px-3 py-2.5">
             <div className="flex min-w-0 items-baseline gap-2">
-                <span className="truncate font-mono text-xs font-semibold text-foreground" title={methodName}>
+                <span
+                    className="min-w-0 wrap-break-word whitespace-normal font-mono text-xs font-semibold text-foreground">
                     {methodName}
                 </span>
                 {kind !== null && (
@@ -34,7 +35,8 @@ export function MethodNameCell({methodName, signature, kind}: MethodNameCellProp
             </div>
 
             {signature && (
-                <p className="mt-1 truncate font-mono text-xs leading-snug text-muted-foreground" title={sigTitle}>
+                <p className="mt-1 wrap-break-word whitespace-normal font-mono text-xs leading-snug text-muted-foreground"
+                   title={sigTitle}>
                     <span className="cls">{shortTypeName(signature)}</span>.{methodName}
                 </p>
             )}
