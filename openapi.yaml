@@ -700,9 +700,23 @@ paths:
             `methods` array. Methods without a
             declaring class (hidden classes, generated lambdas) are excluded
             while any token is set. The aggregate counter fields of the report
-            are never filtered; only the `methods` array is.
+            are never filtered; only the `methods` array is (by `packageFilter`
+            and `search` together).
           schema: { type: string }
           example: 'com.observe.demo,java.util.concurrent'
+        - name: search
+          in: query
+          required: false
+          description: >
+            Free-text filter for the method rows: a method is listed when the
+            word appears case-insensitively in its member name, declaring
+            class, or the compiler, compilation kind or level of its last
+            compilation. Blank, absent, or whitespace-only values mean no text
+            filtering. `search` narrows the rows that survive `packageFilter`
+            further; `packageFilteredMemberCount` reports how many rows those
+            tokens matched alone.
+          schema: { type: string }
+          example: 'compute'
       description: >
         Returns the compiled-methods section of the persisted report, flattened
         to one row per method: aggregate compilation counters plus the method's
@@ -769,6 +783,7 @@ paths:
                     osrCount: 0
                     unfinishedCount: 0
                     nativeBytesKnown: 1234
+                    packageFilteredMemberCount: 1
                     methods:
                       - compileId: '42'
                         methodName: bar
@@ -1352,9 +1367,19 @@ components:
           type: integer
           format: int64
           description: Sum of known native sizes; unknown sizes are excluded, not zeroed.
+        packageFilteredMemberCount:
+          type: integer
+          description: >
+            Number of methods matching the `packageFilter` tokens alone,
+            ignoring the `search` word — the pool the search word narrows down.
+            Equals the report's total method rows when no tokens are set. The
+            aggregate counters above always describe the whole report, never
+            the filtered rows.
         methods:
           type: array
-          description: Methods ordered by declaring class, then by member name.
+          description: >
+            Methods matching `packageFilter` and `search` together, ordered by
+            declaring class, then by member name.
           items:
             $ref: '#/components/schemas/CompiledMethod'
       required:
@@ -1368,6 +1393,7 @@ components:
         - osrCount
         - unfinishedCount
         - nativeBytesKnown
+        - packageFilteredMemberCount
         - methods
     MethodPackageCounts:
       type: object

@@ -147,6 +147,7 @@ export const CompiledMethodsReportSchema = z.object({
     osrCount: num,
     unfinishedCount: num,
     nativeBytesKnown: num,
+    packageFilteredMemberCount: num,
     methods: CompiledMethodSchema.array(),
 });
 export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
@@ -157,7 +158,6 @@ export type MethodPackageCounts = z.infer<typeof MethodPackageCountsSchema>;
 export type PackageOption = { name: string; count: number };
 
 export const HealthStatusSchema = z.enum(["UP", "DOWN"]);
-export type HealthStatus = z.infer<typeof HealthStatusSchema>;
 
 export const HealthSchema = z.object({
     status: HealthStatusSchema,

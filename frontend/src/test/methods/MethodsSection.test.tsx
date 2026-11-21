@@ -193,7 +193,9 @@ describe('MethodsSection package filtering', () => {
      * Simulates the server contract: `/methods/packages` always reports the
      * unfiltered session packages; `/methods` filters its rows by the
      * comma-separated `packageFilter` tokens (OR, boundary-aware prefix) and
-     * keeps the report-level counters global.
+     * the `search` word (case-insensitive contains over name and class), and
+     * keeps the report-level counters global while reporting the
+     * package-filtered pool separately.
      */
     function mockPackageServer(): void {
         fetchMock.mockImplementation((input: RequestInfo | URL) => {
@@ -209,13 +211,25 @@ describe('MethodsSection package filtering', () => {
                 }));
             }
 
-            const filter = new URL(url).searchParams.get('packageFilter');
+            const params = new URL(url).searchParams;
+            const filter = params.get('packageFilter');
             const tokens = filter ? filter.split(',').map(token => token.trim()).filter(Boolean) : [];
-            const methods = packageReport.methods.filter(method =>
+            const word = (params.get('search') ?? '').trim().toLowerCase();
+
+            const packageMatched = packageReport.methods.filter(method =>
                 method.signature !== null
                 && (tokens.length === 0
                     || tokens.some(token => method.signature!.startsWith(`${token}.`))));
-            const report: CompiledMethodsReport = {...packageReport, methods};
+            const matched = word
+                ? packageMatched.filter(method =>
+                    `${method.methodName} ${method.signature ?? ''}`.toLowerCase().includes(word))
+                : packageMatched;
+
+            const report: CompiledMethodsReport = {
+                ...packageReport,
+                packageFilteredMemberCount: packageMatched.length,
+                methods: matched,
+            };
             return Promise.resolve(jsonResponse(report));
         });
     }
@@ -407,6 +421,24 @@ describe('MethodsSection package filtering', () => {
         expect(await screen.findByText('betaWorker')).not.toBeNull();
         expect(screen.getByText('gammaWorker')).not.toBeNull();
         expect(lastMethodsRequest()).not.toContain('packageFilter');
+        expect(lastMethodsRequest()).not.toContain('search=');
+    });
+
+    it('narrows the table with the typed word on the server', async () => {
+        mockPackageServer();
+        renderSection();
+        await screen.findByText('alphaWorker');
+
+        const input = packageInput() as HTMLInputElement;
+        // Typing forwards the word as ?search=; the server filters the rows.
+        fireEvent.change(input, {target: {value: 'alpha'}});
+
+        expect(await screen.findByText('alphaWorker')).not.toBeNull();
+        await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull());
+        expect(screen.queryByText('gammaWorker')).toBeNull();
+        expect(lastMethodsRequest()).toContain('search=alpha');
+        // The counter compares the word against the pool the chips selected.
+        expect(searchCount()).toBe('1 / 3');
     });
 
     it('counts the table rows, not the emitted-only compiledMemberCount', async () => {

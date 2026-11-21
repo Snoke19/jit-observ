@@ -1,7 +1,7 @@
 import {useLoaderData, useLocation, useNavigation, useRevalidator, useSearchParams} from 'react-router';
 import {methodsLoader} from './methodsLoader.ts';
-import {useMethodsQuery} from './hooks/useMethodsQuery.ts';
-import {usePackageFilterParams} from './hooks/usePackageFilterParams.ts';
+import {useMethodsSort} from './hooks/useMethodsSort.ts';
+import {useMethodsFilterParams} from './hooks/useMethodsFilterParams.ts';
 import {MethodsStats} from './components/MethodsStats.tsx';
 import {MethodsTable} from './components/MethodsTable.tsx';
 import {MethodsFilterInput} from './components/MethodsFilterInput.tsx';
@@ -15,15 +15,17 @@ export default function MethodsSection() {
     const location = useLocation();
     const navigation = useNavigation();
     const methods = data.kind === 'report' ? data.report.methods : [];
-    const {query, setQuery, sort, toggleSort, visibleMethods} = useMethodsQuery(methods);
+    const {sort, toggleSort, sortedMethods} = useMethodsSort(methods);
 
     const search = navigation.location?.search ?? location.search;
     const {
         tokens: packageTokens,
+        query,
+        setQuery,
         addToken: addPackageToken,
         removeToken: removePackageToken,
-        clearTokens: clearPackageTokens,
-    } = usePackageFilterParams({search, setSearchParams});
+        clearAll: clearFilters,
+    } = useMethodsFilterParams({search, setSearchParams});
 
     if (data.kind === 'unavailable') {
         return (
@@ -47,21 +49,21 @@ export default function MethodsSection() {
                             selected={packageTokens}
                             onSelect={addPackageToken}
                             onRemove={removePackageToken}
-                            onClear={clearPackageTokens}
-                            countVisible={visibleMethods.length}
-                            countTotal={data.report.methods.length}
+                            onClear={clearFilters}
+                            countVisible={data.report.methods.length}
+                            countTotal={data.report.packageFilteredMemberCount}
                         />
                     </div>
-                    {data.report.methods.length === 0 ? (
+                    {data.report.packageFilteredMemberCount === 0 ? (
                         <div role="status" className="p-6 text-center text-sm text-muted-foreground">
                             No compilation attempts were recorded for this session.
                         </div>
-                    ) : visibleMethods.length === 0 ? (
+                    ) : data.report.methods.length === 0 ? (
                         <div role="status" className="p-6 text-center text-sm text-muted-foreground">
                             No methods match the current search and filters.
                         </div>
                     ) : (
-                        <MethodsTable methods={visibleMethods} sort={sort} onSortToggle={toggleSort}/>
+                        <MethodsTable methods={sortedMethods} sort={sort} onSortToggle={toggleSort}/>
                     )}
                 </div>
             </TableCard>

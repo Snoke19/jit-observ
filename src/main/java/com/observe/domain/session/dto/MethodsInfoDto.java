@@ -20,6 +20,7 @@ public class MethodsInfoDto {
     private int osrCount;
     private int unfinishedCount;
     private long nativeBytesKnown;
+    private int packageFilteredMemberCount;
 
     @Builder.Default
     private final List<MethodDto> methods = new ArrayList<>();

@@ -190,6 +190,7 @@ function seedMethodsReport(): CompiledMethodsReport {
         osrCount: 0,
         unfinishedCount: 0,
         nativeBytesKnown: 1024,
+        packageFilteredMemberCount: 1,
         methods: [method],
     };
 }

@@ -43,6 +43,7 @@ export function seedReport(
         osrCount: methods.filter((m) => m.lastCompilationKind === 'OSR').length,
         unfinishedCount: 0,
         nativeBytesKnown: methods.reduce((sum, m) => sum + (m.nativeSize ?? 0), 0),
+        packageFilteredMemberCount: methods.length,
         methods,
         ...overrides,
     };

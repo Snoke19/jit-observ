@@ -803,6 +803,25 @@ class ApiIntegrationTest {
 
         assertThat(jsonBody(get(methodsPath + "?packageFilter=%20")).get("methods")).hasSize(3);
 
+        // The search word narrows the rows further; the package-filtered pool
+        // and the aggregate counters are reported unfiltered.
+        JsonNode searched = jsonBody(get(methodsPath + "?search=beta"));
+        assertThat(searched.get("methods")).hasSize(1);
+        assertThat(searched.get("methods").get(0).get("methodName").asText()).isEqualTo("run");
+        assertThat(searched.get("packageFilteredMemberCount").asInt()).isEqualTo(3);
+        assertThat(searched.get("compiledMemberCount").asInt()).isEqualTo(3);
+
+        assertThat(jsonBody(get(methodsPath + "?search=BETA")).get("methods")).hasSize(1);
+        assertThat(jsonBody(get(methodsPath + "?search=zzz")).get("methods")).isEmpty();
+        assertThat(jsonBody(get(methodsPath + "?search=%20")).get("methods")).hasSize(3);
+
+        JsonNode both = jsonBody(get(methodsPath + "?search=work&packageFilter=com.other"));
+        assertThat(both.get("methods")).hasSize(1);
+        assertThat(both.get("methods").get(0).get("methodName").asText()).isEqualTo("work");
+        assertThat(both.get("packageFilteredMemberCount").asInt()).isEqualTo(1);
+
+        assertThat(jsonBody(get(methodsPath)).get("packageFilteredMemberCount").asInt()).isEqualTo(3);
+
         HttpResponse<String> packages = get(methodsPath + "/packages");
         assertThat(packages.statusCode()).isEqualTo(200);
 

@@ -10,19 +10,15 @@ import lombok.RequiredArgsConstructor;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @RequiredArgsConstructor
-public class MethodPackageService {
+public class MethodFilter {
 
     private final SessionService sessionService;
 
-    /**
-     * Whether a method's fully qualified class name falls under at least one
-     * of the selected package tokens (OR semantics). Matching is
-     * boundary-aware: {@code com.observe} matches {@code com.observe.demo.Alpha}
-     * but not {@code com.observer.Alpha} or {@code org.observe.Alpha}.
-     * Methods without a class (hidden classes, generated lambdas) never match.
-     */
     public static boolean matchesAnyPackageFilter(String classSignature, List<String> tokens) {
         if (classSignature == null) {
             return false;
@@ -30,11 +26,30 @@ public class MethodPackageService {
         return tokens.stream().anyMatch(token -> classSignature.startsWith(token + "."));
     }
 
+    public static boolean matchesSearchFilter(CompiledMethodInfo method, String word) {
+        String needle = word == null ? "" : word.trim().toLowerCase();
+        if (needle.isEmpty()) {
+            return true;
+        }
+
+        String haystack = Stream.of(
+                method.getMemberName(),
+                method.getClassSignature(),
+                method.getLastCompiler(),
+                method.getLastCompilationKind(),
+                method.getLastLevel())
+            .filter(Objects::nonNull)
+            .map(Object::toString)
+            .map(String::toLowerCase)
+            .collect(Collectors.joining(" "));
+
+        return haystack.contains(needle);
+    }
+
     public Map<String, Integer> getMethodPackages(String workspaceId, String sessionId) {
 
         Session session = sessionService.find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
 
-        // A report written before the compiled-methods section existed leaves it null.
         CompiledMethodsInfo compiledMethodsInfo = sessionService.findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
         if (compiledMethodsInfo == null) {
             throw new ReportFileNotFoundException(sessionId);

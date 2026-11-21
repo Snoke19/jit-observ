@@ -17,7 +17,7 @@ public final class SessionController {
     private final SessionService sessionService;
 
     @NotNull
-    private final MethodPackageService methodPackageService;
+    private final MethodFilter methodFilter;
 
     public void register(RoutesConfig routes) {
         routes.post("/api/workspaces/{workspaceId}/sessions", this::createAndUpload);
@@ -58,15 +58,16 @@ public final class SessionController {
         String workspaceId = validateId(ctx.pathParam("workspaceId"));
         String sessionId = validateId(ctx.pathParam("sessionId"));
         String packageFilter = ctx.queryParam("packageFilter");
+        String search = ctx.queryParam("search");
 
-        ctx.json(sessionService.findReportMethods(workspaceId, sessionId, packageFilter));
+        ctx.json(sessionService.findReportMethods(workspaceId, sessionId, packageFilter, search));
     }
 
     private void getMethodPackages(Context ctx) {
         String workspaceId = validateId(ctx.pathParam("workspaceId"));
         String sessionId = validateId(ctx.pathParam("sessionId"));
 
-        ctx.json(methodPackageService.getMethodPackages(workspaceId, sessionId));
+        ctx.json(methodFilter.getMethodPackages(workspaceId, sessionId));
     }
 
     private void deleteById(Context ctx) {

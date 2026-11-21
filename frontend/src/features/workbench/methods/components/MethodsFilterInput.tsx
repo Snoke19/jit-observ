@@ -71,10 +71,9 @@ export function MethodsFilterInput({
         if (!token) return;
 
         onSelect(token);
-        onQueryChange('');
         close();
         inputRef.current?.focus();
-    }, [onSelect, onQueryChange, close]);
+    }, [onSelect, close]);
 
     const handleQueryChange = useCallback((value: string) => {
         onQueryChange(value);
@@ -184,14 +183,7 @@ export function MethodsFilterInput({
                     className="h-6 min-w-32 px-1 font-mono text-xs text-foreground placeholder:font-sans placeholder:text-muted-foreground"
                 />
                 {(query !== '' || selected.length > 0) && (
-                    <InputGroupButton
-                        size="icon-xs"
-                        title="Clear filters"
-                        onClick={() => {
-                            onQueryChange('');
-                            onClear();
-                        }}
-                    >
+                    <InputGroupButton size="icon-xs" title="Clear filters" onClick={() => onClear()}>
                         <X/>
                     </InputGroupButton>
                 )}

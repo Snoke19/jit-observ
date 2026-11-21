@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {ArrowDown, ArrowUp} from 'lucide-react';
 import {cn} from 'cn';
 import type {CompiledMethod} from '@/lib/api/types.ts';
-import type {SortKey, SortState} from '../hooks/useMethodsQuery.ts';
+import type {SortKey, SortState} from '../hooks/useMethodsSort.ts';
 import {Table, TableBody, TableHead, TableHeader, TableRow} from '@/components/ui/table.tsx';
 import {
     dataTableBodyClassName,

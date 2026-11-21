@@ -1,8 +1,7 @@
 import {useCallback, useMemo, useState} from 'react';
 import type {CompiledMethod} from '@/lib/api/types.ts';
-import {type Compiler, COMPILER_LABELS} from '@/lib/api/types/compiler.ts';
-import {COMPILATION_KIND_LABELS} from '@/lib/api/types/compilationKind.ts';
-import {type Level, LEVEL_ABBREV, LEVEL_LABELS} from '@/lib/api/types/level.ts';
+import {type Compiler} from '@/lib/api/types/compiler.ts';
+import {type Level} from '@/lib/api/types/level.ts';
 
 type SortDirection = 'asc' | 'desc';
 const DEFAULT_DIRECTION = {
@@ -47,19 +46,7 @@ function numericValue(method: CompiledMethod, key: Exclude<SortKey, 'compileId' 
     }
 }
 
-function matches(method: CompiledMethod, needle: string): boolean {
-    const {lastCompiler, lastLevel, lastCompilationKind: kind} = method;
-    return [
-        method.methodName, method.signature,
-        kind, kind === null ? null : COMPILATION_KIND_LABELS[kind],
-        lastCompiler, lastCompiler === null ? null : COMPILER_LABELS[lastCompiler],
-        lastLevel, lastLevel === null ? null : LEVEL_LABELS[lastLevel],
-        lastLevel === null ? null : LEVEL_ABBREV[lastLevel],
-    ].filter(value => value !== null).join(' ').toLowerCase().includes(needle);
-}
-
-export function useMethodsQuery(methods: readonly CompiledMethod[]) {
-    const [query, setQuery] = useState('');
+export function useMethodsSort(methods: readonly CompiledMethod[]) {
     const [sort, setSort] = useState<SortState>({key: 'iicount', direction: 'desc'});
     const toggleSort = useCallback((key: SortKey) => {
         setSort(previous => ({
@@ -68,11 +55,10 @@ export function useMethodsQuery(methods: readonly CompiledMethod[]) {
         }));
     }, []);
 
-    const visibleMethods = useMemo(() => {
-        const needle = query.trim().toLowerCase();
-        const rows = needle ? methods.filter(row => matches(row, needle)) : [...methods];
+    const sortedMethods = useMemo(() => {
         const direction = sort.direction === 'asc' ? 1 : -1;
-        return rows.sort((a, b) => {
+
+        return [...methods].sort((a, b) => {
             let comparison: number;
             if (sort.key === 'method') {
                 comparison = compareNames(a, b) * direction;
@@ -83,7 +69,7 @@ export function useMethodsQuery(methods: readonly CompiledMethod[]) {
             }
             return comparison || compareNames(a, b);
         });
-    }, [methods, query, sort]);
+    }, [methods, sort]);
 
-    return {query, setQuery, sort, toggleSort, visibleMethods};
+    return {sort, toggleSort, sortedMethods};
 }

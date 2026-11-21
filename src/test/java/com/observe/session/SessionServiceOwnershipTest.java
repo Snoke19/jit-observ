@@ -192,7 +192,7 @@ class SessionServiceOwnershipTest {
 
         assertThatThrownBy(() -> service.findReportParserInfo(workspaceA, created.id()))
             .isInstanceOf(ReportFileNotFoundException.class);
-        assertThatThrownBy(() -> service.findReportMethods(workspaceA, created.id(), ""))
+        assertThatThrownBy(() -> service.findReportMethods(workspaceA, created.id(), "", ""))
             .isInstanceOf(ReportFileNotFoundException.class);
     }
 

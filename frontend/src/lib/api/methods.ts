@@ -10,8 +10,18 @@ import {
 export function getCompiledMethods(workspaceId: string,
                                    sessionId: string,
                                    signal?: AbortSignal,
-                                   packageFilter?: string): Promise<CompiledMethodsReport> {
-    const query = packageFilter ? `?packageFilter=${encodeURIComponent(packageFilter)}` : '';
+                                   packageFilter?: string,
+                                   search?: string): Promise<CompiledMethodsReport> {
+    const params = new URLSearchParams();
+    if (packageFilter) {
+        params.set('packageFilter', packageFilter);
+    }
+    if (search) {
+        params.set('search', search);
+    }
+
+    const queryString = params.toString();
+    const query = queryString ? `?${queryString}` : '';
     return apiFetch(
         `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods${query}`,
         CompiledMethodsReportSchema,

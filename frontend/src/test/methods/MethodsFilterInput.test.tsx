@@ -120,9 +120,10 @@ describe('MethodsFilterInput', () => {
     it('empties the word and the chips with one clear action', () => {
         const {handleQueryChange, handleClear} = renderInput({query: 'alpha', selected: ['com.observe']});
 
+        // The clear intent goes to the parent alone; it rewrites both URL params.
         fireEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
-        expect(handleQueryChange).toHaveBeenCalledWith('');
         expect(handleClear).toHaveBeenCalledTimes(1);
+        expect(handleQueryChange).not.toHaveBeenCalled();
     });
 
     it('shows the filtered-of-total count in the field', () => {
@@ -187,8 +188,10 @@ describe('MethodsFilterInput', () => {
         );
         fireEvent.keyDown(input, {key: 'Enter'});
 
+        // Consuming the word is the parent's job: the field only reports the choice
+        // (the one onQueryChange call is the typing echo).
         expect(handleSelect).toHaveBeenCalledWith('com.observe.demo');
-        expect(handleQueryChange).toHaveBeenCalledWith('');
+        expect(handleQueryChange).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole('listbox')).toBeNull();
     });
 
@@ -199,9 +202,8 @@ describe('MethodsFilterInput', () => {
         fireEvent.keyDown(input, {key: 'Enter'});
 
         expect(handleSelect).toHaveBeenCalledWith('com.observe');
-        expect(handleQueryChange).toHaveBeenCalledWith('');
-        rerender();
-        expect(filterInput().value).toBe('');
+        expect(handleQueryChange).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('listbox')).toBeNull();
     });
 
     it('leaves a word that matches no package as the search text on Enter', () => {
@@ -258,7 +260,7 @@ describe('MethodsFilterInput', () => {
         expect(screen.queryByRole('listbox')).toBeNull();
     });
 
-    it('selects a suggestion with a click, clears the search word and closes the listbox', () => {
+    it('selects a suggestion with a click and closes the listbox', () => {
         const {handleSelect, handleQueryChange} = renderInput();
 
         fireEvent.click(filterInput());
@@ -268,8 +270,9 @@ describe('MethodsFilterInput', () => {
         option.focus();
         fireEvent.click(option);
 
+        // The parent consumes the word; the field only reports the choice.
         expect(handleSelect).toHaveBeenCalledWith('com.observe');
-        expect(handleQueryChange).toHaveBeenCalledWith('');
+        expect(handleQueryChange).not.toHaveBeenCalled();
         expect(screen.queryByRole('listbox')).toBeNull();
     });
 

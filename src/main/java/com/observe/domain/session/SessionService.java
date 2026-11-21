@@ -4,6 +4,7 @@ import com.observe.domain.analysis.SessionAnalysis;
 import com.observe.domain.analysis.SessionAnalysisResult;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
 import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
 import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
 import com.observe.domain.session.dto.*;
@@ -129,7 +130,7 @@ public class SessionService {
         return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
     }
 
-    public MethodsInfoDto findReportMethods(String workspaceId, String sessionId, String packageFilter) {
+    public MethodsInfoDto findReportMethods(String workspaceId, String sessionId, String packageFilter, String search) {
         Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
 
         CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
@@ -142,6 +143,15 @@ public class SessionService {
             ? List.of()
             : Stream.of(packageFilter.split(",")).map(String::trim).filter(token -> !token.isEmpty()).toList();
 
+        List<CompiledMethodInfo> packageMatched = compiledMethodsInfo.getMethods().stream()
+            .filter(method -> packageTokens.isEmpty()
+                || MethodFilter.matchesAnyPackageFilter(method.getClassSignature(), packageTokens))
+            .toList();
+
+        List<CompiledMethodInfo> matched = packageMatched.stream()
+            .filter(method -> MethodFilter.matchesSearchFilter(method, search))
+            .toList();
+
         return MethodsInfoDto.builder()
             .compiledMemberCount(compiledMethodsInfo.getCompiledMemberCount())
             .compilationCount(compiledMethodsInfo.getCompilationCount())
@@ -153,10 +163,8 @@ public class SessionService {
             .osrCount(compiledMethodsInfo.getOsrCount())
             .unfinishedCount(compiledMethodsInfo.getUnfinishedCount())
             .nativeBytesKnown(compiledMethodsInfo.getNativeBytesKnown())
-            .methods(compiledMethodsInfo.getMethods().stream()
-                .filter(data -> packageTokens.isEmpty() ||
-                    MethodPackageService.matchesAnyPackageFilter(data.getClassSignature(), packageTokens))
-                .map(method ->
+            .packageFilteredMemberCount(packageMatched.size())
+            .methods(matched.stream().map(method ->
                     MethodDto.builder()
                         .compileId(method.getLastCompileId())
                         .methodName(method.getMemberName())
