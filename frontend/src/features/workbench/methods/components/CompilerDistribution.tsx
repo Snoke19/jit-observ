@@ -1,8 +1,6 @@
 import type {CompilerCompilationCount} from '@/lib/api/types.ts';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip.tsx';
 import {classificationEvent} from '@/lib/compiler-colors.ts';
-import {COMPILER_LABELS} from '@/lib/api/types/compiler.ts';
-import {COMPILATION_KIND_LABELS} from '@/lib/api/types/compilationKind.ts';
 import * as React from "react";
 
 type CompilerDistributionProps = {
@@ -55,13 +53,10 @@ export function CompilerDistribution({compilerCounts}: CompilerDistributionProps
 
 function CompilerSegment({entry, showLabel}: CompilerSegmentProps) {
     const {compiler, compilationKind} = entry;
-    const event = classificationEvent(compiler, compilationKind);
-    const compilerLabel = compiler === null ? '' : COMPILER_LABELS[compiler];
-    const kindLabel = compilationKind === null ? '' : COMPILATION_KIND_LABELS[compilationKind];
-    const label = [compilerLabel, kindLabel].filter(Boolean).join(' ') || 'N/A';
+    const {className, label} = classificationEvent(compiler, compilationKind);
 
     const segment = (
-        <div className={`flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden ${event.className}`}>
+        <div className={`flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden ${className}`}>
             {showLabel && (
                 <span className="pointer-events-none min-w-0 whitespace-nowrap rounded px-1.5 py-0.5 text-center
                 text-[10px] font-semibold leading-tight bg-background/85 text-foreground opacity-0 scale-90

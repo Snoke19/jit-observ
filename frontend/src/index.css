@@ -46,10 +46,15 @@
      * family and is the only per-theme part; chroma is per family because
      * azure hits the sRGB gamut cap (~0.09 at badge lightness) and the AOT
      * green deliberately stays low to keep distance from --success (150°).
-     * Every value is verified >= 4.5:1 against every surface it can sit on
-     * (card, zebra muted/35, hover accent/60, muted/50 bands), with badge
-     * text measured on its own 10-12% tint pill, in both themes. Deliberate
-     * non-goals: the success/warning/destructive/info/chart families keep
+     * Every value is checked reproducibly by
+     * src/test/lib/compiler-color-contrast.test.ts, which reads these
+     * tokens and asserts WCAG 2.2 AA: >= 4.5:1 for badge text on every
+     * surface the pills can sit on (card, zebra muted/35, hover accent/60,
+     * muted/50 bands) with text measured on its own 10-12% tint pill, and
+     * >= 3:1 for solid event fills and outline boundaries (WCAG 1.4.11
+     * non-text), in both themes. Rendered computed values were additionally
+     * confirmed in Chromium. Deliberate non-goals: the
+     * success/warning/destructive/info/chart families keep
      * their existing meanings and are never used for classification.
      * Mapped to classes in src/lib/compiler-colors.ts.
      */

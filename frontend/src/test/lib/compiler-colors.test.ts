@@ -75,6 +75,12 @@ describe('classificationBadge', () => {
         });
     });
 
+    it('keeps STALE_TASK a state even when defensively handed a kind', () => {
+        expect(classificationBadge('STALE_TASK', 'OSR').className).toBe('bg-compiler-stale/12 text-compiler-stale');
+        expect(classificationBadge('STALE_TASK', 'OSR').label).toBe('Stale');
+        expect(classificationEvent('STALE_TASK', 'OSR').className).toBe('bg-compiler-stale');
+    });
+
     it('renders the missing classification quietly', () => {
         expect(classificationBadge(null, null)).toEqual({
             className: 'bg-muted/50 text-muted-foreground',
@@ -95,9 +101,47 @@ describe('kindBadge', () => {
         expect(kindBadge('UNKNOWN').className).toBe('border border-muted-foreground text-muted-foreground');
     });
 
-    it('leaves OSR neutral because the row compiler badge carries the hue', () => {
+    it('gives OSR the deep step of the row compiler family, matching the distribution', () => {
+        expect(kindBadge('OSR', 'C1').className).toBe('bg-compiler-c1-deep/10 text-compiler-c1-deep');
+        expect(kindBadge('OSR', 'C1').label).toBe('OSR');
+        expect(kindBadge('OSR', 'C1').title).toBe('On-stack replacement compilation (C1)');
+        expect(kindBadge('OSR', 'C2').className).toBe('bg-compiler-c2-deep/10 text-compiler-c2-deep');
+    });
+
+    it('leaves OSR neutral without a compiler', () => {
         expect(kindBadge('OSR').className).toBe('border border-muted-foreground text-muted-foreground');
+        expect(kindBadge('OSR', null).className).toBe('border border-muted-foreground text-muted-foreground');
         expect(kindBadge('OSR').label).toBe('OSR');
+    });
+
+    it('does not give OSR a family when the compiler is not a family', () => {
+        expect(kindBadge('OSR', 'STALE_TASK').className).toBe('border border-muted-foreground text-muted-foreground');
+    });
+});
+
+describe('classification labels (the single rule the distribution consumes)', () => {
+    it('labels missing compiler, missing kind, and the mixed cases', () => {
+        expect(classificationEvent(null, null).label).toBe('N/A');
+        expect(classificationEvent('C1', null).label).toBe('C1');
+        expect(classificationEvent('C2', null).label).toBe('C2');
+        expect(classificationEvent(null, 'OSR').label).toBe('N/A');
+        expect(classificationEvent('C1', 'OSR').label).toBe('C1 OSR');
+        expect(classificationEvent('C2', 'OSR').label).toBe('C2 OSR');
+    });
+
+    it('labels STALE_TASK as a state', () => {
+        expect(classificationEvent('STALE_TASK', null).label).toBe('Stale');
+    });
+
+    it('labels kind-owned families and shared treatments', () => {
+        expect(classificationEvent(null, 'C2N').label).toBe('C2N');
+        expect(classificationEvent(null, 'C2I').label).toBe('C2I');
+        expect(classificationEvent(null, 'CONTINUATION_NATIVE').label).toBe('Continuation Native');
+        expect(classificationEvent(null, 'AOT').label).toBe('AOT');
+        expect(classificationEvent(null, 'AOT_PRELOAD').label).toBe('AOT Preload');
+        expect(classificationEvent(null, 'UNLOADED').label).toBe('Unloaded');
+        expect(classificationEvent(null, 'UNKNOWN').label).toBe('Unknown');
+        expect(classificationEvent('C2', 'UNKNOWN').label).toBe('Unknown');
     });
 });
 

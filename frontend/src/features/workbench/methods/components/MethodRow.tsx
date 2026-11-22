@@ -22,7 +22,8 @@ export function MethodRow({method}: MethodRowProps) {
                             paramTypeNames={method.paramTypeNames}
                             methodName={methodName}
                             signature={signature}
-                            kind={lastCompilationKind}/>
+                            kind={lastCompilationKind}
+                            compiler={lastCompiler}/>
             <TableCell className="px-3 py-2.5">
                 {compilerBadge === null ? 'N/A' : (
                     <Badge variant="ghost" title={compilerBadge.title} className={compilerBadge.className}>

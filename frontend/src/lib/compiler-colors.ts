@@ -31,11 +31,15 @@ import {COMPILER_LABELS} from '@/lib/api/types/compiler.ts';
  * warning, destructive, info or chart hues. Hue is never the only cue —
  * every badge carries its text label.
  *
- * All colors come from the `--compiler-*` tokens in `src/index.css` and
- * pass WCAG 2.2 AA (>= 4.5:1) on every surface they can sit on — card,
- * zebra muted/35, hover accent/60 and muted/50 bands — in both themes,
- * with text measured on its own tint pill. Solid event fills keep >= 3:1
- * against the track background (WCAG 1.4.11 non-text).
+ * All colors come from the `--compiler-*` tokens in `src/index.css`. Text
+ * and boundary contrast is enforced reproducibly by
+ * `src/test/lib/compiler-color-contrast.test.ts`, which reads the tokens
+ * from that file and checks WCAG 2.2 AA (>= 4.5:1 for text on every
+ * surface these pills can sit on — card, zebra muted/35, hover accent/60
+ * and muted/50 bands — in both themes, with text measured on its own tint
+ * pill) and >= 3:1 for solid event fills and outline boundaries (WCAG
+ * 1.4.11 non-text). The token-level model was additionally confirmed
+ * against computed values rendered by Chromium.
  */
 
 /** Pill styling for one classification value, ready for a `className`. */
@@ -202,12 +206,22 @@ export function classificationBadge(compiler: Compiler | null, kind: Compilation
 
 /**
  * Pill classes + label for a compilation kind shown WITHOUT its compiler
- * (the name-cell kind chip). Kind-owned families keep their treatments;
- * OSR is family-less here — the compiler badge in the row carries the hue
- * — so it falls to the neutral outline like UNKNOWN.
+ * (the name-cell kind chip). Kind-owned families keep their treatments.
+ * OSR is family-less UNLESS the row's compiler is known: with a compiler
+ * the chip mirrors the distribution's deep step of that family, so the
+ * combined row treatment (base compiler badge + deep kind chip) encodes
+ * the same (compiler, kind) pair the distribution encodes. Without a
+ * compiler OSR falls to the neutral outline like UNKNOWN.
  */
-export function kindBadge(kind: CompilationKind): ClassificationBadge {
+export function kindBadge(kind: CompilationKind, compiler?: Compiler | null): ClassificationBadge {
     if (kind === 'OSR') {
+        if (compiler === 'C1' || compiler === 'C2') {
+            return {
+                className: DEEP_CLASSES[compiler === 'C1' ? 'c1' : 'c2'],
+                label: COMPILATION_KIND_LABELS.OSR,
+                title: `${KIND_TITLES.OSR} (${COMPILER_LABELS[compiler]})`,
+            };
+        }
         return {
             className: NEUTRAL_OUTLINE_CLASS,
             label: COMPILATION_KIND_LABELS.OSR,

@@ -2,6 +2,7 @@ import {Fragment} from 'react';
 import {TableCell} from "@/components/ui/table.tsx";
 import {Badge} from "@/components/ui/badge.tsx";
 import type {CompilationKind} from "@/lib/api/types/compilationKind.ts";
+import type {Compiler} from "@/lib/api/types/compiler.ts";
 import {kindBadge} from "@/lib/compiler-colors.ts";
 
 type MethodNameCellProps = {
@@ -10,11 +11,11 @@ type MethodNameCellProps = {
     methodName: string;
     signature: string | null;
     kind: CompilationKind | null;
+    compiler: Compiler | null;
 };
 
 type ClassParts = { packageName: string; simpleName: string };
 
-/** Splits "com.demo.Alpha" after the last dot; null when there is no package part. */
 function splitClassName(signature: string): ClassParts | null {
     const lastDot = signature.lastIndexOf('.');
     return lastDot >= 0
@@ -22,9 +23,16 @@ function splitClassName(signature: string): ClassParts | null {
         : null;
 }
 
-export function MethodNameCell({returnTypeName, paramTypeNames, methodName, signature, kind}: MethodNameCellProps) {
+export function MethodNameCell({
+                                   returnTypeName,
+                                   paramTypeNames,
+                                   methodName,
+                                   signature,
+                                   kind,
+                                   compiler
+                               }: MethodNameCellProps) {
     const sigTitle = signature ? `${signature}.${methodName}` : methodName;
-    const kindPill = kind !== null ? kindBadge(kind) : null;
+    const kindPill = kind !== null ? kindBadge(kind, compiler) : null;
     const classParts = signature ? splitClassName(signature) : null;
 
     return (
