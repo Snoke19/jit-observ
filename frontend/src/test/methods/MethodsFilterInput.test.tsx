@@ -95,6 +95,24 @@ describe('MethodsFilterInput', () => {
         expect(handleClear).toHaveBeenCalledTimes(1);
     });
 
+    it('exposes the combobox, chip remove and clear actions with accessible names', () => {
+        const {rerender} = renderInput({selected: ['com.observe']});
+
+        const input = filterInput();
+        expect(input.getAttribute('aria-label')).toBe('Search and filter by package');
+        expect(screen.getByRole('button', {name: 'Remove package com.observe'})).not.toBeNull();
+        expect(screen.getByRole('button', {name: 'Clear filters'})).not.toBeNull();
+        expect(input.getAttribute('aria-expanded')).toBe('false');
+        expect(input.getAttribute('aria-activedescendant')).toBeNull();
+
+        typeIntoInput('com.obs', rerender);
+        fireEvent.keyDown(filterInput(), {key: 'ArrowDown'});
+        const openInput = filterInput();
+        expect(openInput.getAttribute('aria-expanded')).toBe('true');
+        expect(openInput.getAttribute('aria-controls')).toBe(screen.getByRole('listbox').id);
+        expect(openInput.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[0].id);
+    });
+
     it('renders the chosen packages at the start of the field, before the search word', () => {
         renderInput({selected: ['com.observe']});
 

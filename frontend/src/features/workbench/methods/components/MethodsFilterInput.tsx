@@ -157,7 +157,8 @@ export function MethodsFilterInput({
                            className="min-w-0 max-w-64 rounded-md border-border/70 bg-muted/70 hover:border-border hover:bg-muted">
                         <span className="min-w-0 truncate font-mono text-foreground" title={token}>{token}</span>
                         <button type="button"
-                                title={`Remove ${token}`}
+                                aria-label={`Remove package ${token}`}
+                                title={`Remove package ${token}`}
                                 className="shrink-0 rounded-sm p-0.5 text-muted-foreground transition-colors
                                 hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2
                                 focus-visible:ring-ring"
@@ -180,10 +181,15 @@ export function MethodsFilterInput({
                     autoComplete="off"
                     spellCheck={false}
                     role="combobox"
+                    aria-label="Search and filter by package"
+                    aria-expanded={open}
+                    aria-controls={open ? listBoxId : undefined}
+                    aria-activedescendant={open && highlightIndex >= 0 ? `${listBoxId}-option-${highlightIndex}` : undefined}
                     className="h-6 min-w-32 px-1 font-mono text-xs text-foreground placeholder:font-sans placeholder:text-muted-foreground"
                 />
                 {(query !== '' || selected.length > 0) && (
-                    <InputGroupButton size="icon-xs" title="Clear filters" onClick={() => onClear()}>
+                    <InputGroupButton size="icon-xs" aria-label="Clear filters" title="Clear filters"
+                                      onClick={() => onClear()}>
                         <X/>
                     </InputGroupButton>
                 )}
