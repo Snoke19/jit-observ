@@ -41,7 +41,7 @@ export function MethodNameCell({
                 <span className="min-w-0 wrap-anywhere whitespace-normal font-mono text-xs leading-snug">
                     <span className="text-sig-type">{returnTypeName}</span>
                     {' '}
-                    <span className="font-semibold text-sig-name">{methodName}</span>
+                    <span className="font-semibold text-sig-method">{methodName}</span>
                     <span className="text-muted-foreground">{'('}</span>
                     {paramTypeNames.map((paramType, index) => (
                         <Fragment key={`${index}-${paramType}`}>
@@ -63,10 +63,10 @@ export function MethodNameCell({
             {signature && (
                 <p className="mt-1 wrap-anywhere whitespace-normal font-mono text-xs leading-snug text-muted-foreground"
                    title={sigTitle}>
-                    <span className="text-muted-foreground/70">└─ </span>
+                    <span>└─ </span>
                     {classParts ? (
                         <>
-                            <span className="text-muted-foreground/70">{classParts.packageName}</span>
+                            <span>{classParts.packageName}</span>
                             <span className="font-medium text-sig-class">{classParts.simpleName}</span>
                         </>
                     ) : (
