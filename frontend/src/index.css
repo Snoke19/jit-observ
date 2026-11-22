@@ -38,6 +38,55 @@
     --chart-3: oklch(0.75 0.09 82);
     --chart-4: oklch(0.66 0.08 175);
 
+    /*
+     * Compiler classification colors. Compiler identity = hue family;
+     * compilation kind = a tonal step inside that family. Four families:
+     * c1 215° azure (C1), c2 335° magenta (C2), stub 275° violet (runtime
+     * stubs: C2N, C2I, CONTINUATION_NATIVE), aot 125° green (AOT,
+     * AOT_PRELOAD). The lightness ladder (base/deep) is shared by every
+     * family and is the only per-theme part; chroma is per family because
+     * azure hits the sRGB gamut cap (~0.09 at badge lightness) and the AOT
+     * green deliberately stays low to keep distance from --success (150°).
+     * Every value is verified >= 4.5:1 against every surface it can sit on
+     * (card, zebra muted/35, hover accent/60, muted/50 bands), with badge
+     * text measured on its own 10-12% tint pill, in both themes. Deliberate
+     * non-goals: the success/warning/destructive/info/chart families keep
+     * their existing meanings and are never used for classification.
+     * Mapped to classes in src/lib/compiler-colors.ts.
+     */
+    --compiler-hue-c1: 215;
+    --compiler-hue-c2: 335;
+    --compiler-hue-stub: 275;
+    --compiler-hue-aot: 125;
+
+    --compiler-l-base: 0.5;
+    --compiler-l-deep: 0.38;
+
+    --compiler-c-c1: 0.088;
+    --compiler-c-c1-deep: 0.065;
+    --compiler-c-c2: 0.1;
+    --compiler-c-stub: 0.1;
+    --compiler-c-aot: 0.1;
+    --compiler-c-aot-deep: 0.095;
+
+    --compiler-c1: oklch(var(--compiler-l-base) var(--compiler-c-c1) var(--compiler-hue-c1));
+    --compiler-c1-deep: oklch(var(--compiler-l-deep) var(--compiler-c-c1-deep) var(--compiler-hue-c1));
+    --compiler-c2: oklch(var(--compiler-l-base) var(--compiler-c-c2) var(--compiler-hue-c2));
+    --compiler-c2-deep: oklch(var(--compiler-l-deep) var(--compiler-c-c2) var(--compiler-hue-c2));
+    --compiler-stub: oklch(var(--compiler-l-base) var(--compiler-c-stub) var(--compiler-hue-stub));
+    --compiler-stub-deep: oklch(var(--compiler-l-deep) var(--compiler-c-stub) var(--compiler-hue-stub));
+    --compiler-aot: oklch(var(--compiler-l-base) var(--compiler-c-aot) var(--compiler-hue-aot));
+    --compiler-aot-deep: oklch(var(--compiler-l-deep) var(--compiler-c-aot-deep) var(--compiler-hue-aot));
+
+    /*
+     * Lifecycle states, not compiler identities: UNLOADED (emitted code no
+     * longer in the code cache) drains toward a cool gray; STALE_TASK (a
+     * queued task made obsolete before it emitted — never a C1/C2 identity
+     * and never combined with a compilation kind) gets a warm gray.
+     */
+    --compiler-unloaded: oklch(0.5 0.035 255);
+    --compiler-stale: oklch(0.5 0.04 60);
+
     --radius: 0.625rem;
     --sidebar: oklch(0.97 0.005 255);
     --sidebar-foreground: oklch(0.24 0.008 255);
@@ -91,6 +140,29 @@
     --chart-3: oklch(0.78 0.09 82);
     --chart-4: oklch(0.70 0.08 175);
 
+    /* Dark theme: same four hue constants, shifted tonal ladder. */
+    --compiler-l-base: 0.82;
+    --compiler-l-deep: 0.7;
+
+    --compiler-c-c1: 0.1;
+    --compiler-c-c1-deep: 0.1;
+    --compiler-c-c2: 0.1;
+    --compiler-c-stub: 0.09;
+    --compiler-c-aot: 0.085;
+    --compiler-c-aot-deep: 0.085;
+
+    --compiler-c1: oklch(var(--compiler-l-base) var(--compiler-c-c1) var(--compiler-hue-c1));
+    --compiler-c1-deep: oklch(var(--compiler-l-deep) var(--compiler-c-c1-deep) var(--compiler-hue-c1));
+    --compiler-c2: oklch(var(--compiler-l-base) var(--compiler-c-c2) var(--compiler-hue-c2));
+    --compiler-c2-deep: oklch(var(--compiler-l-deep) var(--compiler-c-c2) var(--compiler-hue-c2));
+    --compiler-stub: oklch(var(--compiler-l-base) var(--compiler-c-stub) var(--compiler-hue-stub));
+    --compiler-stub-deep: oklch(var(--compiler-l-deep) var(--compiler-c-stub) var(--compiler-hue-stub));
+    --compiler-aot: oklch(var(--compiler-l-base) var(--compiler-c-aot) var(--compiler-hue-aot));
+    --compiler-aot-deep: oklch(var(--compiler-l-deep) var(--compiler-c-aot-deep) var(--compiler-hue-aot));
+
+    --compiler-unloaded: oklch(0.74 0.03 255);
+    --compiler-stale: oklch(0.75 0.04 60);
+
     --sidebar: oklch(0.21 0.008 255);
     --sidebar-foreground: oklch(0.91 0.006 255);
     --sidebar-primary: oklch(0.88 0.006 255);
@@ -132,6 +204,16 @@
     --color-chart-2: var(--chart-2);
     --color-chart-3: var(--chart-3);
     --color-chart-4: var(--chart-4);
+    --color-compiler-c1: var(--compiler-c1);
+    --color-compiler-c1-deep: var(--compiler-c1-deep);
+    --color-compiler-c2: var(--compiler-c2);
+    --color-compiler-c2-deep: var(--compiler-c2-deep);
+    --color-compiler-stub: var(--compiler-stub);
+    --color-compiler-stub-deep: var(--compiler-stub-deep);
+    --color-compiler-aot: var(--compiler-aot);
+    --color-compiler-aot-deep: var(--compiler-aot-deep);
+    --color-compiler-unloaded: var(--compiler-unloaded);
+    --color-compiler-stale: var(--compiler-stale);
     --color-sidebar: var(--sidebar);
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar-primary: var(--sidebar-primary);

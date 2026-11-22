@@ -1,11 +1,8 @@
 import {Fragment} from 'react';
 import {TableCell} from "@/components/ui/table.tsx";
 import {Badge} from "@/components/ui/badge.tsx";
-import {
-    COMPILATION_KIND_CLASS,
-    COMPILATION_KIND_LABELS,
-    type CompilationKind
-} from "@/lib/api/types/compilationKind.ts";
+import type {CompilationKind} from "@/lib/api/types/compilationKind.ts";
+import {kindBadge} from "@/lib/compiler-colors.ts";
 
 type MethodNameCellProps = {
     returnTypeName: string;
@@ -27,8 +24,7 @@ function splitClassName(signature: string): ClassParts | null {
 
 export function MethodNameCell({returnTypeName, paramTypeNames, methodName, signature, kind}: MethodNameCellProps) {
     const sigTitle = signature ? `${signature}.${methodName}` : methodName;
-    const kindLabel = kind !== null ? COMPILATION_KIND_LABELS[kind] : '';
-    const kindClass = kind !== null ? COMPILATION_KIND_CLASS[kind] : '';
+    const kindPill = kind !== null ? kindBadge(kind) : null;
     const classParts = signature ? splitClassName(signature) : null;
 
     return (
@@ -47,11 +43,11 @@ export function MethodNameCell({returnTypeName, paramTypeNames, methodName, sign
                     ))}
                     <span className="text-muted-foreground">{')'}</span>
                 </span>
-                {kind !== null && (
-                    <Badge variant="outline"
-                           className={`shrink-0 font-mono text-[10px] ${kindClass}`}
-                           title={kindLabel ? `Last compilation kind: ${kindLabel}` : undefined}>
-                        {kindLabel}
+                {kindPill !== null && (
+                    <Badge variant="ghost"
+                           className={`shrink-0 font-mono text-[10px] ${kindPill.className}`}
+                           title={`Last compilation kind: ${kindPill.title}`}>
+                        {kindPill.label}
                     </Badge>
                 )}
             </div>
