@@ -1,6 +1,6 @@
 import type {CompiledMethod} from '@/lib/api/types.ts';
 import {classificationBadge} from '@/lib/compiler-colors.ts';
-import {LEVEL_ABBREV} from '@/lib/api/types/level.ts';
+import {levelBadge} from '@/lib/level-colors.ts';
 import {Badge} from '@/components/ui/badge.tsx';
 import {TableCell, TableRow} from '@/components/ui/table.tsx';
 import {formatBytes, formatCount, formatSeconds} from '@/lib/format.ts';
@@ -14,6 +14,7 @@ export function MethodRow({method}: MethodRowProps) {
     const name = signature ? `${signature}.${methodName}` : methodName;
     const dataId = compileId ? `${name}#${compileId}` : name;
     const compilerBadge = lastCompiler === null ? null : classificationBadge(lastCompiler, null);
+    const levelPill = levelBadge(lastLevel);
 
     return (
         <TableRow data-id={dataId}>
@@ -32,7 +33,9 @@ export function MethodRow({method}: MethodRowProps) {
                 )}
             </TableCell>
             <TableCell className="px-3 py-2.5">
-                {lastLevel === null ? 'N/A' : <Badge variant="outline">{LEVEL_ABBREV[lastLevel]}</Badge>}
+                <Badge variant="ghost" title={levelPill.title} className={levelPill.className}>
+                    {levelPill.label}
+                </Badge>
             </TableCell>
             <TableCell className="px-3 py-2.5 font-mono text-xs tabular-nums text-muted-foreground">
                 {iicount === null ? 'N/A' : formatCount(iicount)}

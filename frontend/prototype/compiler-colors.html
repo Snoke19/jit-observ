@@ -85,6 +85,13 @@
             --compiler-aot-deep: oklch(var(--compiler-l-deep) var(--compiler-c-aot-deep) var(--compiler-hue-aot));
             --compiler-unloaded: oklch(0.5 0.035 255);
             --compiler-stale: oklch(0.5 0.04 60);
+            /* Level: one ordered hue, a lightness rung per compiled tier; L0 neutral. */
+            --level-hue-tier: 290;
+            --level-0: oklch(0.5 0.02 255);
+            --level-1: oklch(0.5 0.09 var(--level-hue-tier));
+            --level-2: oklch(0.42 0.09 var(--level-hue-tier));
+            --level-3: oklch(0.34 0.09 var(--level-hue-tier));
+            --level-4: oklch(0.26 0.09 var(--level-hue-tier));
 
             background: var(--background);
             color: var(--foreground);
@@ -130,6 +137,12 @@
             --compiler-aot-deep: oklch(var(--compiler-l-deep) var(--compiler-c-aot-deep) var(--compiler-hue-aot));
             --compiler-unloaded: oklch(0.74 0.03 255);
             --compiler-stale: oklch(0.75 0.04 60);
+            /* Level ladder re-spread for dark surfaces (0.70 = AA floor on hover). */
+            --level-0: oklch(0.74 0.02 255);
+            --level-1: oklch(0.86 0.07 var(--level-hue-tier));
+            --level-2: oklch(0.8 0.07 var(--level-hue-tier));
+            --level-3: oklch(0.74 0.07 var(--level-hue-tier));
+            --level-4: oklch(0.7 0.07 var(--level-hue-tier));
 
             background: var(--background);
             color: var(--foreground);
@@ -256,6 +269,36 @@
 
         .b-unknown {
             border: 1px solid var(--muted-foreground);
+            color: var(--muted-foreground);
+        }
+
+        .lv-0 {
+            background: color-mix(in oklab, var(--level-0) 10%, transparent);
+            color: var(--level-0);
+        }
+
+        .lv-1 {
+            background: color-mix(in oklab, var(--level-1) 10%, transparent);
+            color: var(--level-1);
+        }
+
+        .lv-2 {
+            background: color-mix(in oklab, var(--level-2) 10%, transparent);
+            color: var(--level-2);
+        }
+
+        .lv-3 {
+            background: color-mix(in oklab, var(--level-3) 10%, transparent);
+            color: var(--level-3);
+        }
+
+        .lv-4 {
+            background: color-mix(in oklab, var(--level-4) 10%, transparent);
+            color: var(--level-4);
+        }
+
+        .lv-na {
+            background: color-mix(in oklab, var(--muted) 50%, transparent);
             color: var(--muted-foreground);
         }
 
@@ -529,6 +572,48 @@
         </div>
     </div>
 
+    <h3>Level classification (tier ladder)</h3>
+    <p class="desc">
+        Level is an ORDERED dimension — the HotSpot tiered-compilation rungs — so the four compiled tiers share one hue
+        (violet 290°, in the corridor between the stub family and chart-2, neither of which ever sits next to a level
+        chip)
+        with a lightness rung per tier: lighter = earlier tier. Level chips use the same filled-tint grammar as the
+        compiler badges; the dimensions stay separate through hue distance (L1-L3 sit 75° from C1 azure, L4 sits 45°
+        from C2 magenta). LEVEL_0 (interpreter / runtime stub, no optimizing-compiler code) is a
+        neutral ghost with its own gray pair. Compiler identity stays recognizable: L1-L3 sit 75° from C1 azure, L4 sits
+        45° from C2 magenta.
+    </p>
+    <div class="card">
+        <div class="badge-grid">
+            <span class="combo"><span class="badge lv-0">L0</span><span class="combo-note">interpreter / runtime stub (61 in a real log)</span></span>
+            <span class="combo"><span class="badge lv-1">L1</span><span class="combo-note">C1, no profiling (130)</span></span>
+            <span class="combo"><span class="badge lv-2">L2</span><span
+                    class="combo-note">C1, light profiling (7)</span></span>
+            <span class="combo"><span class="badge lv-3">L3</span><span
+                    class="combo-note">C1, full profiling (350)</span></span>
+            <span class="combo"><span class="badge lv-4">L4</span><span
+                    class="combo-note">C2, full optimization (79)</span></span>
+            <span class="combo"><span class="badge lv-na">N/A</span><span
+                    class="combo-note">no level recorded</span></span>
+        </div>
+    </div>
+
+    <h3>Compiler + level side by side</h3>
+    <div class="card">
+        <div class="badge-grid">
+            <span class="combo"><span class="badge b-c1">C1</span><span class="badge lv-3">L3</span><span
+                    class="combo-note">typical C1 row</span></span>
+            <span class="combo"><span class="badge b-c2">C2</span><span class="badge lv-4">L4</span><span
+                    class="combo-note">typical C2 row</span></span>
+            <span class="combo"><span class="badge b-c1-osr">C1 OSR</span><span class="badge lv-2">L2</span><span
+                    class="combo-note">OSR row</span></span>
+            <span class="combo"><span class="badge b-c2n">C2N</span><span class="badge lv-0">L0</span><span
+                    class="combo-note">stub row: L0 ghost, no violet-on-violet</span></span>
+            <span class="combo"><span class="badge b-stale">Stale</span><span class="badge lv-na">N/A</span><span
+                    class="combo-note">stale rows never carry a level</span></span>
+        </div>
+    </div>
+
     <h3>Dense methods table (zebra rows, hover row, selected row)</h3>
     <div class="card">
         <table>
@@ -546,84 +631,84 @@
                 <td>java/util/HashMap.get</td>
                 <td><span class="badge b-c2">C2</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">4</td>
+                <td><span class="badge lv-4">L4</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr>
                 <td>java/lang/String.hashCode</td>
                 <td><span class="badge b-c1">C1</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">1</td>
+                <td><span class="badge lv-1">L1</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr>
                 <td>com/observe/demo/Worker.runLoop</td>
                 <td><span class="badge b-c2-osr">C2 OSR</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">4</td>
+                <td><span class="badge lv-4">L4</span></td>
                 <td class="muted-cell">3</td>
             </tr>
             <tr>
                 <td>com/observe/demo/Worker.lambda$run$0</td>
                 <td><span class="badge b-c2n">C2N</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">—</td>
+                <td><span class="badge lv-na">N/A</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr class="hover-row">
                 <td>java/lang/invoke/LambdaForm.compile</td>
                 <td><span class="badge b-c1">C1</span></td>
                 <td><span class="badge b-unloaded">Unloaded</span></td>
-                <td class="muted-cell">1</td>
+                <td><span class="badge lv-1">L1</span></td>
                 <td class="muted-cell">2</td>
             </tr>
             <tr>
                 <td>jdk/internal/reflect/GeneratedAccessor.invoke</td>
                 <td><span class="badge b-c2i">C2I</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">—</td>
+                <td><span class="badge lv-na">N/A</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr class="selected">
                 <td>com/observe/demo/Parser.parse</td>
                 <td><span class="badge b-c1-osr">C1 OSR</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">3</td>
+                <td><span class="badge lv-3">L3</span></td>
                 <td class="muted-cell">2</td>
             </tr>
             <tr>
                 <td>java/util/concurrent/Continuation.run</td>
                 <td><span class="badge b-cnt">Continuation Native</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">—</td>
+                <td><span class="badge lv-na">N/A</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr>
                 <td>jdk/aot/Preloaded.main</td>
                 <td><span class="badge b-aot">AOT</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">—</td>
+                <td><span class="badge lv-na">N/A</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr>
                 <td>com/observe/demo/Small.trigger</td>
                 <td><span class="badge b-c1">C1</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">2</td>
+                <td><span class="badge lv-2">L2</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr>
                 <td>com/observe/demo/QueuedOnly.work</td>
                 <td><span class="badge b-stale">Stale</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">—</td>
+                <td><span class="badge lv-na">N/A</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr>
                 <td>com/observe/demo/Orphan.handle</td>
                 <td><span class="badge b-unknown">Unknown</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">—</td>
+                <td><span class="badge lv-na">N/A</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             </tbody>
@@ -729,6 +814,48 @@
         </div>
     </div>
 
+    <h3>Level classification (tier ladder)</h3>
+    <p class="desc">
+        Level is an ORDERED dimension — the HotSpot tiered-compilation rungs — so the four compiled tiers share one hue
+        (violet 290°, in the corridor between the stub family and chart-2, neither of which ever sits next to a level
+        chip)
+        with a lightness rung per tier: lighter = earlier tier. Level chips use the same filled-tint grammar as the
+        compiler badges; the dimensions stay separate through hue distance (L1-L3 sit 75° from C1 azure, L4 sits 45°
+        from C2 magenta). LEVEL_0 (interpreter / runtime stub, no optimizing-compiler code) is a
+        neutral ghost with its own gray pair. Compiler identity stays recognizable: L1-L3 sit 75° from C1 azure, L4 sits
+        45° from C2 magenta.
+    </p>
+    <div class="card">
+        <div class="badge-grid">
+            <span class="combo"><span class="badge lv-0">L0</span><span class="combo-note">interpreter / runtime stub (61 in a real log)</span></span>
+            <span class="combo"><span class="badge lv-1">L1</span><span class="combo-note">C1, no profiling (130)</span></span>
+            <span class="combo"><span class="badge lv-2">L2</span><span
+                    class="combo-note">C1, light profiling (7)</span></span>
+            <span class="combo"><span class="badge lv-3">L3</span><span
+                    class="combo-note">C1, full profiling (350)</span></span>
+            <span class="combo"><span class="badge lv-4">L4</span><span
+                    class="combo-note">C2, full optimization (79)</span></span>
+            <span class="combo"><span class="badge lv-na">N/A</span><span
+                    class="combo-note">no level recorded</span></span>
+        </div>
+    </div>
+
+    <h3>Compiler + level side by side</h3>
+    <div class="card">
+        <div class="badge-grid">
+            <span class="combo"><span class="badge b-c1">C1</span><span class="badge lv-3">L3</span><span
+                    class="combo-note">typical C1 row</span></span>
+            <span class="combo"><span class="badge b-c2">C2</span><span class="badge lv-4">L4</span><span
+                    class="combo-note">typical C2 row</span></span>
+            <span class="combo"><span class="badge b-c1-osr">C1 OSR</span><span class="badge lv-2">L2</span><span
+                    class="combo-note">OSR row</span></span>
+            <span class="combo"><span class="badge b-c2n">C2N</span><span class="badge lv-0">L0</span><span
+                    class="combo-note">stub row: L0 ghost, no violet-on-violet</span></span>
+            <span class="combo"><span class="badge b-stale">Stale</span><span class="badge lv-na">N/A</span><span
+                    class="combo-note">stale rows never carry a level</span></span>
+        </div>
+    </div>
+
     <h3>Dense methods table (zebra rows, hover row, selected row)</h3>
     <div class="card">
         <table>
@@ -746,84 +873,84 @@
                 <td>java/util/HashMap.get</td>
                 <td><span class="badge b-c2">C2</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">4</td>
+                <td><span class="badge lv-4">L4</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr>
                 <td>java/lang/String.hashCode</td>
                 <td><span class="badge b-c1">C1</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">1</td>
+                <td><span class="badge lv-1">L1</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr>
                 <td>com/observe/demo/Worker.runLoop</td>
                 <td><span class="badge b-c2-osr">C2 OSR</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">4</td>
+                <td><span class="badge lv-4">L4</span></td>
                 <td class="muted-cell">3</td>
             </tr>
             <tr>
                 <td>com/observe/demo/Worker.lambda$run$0</td>
                 <td><span class="badge b-c2n">C2N</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">—</td>
+                <td><span class="badge lv-na">N/A</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr class="hover-row">
                 <td>java/lang/invoke/LambdaForm.compile</td>
                 <td><span class="badge b-c1">C1</span></td>
                 <td><span class="badge b-unloaded">Unloaded</span></td>
-                <td class="muted-cell">1</td>
+                <td><span class="badge lv-1">L1</span></td>
                 <td class="muted-cell">2</td>
             </tr>
             <tr>
                 <td>jdk/internal/reflect/GeneratedAccessor.invoke</td>
                 <td><span class="badge b-c2i">C2I</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">—</td>
+                <td><span class="badge lv-na">N/A</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr class="selected">
                 <td>com/observe/demo/Parser.parse</td>
                 <td><span class="badge b-c1-osr">C1 OSR</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">3</td>
+                <td><span class="badge lv-3">L3</span></td>
                 <td class="muted-cell">2</td>
             </tr>
             <tr>
                 <td>java/util/concurrent/Continuation.run</td>
                 <td><span class="badge b-cnt">Continuation Native</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">—</td>
+                <td><span class="badge lv-na">N/A</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr>
                 <td>jdk/aot/Preloaded.main</td>
                 <td><span class="badge b-aot">AOT</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">—</td>
+                <td><span class="badge lv-na">N/A</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr>
                 <td>com/observe/demo/Small.trigger</td>
                 <td><span class="badge b-c1">C1</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">2</td>
+                <td><span class="badge lv-2">L2</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr>
                 <td>com/observe/demo/QueuedOnly.work</td>
                 <td><span class="badge b-stale">Stale</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">—</td>
+                <td><span class="badge lv-na">N/A</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             <tr>
                 <td>com/observe/demo/Orphan.handle</td>
                 <td><span class="badge b-unknown">Unknown</span></td>
                 <td><span class="badge b-plain">N/A</span></td>
-                <td class="muted-cell">—</td>
+                <td><span class="badge lv-na">N/A</span></td>
                 <td class="muted-cell">1</td>
             </tr>
             </tbody>

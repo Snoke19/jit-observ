@@ -40,6 +40,12 @@ describe('MethodRow classification rendering', () => {
         expect(kindChip.getAttribute('title')).toBe('Last compilation kind: On-stack replacement compilation (C1)');
 
         expect(screen.getByText('C1 OSR').closest('div')!.className).toContain('bg-compiler-c1-deep');
+
+        const levelChip = screen.getByText('L3');
+        expect(levelChip.className).toContain('bg-level-3/10');
+        expect(levelChip.className).toContain('text-level-3');
+        expect(levelChip.className).not.toContain('compiler-');
+        expect(levelChip.getAttribute('title')).toBe('Level 3 — C1 with full profiling');
     });
 
     it('renders STALE_TASK as the state treatment in badge and segment', () => {
@@ -70,6 +76,10 @@ describe('MethodRow classification rendering', () => {
         })}/>);
 
         expect(screen.getAllByText('N/A').length).toBe(3);
+
+        const levelFallback = screen.getAllByText('N/A')[1];
+        expect(levelFallback.className).toContain('bg-muted/50');
+        expect(levelFallback.getAttribute('title')).toBe('No compilation level recorded');
 
         const chipAndSegment = screen.getAllByText('C2N');
         expect(chipAndSegment.length).toBe(2);

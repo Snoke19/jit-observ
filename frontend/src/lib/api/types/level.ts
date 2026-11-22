@@ -24,7 +24,3 @@ export const LEVEL_META: Record<Level, LevelMeta> = {
 export const LEVEL_LABELS = Object.fromEntries(
     Object.entries(LEVEL_META).map(([k, v]) => [k, v.label]),
 ) as Record<Level, string>;
-
-export const LEVEL_ABBREV = Object.fromEntries(
-    Object.entries(LEVEL_META).map(([k, v]) => [k, v.abbrev]),
-) as Record<Level, string>;

@@ -6,8 +6,10 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {classificationBadge, classificationEvent, kindBadge} from '@/lib/compiler-colors.ts';
+import {levelBadge} from '@/lib/level-colors.ts';
 import type {CompilationKind} from '@/lib/api/types/compilationKind.ts';
 import type {Compiler} from '@/lib/api/types/compiler.ts';
+import {Level} from '@/lib/api/types/level.ts';
 
 const css = readFileSync(
     // @ts-expect-error node's process global is outside the app tsconfig
@@ -192,6 +194,8 @@ const badgeClassNames = new Set<string>([
     kindBadge('OSR').className,
     kindBadge('OSR', 'C1').className,
     kindBadge('OSR', 'C2').className,
+    ...[Level.LEVEL_0, Level.LEVEL_1, Level.LEVEL_2, Level.LEVEL_3, Level.LEVEL_4]
+        .map((level) => levelBadge(level).className),
 ]);
 
 const eventClassNames = new Set<string>(
