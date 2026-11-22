@@ -1,6 +1,7 @@
 import {formatBytes, formatCount} from '@/lib/format.ts';
 import {cn} from 'cn';
 import type {CompiledMethodsReport} from '@/lib/api/types.ts';
+import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
 
 type MethodsStatsProps = {
     report: CompiledMethodsReport;
@@ -17,17 +18,9 @@ type SecondaryStatProps = {
     label: string;
     value: number;
     title: string;
-    tone: StatTone;
-};
-
-type StatTone = 'info' | 'success' | 'warning' | 'stub' | 'incomplete';
-
-const statToneClassName: Record<StatTone, string> = {
-    info: 'bg-info/10 text-info',
-    success: 'bg-success/10 text-success',
-    warning: 'bg-warning/10 text-warning',
-    stub: 'bg-chart-2/15 text-foreground',
-    incomplete: 'bg-chart-4/15 text-foreground',
+    /** Classes from the central classification mapping, so a stat chip and the
+     * row badges representing the same classification always render alike. */
+    pillClassName: string;
 };
 
 export function MethodsStats({report}: MethodsStatsProps) {
@@ -74,13 +67,17 @@ export function MethodsStats({report}: MethodsStatsProps) {
             <div className="hidden lg:block lg:h-10 lg:w-px lg:shrink-0 lg:bg-border"/>
 
             <dl className="flex flex-wrap items-center gap-1.5 text-xs">
-                <SecondaryStat label="C1" value={report.c1Count} title="C1 attempts (tiers 1–3)" tone="info"/>
-                <SecondaryStat label="C2" value={report.c2Count} title="C2 attempts (tier 4)" tone="success"/>
-                <SecondaryStat label="C2N" value={report.c2nCount} title="Runtime stub compilations" tone="stub"/>
+                <SecondaryStat label="C1" value={report.c1Count} title="C1 attempts (tiers 1–3)"
+                               pillClassName={classificationBadge('C1', null).className}/>
+                <SecondaryStat label="C2" value={report.c2Count} title="C2 attempts (tier 4)"
+                               pillClassName={classificationBadge('C2', null).className}/>
+                <SecondaryStat label="C2N" value={report.c2nCount} title="Runtime stub compilations"
+                               pillClassName={classificationBadge(null, 'C2N').className}/>
                 <SecondaryStat label="OSR" value={report.osrCount} title="On-stack replacement attempts"
-                               tone="warning"/>
+                               pillClassName={kindBadge('OSR').className}/>
                 <SecondaryStat label="Unfinished" value={report.unfinishedCount}
-                               title="Attempts with neither an nmethod nor a completion record" tone="incomplete"/>
+                               title="Attempts with neither an nmethod nor a completion record"
+                               pillClassName={classificationBadge(null, null).className}/>
                 <div className="rounded-md bg-muted/60 px-2 py-1"
                      title="Sum of recorded native sizes; compilations without an nmsize are excluded, not zeroed">
                     <dt className="sr-only">Native code (known)</dt>
@@ -94,9 +91,9 @@ export function MethodsStats({report}: MethodsStatsProps) {
     );
 }
 
-function SecondaryStat({label, value, title, tone}: SecondaryStatProps) {
+function SecondaryStat({label, value, title, pillClassName}: SecondaryStatProps) {
     return (
-        <div className={cn('rounded-md px-2 py-1', statToneClassName[tone])} title={title}>
+        <div className={cn('rounded-md px-2 py-1', pillClassName)} title={title}>
             <dt className="sr-only">{label}</dt>
             <dd className="font-mono tabular-nums">
                 {formatCount(value)}

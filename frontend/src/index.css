@@ -25,7 +25,6 @@
     --success-foreground: oklch(0.985 0.002 255);
     --warning: oklch(0.476 0.114 75);
     --warning-foreground: oklch(0.985 0.002 255);
-    --info: oklch(0.52 0.15 250);
     --sig-name: oklch(0.50 0.12 75);
     --sig-type: oklch(0.50 0.10 185);
     --sig-class: oklch(0.52 0.11 300);
@@ -126,7 +125,6 @@
     --success-foreground: oklch(0.20 0.04 150);
     --warning: oklch(0.852 0.16 85);
     --warning-foreground: oklch(0.24 0.05 75);
-    --info: oklch(0.72 0.14 250);
     --sig-name: oklch(0.82 0.12 85);
     --sig-type: oklch(0.74 0.10 185);
     --sig-class: oklch(0.76 0.11 300);
@@ -193,7 +191,6 @@
     --color-success-foreground: var(--success-foreground);
     --color-warning: var(--warning);
     --color-warning-foreground: var(--warning-foreground);
-    --color-info: var(--info);
     --color-sig-name: var(--sig-name);
     --color-sig-type: var(--sig-type);
     --color-sig-class: var(--sig-class);
