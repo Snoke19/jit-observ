@@ -85,6 +85,14 @@ const KIND_TITLES: Record<CompilationKind, string> = {
  */
 function resolve(compiler: Compiler | null, kind: CompilationKind | null): Resolution {
     if (compiler === 'STALE_TASK') {
+        // Domain invariant, guaranteed structurally by the extraction path:
+        // Compiler.classify assigns STALE_TASK only when nothing was emitted,
+        // and the kind is read from the <nmethod> record only (JITWatch's
+        // Compilation.getCompiledAttributes) — so STALE_TASK always arrives
+        // with a null kind, whatever the queued tags carried. Proven by
+        // CompiledMethodsExtractorTest#test_stale_task_never_carries_a_compilation_kind.
+        // The mapping still ignores any kind here on purpose: the defensive
+        // pin in compiler-colors.test.ts keeps that fallback explicit.
         return {
             family: null,
             treatment: 'stale',

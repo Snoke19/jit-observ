@@ -9,9 +9,6 @@ import {classificationBadge, classificationEvent, kindBadge} from '@/lib/compile
 import type {CompilationKind} from '@/lib/api/types/compilationKind.ts';
 import type {Compiler} from '@/lib/api/types/compiler.ts';
 
-// Vitest runs from the frontend root, and the jsdom environment replaces
-// import.meta.url with an http base — so resolve the stylesheet from the
-// process working directory instead of the module URL.
 const css = readFileSync(
     // @ts-expect-error node's process global is outside the app tsconfig
     resolve(process.cwd(), 'src/index.css'),
@@ -71,9 +68,18 @@ function resolveVar(vars: Map<string, string>, name: string, depth = 0): string 
 }
 
 function parseOklch(value: string): { srgb: [number, number, number]; alpha: number } {
-    const m = value.match(/^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+)%?)?\s*\)$/);
+    const m = value.match(/^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?)\s*)?\)$/);
     if (!m) throw new Error(`not an oklch color: ${value}`);
-    const alpha = m[4] === undefined ? 1 : (m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]));
+    let alpha = 1;
+    if (m[4] !== undefined) {
+        const raw = m[4];
+        const percent = raw.endsWith('%');
+        const numeric = percent ? raw.slice(0, -1) : raw;
+
+        if (!/^\d*\.?\d+$/.test(numeric)) throw new Error(`malformed alpha in: ${value}`);
+        alpha = parseFloat(numeric) / (percent ? 100 : 1);
+        if (!(alpha >= 0 && alpha <= 1)) throw new Error(`alpha out of range in: ${value}`);
+    }
     return { srgb: oklchToSrgb(+m[1], +m[2], +m[3]), alpha };
 }
 
@@ -260,4 +266,39 @@ describe('classification contrast, validated against index.css tokens', () => {
             expect(failures, failures.join('\n')).toEqual([]);
         });
     }
+});
+
+/**
+ * Focused tests for the alpha part of the token parser. These feed directly
+ * into the compositing math above, so a misread alpha (e.g. reading `12%` as
+ * 12 instead of 0.12) would silently corrupt every contrast number computed
+ * from a percentage-alpha token.
+ */
+describe('parseOklch alpha handling', () => {
+    it('reads a decimal alpha as a fraction', () => {
+        expect(parseOklch('oklch(0.5 0.1 240 / 0.12)').alpha).toBe(0.12);
+    });
+
+    it('normalizes a percentage alpha to a fraction', () => {
+        expect(parseOklch('oklch(0.5 0.1 240 / 12%)').alpha).toBe(0.12);
+    });
+
+    it('defaults an omitted alpha to fully opaque', () => {
+        expect(parseOklch('oklch(0.5 0.1 240)').alpha).toBe(1);
+    });
+
+    it('keeps the color channels untouched while parsing the alpha', () => {
+        const withAlpha = parseOklch('oklch(0.5 0.1 240 / 12%)');
+        const opaque = parseOklch('oklch(0.5 0.1 240)');
+        expect(withAlpha.srgb).toEqual(opaque.srgb);
+    });
+
+    it('rejects malformed and out-of-range alphas instead of misreading them', () => {
+        expect(() => parseOklch('oklch(0.5 0.1 240 / 1.2.3)')).toThrow(/malformed alpha/);
+        expect(() => parseOklch('oklch(0.5 0.1 240 / 120%)')).toThrow(/alpha out of range/);
+        expect(() => parseOklch('oklch(0.5 0.1 240 / 1.5)')).toThrow(/alpha out of range/);
+        // A negative sign is not part of the alpha grammar at all.
+        expect(() => parseOklch('oklch(0.5 0.1 240 / -0.1)')).toThrow();
+        expect(() => parseOklch('oklch(0.5 0.1 240 / abc)')).toThrow();
+    });
 });

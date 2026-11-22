@@ -392,6 +392,26 @@ class CompiledMethodsExtractorTest {
     }
 
     @Test
+    void test_stale_task_never_carries_a_compilation_kind() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='12' compile_kind='osr' osr_bci='12' stamp='0.100'"),
+            task("compile_id='12' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'",
+                tag("failure", "reason='stale task'")),
+            null,
+            null);
+
+        CompiledMethodsInfo report = extract(model);
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.getCompiler()).isEqualTo(Compiler.STALE_TASK);
+        assertThat(entry.getCompilationKind()).isNull();
+        assertThat(report.getOsrCount()).isZero();
+    }
+
+    @Test
     void test_task_done_success_zero_is_failed_but_finished() {
         JITDataModel model = new JITDataModel();
         IMetaMember loop = member(model, Probe.class);
