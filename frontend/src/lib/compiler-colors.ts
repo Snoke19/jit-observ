@@ -222,6 +222,10 @@ export function classificationBadge(compiler: Compiler | null, kind: Compilation
  * compiler OSR falls to the neutral outline like UNKNOWN.
  */
 export function kindBadge(kind: CompilationKind, compiler?: Compiler | null): ClassificationBadge {
+    if (compiler === 'STALE_TASK') {
+        return classificationBadge('STALE_TASK', kind);
+    }
+
     if (kind === 'OSR') {
         if (compiler === 'C1' || compiler === 'C2') {
             return {

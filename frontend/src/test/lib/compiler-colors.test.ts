@@ -114,9 +114,28 @@ describe('kindBadge', () => {
         expect(kindBadge('OSR').label).toBe('OSR');
     });
 
-    it('does not give OSR a family when the compiler is not a family', () => {
-        expect(kindBadge('OSR', 'STALE_TASK').className).toBe('border border-muted-foreground text-muted-foreground');
+    it('resolves a stale compiler to the stale state like the other entry points', () => {
+        expect(kindBadge('C2N', 'STALE_TASK')).toEqual(classificationBadge('STALE_TASK', 'C2N'));
+        expect(kindBadge('C2N', 'STALE_TASK').className).toBe('bg-compiler-stale/12 text-compiler-stale');
     });
+});
+
+describe('defensive STALE_TASK + kind consistency across all entry points', () => {
+    for (const kind of ['C2N', 'C2I', 'OSR', 'AOT'] as const) {
+        it(`resolves STALE_TASK + ${kind} to the stale state everywhere`, () => {
+            const kindChip = kindBadge(kind, 'STALE_TASK');
+            const badge = classificationBadge('STALE_TASK', kind);
+            const event = classificationEvent('STALE_TASK', kind);
+
+            expect(kindChip).toEqual(badge);
+            expect(event.className).toBe('bg-compiler-stale');
+
+            for (const className of [kindChip.className, badge.className, event.className]) {
+                expect(className).toContain('compiler-stale');
+                expect(className).not.toMatch(/compiler-(c1|c2|stub|aot)/);
+            }
+        });
+    }
 });
 
 describe('classification labels (the single rule the distribution consumes)', () => {
