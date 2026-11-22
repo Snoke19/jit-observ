@@ -24,7 +24,6 @@ public class CompilationEntry {
 
     private Compiler compiler;
     private CompilationKind compilationKind;
-    private CompilationStatus status;
 
     private Integer level;
 

@@ -112,7 +112,6 @@ public final class CompiledMethodsExtractor {
             .compileId(compilation.getCompileID())
             .compiler(Compiler.classify(compilerName, emitted, staleTask))
             .compilationKind(CompilationKind.from(compileKind))
-            .status(CompilationStatus.classify(failed, emitted, finished, task != null, queued != null))
             .level(level == -1 ? null : level)
             .nativeSize(nmsize)
             .iicount(iicount)

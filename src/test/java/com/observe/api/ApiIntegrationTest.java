@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.ApiServer;
 import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.model.methods.*;
+import com.observe.domain.analysis.model.methods.CompilationEntry;
+import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
+import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
 import com.observe.domain.analysis.model.methods.Compiler;
 import com.observe.domain.session.SessionService;
 import org.junit.jupiter.api.AfterAll;
@@ -719,7 +721,6 @@ class ApiIntegrationTest {
         CompilationEntry entry = CompilationEntry.builder()
             .compileId(compileId)
             .compiler(Compiler.C2)
-            .status(CompilationStatus.EMITTED)
             .level(4)
             .emitted(true)
             .finished(true)

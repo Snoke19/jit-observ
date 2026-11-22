@@ -60,11 +60,6 @@ public class CompiledMethodInfo {
         return last != null ? last.getCompilationKind() : null;
     }
 
-    public CompilationStatus getLastCompilationStatus() {
-        CompilationEntry last = lastCompilation();
-        return last != null ? last.getStatus() : null;
-    }
-
     public String getLastCompileId() {
         CompilationEntry last = lastCompilation();
         return last != null ? last.getCompileId() : null;
