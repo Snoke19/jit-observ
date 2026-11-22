@@ -51,11 +51,11 @@ export type LevelBadge = {
 };
 
 const LEVEL_TITLES: Record<Level, string> = {
-    LEVEL_0: 'Level 0 — interpreted execution or runtime stub (no optimizing-compiler code)',
-    LEVEL_1: 'Level 1 — C1 full optimization without profiling',
-    LEVEL_2: 'Level 2 — C1 with invocation and backedge counters',
-    LEVEL_3: 'Level 3 — C1 with full profiling',
-    LEVEL_4: 'Level 4 — C2 full optimization',
+    LEVEL_0: 'Level 0 — interpreter / C2N wrapper',
+    LEVEL_1: 'Level 1 — C1, compilation without profiling',
+    LEVEL_2: 'Level 2 — C1, light profiling',
+    LEVEL_3: 'Level 3 — C1, full profiling',
+    LEVEL_4: 'Level 4 — C2, optimizing compilation',
 };
 
 const LEVEL_CLASSES: Record<Level, string> = {
@@ -73,7 +73,7 @@ const FALLBACK: LevelBadge = {
 };
 
 export function levelBadge(level: Level | null): LevelBadge {
-    if (level !== null && level in LEVEL_CLASSES) {
+    if (level !== null && Object.hasOwn(LEVEL_CLASSES, level)) {
         return {
             className: LEVEL_CLASSES[level],
             label: LEVEL_META[level].abbrev,

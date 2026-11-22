@@ -45,7 +45,7 @@ describe('MethodRow classification rendering', () => {
         expect(levelChip.className).toContain('bg-level-3/10');
         expect(levelChip.className).toContain('text-level-3');
         expect(levelChip.className).not.toContain('compiler-');
-        expect(levelChip.getAttribute('title')).toBe('Level 3 — C1 with full profiling');
+        expect(levelChip.getAttribute('title')).toBe('Level 3 — C1, full profiling');
     });
 
     it('renders STALE_TASK as the state treatment in badge and segment', () => {

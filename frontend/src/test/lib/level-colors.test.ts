@@ -6,7 +6,7 @@ import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {levelBadge} from '@/lib/level-colors.ts';
 import {classificationBadge} from '@/lib/compiler-colors.ts';
-import {Level} from '@/lib/api/types/level.ts';
+import {Level, LEVEL_META} from '@/lib/api/types/level.ts';
 
 // @ts-expect-error node:fs is deliberately outside the app tsconfig; needed
 // here to verify the level tokens exist in both theme blocks of index.css.
@@ -35,9 +35,11 @@ describe('levelBadge', () => {
 
     it('labels levels with the shared abbreviations and describes the tier semantics', () => {
         expect(levelBadge(Level.LEVEL_3).label).toBe('L3');
-        expect(levelBadge(Level.LEVEL_3).title).toBe('Level 3 — C1 with full profiling');
-        expect(levelBadge(Level.LEVEL_4).title).toBe('Level 4 — C2 full optimization');
-        expect(levelBadge(Level.LEVEL_0).title).toBe('Level 0 — interpreted execution or runtime stub (no optimizing-compiler code)');
+        expect(levelBadge(Level.LEVEL_0).title).toBe('Level 0 — interpreter / C2N wrapper');
+        expect(levelBadge(Level.LEVEL_1).title).toBe('Level 1 — C1, compilation without profiling');
+        expect(levelBadge(Level.LEVEL_2).title).toBe('Level 2 — C1, light profiling');
+        expect(levelBadge(Level.LEVEL_3).title).toBe('Level 3 — C1, full profiling');
+        expect(levelBadge(Level.LEVEL_4).title).toBe('Level 4 — C2, optimizing compilation');
     });
 
     it('falls back quietly for a missing level', () => {
@@ -51,6 +53,26 @@ describe('levelBadge', () => {
     it('falls back quietly for an unrecognized level value', () => {
         const bogus = 'LEVEL_9' as Level;
         expect(levelBadge(bogus)).toEqual(levelBadge(null));
+    });
+
+    it('does not treat inherited properties as valid Level values', () => {
+        expect(levelBadge('toString' as Level)).toEqual(levelBadge(null));
+        expect(levelBadge('constructor' as Level)).toEqual(levelBadge(null));
+        expect(levelBadge('toString' as Level).className).toBe('bg-muted/50 text-muted-foreground');
+    });
+
+    it('resolves every valid Level value to its pinned mapping', () => {
+        const expected: Record<Level, string> = {
+            LEVEL_0: 'bg-level-0/10 text-level-0',
+            LEVEL_1: 'bg-level-1/10 text-level-1',
+            LEVEL_2: 'bg-level-2/10 text-level-2',
+            LEVEL_3: 'bg-level-3/10 text-level-3',
+            LEVEL_4: 'bg-level-4/10 text-level-4',
+        };
+        for (const level of Object.values(Level)) {
+            expect(levelBadge(level).className, level).toBe(expected[level]);
+            expect(levelBadge(level).label, level).toBe(LEVEL_META[level].abbrev);
+        }
     });
 
     it('never reuses compiler classification styles', () => {
