@@ -152,17 +152,19 @@ public class SessionService {
             .filter(method -> MethodFilter.matchesSearchFilter(method, search))
             .toList();
 
+        CompiledMethodsInfo scoped = CompiledMethodsInfo.of(matched);
+
         return MethodsInfoDto.builder()
-            .compiledMemberCount(compiledMethodsInfo.getCompiledMemberCount())
-            .compilationCount(compiledMethodsInfo.getCompilationCount())
-            .emittedCount(compiledMethodsInfo.getEmittedCount())
-            .failedCount(compiledMethodsInfo.getFailedCount())
-            .c1Count(compiledMethodsInfo.getC1Count())
-            .c2Count(compiledMethodsInfo.getC2Count())
-            .c2nCount(compiledMethodsInfo.getC2nCount())
-            .osrCount(compiledMethodsInfo.getOsrCount())
-            .unfinishedCount(compiledMethodsInfo.getUnfinishedCount())
-            .nativeBytesKnown(compiledMethodsInfo.getNativeBytesKnown())
+            .compiledMemberCount(scoped.getCompiledMemberCount())
+            .compilationCount(scoped.getCompilationCount())
+            .emittedCount(scoped.getEmittedCount())
+            .failedCount(scoped.getFailedCount())
+            .c1Count(scoped.getC1Count())
+            .c2Count(scoped.getC2Count())
+            .c2nCount(scoped.getC2nCount())
+            .osrCount(scoped.getOsrCount())
+            .unfinishedCount(scoped.getUnfinishedCount())
+            .nativeBytesKnown(scoped.getNativeBytesKnown())
             .packageFilteredMemberCount(packageMatched.size())
             .methods(matched.stream().map(method ->
                     MethodDto.builder()

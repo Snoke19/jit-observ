@@ -700,8 +700,8 @@ class ApiIntegrationTest {
     }
 
     /**
-     * A report row the way the extractor writes it: one emitted C2 compilation,
-     * registered on the method and on the section counters.
+     * A report row the way the extractor writes it: one emitted C2 compilation
+     * on the method, registered in the section's method list.
      */
     private static void compiledMethod(CompiledMethodsInfo info,
                                        String signature,
@@ -727,8 +727,7 @@ class ApiIntegrationTest {
             .build();
 
         method.addCompilation(entry);
-        info.addCompilation(entry);
-        info.addMethod(method);
+        info.getMethods().add(method);
     }
 
     @Test
@@ -754,7 +753,7 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("methods endpoints filter rows server-side while counters stay global")
+    @DisplayName("methods endpoints scope rows and counters to the filter params")
     void methods_endpoints_filter_rows_and_count_packages() throws Exception {
         String workspaceId = createWorkspace("methods-" + UUID.randomUUID());
 
@@ -788,8 +787,8 @@ class ApiIntegrationTest {
 
         JsonNode oneToken = jsonBody(get(methodsPath + "?packageFilter=com.demo.service"));
         assertThat(oneToken.get("methods")).hasSize(2);
-        assertThat(oneToken.get("compiledMemberCount").asInt()).isEqualTo(3);
-        assertThat(oneToken.get("compilationCount").asInt()).isEqualTo(3);
+        assertThat(oneToken.get("compiledMemberCount").asInt()).isEqualTo(2);
+        assertThat(oneToken.get("compilationCount").asInt()).isEqualTo(2);
 
         assertThat(jsonBody(get(methodsPath + "?packageFilter=com.demo.service.impl")).get("methods")).hasSize(1);
         assertThat(jsonBody(get(methodsPath + "?packageFilter=com.demo.serv")).get("methods")).isEmpty();
@@ -799,17 +798,17 @@ class ApiIntegrationTest {
 
         JsonNode unknownToken = jsonBody(get(methodsPath + "?packageFilter=zzz.unknown"));
         assertThat(unknownToken.get("methods")).isEmpty();
-        assertThat(unknownToken.get("compiledMemberCount").asInt()).isEqualTo(3);
+        assertThat(unknownToken.get("compiledMemberCount").asInt()).isZero();
 
         assertThat(jsonBody(get(methodsPath + "?packageFilter=%20")).get("methods")).hasSize(3);
 
-        // The search word narrows the rows further; the package-filtered pool
-        // and the aggregate counters are reported unfiltered.
+        // The search word narrows the rows and the aggregate counters further;
+        // the package-filtered pool is still reported pre-search.
         JsonNode searched = jsonBody(get(methodsPath + "?search=beta"));
         assertThat(searched.get("methods")).hasSize(1);
         assertThat(searched.get("methods").get(0).get("methodName").asText()).isEqualTo("run");
         assertThat(searched.get("packageFilteredMemberCount").asInt()).isEqualTo(3);
-        assertThat(searched.get("compiledMemberCount").asInt()).isEqualTo(3);
+        assertThat(searched.get("compiledMemberCount").asInt()).isEqualTo(1);
 
         assertThat(jsonBody(get(methodsPath + "?search=BETA")).get("methods")).hasSize(1);
         assertThat(jsonBody(get(methodsPath + "?search=zzz")).get("methods")).isEmpty();

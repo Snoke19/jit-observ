@@ -699,9 +699,9 @@ paths:
             no package filtering; a token that matches no class yields an empty
             `methods` array. Methods without a
             declaring class (hidden classes, generated lambdas) are excluded
-            while any token is set. The aggregate counter fields of the report
-            are never filtered; only the `methods` array is (by `packageFilter`
-            and `search` together).
+            while any token is set. The `methods` array and the aggregate
+            counter fields are both scoped to the matching rows: the counters
+            describe what `packageFilter` and `search` select together.
           schema: { type: string }
           example: 'com.observe.demo,java.util.concurrent'
         - name: search
@@ -712,9 +712,9 @@ paths:
             word appears case-insensitively in its member name, declaring
             class, or the compiler, compilation kind or level of its last
             compilation. Blank, absent, or whitespace-only values mean no text
-            filtering. `search` narrows the rows that survive `packageFilter`
-            further; `packageFilteredMemberCount` reports how many rows those
-            tokens matched alone.
+            filtering. `search` narrows the rows (and the aggregate counters)
+            that survive `packageFilter` further; `packageFilteredMemberCount`
+            reports how many rows those tokens matched alone.
           schema: { type: string }
           example: 'compute'
       description: >
@@ -732,6 +732,9 @@ paths:
         `compileId` identifies it. `totalCompiles` is the number of recorded
         attempts and `compilerCounts` records them as one entry per attempt,
         so the array length equals `totalCompiles`.
+        The aggregate counters always describe the rows listed in `methods` —
+        with no filter parameters they describe the whole report, and every
+        filter narrows them together with the rows.
         Counts describe compilation attempts unless the name says otherwise:
         `compiledMemberCount` counts distinct methods with at least one emitted
         nmethod, `emittedCount` attempts that produced an nmethod, `failedCount`
@@ -1330,8 +1333,10 @@ components:
       description: >
         Mirrors MethodsInfoDto, the flattened view of
         com.observe.domain.analysis.model.methods.CompiledMethodsInfo. One
-        entry per method with at least one compilation record, plus aggregate
-        counters; all counters are always present (0 when empty).
+        entry per method matching the filter parameters (every method with at
+        least one compilation record when no filters are set), plus aggregate
+        counters computed over those entries; all counters are always present
+        (0 when empty).
       properties:
         compiledMemberCount:
           type: integer
@@ -1373,8 +1378,8 @@ components:
             Number of methods matching the `packageFilter` tokens alone,
             ignoring the `search` word — the pool the search word narrows down.
             Equals the report's total method rows when no tokens are set. The
-            aggregate counters above always describe the whole report, never
-            the filtered rows.
+            aggregate counters above describe the rows listed in `methods`, so
+            they move with both filters; only this field stays pre-search.
         methods:
           type: array
           description: >

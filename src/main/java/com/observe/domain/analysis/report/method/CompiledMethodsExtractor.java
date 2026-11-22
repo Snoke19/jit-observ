@@ -17,9 +17,9 @@ import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
  * Reads the compiled-method part of a parsed JITWatch model into the report's
  * own model. This is the only place that knows both sides: it walks JITWatch's
  * package tree, keeps every member with at least one compilation (skipping
- * members JITWatch never compiled), flattens each compilation's tags into a
- * {@link CompilationEntry} and lets {@link CompiledMethodsInfo} aggregate the
- * counters. Members without bytecode are kept — their flags say so.
+ * members JITWatch never compiled) and flattens each compilation's tags into a
+ * {@link CompilationEntry}. Members without bytecode are kept — their flags say
+ * so.
  */
 @Slf4j
 public final class CompiledMethodsExtractor {
@@ -30,11 +30,15 @@ public final class CompiledMethodsExtractor {
         this.model = Objects.requireNonNull(parser, "parser").getModel();
     }
 
-    private static CompiledMethodInfo toMethod(IMetaMember member, CompiledMethodsInfo info) {
-        if (member == null) return null;
+    private static CompiledMethodInfo toMethod(IMetaMember member) {
+        if (member == null) {
+            return null;
+        }
 
         List<Compilation> compilations = orEmpty(member.getCompilations());
-        if (compilations.isEmpty()) return null;
+        if (compilations.isEmpty()) {
+            return null;
+        }
 
         String classSignature = null;
 
@@ -55,9 +59,7 @@ public final class CompiledMethodsExtractor {
 
         for (Compilation compilation : compilations) {
             if (compilation != null) {
-                CompilationEntry entry = toEntry(compilation);
-                method.addCompilation(entry);
-                info.addCompilation(entry);
+                method.addCompilation(toEntry(compilation));
             }
         }
 
@@ -65,15 +67,21 @@ public final class CompiledMethodsExtractor {
     }
 
     private void collect(MetaPackage metaPackage, CompiledMethodsInfo info) {
-        if (metaPackage == null) return;
+        if (metaPackage == null) {
+            return;
+        }
 
         for (MetaClass metaClass : orEmpty(metaPackage.getPackageClasses())) {
-            if (metaClass == null) continue;
+            if (metaClass == null) {
+                continue;
+            }
 
             for (IMetaMember member : orEmpty(metaClass.getMetaMembers())) {
-                CompiledMethodInfo method = toMethod(member, info);
+                CompiledMethodInfo method = toMethod(member);
 
-                if (method != null) info.addMethod(method);
+                if (method != null) {
+                    info.getMethods().add(method);
+                }
             }
         }
 

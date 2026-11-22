@@ -300,7 +300,7 @@ class JsonReportSerializerTest {
                 .nativeSize(256)
                 .iicount(10000L)
                 .build());
-            compiledMethodsInfo.addMethod(method);
+            compiledMethodsInfo.getMethods().add(method);
 
             AnalysisReport original = AnalysisReport.builder().compiledMethodsInfo(compiledMethodsInfo).build();
 
