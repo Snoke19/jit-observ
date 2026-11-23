@@ -1,10 +1,10 @@
 import type {LoaderFunctionArgs} from 'react-router';
-import type {CompiledMethodsReport, PackageOption} from "@/lib/api/types.ts";
+import type {CompiledMethodsReport} from "@/lib/api/types.ts";
 import {ApiError} from "@/lib/api/client.ts";
-import {getCompiledMethods, getMethodPackages} from "@/lib/api/methods.ts";
+import {getCompiledMethods} from "@/lib/api/methods.ts";
 
 export type MethodsLoaderData =
-    | { kind: 'report'; report: CompiledMethodsReport; packages: PackageOption[] }
+    | { kind: 'report'; report: CompiledMethodsReport }
     | { kind: 'unavailable' };
 
 export async function methodsLoader({params, request}: LoaderFunctionArgs): Promise<MethodsLoaderData> {
@@ -18,11 +18,8 @@ export async function methodsLoader({params, request}: LoaderFunctionArgs): Prom
     const search = searchParams.get('search') ?? undefined;
 
     try {
-        const [report, packages] = await Promise.all([
-            getCompiledMethods(workspaceId, sessionId, request.signal, packageFilter, search),
-            getMethodPackages(workspaceId, sessionId, request.signal),
-        ]);
-        return {kind: 'report', report, packages};
+        const report = await getCompiledMethods(workspaceId, sessionId, request.signal, packageFilter, search);
+        return {kind: 'report', report};
     } catch (error) {
         if (error instanceof ApiError && error.code === 'REPORT_READ_FAILED') {
             return {kind: 'unavailable'};

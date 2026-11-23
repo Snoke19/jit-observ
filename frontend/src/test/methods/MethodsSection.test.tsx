@@ -1,11 +1,11 @@
-import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {createMemoryRouter, Outlet, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
 import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
 import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
 import {seedMethod, seedReport} from './seeds.ts';
-import type {CompiledMethodsReport} from '@/lib/api/types.ts';
+import type {CompiledMethodsReport, MethodPackageCounts} from '@/lib/api/types.ts';
 
 const fetchMock = vi.fn();
 
@@ -13,17 +13,20 @@ function jsonResponse(data: unknown, status = 200): Response {
     return new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
 }
 
+const EMPTY_PACKAGES: MethodPackageCounts = {};
+
 /**
  * Routes fetch calls by URL, as the server does: `/methods/packages` answers
- * with the package counts, everything else with the given methods response.
+ * with the package counts (MethodPackageCounts), everything else with the given methods response.
  * Each call receives a fresh Response (a Response body can be read once).
  */
 function mockSessionEndpoints(
     methods: () => Response,
-    packages: () => Response = () => jsonResponse({}),
+    packages: (() => Response) | MethodPackageCounts = () => jsonResponse(EMPTY_PACKAGES),
 ): void {
+    const packagesResponse = typeof packages === 'function' ? packages : () => jsonResponse(packages);
     fetchMock.mockImplementation((input: RequestInfo | URL) =>
-        Promise.resolve(String(input).includes('/methods/packages') ? packages() : methods()));
+        Promise.resolve(String(input).includes('/methods/packages') ? packagesResponse() : methods()));
 }
 
 const populatedReport = seedReport([
@@ -53,8 +56,8 @@ function SessionStub() {
     return <Outlet/>;
 }
 
-function renderSection() {
-    const router = createMemoryRouter([
+function createSectionRouter() {
+    return createMemoryRouter([
         {
             path: '/workspaces/:workspaceId/sessions/:sessionId',
             Component: SessionStub,
@@ -70,7 +73,12 @@ function renderSection() {
             ],
         },
     ], {initialEntries: ['/workspaces/ws-1/sessions/sess-1/methods']});
+}
+
+function renderSection() {
+    const router = createSectionRouter();
     render(<RouterProvider router={router}/>);
+    return router;
 }
 
 beforeEach(() => {
@@ -81,6 +89,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
 });
 
 describe('MethodsSection', () => {
@@ -177,6 +186,18 @@ describe('MethodsSection', () => {
         expect(methodsRequests).toBe(2);
     });
 
+    it('reports package-endpoint failures through the methods boundary', async () => {
+        fetchMock.mockImplementation((input: RequestInfo | URL) => {
+            if (String(input).includes('/methods/packages')) {
+                return Promise.resolve(jsonResponse({code: 'SESSION_NOT_FOUND', message: 'gone'}, 404));
+            }
+            return Promise.resolve(jsonResponse(populatedReport));
+        });
+        renderSection();
+
+        expect(await screen.findByText('Session not found.')).not.toBeNull();
+    });
+
     it('navigates back to the session overview from the methods boundary', async () => {
         fetchMock.mockRejectedValue(new TypeError('connection refused'));
         renderSection();
@@ -245,6 +266,14 @@ describe('MethodsSection package filtering', () => {
         return last;
     }
 
+    function packageRequestCount(): number {
+        return fetchMock.mock.calls.filter(([input]) => String(input).includes('/methods/packages')).length;
+    }
+
+    function methodsRequestCount(): number {
+        return requestedUrls().filter(url => url.includes('/methods') && !url.includes('/methods/packages')).length;
+    }
+
     function packageInput() {
         return screen.getByRole('combobox', {name: 'Search and filter by package'});
     }
@@ -272,7 +301,9 @@ describe('MethodsSection package filtering', () => {
         const input = packageInput();
         // The dropdown opens on a field click too; typing narrows it by prefix.
         fireEvent.click(input);
-        fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
+        // Options arrive asynchronously with the packages fetch (the click opens
+        // the dropdown with a loading row until then); barrier on the first one.
+        fireEvent.click(await screen.findByRole('option', {name: 'alpha.one1'}, {timeout: 3000}));
 
         // The loader refetch runs asynchronously; wait for the filtered table.
         await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull());
@@ -292,7 +323,9 @@ describe('MethodsSection package filtering', () => {
         const input = packageInput();
         // The dropdown opens on a field click too; typing narrows it by prefix.
         fireEvent.click(input);
-        fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
+        // Options arrive asynchronously with the packages fetch (the click opens
+        // the dropdown with a loading row until then); barrier on the first one.
+        fireEvent.click(await screen.findByRole('option', {name: 'alpha.one1'}, {timeout: 3000}));
         // Let the first token's navigation settle before adding the second one.
         await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull());
 
@@ -330,7 +363,9 @@ describe('MethodsSection package filtering', () => {
         const input = packageInput();
         // The dropdown opens on a field click too; typing narrows it by prefix.
         fireEvent.click(input);
-        fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
+        // Options arrive asynchronously with the packages fetch (the click opens
+        // the dropdown with a loading row until then); barrier on the first one.
+        fireEvent.click(await screen.findByRole('option', {name: 'alpha.one1'}, {timeout: 3000}));
 
         // The chip renders immediately; the server-filtered table arrives later.
         expect(screen.getByRole('button', {name: 'Remove package alpha.one'})).not.toBeNull();
@@ -351,7 +386,9 @@ describe('MethodsSection package filtering', () => {
         const input = packageInput();
         // The dropdown opens on a field click too; typing narrows it by prefix.
         fireEvent.click(input);
-        fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
+        // Options arrive asynchronously with the packages fetch (the click opens
+        // the dropdown with a loading row until then); barrier on the first one.
+        fireEvent.click(await screen.findByRole('option', {name: 'alpha.one1'}, {timeout: 3000}));
         await waitFor(() => expect(screen.getAllByRole('button', {name: 'Remove package alpha.one'})).toHaveLength(1));
 
         const typedInput = packageInput();
@@ -370,7 +407,9 @@ describe('MethodsSection package filtering', () => {
         const input = packageInput();
         // The dropdown opens on a field click too; typing narrows it by prefix.
         fireEvent.click(input);
-        fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
+        // Options arrive asynchronously with the packages fetch (the click opens
+        // the dropdown with a loading row until then); barrier on the first one.
+        fireEvent.click(await screen.findByRole('option', {name: 'alpha.one1'}, {timeout: 3000}));
         await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull());
 
         fireEvent.click(screen.getByRole('button', {name: 'Remove package alpha.one'}));
@@ -389,7 +428,9 @@ describe('MethodsSection package filtering', () => {
         const input = packageInput();
         // The dropdown opens on a field click too; typing narrows it by prefix.
         fireEvent.click(input);
-        fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
+        // Options arrive asynchronously with the packages fetch (the click opens
+        // the dropdown with a loading row until then); barrier on the first one.
+        fireEvent.click(await screen.findByRole('option', {name: 'alpha.one1'}, {timeout: 3000}));
         await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull());
 
         fireEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
@@ -409,36 +450,289 @@ describe('MethodsSection package filtering', () => {
         const input = packageInput() as HTMLInputElement;
         // The dropdown opens on a field click too; typing narrows it by prefix.
         fireEvent.click(input);
-        fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
+        // Options arrive asynchronously with the packages fetch (the click opens
+        // the dropdown with a loading row until then); barrier on the first one.
+        fireEvent.click(await screen.findByRole('option', {name: 'alpha.one1'}, {timeout: 3000}));
         await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull());
 
         fireEvent.change(input, {target: {value: 'alphaWorker'}});
         fireEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
 
-        // The one cross removes the search word and the package chips together.
-        expect(input.value).toBe('');
-        expect(screen.queryByRole('button', {name: 'Remove package alpha.one'})).toBeNull();
+        // The one cross removes the search word and the package chips together;
+        // both ride the clear navigation, so wait for it to flush.
+        await waitFor(() => expect(input.value).toBe(''));
+        await waitFor(() => expect(screen.queryByRole('button', {name: 'Remove package alpha.one'})).toBeNull());
         expect(await screen.findByText('betaWorker')).not.toBeNull();
         expect(screen.getByText('gammaWorker')).not.toBeNull();
         expect(lastMethodsRequest()).not.toContain('packageFilter');
         expect(lastMethodsRequest()).not.toContain('search=');
     });
 
-    it('narrows the table with the typed word on the server', async () => {
+    it('keeps typing local until the debounce settles, then refetches only the methods endpoint', async () => {
+        mockPackageServer();
+        renderSection();
+        await screen.findByText('alphaWorker');
+        expect(packageRequestCount()).toBe(1);
+
+        vi.useFakeTimers();
+        try {
+            fireEvent.change(packageInput(), {target: {value: 'alpha'}});
+            // Typing alone must not navigate.
+            expect(lastMethodsRequest()).not.toContain('search=');
+            expect(packageRequestCount()).toBe(1);
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+        } finally {
+            // A failed assertion here must not leak fake timers into the
+            // following tests.
+            vi.useRealTimers();
+        }
+
+        await waitFor(() => expect(lastMethodsRequest()).toContain('search=alpha'), {timeout: 3000});
+        await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull(), {timeout: 3000});
+        expect(screen.getByText('alphaWorker')).not.toBeNull();
+        expect(screen.queryByText('gammaWorker')).toBeNull();
+        // The packages endpoint is independent of the search word.
+        expect(packageRequestCount()).toBe(1);
+        expect(searchCount()).toBe('1 / 3');
+    });
+
+    it('applies the search text immediately on Enter when no package matches', async () => {
         mockPackageServer();
         renderSection();
         await screen.findByText('alphaWorker');
 
         const input = packageInput() as HTMLInputElement;
-        // Typing forwards the word as ?search=; the server filters the rows.
-        fireEvent.change(input, {target: {value: 'alpha'}});
+        fireEvent.change(input, {target: {value: 'alphaWorker'}});
+        fireEvent.keyDown(input, {key: 'Enter'});
 
         expect(await screen.findByText('alphaWorker')).not.toBeNull();
+        await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull(), {timeout: 3000});
+        expect(lastMethodsRequest()).toContain('search=alphaWorker');
+    });
+
+    it('shows the empty state when the applied search matches nothing', async () => {
+        mockPackageServer();
+        renderSection();
+        await screen.findByText('alphaWorker');
+
+        const input = packageInput() as HTMLInputElement;
+        fireEvent.change(input, {target: {value: 'zzz'}});
+        fireEvent.keyDown(input, {key: 'Enter'});
+
+        expect(await screen.findByText('No methods match the current search and filters.', {}, {timeout: 3000}))
+            .not.toBeNull();
+        expect(lastMethodsRequest()).toContain('search=zzz');
+    });
+
+    it('restores the applied search on browser back and forward', async () => {
+        mockPackageServer();
+        const router = renderSection();
+        await screen.findByText('alphaWorker');
+
+        vi.useFakeTimers();
+        try {
+            fireEvent.change(packageInput(), {target: {value: 'gamma'}});
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+
+        await waitFor(() => expect(lastMethodsRequest()).toContain('search=gamma'), {timeout: 3000});
+        await waitFor(() => expect(screen.queryByText('alphaWorker')).toBeNull(), {timeout: 3000});
+
+        // Back drops the applied word from the URL and the field together.
+        act(() => {
+            router.navigate(-1);
+        });
+        expect(await screen.findByText('alphaWorker')).not.toBeNull();
+        expect((packageInput() as HTMLInputElement).value).toBe('');
+
+        // Forward reapplies it from the URL.
+        act(() => {
+            router.navigate(1);
+        });
+        await waitFor(() => expect((packageInput() as HTMLInputElement).value).toBe('gamma'), {timeout: 3000});
+        expect(lastMethodsRequest()).toContain('search=gamma');
+        await waitFor(() => expect(screen.queryByText('alphaWorker')).toBeNull(), {timeout: 3000});
+        expect(screen.getByText('gammaWorker')).not.toBeNull();
+    });
+
+    it('clears the draft and cancels the pending search when a package is selected', async () => {
+        mockPackageServer();
+        renderSection();
+        await screen.findByText('alphaWorker');
+
+        const input = packageInput() as HTMLInputElement;
+        fireEvent.click(input);
+        await screen.findByRole('option', {name: 'alpha.one1'}, {timeout: 3000}); // packages ready, dropdown open
+
+        vi.useFakeTimers();
+        try {
+            fireEvent.change(input, {target: {value: 'alpha'}});
+            fireEvent.click(screen.getByRole('option', {name: 'alpha.one1'}));
+            expect(input.value).toBe('');
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+
+        await waitFor(() => expect(lastMethodsRequest()).toContain('packageFilter=alpha.one'), {timeout: 3000});
+        // The typed word was a package search, not a table search.
+        expect(lastMethodsRequest()).not.toContain('search=');
+        expect(screen.getByText('alphaWorker')).not.toBeNull();
+    });
+
+    it('removes the last token with Backspace on an empty field', async () => {
+        mockPackageServer();
+        renderSection();
+        await screen.findByText('alphaWorker');
+
+        const input = packageInput() as HTMLInputElement;
+        fireEvent.click(input);
+        // Options arrive asynchronously with the packages fetch (the click opens
+        // the dropdown with a loading row until then); barrier on the first one.
+        fireEvent.click(await screen.findByRole('option', {name: 'alpha.one1'}, {timeout: 3000}));
+        await waitFor(() => expect(lastMethodsRequest()).toContain('packageFilter=alpha.one'));
+
+        fireEvent.change(input, {target: {value: 'beta'}});
+        fireEvent.keyDown(input, {key: 'Enter'});
+        await waitFor(() => expect(lastMethodsRequest()).toContain('packageFilter=alpha.one,beta'));
+
+        fireEvent.keyDown(input, {key: 'Backspace'});
+        // 'packageFilter=alpha.one' is a substring of the two-token request, so
+        // wait on the request losing 'beta' before asserting the final URL.
+        await waitFor(() => expect(lastMethodsRequest()).not.toContain('beta'), {timeout: 3000});
+        expect(lastMethodsRequest()).toContain('packageFilter=alpha.one');
+        expect(screen.queryByRole('button', {name: 'Remove package beta'})).toBeNull();
+        expect(screen.getByRole('button', {name: 'Remove package alpha.one'})).not.toBeNull();
+    });
+
+    it('fetches the package options once while filters keep changing', async () => {
+        mockPackageServer();
+        renderSection();
+        await screen.findByText('alphaWorker');
+        expect(packageRequestCount()).toBe(1);
+
+        const input = packageInput();
+        fireEvent.click(input);
+        // Options arrive asynchronously with the packages fetch (the click opens
+        // the dropdown with a loading row until then); barrier on the first one.
+        fireEvent.click(await screen.findByRole('option', {name: 'alpha.one1'}, {timeout: 3000}));
+        await waitFor(() => expect(lastMethodsRequest()).toContain('packageFilter=alpha.one'), {timeout: 3000});
+        expect(packageRequestCount()).toBe(1);
+
+        fireEvent.click(screen.getByRole('button', {name: 'Remove package alpha.one'}));
+        await waitFor(() => expect(lastMethodsRequest()).not.toContain('packageFilter'), {timeout: 3000});
+        expect(packageRequestCount()).toBe(1);
+    });
+
+    it('does not refetch package options when the methods route revalidates', async () => {
+        mockPackageServer();
+        const router = renderSection();
+        await screen.findByText('alphaWorker');
+        expect(packageRequestCount()).toBe(1);
+        const methodsBefore = methodsRequestCount();
+
+        await act(async () => {
+            await router.revalidate();
+        });
+
+        await waitFor(() => expect(methodsRequestCount()).toBeGreaterThan(methodsBefore));
+        expect(packageRequestCount()).toBe(1);
+    });
+
+    it('retries the package options after a package-endpoint failure', async () => {
+        let packageRequests = 0;
+        fetchMock.mockImplementation((input: RequestInfo | URL) => {
+            if (String(input).includes('/methods/packages')) {
+                packageRequests += 1;
+                return Promise.resolve(packageRequests === 1
+                    ? jsonResponse({code: 'STORAGE_ERROR', message: 'store down'}, 500)
+                    : jsonResponse({alpha: 1}));
+            }
+            return Promise.resolve(jsonResponse(populatedReport));
+        });
+        renderSection();
+
+        const alert = await screen.findByRole('alert');
+        fireEvent.click(within(alert).getByRole('button', {name: 'Retry'}));
+
+        fireEvent.click(await screen.findByRole('combobox', {name: 'Search and filter by package'}));
+        expect(await screen.findByRole('option', {name: 'alpha1'})).not.toBeNull();
+        expect(packageRequests).toBe(2);
+    });
+
+    it('refetches package options when the workspace and session change', async () => {
+        mockPackageServer();
+        const router = renderSection();
+        await screen.findByText('alphaWorker');
+        expect(packageRequestCount()).toBe(1);
+
+        await act(async () => {
+            await router.navigate('/workspaces/ws-2/sessions/sess-2/methods');
+        });
+
+        await waitFor(() => expect(requestedUrls().some(url =>
+            url.includes('/workspaces/ws-2/sessions/sess-2/methods/packages'))).toBe(true));
+        expect(packageRequestCount()).toBe(2);
+    });
+
+    it('cancels a pending search debounce when a package chip is removed', async () => {
+        mockPackageServer();
+        renderSection();
+        await screen.findByText('alphaWorker');
+
+        const input = packageInput() as HTMLInputElement;
+        fireEvent.click(input);
+        fireEvent.click(await screen.findByRole('option', {name: 'alpha.one1'}, {timeout: 3000}));
         await waitFor(() => expect(screen.queryByText('betaWorker')).toBeNull());
-        expect(screen.queryByText('gammaWorker')).toBeNull();
-        expect(lastMethodsRequest()).toContain('search=alpha');
-        // The counter compares the word against the pool the chips selected.
-        expect(searchCount()).toBe('1 / 3');
+
+        vi.useFakeTimers();
+        try {
+            fireEvent.change(input, {target: {value: 'gamma'}});
+            fireEvent.click(screen.getByRole('button', {name: 'Remove package alpha.one'}));
+            expect(input.value).toBe('');
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+
+        await waitFor(() => expect(lastMethodsRequest()).not.toContain('packageFilter'), {timeout: 3000});
+        expect(lastMethodsRequest()).not.toContain('search=');
+        expect(input.value).toBe('');
+        expect(await screen.findByText('betaWorker')).not.toBeNull();
+    });
+
+    it('caps the package suggestions when the session exposes many packages', async () => {
+        fetchMock.mockImplementation((input: RequestInfo | URL) => {
+            if (String(input).includes('/methods/packages')) {
+                const counts: Record<string, number> = {};
+                for (let index = 0; index < 60; index += 1) {
+                    counts[`pkg.${String(index).padStart(3, '0')}.app`] = index + 1;
+                }
+                return Promise.resolve(jsonResponse(counts));
+            }
+            return Promise.resolve(jsonResponse(packageReport));
+        });
+        renderSection();
+        await screen.findByText('alphaWorker');
+
+        fireEvent.click(packageInput());
+
+        // The options arrive with the packages fetch; the cap holds once they do.
+        const options = await screen.findAllByRole('option', {}, {timeout: 3000});
+        expect(options).toHaveLength(50);
+        expect(screen.getByText('60 matching')).not.toBeNull();
+        expect(screen.getByText('Showing the first 50 of 60 matching packages. Keep typing to narrow the list.'))
+            .not.toBeNull();
     });
 
     it('counts the table rows, not the emitted-only compiledMemberCount', async () => {

@@ -1,4 +1,4 @@
-import {cleanup, fireEvent, render, screen} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {MethodsFilterInput} from '@/features/workbench/methods/components/MethodsFilterInput.tsx';
 import type {PackageOption} from '@/lib/api/types.ts';
@@ -11,46 +11,44 @@ const PACKAGES: PackageOption[] = [
 ];
 
 type RenderProps = {
-    query?: string;
+    appliedQuery?: string;
     selected?: string[];
     packages?: PackageOption[];
+    packagesLoading?: boolean;
     countVisible?: number;
     onSelect?: (token: string) => void;
     onRemove?: (token: string) => void;
     onClear?: () => void;
 };
 
-/**
- * The query is controlled by the parent (it drives the table search), so the
- * harness keeps it in a variable and rerenders on every change — the same flow
- * MethodsSection runs with useMethodsQuery.
- */
 function renderInput({
-                         query = '',
+                         appliedQuery = '',
                          selected = [],
                          packages = PACKAGES,
+                         packagesLoading = false,
                          countVisible = 4,
                          onSelect,
                          onRemove,
                          onClear,
                      }: RenderProps = {}) {
     const handles = {
-        handleQueryChange: vi.fn(),
+        handleApplyQuery: vi.fn(),
         handleSelect: onSelect ?? vi.fn(),
         handleRemove: onRemove ?? vi.fn(),
         handleClear: onClear ?? vi.fn(),
     };
-    let currentQuery = query;
+    let currentQuery = appliedQuery;
 
     function Harness() {
         return (
             <MethodsFilterInput
-                query={currentQuery}
-                onQueryChange={value => {
+                appliedQuery={currentQuery}
+                onApplyQuery={value => {
                     currentQuery = value;
-                    handles.handleQueryChange(value);
+                    handles.handleApplyQuery(value);
                 }}
                 packages={packages}
+                packagesLoading={packagesLoading}
                 selected={selected}
                 onSelect={handles.handleSelect}
                 onRemove={handles.handleRemove}
@@ -62,7 +60,15 @@ function renderInput({
     }
 
     const view = render(<Harness/>);
-    return {...handles, rerender: () => view.rerender(<Harness/>)};
+    return {
+        ...handles,
+        rerender: () => view.rerender(<Harness/>),
+        // Simulates an external applied-query change (back/forward, clear-all).
+        setAppliedQuery: (value: string) => {
+            currentQuery = value;
+            view.rerender(<Harness/>);
+        },
+    };
 }
 
 function filterInput() {
@@ -77,8 +83,16 @@ function typeIntoInput(value: string, rerender: () => void) {
     return input;
 }
 
+function manyPackages(count: number): PackageOption[] {
+    return Array.from({length: count}, (_, index) => ({
+        name: `pkg.${String(index).padStart(3, '0')}.app`,
+        count: index + 1,
+    }));
+}
+
 afterEach(() => {
     cleanup();
+    vi.useRealTimers();
 });
 
 describe('MethodsFilterInput', () => {
@@ -96,7 +110,7 @@ describe('MethodsFilterInput', () => {
     });
 
     it('exposes the combobox, chip remove and clear actions with accessible names', () => {
-        const {rerender} = renderInput({selected: ['com.observe']});
+        renderInput({selected: ['com.observe']});
 
         const input = filterInput();
         expect(input.getAttribute('aria-label')).toBe('Search and filter by package');
@@ -105,12 +119,25 @@ describe('MethodsFilterInput', () => {
         expect(input.getAttribute('aria-expanded')).toBe('false');
         expect(input.getAttribute('aria-activedescendant')).toBeNull();
 
-        typeIntoInput('com.obs', rerender);
+        typeIntoInput('com.obs', () => {
+        });
         fireEvent.keyDown(filterInput(), {key: 'ArrowDown'});
         const openInput = filterInput();
         expect(openInput.getAttribute('aria-expanded')).toBe('true');
         expect(openInput.getAttribute('aria-controls')).toBe(screen.getByRole('listbox').id);
         expect(openInput.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[0].id);
+    });
+
+    it('marks the highlighted option with aria-selected', () => {
+        renderInput();
+
+        fireEvent.click(filterInput());
+        expect(screen.getAllByRole('option')[0].getAttribute('aria-selected')).toBe('false');
+
+        fireEvent.keyDown(filterInput(), {key: 'ArrowDown'});
+        const options = screen.getAllByRole('option');
+        expect(options[0].getAttribute('aria-selected')).toBe('true');
+        expect(options[1].getAttribute('aria-selected')).toBe('false');
     });
 
     it('renders the chosen packages at the start of the field, before the search word', () => {
@@ -127,7 +154,7 @@ describe('MethodsFilterInput', () => {
     });
 
     it('shows the clear action for a word alone or chips alone', () => {
-        renderInput({query: 'alpha'});
+        renderInput({appliedQuery: 'alpha'});
         expect(screen.getByRole('button', {name: 'Clear filters'})).not.toBeNull();
 
         cleanup();
@@ -136,12 +163,12 @@ describe('MethodsFilterInput', () => {
     });
 
     it('empties the word and the chips with one clear action', () => {
-        const {handleQueryChange, handleClear} = renderInput({query: 'alpha', selected: ['com.observe']});
+        const {handleApplyQuery, handleClear} = renderInput({appliedQuery: 'alpha', selected: ['com.observe']});
 
         // The clear intent goes to the parent alone; it rewrites both URL params.
         fireEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
         expect(handleClear).toHaveBeenCalledTimes(1);
-        expect(handleQueryChange).not.toHaveBeenCalled();
+        expect(handleApplyQuery).not.toHaveBeenCalled();
     });
 
     it('shows the filtered-of-total count in the field', () => {
@@ -152,11 +179,227 @@ describe('MethodsFilterInput', () => {
         const addons = group.querySelectorAll('[data-slot=input-group-addon]');
         expect(addons[addons.length - 1]?.textContent).toBe('1 / 4');
     });
+});
 
+describe('MethodsFilterInput draft vs applied query', () => {
+    it('keeps typing local: the draft updates immediately and nothing is applied', () => {
+        const {handleApplyQuery} = renderInput();
+
+        const input = filterInput();
+        input.focus();
+        fireEvent.change(input, {target: {value: 'com.obs'}});
+
+        expect(input.value).toBe('com.obs');
+        expect(handleApplyQuery).not.toHaveBeenCalled();
+    });
+
+    it('applies the draft as the search query once typing settles', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery} = renderInput();
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: 'com.obs'}});
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+
+            expect(handleApplyQuery).toHaveBeenCalledWith('com.obs');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('resets the debounce on every keystroke instead of applying each character', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery} = renderInput();
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: 'com'}});
+            act(() => {
+                vi.advanceTimersByTime(200);
+            });
+            fireEvent.change(input, {target: {value: 'com.obs'}});
+            act(() => {
+                vi.advanceTimersByTime(200);
+            });
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+
+            act(() => {
+                vi.advanceTimersByTime(100);
+            });
+            expect(handleApplyQuery).toHaveBeenCalledTimes(1);
+            expect(handleApplyQuery).toHaveBeenLastCalledWith('com.obs');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('does not re-apply when the draft already matches the applied query', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery, rerender} = renderInput();
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: 'com.obs'}});
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+            expect(handleApplyQuery).toHaveBeenCalledTimes(1);
+
+            rerender(); // the parent applied 'com.obs' into the URL
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+            expect(handleApplyQuery).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('follows the applied query when it changes outside the field, dropping the pending draft', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery, setAppliedQuery} = renderInput();
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: 'com.obs'}});
+            // A back navigation restores an older applied query mid-debounce.
+            setAppliedQuery('java.util');
+
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+            expect(filterInput().value).toBe('java.util');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('clears the draft and cancels the pending application when a package is selected', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery, handleSelect} = renderInput();
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: 'com.obs'}});
+            fireEvent.click(screen.getByRole('option', {name: 'com.observe3'}));
+
+            expect(handleSelect).toHaveBeenCalledWith('com.observe');
+            expect(filterInput().value).toBe('');
+            expect(screen.queryByRole('listbox')).toBeNull();
+
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('cancels the pending application and keeps the applied query when a package chip is removed', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery, handleRemove} = renderInput({
+                appliedQuery: 'java.util',
+                selected: ['com.observe'],
+            });
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: 'com.obs'}});
+            fireEvent.click(screen.getByRole('button', {name: 'Remove package com.observe'}));
+
+            expect(handleRemove).toHaveBeenCalledWith('com.observe');
+            expect(filterInput().value).toBe('java.util');
+
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('cancels the pending application when the last package is removed with Backspace', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery, handleRemove} = renderInput({
+                appliedQuery: 'java.util',
+                selected: ['com.observe'],
+            });
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: ''}});
+            fireEvent.keyDown(input, {key: 'Backspace'});
+
+            expect(handleRemove).toHaveBeenCalledWith('com.observe');
+            expect(filterInput().value).toBe('java.util');
+
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('never applies a whitespace-only draft as the search query', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery, handleSelect} = renderInput();
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: '   '}});
+            fireEvent.keyDown(input, {key: 'Enter'});
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+
+            expect(handleSelect).not.toHaveBeenCalled();
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('applies an emptied draft to clear an existing applied query', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery} = renderInput({appliedQuery: 'com.obs'});
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: ''}});
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+
+            expect(handleApplyQuery).toHaveBeenCalledWith('');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
+describe('MethodsFilterInput suggestions', () => {
     it('opens the dropdown while typing and filters it by the typed word', () => {
-        const {rerender} = renderInput();
+        renderInput();
 
-        typeIntoInput('com.obs', rerender);
+        typeIntoInput('com.obs', () => {
+        });
         expect(screen.getByRole('listbox')).not.toBeNull();
         // Option text is "<name><count>"; the word narrows the list by prefix.
         expect(screen.getAllByRole('option').map(option => option.textContent))
@@ -164,20 +407,31 @@ describe('MethodsFilterInput', () => {
         expect(screen.queryByText('java.util.concurrent')).toBeNull();
     });
 
+    it('matches suggestions case-insensitively by prefix', () => {
+        renderInput();
+
+        typeIntoInput('COM.OBS', () => {
+        });
+        expect(screen.getAllByRole('option').map(option => option.textContent))
+            .toEqual(['com.observe3', 'com.observe.demo2', 'com.observer1']);
+    });
+
     it('never suggests an already-selected package', () => {
-        const {rerender} = renderInput({selected: ['com.observe']});
-        typeIntoInput('com', rerender);
+        renderInput({selected: ['com.observe']});
+        typeIntoInput('com', () => {
+        });
         // The selected com.observe (count 3) must be absent.
         expect(screen.getAllByRole('option').map(option => option.textContent))
             .toEqual(['com.observe.demo2', 'com.observer1']);
     });
 
     it('keeps the dropdown closed while typing a word that matches no package', () => {
-        const {rerender} = renderInput();
+        renderInput();
 
-        typeIntoInput('alphaWorker', rerender);
+        typeIntoInput('alphaWorker', () => {
+        });
         expect(screen.queryByRole('listbox')).toBeNull();
-        // The word stays in the field as the search text.
+        // The word stays in the field as the draft search text.
         expect(filterInput().value).toBe('alphaWorker');
     });
 
@@ -195,10 +449,46 @@ describe('MethodsFilterInput', () => {
         expect(screen.queryByRole('listbox')).toBeNull();
     });
 
-    it('selects the highlighted suggestion with Arrow keys and Enter', () => {
-        const {handleSelect, handleQueryChange, rerender} = renderInput();
+    it('opens a loading dropdown when the field is clicked before the packages arrive', () => {
+        renderInput({packages: [], packagesLoading: true});
 
-        const input = typeIntoInput('com.observe', rerender);
+        fireEvent.click(filterInput());
+
+        expect(screen.getByRole('listbox')).not.toBeNull();
+        expect(screen.getByText('Loading packages…')).not.toBeNull();
+        expect(screen.queryByRole('option')).toBeNull();
+    });
+
+    it('caps the rendered suggestions and states how many more match', () => {
+        renderInput({packages: manyPackages(60)});
+
+        fireEvent.click(filterInput());
+
+        expect(screen.getAllByRole('option')).toHaveLength(50);
+        expect(screen.getByText('60 matching')).not.toBeNull();
+        expect(screen.getByText('Showing the first 50 of 60 matching packages. Keep typing to narrow the list.'))
+            .not.toBeNull();
+    });
+
+    it('keeps keyboard navigation and matching working beyond the rendered cap', () => {
+        renderInput({packages: manyPackages(60)});
+
+        fireEvent.click(filterInput());
+        fireEvent.keyDown(filterInput(), {key: 'ArrowDown'});
+        // Only the visible slice participates: ArrowUp wraps to its last entry.
+        fireEvent.keyDown(filterInput(), {key: 'ArrowUp'});
+        const options = screen.getAllByRole('option');
+        expect(options).toHaveLength(50);
+        expect(filterInput().getAttribute('aria-activedescendant')).toBe(options[options.length - 1].id);
+    });
+});
+
+describe('MethodsFilterInput keyboard selection', () => {
+    it('selects the highlighted suggestion with Arrow keys and Enter', () => {
+        const {handleSelect, handleApplyQuery} = renderInput();
+
+        const input = typeIntoInput('com.observe', () => {
+        });
         fireEvent.keyDown(input, {key: 'ArrowDown'});
         fireEvent.keyDown(input, {key: 'ArrowDown'});
         expect(input.getAttribute('aria-activedescendant')).toBe(
@@ -206,64 +496,85 @@ describe('MethodsFilterInput', () => {
         );
         fireEvent.keyDown(input, {key: 'Enter'});
 
-        // Consuming the word is the parent's job: the field only reports the choice
-        // (the one onQueryChange call is the typing echo).
+        // Typing stays local; selecting a token reports the choice alone.
         expect(handleSelect).toHaveBeenCalledWith('com.observe.demo');
-        expect(handleQueryChange).toHaveBeenCalledTimes(1);
+        expect(handleApplyQuery).not.toHaveBeenCalled();
+        expect(filterInput().value).toBe('');
         expect(screen.queryByRole('listbox')).toBeNull();
     });
 
     it('selects an exact package match on Enter without a highlighted suggestion', () => {
-        const {handleSelect, handleQueryChange, rerender} = renderInput();
+        const {handleSelect, handleApplyQuery} = renderInput();
 
-        const input = typeIntoInput('com.observe', rerender);
-        fireEvent.keyDown(input, {key: 'Enter'});
+        typeIntoInput('com.observe', () => {
+        });
+        fireEvent.keyDown(filterInput(), {key: 'Enter'});
 
         expect(handleSelect).toHaveBeenCalledWith('com.observe');
-        expect(handleQueryChange).toHaveBeenCalledTimes(1);
+        expect(handleApplyQuery).not.toHaveBeenCalled();
+        expect(filterInput().value).toBe('');
         expect(screen.queryByRole('listbox')).toBeNull();
     });
 
-    it('leaves a word that matches no package as the search text on Enter', () => {
-        const {handleSelect, rerender} = renderInput();
+    it('selects the first matching suggestion on Enter without a highlighted suggestion', () => {
+        const {handleSelect, handleApplyQuery} = renderInput();
 
-        const input = typeIntoInput('no.such', rerender);
-        fireEvent.keyDown(input, {key: 'Enter'});
+        typeIntoInput('com.obs', () => {
+        });
+        fireEvent.keyDown(filterInput(), {key: 'Enter'});
+
+        expect(handleSelect).toHaveBeenCalledWith('com.observe');
+        expect(handleApplyQuery).not.toHaveBeenCalled();
+        expect(filterInput().value).toBe('');
+    });
+
+    it('applies the word as the search query on Enter when no package matches', () => {
+        const {handleSelect, handleApplyQuery} = renderInput();
+
+        typeIntoInput('no.such', () => {
+        });
+        fireEvent.keyDown(filterInput(), {key: 'Enter'});
 
         expect(handleSelect).not.toHaveBeenCalled();
+        expect(handleApplyQuery).toHaveBeenCalledWith('no.such');
+        expect(filterInput().value).toBe('no.such');
+    });
+
+    it('does nothing on Enter for a package that is already selected', () => {
+        const {handleSelect, handleApplyQuery} = renderInput({selected: ['com.observe']});
+
+        typeIntoInput('com.observe', () => {
+        });
+        fireEvent.keyDown(filterInput(), {key: 'Enter'});
+
+        expect(handleSelect).not.toHaveBeenCalled();
+        expect(handleApplyQuery).not.toHaveBeenCalled();
+        expect(filterInput().value).toBe('com.observe');
         expect(screen.queryByRole('listbox')).toBeNull();
-        expect(input.value).toBe('no.such');
     });
 
-    it('leaves a partial prefix as the search text on Enter', () => {
-        const {handleSelect, rerender} = renderInput();
+    it('ignores empty input on Enter', () => {
+        const {handleSelect, handleApplyQuery} = renderInput();
 
-        const input = typeIntoInput('com.obs', rerender);
+        const input = filterInput();
+        input.focus();
         fireEvent.keyDown(input, {key: 'Enter'});
 
         expect(handleSelect).not.toHaveBeenCalled();
-        expect(input.value).toBe('com.obs');
+        expect(handleApplyQuery).not.toHaveBeenCalled();
     });
 
-    it('ignores empty and whitespace-only input on Enter', () => {
-        const {handleSelect, rerender} = renderInput();
-
-        const input = typeIntoInput('   ', rerender);
-        fireEvent.keyDown(input, {key: 'Enter'});
-
-        expect(handleSelect).not.toHaveBeenCalled();
-        expect(input).not.toBeNull();
-    });
-
-    it('closes the listbox on Escape', () => {
+    it('closes the listbox on Escape and keeps the draft', () => {
         renderInput();
 
-        fireEvent.click(filterInput());
+        typeIntoInput('com.obs', () => {
+        });
         expect(screen.getByRole('listbox')).not.toBeNull();
 
         fireEvent.keyDown(filterInput(), {key: 'Escape'});
 
         expect(screen.queryByRole('listbox')).toBeNull();
+        expect(filterInput().value).toBe('com.obs');
     });
 
     it('closes the listbox when a click lands outside the component', () => {
@@ -279,7 +590,7 @@ describe('MethodsFilterInput', () => {
     });
 
     it('selects a suggestion with a click and closes the listbox', () => {
-        const {handleSelect, handleQueryChange} = renderInput();
+        const {handleSelect, handleApplyQuery} = renderInput();
 
         fireEvent.click(filterInput());
         // Accessible option names are "<name><count>"; select the com.observe (count 3) suggestion.
@@ -288,9 +599,9 @@ describe('MethodsFilterInput', () => {
         option.focus();
         fireEvent.click(option);
 
-        // The parent consumes the word; the field only reports the choice.
+        // Selecting a token reports the choice; the applied query is untouched.
         expect(handleSelect).toHaveBeenCalledWith('com.observe');
-        expect(handleQueryChange).not.toHaveBeenCalled();
+        expect(handleApplyQuery).not.toHaveBeenCalled();
         expect(screen.queryByRole('listbox')).toBeNull();
     });
 
@@ -327,9 +638,10 @@ describe('MethodsFilterInput', () => {
     });
 
     it('keeps the chips while a search word is typed (Backspace edits the word)', () => {
-        const {handleRemove, rerender} = renderInput({selected: ['com.observe']});
+        const {handleRemove} = renderInput({selected: ['com.observe']});
 
-        const input = typeIntoInput('ali', rerender);
+        const input = typeIntoInput('ali', () => {
+        });
         fireEvent.keyDown(input, {key: 'Backspace'});
 
         expect(handleRemove).not.toHaveBeenCalled();
