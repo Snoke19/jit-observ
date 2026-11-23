@@ -1,5 +1,5 @@
 import type {KeyboardEvent, ReactNode} from 'react';
-import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {Search, X} from 'lucide-react';
 import {cn} from 'cn';
 import {Badge} from '@/components/ui/badge.tsx';
@@ -30,8 +30,7 @@ function matchesQuery(option: PackageOption, needle: string, selected: readonly 
 }
 
 function isApplicable(value: string, appliedQuery: string): boolean {
-    if (value === appliedQuery) return false;
-    return !(value.trim() === '' && appliedQuery.trim() === '');
+    return value.trim() !== appliedQuery.trim();
 }
 
 function Kbd({children}: { children: ReactNode }) {
@@ -54,6 +53,7 @@ export function MethodsFilterInput({
     const containerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const appliedQueryRef = useRef(appliedQuery);
     const listBoxId = useId();
 
     const [draft, setDraft] = useState(appliedQuery);
@@ -73,8 +73,9 @@ export function MethodsFilterInput({
         }
     }, []);
 
-    // Clean up pending debounce timers when appliedQuery changes or on unmount
-    useEffect(() => {
+    // Synchronously track appliedQuery and cancel pending debounce timers before paint/macrotasks
+    useLayoutEffect(() => {
+        appliedQueryRef.current = appliedQuery;
         cancelTimer();
         return cancelTimer;
     }, [appliedQuery, cancelTimer]);
@@ -145,10 +146,21 @@ export function MethodsFilterInput({
 
         cancelTimer();
         if (isApplicable(value, appliedQuery)) {
-            timerRef.current = setTimeout(() => {
+            const baseQuery = appliedQuery;
+            const timerId = setTimeout(() => {
+                if (timerRef.current !== timerId) {
+                    return;
+                }
                 timerRef.current = null;
+                if (baseQuery !== appliedQueryRef.current) {
+                    return;
+                }
+                if (!isApplicable(value, appliedQueryRef.current)) {
+                    return;
+                }
                 onApplyQuery(value);
             }, SEARCH_APPLY_DEBOUNCE_MS);
+            timerRef.current = timerId;
         }
     }, [packages, selected, cancelTimer, appliedQuery, onApplyQuery]);
 

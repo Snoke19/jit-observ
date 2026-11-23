@@ -441,6 +441,145 @@ describe('MethodsFilterInput draft vs applied query', () => {
             vi.useRealTimers();
         }
     });
+
+    it('prevents a stale timer from overwriting a newer query after browser navigation', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery, setAppliedQuery} = renderInput({appliedQuery: 'page1'});
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: 'pending query'}});
+
+            act(() => {
+                vi.advanceTimersByTime(200);
+            });
+
+            // Browser navigation updates appliedQuery to 'page2'
+            setAppliedQuery('page2');
+
+            // Advance time past the original 300ms debounce
+            act(() => {
+                vi.advanceTimersByTime(200);
+            });
+
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+            expect(filterInput().value).toBe('page2');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('ensures clearing filters cannot be undone by a pending debounce', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery, handleClear} = renderInput({appliedQuery: 'com.obs'});
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: 'com.observe.extra'}});
+
+            act(() => {
+                vi.advanceTimersByTime(150);
+            });
+
+            fireEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
+            expect(handleClear).toHaveBeenCalledTimes(1);
+            expect(filterInput().value).toBe('');
+
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+            expect(filterInput().value).toBe('');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('ensures selecting a package cannot be undone by a pending debounce', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery, handleSelect} = renderInput();
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: 'com.obs'}});
+
+            act(() => {
+                vi.advanceTimersByTime(150);
+            });
+
+            fireEvent.click(screen.getByRole('option', {name: 'com.observe3'}));
+            expect(handleSelect).toHaveBeenCalledWith('com.observe');
+            expect(filterInput().value).toBe('');
+
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+            expect(filterInput().value).toBe('');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('does not trigger redundant filtering for whitespace-only changes', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery} = renderInput({appliedQuery: 'observe'});
+
+            const input = filterInput();
+            input.focus();
+
+            // "observe" -> "observe "
+            fireEvent.change(input, {target: {value: 'observe '}});
+            expect(input.value).toBe('observe ');
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+
+            // "observe " -> "  observe   "
+            fireEvent.change(input, {target: {value: '  observe   '}});
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('triggers filtering after 300ms for meaningful query changes', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery} = renderInput({appliedQuery: 'observe'});
+
+            const input = filterInput();
+            input.focus();
+
+            // "observe" -> "observability"
+            fireEvent.change(input, {target: {value: 'observability'}});
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+            expect(handleApplyQuery).toHaveBeenCalledTimes(1);
+            expect(handleApplyQuery).toHaveBeenCalledWith('observability');
+
+            // "observability" -> "" (clear search)
+            fireEvent.change(input, {target: {value: ''}});
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+            expect(handleApplyQuery).toHaveBeenCalledTimes(2);
+            expect(handleApplyQuery).toHaveBeenLastCalledWith('');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });
 
 describe('MethodsFilterInput suggestions', () => {
