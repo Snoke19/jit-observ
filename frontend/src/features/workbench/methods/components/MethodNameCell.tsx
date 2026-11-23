@@ -4,6 +4,7 @@ import {Badge} from "@/components/ui/badge.tsx";
 import type {CompilationKind} from "@/lib/api/types/compilationKind.ts";
 import type {Compiler} from "@/lib/api/types/compiler.ts";
 import {kindBadge} from "@/lib/compiler-colors.ts";
+import {methodSignatureClass} from "@/lib/method-signature-colors.ts";
 
 type MethodNameCellProps = {
     returnTypeName: string;
@@ -39,17 +40,17 @@ export function MethodNameCell({
         <TableCell className="max-w-md px-3 py-2.5">
             <div className="flex min-w-0 items-baseline gap-2">
                 <span className="min-w-0 wrap-anywhere whitespace-normal font-mono text-xs leading-snug">
-                    <span className="text-sig-type">{returnTypeName}</span>
+                    <span className={methodSignatureClass('type')}>{returnTypeName}</span>
                     {' '}
-                    <span className="font-semibold text-sig-method">{methodName}</span>
-                    <span className="text-muted-foreground">{'('}</span>
+                    <span className={methodSignatureClass('method')}>{methodName}</span>
+                    <span className={methodSignatureClass('punctuation')}>{'('}</span>
                     {paramTypeNames.map((paramType, index) => (
                         <Fragment key={`${index}-${paramType}`}>
-                            {index > 0 && <span className="text-muted-foreground">{', '}</span>}
-                            <span className="text-sig-type">{paramType}</span>
+                            {index > 0 && <span className={methodSignatureClass('punctuation')}>{', '}</span>}
+                            <span className={methodSignatureClass('type')}>{paramType}</span>
                         </Fragment>
                     ))}
-                    <span className="text-muted-foreground">{')'}</span>
+                    <span className={methodSignatureClass('punctuation')}>{')'}</span>
                 </span>
                 {kindPill !== null && (
                     <Badge variant="ghost"
@@ -61,16 +62,16 @@ export function MethodNameCell({
             </div>
 
             {signature && (
-                <p className="mt-1 wrap-anywhere whitespace-normal font-mono text-xs leading-snug text-muted-foreground"
+                <p className="mt-1 wrap-anywhere whitespace-normal font-mono text-xs leading-snug"
                    title={sigTitle}>
-                    <span>└─ </span>
+                    <span className={methodSignatureClass('punctuation')}>└─ </span>
                     {classParts ? (
                         <>
-                            <span>{classParts.packageName}</span>
-                            <span className="font-medium text-sig-class">{classParts.simpleName}</span>
+                            <span className={methodSignatureClass('package')}>{classParts.packageName}</span>
+                            <span className={methodSignatureClass('class')}>{classParts.simpleName}</span>
                         </>
                     ) : (
-                        signature
+                        <span className={methodSignatureClass('package')}>{signature}</span>
                     )}
                 </p>
             )}

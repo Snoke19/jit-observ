@@ -149,6 +149,9 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   tonal ladder) mapped centrally in `src/lib/compiler-colors.ts` — never reuse success/warning/destructive/info/chart
   hues for classification, and never hand-roll classification classes in components. Level (tier) classification follows
   the same pattern: `--level-*` tokens in `src/index.css` mapped centrally in `src/lib/level-colors.ts`.
+  Method-signature
+  styling (code syntax, neutral) is centralized too: `--sig-*` tokens in `src/index.css` mapped in
+  `src/lib/method-signature-colors.ts`.
   `DESIGN.md` (Obsidian Telemetry) and `references/` are superseded history, not the current spec.
 - Icons are explicit Lucide React components. Inside `Button`, pass them as children with
   `data-icon="inline-start"`/`"inline-end"`; icon-only buttons need an `aria-label` (a `title` may mirror it

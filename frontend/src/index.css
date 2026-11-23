@@ -26,15 +26,21 @@
     --warning: oklch(0.476 0.114 75);
     --warning-foreground: oklch(0.985 0.002 255);
     /*
-     * Method-signature colors. The method name is neutral foreground-adjacent
-     * (its prominence comes from weight and contrast, not a saturated hue);
-     * types share one restrained teal; the declaring class a restrained
-     * violet. Verified >= 4.5:1 on card/zebra/hover/band/background in both
-     * themes by the same contrast test as the classification colors.
+     * Method-signature colors. A signature is code syntax, not a
+     * classification, so the palette is predominantly neutral and derives
+     * from the foreground/muted-foreground design language: the method name
+     * is the primary ink (emphasis comes from weight and contrast), types
+     * and the declaring class are secondary neutral (separated by weight),
+     * and package/punctuation stay muted. No saturated hues — signatures
+     * must not compete with the compiler/level classification chips in the
+     * same row. Verified >= 4.5:1 on card/zebra/hover/band/background in
+     * both themes by src/test/lib/method-signature-colors.test.ts.
      */
     --sig-method: oklch(0.30 0.025 255);
-    --sig-type: oklch(0.50 0.10 185);
-    --sig-class: oklch(0.52 0.11 300);
+    --sig-type: oklch(0.40 0.02 255);
+    --sig-class: oklch(0.40 0.02 255);
+    --sig-package: var(--muted-foreground);
+    --sig-punctuation: var(--muted-foreground);
     --border: oklch(0.89 0.006 255);
     --input: oklch(0.88 0.006 255);
     --ring: oklch(0.62 0.02 255);
@@ -166,8 +172,10 @@
     --warning: oklch(0.852 0.16 85);
     --warning-foreground: oklch(0.24 0.05 75);
     --sig-method: oklch(0.92 0.015 255);
-    --sig-type: oklch(0.74 0.10 185);
-    --sig-class: oklch(0.76 0.11 300);
+    --sig-type: oklch(0.85 0.015 255);
+    --sig-class: oklch(0.85 0.015 255);
+    --sig-package: var(--muted-foreground);
+    --sig-punctuation: var(--muted-foreground);
 
     --border: oklch(1 0 0 / 12%);
     --input: oklch(1 0 0 / 16%);
@@ -242,6 +250,8 @@
     --color-sig-method: var(--sig-method);
     --color-sig-type: var(--sig-type);
     --color-sig-class: var(--sig-class);
+    --color-sig-package: var(--sig-package);
+    --color-sig-punctuation: var(--sig-punctuation);
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);

@@ -56,24 +56,23 @@ describe('MethodNameCell signature styling', () => {
         expect(screen.getByText('String').className).toBe('text-sig-type');
     });
 
-    it('styles the declaring class with the violet token, distinct from types', () => {
+    it('styles the declaring class with the secondary neutral token, distinguished by weight', () => {
         renderCell();
         const cls = screen.getByText('Alpha');
-        expect(cls.className).toContain('text-sig-class');
+        expect(cls.className).toBe('text-sig-class font-medium');
         expect(cls.className).not.toContain('text-sig-type');
     });
 
-    it('keeps package and punctuation at full muted-foreground (no opacity reduction)', () => {
+    it('keeps package and punctuation muted through the centralized API (no opacity reduction)', () => {
         renderCell();
 
         const pkg = screen.getByText('com.demo.');
-        expect(pkg.className).toBe('');
-        const paragraph = pkg.closest('p')!;
-        expect(paragraph.className).toContain('text-muted-foreground');
-        expect(paragraph.className).not.toContain('/70');
+        expect(pkg.className).toBe('text-sig-package');
+        expect(pkg.className).not.toContain('/70');
         for (const punct of ['(', ')', ',']) {
-            expect(screen.getByText(punct).className).toBe('text-muted-foreground');
+            expect(screen.getByText(punct).className).toBe('text-sig-punctuation');
         }
+        expect(screen.getByText(/└─/).className).toBe('text-sig-punctuation');
     });
 
     it('keeps the signature tooltip and kind chip behavior intact', () => {
