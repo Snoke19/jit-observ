@@ -18,8 +18,6 @@ type SecondaryStatProps = {
     label: string;
     value: number;
     title: string;
-    /** Classes from the central classification mapping, so a stat chip and the
-     * row badges representing the same classification always render alike. */
     pillClassName: string;
 };
 

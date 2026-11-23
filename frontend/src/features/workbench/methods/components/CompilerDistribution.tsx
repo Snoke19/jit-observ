@@ -1,7 +1,7 @@
+import type {CSSProperties} from 'react';
 import type {CompilerCompilationCount} from '@/lib/api/types.ts';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip.tsx';
 import {classificationEvent} from '@/lib/compiler-colors.ts';
-import * as React from "react";
 
 type CompilerDistributionProps = {
     compilerCounts: readonly CompilerCompilationCount[];
@@ -36,7 +36,7 @@ export function CompilerDistribution({compilerCounts}: CompilerDistributionProps
                     transition-[left,right,height,box-shadow] duration-200 ease-out
                     hover:z-50 hover:h-6 hover:shadow-xl hover:shadow-black/25 hover:ring-black/10
                     hover:-left-(--hover-expand) hover:-right-(--hover-expand)"
-                    style={{'--hover-expand': `${hoverExpandRem}rem`} as React.CSSProperties}
+                    style={{'--hover-expand': `${hoverExpandRem}rem`} as CSSProperties}
                 >
                     {compilerCounts.map((entry, index) => (
                         <CompilerSegment

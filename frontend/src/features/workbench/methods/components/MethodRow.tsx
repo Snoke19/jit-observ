@@ -9,6 +9,22 @@ import {MethodNameCell} from './MethodNameCell.tsx';
 
 type MethodRowProps = { method: CompiledMethod };
 
+type MeasurementCellProps = {
+    value: number | null;
+    format: (value: number | null) => string;
+};
+
+function MeasurementCell({value, format}: MeasurementCellProps) {
+    return (
+        <TableCell className="px-3 py-2.5">
+            <div className="font-mono text-xs tabular-nums text-muted-foreground"
+                 title={value !== null ? String(value) : undefined}>
+                {format(value)}
+            </div>
+        </TableCell>
+    );
+}
+
 export function MethodRow({method}: MethodRowProps) {
     const {compileId, methodName, signature, lastCompiler, lastCompilationKind, lastLevel, iicount} = method;
     const name = signature ? `${signature}.${methodName}` : methodName;
@@ -43,30 +59,10 @@ export function MethodRow({method}: MethodRowProps) {
             <TableCell className="px-3 py-2.5">
                 <CompilerDistribution compilerCounts={method.compilerCounts}/>
             </TableCell>
-            <TableCell className="px-3 py-2.5">
-                <div className="font-mono text-xs tabular-nums text-muted-foreground"
-                     title={method.nativeSize !== null ? String(method.nativeSize) : undefined}>
-                    {formatBytes(method.nativeSize)}
-                </div>
-            </TableCell>
-            <TableCell className="px-3 py-2.5">
-                <div className="font-mono text-xs tabular-nums text-muted-foreground"
-                     title={method.queuedSeconds !== null ? String(method.queuedSeconds) : undefined}>
-                    {formatSeconds(method.queuedSeconds)}
-                </div>
-            </TableCell>
-            <TableCell className="px-3 py-2.5">
-                <div className="font-mono text-xs tabular-nums text-muted-foreground"
-                     title={method.compileStartSeconds !== null ? String(method.compileStartSeconds) : undefined}>
-                    {formatSeconds(method.compileStartSeconds)}
-                </div>
-            </TableCell>
-            <TableCell className="px-3 py-2.5">
-                <div className="font-mono text-xs tabular-nums text-muted-foreground"
-                     title={method.methodEmitSeconds !== null ? String(method.methodEmitSeconds) : undefined}>
-                    {formatSeconds(method.methodEmitSeconds)}
-                </div>
-            </TableCell>
+            <MeasurementCell value={method.nativeSize} format={formatBytes}/>
+            <MeasurementCell value={method.queuedSeconds} format={formatSeconds}/>
+            <MeasurementCell value={method.compileStartSeconds} format={formatSeconds}/>
+            <MeasurementCell value={method.methodEmitSeconds} format={formatSeconds}/>
         </TableRow>
     );
 }
