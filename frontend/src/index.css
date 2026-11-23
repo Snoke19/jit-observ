@@ -26,19 +26,21 @@
     --warning: oklch(0.476 0.114 75);
     --warning-foreground: oklch(0.985 0.002 255);
     /*
-     * Method-signature colors. A signature is code syntax, not a
-     * classification, so the palette is predominantly neutral and derives
-     * from the foreground/muted-foreground design language: the method name
-     * is the primary ink (emphasis comes from weight and contrast), types
-     * and the declaring class are secondary neutral (separated by weight),
-     * and package/punctuation stay muted. No saturated hues — signatures
-     * must not compete with the compiler/level classification chips in the
-     * same row. Verified >= 4.5:1 on card/zebra/hover/band/background in
-     * both themes by src/test/lib/method-signature-colors.test.ts.
+     * Method-signature colors: a restrained syntax-highlighting palette —
+     * code identity, not classification. The method name carries a
+     * low-chroma blue-gray accent (hue 250, 35° from the C1 azure badges it
+     * never shares a family with); types use a subdued teal (hue 185,
+     * chroma 0.06/0.055 — half the saturation of a classification color);
+     * the declaring class is a neutral gray a step stronger than the
+     * package text; package/punctuation stay muted. None of these approach
+     * classification saturation (0.085-0.12), so signatures never compete
+     * with the compiler/level chips in the same row. Verified >= 4.5:1 on
+     * card/zebra/hover/band/background in both themes by
+     * src/test/lib/method-signature-colors.test.ts.
      */
-    --sig-method: oklch(0.30 0.025 255);
-    --sig-type: oklch(0.40 0.02 255);
-    --sig-class: oklch(0.40 0.02 255);
+    --sig-method: oklch(0.32 0.04 250);
+    --sig-type: oklch(0.44 0.06 185);
+    --sig-class: oklch(0.43 0.012 255);
     --sig-package: var(--muted-foreground);
     --sig-punctuation: var(--muted-foreground);
     --border: oklch(0.89 0.006 255);
@@ -171,9 +173,9 @@
     --success-foreground: oklch(0.20 0.04 150);
     --warning: oklch(0.852 0.16 85);
     --warning-foreground: oklch(0.24 0.05 75);
-    --sig-method: oklch(0.92 0.015 255);
-    --sig-type: oklch(0.85 0.015 255);
-    --sig-class: oklch(0.85 0.015 255);
+    --sig-method: oklch(0.85 0.04 250);
+    --sig-type: oklch(0.74 0.055 185);
+    --sig-class: oklch(0.80 0.012 255);
     --sig-package: var(--muted-foreground);
     --sig-punctuation: var(--muted-foreground);
 

@@ -15,20 +15,6 @@ const css = readFileSync(
     'utf8',
 );
 
-/**
- * Reproducible validation for the method-signature styling system.
- *
- * A signature is code syntax, not a classification: every part must be
- * neutral (the method name near-zero chroma, the rest derived from the
- * foreground/muted-foreground design language), no part may carry
- * compiler- or level-family classes, and the whole hierarchy must hold —
- * method ink is the strongest, types/class are secondary, package and
- * punctuation are muted. Text contrast is checked >= 4.5:1 against every
- * surface the signature can sit on (card, zebra muted/35, hover accent/60,
- * muted/50 band, page background) in BOTH themes, using the same CSS Color 4
- * pipeline as the classification contrast tests.
- */
-
 function parseBlockVars(css: string, selector: string): Map<string, string> {
     const start = css.indexOf(`${selector} {`);
     if (start < 0) throw new Error(`CSS block ${selector} not found`);
@@ -78,6 +64,12 @@ function parseOklch(value: string): { srgb: [number, number, number]; chroma: nu
     const m = value.match(/^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)$/);
     if (!m) throw new Error(`not a plain oklch color: ${value}`);
     return {srgb: oklchToSrgb(+m[1], +m[2], +m[3]), chroma: +m[2]};
+}
+
+function hueOf(value: string): number {
+    const m = value.match(/^oklch\(\s*[\d.]+\s+[\d.]+\s+([\d.]+)\s*\)$/);
+    if (!m) throw new Error(`not a plain oklch color: ${value}`);
+    return +m[1];
 }
 
 function luminance(srgb: [number, number, number]): number {
@@ -185,16 +177,21 @@ describe('sig tokens in index.css', () => {
         }
     });
 
-    it('keeps the method token neutral and the secondary tokens quieter than it', () => {
+    it('keeps every token restrained: far below classification saturation, in the intended hue bands', () => {
+        const bands: Record<string, { maxChroma: number; hueRange: [number, number] }> = {
+            '--sig-method': {maxChroma: 0.05, hueRange: [225, 265]},
+            '--sig-type': {maxChroma: 0.07, hueRange: [175, 205]},
+            '--sig-class': {maxChroma: 0.02, hueRange: [235, 275]},
+        };
+
         for (const vars of Object.values(themes)) {
-            const method = parseOklch(resolveVar(vars, '--sig-method'));
-            expect(method.chroma, 'sig-method chroma must stay neutral (<= 0.03)').toBeLessThanOrEqual(0.03);
-
-            const type = parseOklch(resolveVar(vars, '--sig-type'));
-            const cls = parseOklch(resolveVar(vars, '--sig-class'));
-
-            expect(type.chroma, 'sig-type chroma must stay neutral (<= 0.03)').toBeLessThanOrEqual(0.03);
-            expect(cls.chroma, 'sig-class chroma must stay neutral (<= 0.03)').toBeLessThanOrEqual(0.03);
+            for (const [token, {maxChroma, hueRange}] of Object.entries(bands)) {
+                const parsed = parseOklch(resolveVar(vars, token));
+                expect(parsed.chroma, `${token} chroma must stay restrained (<= ${maxChroma})`).toBeLessThanOrEqual(maxChroma);
+                const hue = hueOf(resolveVar(vars, token));
+                expect(hue, `${token} hue must stay in [${hueRange[0]}, ${hueRange[1]}]`).toBeGreaterThanOrEqual(hueRange[0]);
+                expect(hue, `${token} hue must stay in [${hueRange[0]}, ${hueRange[1]}]`).toBeLessThanOrEqual(hueRange[1]);
+            }
         }
     });
 
@@ -244,9 +241,10 @@ describe('method-signature token contrast', () => {
 
         expect(method).toBeGreaterThan(type);
         expect(method).toBeGreaterThan(cls);
+        expect(cls).toBeGreaterThan(pkg);
+        expect(cls).toBeGreaterThan(punct);
         expect(type).toBeGreaterThan(pkg);
         expect(type).toBeGreaterThan(punct);
-        expect(type).toBe(cls);
         expect(pkg).toBe(punct);
     });
 });

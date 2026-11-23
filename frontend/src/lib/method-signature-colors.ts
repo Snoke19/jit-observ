@@ -2,19 +2,22 @@
  * Central styling for the parts of a Java method signature: which method, on
  * which declaring class, in which package, with which types.
  *
- * A signature is code syntax, not a classification, so the palette is
- * deliberately neutral (see the `--sig-*` tokens in `src/index.css`) and the
- * hierarchy comes from typography and restrained contrast instead of hue:
+ * A signature is code syntax, not a classification, so its palette is a
+ * restrained syntax-highlighting set (see the `--sig-*` tokens in
+ * `src/index.css`) — distinct enough to read at a glance, never saturated
+ * enough to compete with the compiler/level chips in the same row:
  *
- * - `method` — primary ink, semibold: the strongest element in the cell.
- * - `type` — secondary neutral ink: return type and parameter types share
- *   one identical treatment.
- * - `class` — secondary neutral ink, semibold at its smaller size: the
- *   declaring class is distinguished from types by weight, not color.
+ * - `method` — restrained blue-gray accent, semibold: the strongest
+ *   element in the cell, without resembling a classification badge.
+ * - `type` — subdued teal: return type and parameter types share one
+ *   identical treatment.
+ * - `class` — neutral gray, a step stronger than the package text: the
+ *   declaring class is distinguished from types by hue and from the
+ *   package by weight and contrast.
  * - `package` — muted: quiet context in front of the class name.
  * - `punctuation` — muted: parentheses, commas and the tree prefix.
  *
- * Signature text never carries compiler- or level-family colors — those
+ * Signature text never carries compiler- or level-family classes — those
  * systems (see `src/lib/compiler-colors.ts` and `src/lib/level-colors.ts`)
  * classify compilations; this one styles code identity.
  */
