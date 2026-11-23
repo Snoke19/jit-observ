@@ -3,8 +3,21 @@ import {useCallback, useMemo} from 'react';
 const PACKAGE_FILTER_PARAM = 'packageFilter';
 const SEARCH_PARAM = 'search';
 
-function parsePackageTokens(value: string | null): string[] {
-    return value ? value.split(',').map(token => token.trim()).filter(token => token !== '') : [];
+export function parsePackageTokens(value: string | readonly string[] | null | undefined): string[] {
+    if (!value) return [];
+
+    const rawTokens = typeof value === 'string' ? value.split(',') : value.flatMap(v => v.split(','));
+    const seen = new Set<string>();
+    const tokens: string[] = [];
+
+    for (const raw of rawTokens) {
+        const trimmed = raw.trim();
+        if (trimmed !== '' && !seen.has(trimmed)) {
+            seen.add(trimmed);
+            tokens.push(trimmed);
+        }
+    }
+    return tokens;
 }
 
 type UseMethodsFilterParamsOptions = {
@@ -17,7 +30,7 @@ export function useMethodsFilterParams({search, setSearchParams}: UseMethodsFilt
         const params = new URLSearchParams(search);
 
         return {
-            tokens: parsePackageTokens(params.get(PACKAGE_FILTER_PARAM)),
+            tokens: parsePackageTokens(params.getAll(PACKAGE_FILTER_PARAM)),
             query: params.get(SEARCH_PARAM) ?? '',
         };
     }, [search]);
@@ -35,12 +48,17 @@ export function useMethodsFilterParams({search, setSearchParams}: UseMethodsFilt
 
     const addToken = useCallback((rawToken: string) => {
         const token = rawToken.trim();
-        if (!token) return;
+        if (!token) {
+            return;
+        }
 
         const params = new URLSearchParams(search);
-        const nextTokens = parsePackageTokens(params.get(PACKAGE_FILTER_PARAM));
-        if (nextTokens.includes(token)) return;
+        const nextTokens = parsePackageTokens(params.getAll(PACKAGE_FILTER_PARAM));
+        if (nextTokens.includes(token)) {
+            return;
+        }
 
+        params.delete(PACKAGE_FILTER_PARAM);
         params.set(PACKAGE_FILTER_PARAM, [...nextTokens, token].join(','));
         params.delete(SEARCH_PARAM);
 
@@ -49,12 +67,11 @@ export function useMethodsFilterParams({search, setSearchParams}: UseMethodsFilt
 
     const removeToken = useCallback((token: string) => {
         const params = new URLSearchParams(search);
-        const nextTokens = parsePackageTokens(params.get(PACKAGE_FILTER_PARAM)).filter(current => current !== token);
+        const nextTokens = parsePackageTokens(params.getAll(PACKAGE_FILTER_PARAM)).filter(current => current !== token);
 
+        params.delete(PACKAGE_FILTER_PARAM);
         if (nextTokens.length) {
             params.set(PACKAGE_FILTER_PARAM, nextTokens.join(','));
-        } else {
-            params.delete(PACKAGE_FILTER_PARAM);
         }
 
         setSearchParams(params);

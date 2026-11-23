@@ -62,6 +62,7 @@ function renderInput({
     const view = render(<Harness/>);
     return {
         ...handles,
+        unmount: () => view.unmount(),
         rerender: () => view.rerender(<Harness/>),
         // Simulates an external applied-query change (back/forward, clear-all).
         setAppliedQuery: (value: string) => {
@@ -392,6 +393,54 @@ describe('MethodsFilterInput draft vs applied query', () => {
             vi.useRealTimers();
         }
     });
+
+    it('cancels pending timers when unmounted', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery, unmount} = renderInput();
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: 'com.obs'}});
+
+            unmount();
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('prevents an obsolete pending timer from overwriting a newer query', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery} = renderInput();
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: 'first'}});
+            act(() => {
+                vi.advanceTimersByTime(200);
+            });
+            fireEvent.change(input, {target: {value: 'second'}});
+
+            act(() => {
+                vi.advanceTimersByTime(100);
+            });
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+
+            act(() => {
+                vi.advanceTimersByTime(200);
+            });
+            expect(handleApplyQuery).toHaveBeenCalledTimes(1);
+            expect(handleApplyQuery).toHaveBeenCalledWith('second');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });
 
 describe('MethodsFilterInput suggestions', () => {
@@ -414,6 +463,26 @@ describe('MethodsFilterInput suggestions', () => {
         });
         expect(screen.getAllByRole('option').map(option => option.textContent))
             .toEqual(['com.observe3', 'com.observe.demo2', 'com.observer1']);
+    });
+
+    it('matches suggestions using case-insensitive substring matching', () => {
+        renderInput();
+
+        typeIntoInput('concurrent', () => {
+        });
+        expect(screen.getByRole('listbox')).not.toBeNull();
+        expect(screen.getAllByRole('option').map(option => option.textContent))
+            .toEqual(['java.util.concurrent5']);
+
+        typeIntoInput('UTIL', () => {
+        });
+        expect(screen.getAllByRole('option').map(option => option.textContent))
+            .toEqual(['java.util.concurrent5']);
+
+        typeIntoInput('demo', () => {
+        });
+        expect(screen.getAllByRole('option').map(option => option.textContent))
+            .toEqual(['com.observe.demo2']);
     });
 
     it('never suggests an already-selected package', () => {
@@ -645,5 +714,58 @@ describe('MethodsFilterInput keyboard selection', () => {
         fireEvent.keyDown(input, {key: 'Backspace'});
 
         expect(handleRemove).not.toHaveBeenCalled();
+    });
+
+    it('retains focus in the input after selecting a package suggestion', () => {
+        const {handleSelect} = renderInput();
+
+        const input = filterInput();
+        input.focus();
+        expect(document.activeElement).toBe(input);
+
+        fireEvent.click(input);
+        const option = screen.getByRole('option', {name: 'com.observe3'});
+        fireEvent.click(option);
+
+        expect(handleSelect).toHaveBeenCalledWith('com.observe');
+        expect(document.activeElement).toBe(filterInput());
+    });
+
+    it('keeps highlighted suggestions valid when the suggestion list changes', () => {
+        let packageList = PACKAGES;
+        const handles = {
+            handleApplyQuery: vi.fn(),
+            handleSelect: vi.fn(),
+            handleRemove: vi.fn(),
+            handleClear: vi.fn(),
+        };
+
+        function DynamicHarness() {
+            return (
+                <MethodsFilterInput
+                    appliedQuery=""
+                    onApplyQuery={handles.handleApplyQuery}
+                    packages={packageList}
+                    selected={[]}
+                    onSelect={handles.handleSelect}
+                    onRemove={handles.handleRemove}
+                    onClear={handles.handleClear}
+                    countVisible={packageList.length}
+                    countTotal={packageList.length}
+                />
+            );
+        }
+
+        const {rerender} = render(<DynamicHarness/>);
+        const input = filterInput();
+        fireEvent.click(input);
+        fireEvent.keyDown(input, {key: 'ArrowUp'});
+        const options = screen.getAllByRole('option');
+        expect(input.getAttribute('aria-activedescendant')).toBe(options[options.length - 1].id);
+
+        packageList = PACKAGES.filter(p => p.name !== 'java.util.concurrent');
+        rerender(<DynamicHarness/>);
+
+        expect(input.getAttribute('aria-activedescendant')).toBeNull();
     });
 });

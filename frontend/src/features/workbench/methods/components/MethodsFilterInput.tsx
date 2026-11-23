@@ -26,7 +26,12 @@ type MethodsFilterInputProps = {
 
 function matchesQuery(option: PackageOption, needle: string, selected: readonly string[]): boolean {
     if (selected.includes(option.name)) return false;
-    return needle === '' || option.name.toLowerCase().startsWith(needle);
+    return needle === '' || option.name.toLowerCase().includes(needle);
+}
+
+function isApplicable(value: string, appliedQuery: string): boolean {
+    if (value === appliedQuery) return false;
+    return !(value.trim() === '' && appliedQuery.trim() === '');
 }
 
 function Kbd({children}: { children: ReactNode }) {
@@ -48,43 +53,31 @@ export function MethodsFilterInput({
 
     const containerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const listBoxId = useId();
 
-    const draftRef = useRef(appliedQuery);
-    const applyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const applyRef = useRef(onApplyQuery);
-    useEffect(() => {
-        applyRef.current = onApplyQuery;
-    }, [onApplyQuery]);
-
-    const cancelApply = useCallback(() => {
-        if (applyTimerRef.current !== null) {
-            clearTimeout(applyTimerRef.current);
-            applyTimerRef.current = null;
-        }
-    }, []);
-
-    const isApplicable = useCallback((value: string) => {
-        if (value === appliedQuery) return false;
-        return !(value.trim() === '' && appliedQuery.trim() === '');
-    }, [appliedQuery]);
-
-    // Sync draft to appliedQuery when it changes externally (browser back/forward, clear-all).
-    // Done during render so the timer is cancelled and draftRef is updated before any child sees
-    // the stale value — doing this in an effect would leave a window where a debounce could fire.
     const [draft, setDraft] = useState(appliedQuery);
-    const [syncedAppliedQuery, setSyncedAppliedQuery] = useState(appliedQuery);
-    if (syncedAppliedQuery !== appliedQuery) {
-        setSyncedAppliedQuery(appliedQuery);
-        cancelApply();
-        draftRef.current = appliedQuery;
+    const [prevAppliedQuery, setPrevAppliedQuery] = useState(appliedQuery);
+    if (prevAppliedQuery !== appliedQuery) {
+        setPrevAppliedQuery(appliedQuery);
         setDraft(appliedQuery);
     }
 
     const [open, setOpen] = useState(false);
     const [highlighted, setHighlighted] = useState<string | null>(null);
 
-    useEffect(() => cancelApply, [cancelApply]);
+    const cancelTimer = useCallback(() => {
+        if (timerRef.current !== null) {
+            clearTimeout(timerRef.current);
+            timerRef.current = null;
+        }
+    }, []);
+
+    // Clean up pending debounce timers when appliedQuery changes or on unmount
+    useEffect(() => {
+        cancelTimer();
+        return cancelTimer;
+    }, [appliedQuery, cancelTimer]);
 
     const matches = useMemo(() => {
         const needle = draft.trim().toLowerCase();
@@ -94,7 +87,9 @@ export function MethodsFilterInput({
     const visibleSuggestions = useMemo(() => matches.slice(0, MAX_VISIBLE_SUGGESTIONS), [matches]);
     const hiddenCount = matches.length - visibleSuggestions.length;
 
-    const highlightIndex = visibleSuggestions.findIndex(option => option.name === highlighted);
+    const highlightIndex = highlighted !== null
+        ? visibleSuggestions.findIndex(option => option.name === highlighted)
+        : -1;
 
     useEffect(() => {
         if (!open || highlightIndex < 0) return;
@@ -109,57 +104,62 @@ export function MethodsFilterInput({
 
     const select = useCallback((value: string) => {
         const token = value.trim();
-        if (!token) return;
+        if (!token) {
+            return;
+        }
 
-        cancelApply();
+        cancelTimer();
         onSelect(token);
-        draftRef.current = '';
         setDraft('');
         close();
         inputRef.current?.focus();
-    }, [onSelect, close, cancelApply]);
+    }, [cancelTimer, onSelect, close]);
 
     const applyDraft = useCallback(() => {
-        cancelApply();
-        if (!isApplicable(draftRef.current)) return;
-        applyRef.current(draftRef.current);
-    }, [isApplicable, cancelApply]);
+        cancelTimer();
+
+        if (!isApplicable(draft, appliedQuery)) {
+            return;
+        }
+
+        onApplyQuery(draft);
+    }, [cancelTimer, draft, appliedQuery, onApplyQuery]);
 
     const removePackage = useCallback((token: string) => {
-        cancelApply();
-        draftRef.current = appliedQuery;
+        cancelTimer();
         setDraft(appliedQuery);
         onRemove(token);
-    }, [onRemove, cancelApply, appliedQuery]);
+    }, [cancelTimer, appliedQuery, onRemove]);
 
     const handleClear = useCallback(() => {
-        cancelApply();
-        draftRef.current = '';
+        cancelTimer();
         setDraft('');
         onClear();
-    }, [onClear, cancelApply]);
+    }, [cancelTimer, onClear]);
 
     const handleQueryChange = useCallback((value: string) => {
-        draftRef.current = value;
         setDraft(value);
         setHighlighted(null);
         const needle = value.trim().toLowerCase();
         setOpen(packages.some(option => matchesQuery(option, needle, selected)));
 
-        cancelApply();
-        if (isApplicable(value)) {
-            applyTimerRef.current = setTimeout(() => {
-                applyTimerRef.current = null;
-                applyRef.current(value);
+        cancelTimer();
+        if (isApplicable(value, appliedQuery)) {
+            timerRef.current = setTimeout(() => {
+                timerRef.current = null;
+                onApplyQuery(value);
             }, SEARCH_APPLY_DEBOUNCE_MS);
         }
-    }, [packages, selected, isApplicable, cancelApply]);
+    }, [packages, selected, cancelTimer, appliedQuery, onApplyQuery]);
 
     const handleKeyDown = useCallback((event: KeyboardEvent<HTMLInputElement>) => {
         switch (event.key) {
             case 'ArrowDown': {
                 event.preventDefault();
-                if (visibleSuggestions.length === 0) return;
+                if (visibleSuggestions.length === 0) {
+                    return;
+                }
+
                 if (!open) {
                     setOpen(true);
                     setHighlighted(visibleSuggestions[0]?.name ?? null);
@@ -172,7 +172,10 @@ export function MethodsFilterInput({
             }
             case 'ArrowUp': {
                 event.preventDefault();
-                if (visibleSuggestions.length === 0) return;
+                if (visibleSuggestions.length === 0) {
+                    return;
+                }
+
                 if (!open) {
                     setOpen(true);
                     setHighlighted(visibleSuggestions.at(-1)?.name ?? null);
@@ -223,7 +226,7 @@ export function MethodsFilterInput({
     return (
         <div ref={containerRef} className="relative w-full min-w-0">
             <InputGroup
-                className={cn('h-auto min-h-9 flex-wrap gap-1.5 px-2 py-1', 'bg-background', open && 'border-ring',)}>
+                className={cn('h-auto min-h-9 flex-wrap gap-1.5 px-2 py-1', 'bg-background', open && 'border-ring')}>
                 <InputGroupAddon>
                     <Search className="size-3.5 text-muted-foreground"/>
                 </InputGroupAddon>
