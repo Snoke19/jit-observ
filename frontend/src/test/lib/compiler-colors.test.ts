@@ -62,8 +62,8 @@ describe('classificationBadge', () => {
     });
 
     it('gives UNKNOWN the shared neutral outline, never a family hue', () => {
-        expect(classificationBadge(null, 'UNKNOWN').className).toBe('border border-muted-foreground text-muted-foreground');
-        expect(classificationBadge('C1', 'UNKNOWN').className).toBe('border border-muted-foreground text-muted-foreground');
+        expect(classificationBadge(null, 'UNKNOWN').className).toBe('border text-muted-foreground');
+        expect(classificationBadge('C1', 'UNKNOWN').className).toBe('border text-muted-foreground');
         expect(classificationBadge('C1', 'UNKNOWN').label).toBe('Unknown');
     });
 
@@ -98,7 +98,7 @@ describe('kindBadge', () => {
         expect(kindBadge('AOT').className).toBe('bg-compiler-aot/10 text-compiler-aot');
         expect(kindBadge('AOT_PRELOAD').className).toBe('bg-compiler-aot-deep/10 text-compiler-aot-deep');
         expect(kindBadge('UNLOADED').className).toBe('bg-compiler-unloaded/12 text-compiler-unloaded');
-        expect(kindBadge('UNKNOWN').className).toBe('border border-muted-foreground text-muted-foreground');
+        expect(kindBadge('UNKNOWN').className).toBe('border text-muted-foreground');
     });
 
     it('gives OSR the deep step of the row compiler family, matching the distribution', () => {
@@ -109,8 +109,8 @@ describe('kindBadge', () => {
     });
 
     it('leaves OSR neutral without a compiler', () => {
-        expect(kindBadge('OSR').className).toBe('border border-muted-foreground text-muted-foreground');
-        expect(kindBadge('OSR', null).className).toBe('border border-muted-foreground text-muted-foreground');
+        expect(kindBadge('OSR').className).toBe('border text-muted-foreground');
+        expect(kindBadge('OSR', null).className).toBe('border text-muted-foreground');
         expect(kindBadge('OSR').label).toBe('OSR');
     });
 

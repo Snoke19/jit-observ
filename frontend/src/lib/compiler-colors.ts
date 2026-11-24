@@ -191,7 +191,7 @@ const OUTLINE_CLASSES: Record<Exclude<Family, null>, string> = {
     aot: 'border border-compiler-aot text-compiler-aot',
 };
 
-const NEUTRAL_OUTLINE_CLASS = 'border border-muted-foreground text-muted-foreground';
+const NEUTRAL_OUTLINE_CLASS = 'border text-muted-foreground';
 
 /** Pill classes + label for one classification value. */
 export function classificationBadge(compiler: Compiler | null, kind: CompilationKind | null): ClassificationBadge {
