@@ -1,6 +1,6 @@
 package com.observe.domain.session;
 
-import com.observe.domain.analysis.parser.ParseConfiguration;
+import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
 import com.observe.domain.session.dto.SessionResponse;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
@@ -16,11 +16,15 @@ public final class SessionController {
     @NotNull
     private final SessionService sessionService;
 
+    @NotNull
+    private final MethodFilter methodFilter;
+
     public void register(RoutesConfig routes) {
         routes.post("/api/workspaces/{workspaceId}/sessions", this::createAndUpload);
         routes.get("/api/workspaces/{workspaceId}/sessions", this::getAll);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info", this::getParserInfo);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods", this::getMethods);
+        routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods/packages", this::getMethodPackages);
         routes.delete("/api/workspaces/{workspaceId}/sessions/{sessionId}", this::deleteById);
     }
 
@@ -29,10 +33,10 @@ public final class SessionController {
         UploadedFile uploaded = validatedFile(ctx.uploadedFile("log"));
         String sessionName = validateSessionName(ctx.formParam("name"));
         String filename = validateFilename(uploaded.filename());
-        ParseConfiguration configuration = ParseConfigurationRequest.readAndValidate(ctx);
+        ParseConfiguration configuration = ParseConfiguration.from(ctx);
 
-        SessionResponse result = uploaded.contentAndClose(in ->
-            sessionService.createAndUpload(workspaceId, sessionName, in, filename, configuration));
+        SessionResponse result = uploaded.contentAndClose(fileInput ->
+            sessionService.createAndUpload(workspaceId, sessionName, fileInput, filename, configuration));
 
         ctx.status(201).json(result);
     }
@@ -53,8 +57,17 @@ public final class SessionController {
     private void getMethods(Context ctx) {
         String workspaceId = validateId(ctx.pathParam("workspaceId"));
         String sessionId = validateId(ctx.pathParam("sessionId"));
+        String packageFilter = ctx.queryParam("packageFilter");
+        String search = ctx.queryParam("search");
 
-        ctx.json(sessionService.findReportMethods(workspaceId, sessionId));
+        ctx.json(sessionService.findReportMethods(workspaceId, sessionId, packageFilter, search));
+    }
+
+    private void getMethodPackages(Context ctx) {
+        String workspaceId = validateId(ctx.pathParam("workspaceId"));
+        String sessionId = validateId(ctx.pathParam("sessionId"));
+
+        ctx.json(methodFilter.getMethodPackages(workspaceId, sessionId));
     }
 
     private void deleteById(Context ctx) {

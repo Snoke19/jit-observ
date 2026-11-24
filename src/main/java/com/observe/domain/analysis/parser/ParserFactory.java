@@ -6,13 +6,13 @@ import com.chrisnewland.jitwatch.parser.hotspot.HotSpotLogParser;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
+import java.util.Objects;
+
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ParserFactory {
 
     public static ILogParser create(LogFormat format, IJITListener listener) {
-        if (format == null) {
-            throw new IllegalArgumentException("format is null");
-        }
+        Objects.requireNonNull(format, "format");
 
         return switch (format) {
             case HOTSPOT -> new HotSpotLogParser(listener);
@@ -20,13 +20,5 @@ public final class ParserFactory {
                 throw new IllegalArgumentException("No parser registered for format: " + format.displayName()
                     + ". This build supports only: " + LogFormat.HOTSPOT.displayName());
         };
-    }
-
-    public static ILogParser create(String formatKey, IJITListener listener) {
-        LogFormat format = LogFormat.fromKey(formatKey);
-        if (format == null) {
-            throw new IllegalArgumentException("Unknown log format: '" + formatKey + "'. Known formats: " + LogFormat.keys());
-        }
-        return create(format, listener);
     }
 }

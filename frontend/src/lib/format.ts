@@ -10,7 +10,9 @@ export function formatCount(value: number): string {
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB'] as const;
 
 /** Byte sizes in binary units; 1912 → "1,912 B", 616000 → "601.6 KB". */
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number | null): string {
+    if (bytes === null) return 'N/A';
+
     let value = bytes;
     let unit = 0;
     while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
@@ -22,6 +24,36 @@ export function formatBytes(bytes: number): string {
     return `${value.toFixed(fractionDigits)} ${BYTE_UNITS[unit]}`;
 }
 
+/** Gradation boundaries in seconds; month/year are the averages (30.44 d / 365.25 d). */
+const TIME_UNITS = [
+    {limit: 60, divisor: 1, unit: 's'},
+    {limit: 3_600, divisor: 60, unit: 'min'},
+    {limit: 86_400, divisor: 3_600, unit: 'h'},
+    {limit: 604_800, divisor: 86_400, unit: 'd'},
+    {limit: 2_629_746, divisor: 604_800, unit: 'w'},
+    {limit: 31_556_952, divisor: 2_629_746, unit: 'mo'},
+    {limit: Number.POSITIVE_INFINITY, divisor: 31_556_952, unit: 'y'},
+] as const;
+
+const scaledTimeFormatter = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 3});
+
+/**
+ * Log-relative timestamps (JVM uptime seconds from the HotSpot log) in a unit
+ * matching the value's size: seconds keep millisecond resolution, larger
+ * values gradate to min/h/d/w/mo/y with 3 significant digits
+ * (1.985 s, 2.5 min, 3.43 h, 4.56 d, 2.1 w, 2.5 mo, 2 y). These are not
+ * wall-clock instants, so they never go through Date.
+ */
+export function formatSeconds(value: number | null): string {
+    if (value === null) return 'N/A';
+
+    const {divisor, unit} = TIME_UNITS.find(({limit}) => value < limit)
+    ?? TIME_UNITS[TIME_UNITS.length - 1];
+    return unit === 's'
+        ? formatLogSeconds(value)
+        : `${scaledTimeFormatter.format(value / divisor)} ${unit}`;
+}
+
 /**
  * Log-relative timestamps (JVM uptime seconds from the HotSpot log) with
  * millisecond resolution: 1.985 → "1.985 s". These are not wall-clock
@@ -29,15 +61,6 @@ export function formatBytes(bytes: number): string {
  */
 export function formatLogSeconds(seconds: number): string {
     return `${Math.round(seconds * 1000) / 1000} s`;
-}
-
-/** Compilation durations: sub-second values as milliseconds, larger as seconds. */
-export function formatLogDuration(seconds: number): string {
-    if (seconds < 1) {
-        return `${Math.round(seconds * 1000) / 10} ms`;
-    }
-
-    return `${Math.round(seconds * 100) / 100} s`;
 }
 
 /**

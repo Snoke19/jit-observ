@@ -39,7 +39,9 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   shown while deep-link loaders are pending.
 - `src/lib/api/` is the only network layer. `apiFetch` prefixes `VITE_API_BASE_URL` (default `http://localhost:8080`),
   JSON-encodes plain-object bodies, resolves `undefined` for 204, and throws `ApiError` with `code` + `status`. Branch
-  on `ApiError.code` (union in `api/types.ts`), never on `message`.
+  on `ApiError.code` (union in `api/types.ts`), never on `message`. `getHealth` is the one endpoint outside
+  `apiFetch`: the health 503 also carries the `Health` body (not an error body), so it fetches directly and resolves
+  the Health object for both 200 and 503.
 - All initial page data comes from React Router loaders; components read it
   with `useLoaderData`/`useRouteLoaderData`. There is no client-side cache:
   page entries refetch their loaders, mutations revalidate (`useRevalidator().revalidate()`); a layout route already
@@ -143,6 +145,13 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   Use semantic shadcn utilities (`bg-background`, `text-muted-foreground`, `border-border`,
   `bg-success/10`, `text-warning`, `bg-destructive/10`, …) and stock spacing/type scales; never raw
   palette colors or hex. Status colors live in the `--success`/`--warning`/`--destructive` token pairs.
+  Compiler/compilation-kind classification is separate: `--compiler-*` tokens in `src/index.css` (hue per family, shared
+  tonal ladder) mapped centrally in `src/lib/compiler-colors.ts` — never reuse success/warning/destructive/info/chart
+  hues for classification, and never hand-roll classification classes in components. Level (tier) classification follows
+  the same pattern: `--level-*` tokens in `src/index.css` mapped centrally in `src/lib/level-colors.ts`.
+  Method-signature
+  styling (code syntax, neutral) is centralized too: `--sig-*` tokens in `src/index.css` mapped in
+  `src/lib/method-signature-colors.ts`.
   `DESIGN.md` (Obsidian Telemetry) and `references/` are superseded history, not the current spec.
 - Icons are explicit Lucide React components. Inside `Button`, pass them as children with
   `data-icon="inline-start"`/`"inline-end"`; icon-only buttons need an `aria-label` (a `title` may mirror it

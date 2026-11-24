@@ -54,7 +54,7 @@ JIT Observatory
     +----------------------+
     |                      |
     v                      v
- SQLite                report.ser
+ SQLite                report.json
  metadata              report snapshot
     |                      |
     +----------+-----------+
@@ -108,7 +108,7 @@ The HTTP application organizes persisted data as:
 ```
 Workspace
  └── Session
-      └── report.ser
+      └── report.json
 ```
 
 Session lifecycle:
@@ -249,7 +249,7 @@ Successful processing:
 2. stage the uploaded log in a temporary file;
 3. parse it with JITWatch;
 4. build the report;
-5. serialize the report to a `report.ser` file using Java object serialization;
+5. serialize the report to a `report.json` file using Java object serialization;
 6. persist the report using an atomic rename where supported (plain replace otherwise);
 7. update the session metadata/state;
 8. return the completed session with HTTP `201`.
@@ -451,7 +451,7 @@ temporary file followed by an atomic move where supported.
 
 ### Report serialization
 
-Each session's report is stored as `report.ser` inside the session directory. The file contains the
+Each session's report is stored as `report.json` inside the session directory. The file contains the
 `AnalysisReport` Java object graph written with `ObjectOutputStream` and read back with `ObjectInputStream`; there is no
 intermediate JSON, XML, or schema mapping.
 
@@ -670,7 +670,7 @@ src/main/java/com/observe/
 │   ├── analysis/
 │   │   ├── model/          Parsed report/domain models (AnalysisReport, ParserInfo)
 │   │   ├── parser/         Log-format selection, parse listeners, configuration loading
-│   │   └── report/         Report construction (AnalysisReportFactory, ParserInfoExtractor)
+│   │   └── report/         Report construction (ParserReportFactory, info/ParserInfoExtractor)
 │   │
 │   ├── session/            SessionController, SessionService
 │   │   ├── dto/            HTTP session response DTOs

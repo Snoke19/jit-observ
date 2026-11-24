@@ -44,7 +44,7 @@ HotSpot LogCompilation file
     AnalysisReport
           |
           v
-       report.ser
+       report.json
 ~~~
 
 The application uses JITWatch as the parsing/model layer. It does not currently expose the complete JITWatch model
@@ -114,7 +114,7 @@ AnalysisReport
 └── ParserInfo
 ~~~
 
-The report is persisted as `report.ser`, written with `ObjectOutputStream` and read with `ObjectInputStream`; there is
+The report is persisted as `report.json`, written with `ObjectOutputStream` and read with `ObjectInputStream`; there is
 no intermediate schema.
 
 ### Log identity
@@ -269,7 +269,7 @@ The current implementation should be understood as:
      AnalysisReport
           |
           v
-      report.ser
+      report.json
           |
           v
       REST API

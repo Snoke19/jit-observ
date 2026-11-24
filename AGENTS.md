@@ -2,7 +2,7 @@
 
 JIT Observatory: a Javalin REST API (Java 17 / Maven) that accepts HotSpot
 `-XX:+LogCompilation` logs, parses them with JITWatch 1.7.0, and persists a
-report (`report.ser`, Java object serialization) plus workspace/session
+report (`report.json`, Jackson JSON) plus workspace/session
 metadata in SQLite. Entry point: `com.observe.ApiServer`. It observes JIT
 behavior; it does not optimize or benchmark anything.
 
@@ -32,35 +32,38 @@ mvn -q -DskipTests compile
 
 ## Environment and config gotchas
 
-- Parser configuration is **per upload**, sent as multipart form fields on
-  `POST /workspaces/{workspaceId}/sessions` (there is no global properties
-  file; `application.properties` was removed). `ParseConfigurationRequest
-  .readAndValidate(ctx)` converts the request into the domain
-  `ParseConfiguration`, which `SessionController` passes through
-  `SessionService` to `SessionAnalysis`/`SessionParserConfigurer`. All fields
-  are optional:
-  - `logFormat` — omitted means HotSpot LogCompilation; an unknown key fails
-    the request as `400 INVALID_REQUEST`, a known key without a registered
-    parser (J9, Graal) fails the parse as `422 INVALID_LOG`.
-  - `projectDirectory` — base directory that relative `classLocations` /
-    `sourceLocations` / `artifactsDirectory` / `jdkHome` values resolve
-    against; omitted means the staged log's directory.
-  - `classLocations` / `sourceLocations` — send as one or more repeated
-    fields or a single comma-separated value; blank entries are dropped and
-    an all-blank value means none. Each entry must already be a readable
-    directory or `.jar`/`.zip`, otherwise the upload fails `422 INVALID_LOG`.
-  - `artifactsDirectory` — omitted means the log's directory; a
-    `DUMP_CLASS_FILES` or `DUMP_LAMBDA_PROXY_CLASS_FILES` subdirectory found
-    there is added to the class locations automatically.
-  - `includeJdkSources` — omitted means `true`: the JDK `src.zip` is looked
-    up under `jdkHome` (or the server's `java.home`) and added to the source
-    locations when found.
-  - `jdkHome` — omitted means the server's `java.home`.
-    Configuration problems never fail the parse: they are recorded per
-    session on `ParserInfo.configurationWarnings` (kept separate from the
-    JITWatch diagnostics) and drive the session's WARN status. Current
-    warnings: no class locations configured, or JDK sources requested but
-    not resolvable — sources that were simply not requested warn nothing.
+- Parser configuration is **per upload**, sent as three **required** multipart
+  form fields on `POST /workspaces/{workspaceId}/sessions` (there is no global
+  properties file; `application.properties` was removed).
+  `ParseConfiguration.from(ctx)` in `SessionController` builds the domain
+  `ParseConfiguration`, which `SessionService` passes through to
+  `SessionAnalysis`/`SessionParserConfigurer`. A missing or blank field fails
+  the request as `400 INVALID_REQUEST`; there are no other configuration
+  fields, and unknown form fields are ignored:
+  - `logFormat` — required, keys matched case-insensitively (hotspot, j9,
+    graal); there is no default. An unknown key fails the request as
+    `400 INVALID_REQUEST` with the known keys listed; a known key without a
+    registered parser (j9, graal) fails the parse as `422 INVALID_LOG` (this
+    build registers the HotSpot parser only).
+  - `projectDirectory` — required, existing readable base directory; relative
+    values resolve against the server's working directory. A value that is
+    not a readable directory (or is an invalid path) fails the parse as
+    `422 INVALID_LOG`. Class locations are derived from it:
+    `<projectDirectory>/target/classes`, plus
+    `<projectDirectory>/DUMP_LAMBDA_PROXY_CLASS_FILES` and
+    `<projectDirectory>/DUMP_CLASS_FILES` when they exist as readable
+    directories. Source locations: `<projectDirectory>/src/main/java`.
+  - `jdkHome` — required; relative values resolve against the project
+    directory. The first readable `lib/src.zip`, `src.zip`, `jre/src.zip` or
+    `jre/lib/src.zip` under it (also the parent's `src.zip` locations when
+    the directory is named `jre`) is added to the source locations. A
+    missing, unreadable or malformed jdkHome never fails the parse: it
+    records a configuration warning and JDK sources are simply unavailable.
+    Configuration problems never fail the parse: they are recorded per session
+    on `ParserInfo.configurationWarnings` (kept separate from the JITWatch
+    diagnostics) and drive the session's WARN status. Current warnings: no
+    class locations found under the project directory, or a jdkHome without a
+    readable src.zip.
 - JITWatch 1.7 keeps parser state in static fields, so
   `SessionAnalysis.parse` is `synchronized`: parsing is serialized
   process-wide. Do not parallelize upload parsing.
@@ -73,7 +76,7 @@ mvn -q -DskipTests compile
   known open issue, not a bug to fix inline.
 - Upload parsing is synchronous: create-and-upload inserts the session row as
   `RUNNING` in one transaction (creation is the claim) -> staged temp file in
-  `java.io.tmpdir/jit-observ-uploads` -> parse -> serialize `report.ser` ->
+  `java.io.tmpdir/jit-observ-uploads` -> parse -> serialize `report.json` ->
   atomic move -> update row. Each request creates its own session, so there is
   no claim race; `RUNNING` orphans become `FAILED` during startup reconciliation.
 
@@ -92,8 +95,13 @@ mvn -q -DskipTests compile
   complete set of `ParserInfo` properties (currently 25) — so the served JSON
   cannot silently drift from the contract. Adding report data means updating
   that assertion and `openapi.yaml`, not just `ParserInfo`.
-- Reports are Java-serialized and intentionally unmigrated. The only supported
-  recovery for an unreadable report is delete the session and re-upload.
+- Reports are Jackson JSON documents (`JsonReportSerializer`), intentionally
+  unmigrated: unknown properties are ignored on read, so reports written by an
+  earlier application version still load, but a section a version never wrote
+  stays null and its endpoints answer `404 REPORT_READ_FAILED`. The stored
+  report file is capped at 64 MiB; a larger file is treated as unreadable (`422 REPORT_READ_FAILED`). The only supported
+  recovery for an unreadable
+  report is delete the session and re-upload.
 - Schema changes: add a new changeset file under
   `src/main/resources/db/changelog/changes/` and include it in
   `db.changelog-master.xml`. Existing changesets are applied history; don't
@@ -110,9 +118,9 @@ mvn -q -DskipTests compile
   `system` = health; `com.observe.demo` = sample classes for generating logs,
   not used by the server.
 - Tests: `ApiIntegrationTest` boots a real server on an ephemeral port with a
-  temp DB/store and drives it over HTTP. `JitWatchClassLocationsIntegrationTest`
-  compiles a probe class at test time and asserts real JITWatch model
-  differences — don't replace it with mocks.
+  temp DB/store and drives it over HTTP, including a real `target/classes`
+  project layout. `SessionParserConfigurerTest` pins the class/source
+  location-derivation rules — don't replace them with mocks.
 
 ## Documentation
 

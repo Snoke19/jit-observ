@@ -4,6 +4,7 @@ import {createBrowserRouter, createMemoryRouter, Outlet, RouterProvider, useLoca
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {appRoutes} from '../app/router.tsx';
 import type {
+    CompiledMethod,
     CompiledMethodsReport,
     ParserInfo,
     Session,
@@ -87,6 +88,9 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (url.endsWith('/api/workspaces/ws-2/sessions')) {
         return Promise.resolve(jsonResponse({workspaceName: 'beta', sessions: [betaSession]}));
     }
+    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods/packages')) {
+        return Promise.resolve(jsonResponse({}));
+    }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods')) {
         return Promise.resolve(jsonResponse(seedMethodsReport()));
     }
@@ -158,93 +162,33 @@ function seedSessionParseInfo(overrides: Partial<SessionParseInfo> = {}): Sessio
 
 /** Minimal methods report for the Compiled Methods section. */
 function seedMethodsReport(): CompiledMethodsReport {
-    const compilation = {
+    const method: CompiledMethod = {
         compileId: '1',
-        compiler: 'c2',
-        compileKind: 'normal',
-        level: 4,
-        osrBci: null,
-        nativeSize: 1024,
-        codeSize: 2048,
-        bytecodeSize: 100,
-        queuedSeconds: 1,
-        startSeconds: 1.5,
-        emitSeconds: 2,
-        durationSeconds: 0.5,
-        emitted: true,
-        finished: true,
-        success: true,
-        hotCount: null,
-        count: null,
-        backedgeCount: null,
-        iicount: null,
-        compilerThread: null,
-        inline: {
-            inlined: 0,
-            failed: 0,
-            calls: 0,
-            maxParseDepth: 0,
-            firstFailureReason: null,
-            decisions: 0,
-            display: '0/0',
-            empty: true
-        },
-        lifecycle: {
-            invalidationCount: 0,
-            invalidatedSeconds: null,
-            deoptReasons: [],
-            trapReasons: [],
-            lastTrapSeconds: null,
-            untimedDeoptCount: 0,
-            invalidatedAtLine: null,
-            empty: true
-        },
-        failed: false,
-        osr: false,
-        c2n: false,
-        unfinished: false,
-    };
-    const method = {
-        memberSignature: 'example.Foo.run',
-        classSignature: 'example.Foo',
-        memberName: 'run',
+        methodName: 'run',
+        signature: 'example.Foo',
         returnTypeName: 'void',
-        paramTypeNames: [],
-        constructor: false,
-        compiled: true,
-        hasClassBytecode: true,
-        missingClassDefinition: false,
-        compilations: [compilation],
-        compilationCount: 1,
-        emittedCount: 1,
-        unknownNativeSizeCount: 0,
-        nativeBytesKnown: 1024,
-        firstEmitSeconds: 2,
-        lastEmitSeconds: 2,
-        emitted: true,
+        paramTypeNames: ['int'],
+        lastCompiler: 'C2',
+        lastCompilationKind: null,
+        lastLevel: 'LEVEL_4',
+        iicount: null,
+        nativeSize: 1024,
+        totalCompiles: 1,
+        compilerCounts: [{compiler: 'C2', compilationKind: null}],
+        queuedSeconds: 1,
+        compileStartSeconds: 1.5,
+        methodEmitSeconds: 2,
     };
     return {
-        modelClassCount: 1,
-        rootPackageCount: 1,
-        memberCount: 1,
         compiledMemberCount: 1,
         compilationCount: 1,
         emittedCount: 1,
-        unfinishedCount: 0,
         failedCount: 0,
-        c1Count: 0,
-        c2Count: 1,
-        c2nCount: 0,
-        osrCount: 0,
+        compilersCount: {C2: 1},
+        compilationKindsCount: {},
+        levelsCount: {LEVEL_4: 1},
         nativeBytesKnown: 1024,
-        unknownNativeSizeCount: 0,
-        nmethodTagsInLog: 1,
-        droppedCompilations: 0,
-        codeCacheCompilationEvents: 1,
-        lifecycleSummary: '',
         methods: [method],
-        warnings: [],
-        summary: '',
     };
 }
 
@@ -752,7 +696,7 @@ describe('routes', () => {
 
         expect(await screen.findByRole('heading', {name: 'session-two'})).not.toBeNull();
         const updatedNavigation = screen.getByRole('navigation', {name: 'breadcrumb'});
-        expect(within(updatedNavigation).getByText('session-two')).not.toBeNull();
+        expect(await within(updatedNavigation).findByText('session-two')).not.toBeNull();
         expect(within(updatedNavigation).queryByText('session-one')).toBeNull();
     });
 
@@ -781,7 +725,8 @@ describe('routes', () => {
         renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
 
         expect(await screen.findByText('Compiled methods')).not.toBeNull();
-        expect(screen.getByText('run')).not.toBeNull();
+        const runName = screen.getByText('run');
+        expect(runName.closest('td')?.textContent).toContain('void run(int)');
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
 
         // The analysis sidebar identifies the session and the section routes.
@@ -1247,6 +1192,10 @@ describe('routes', () => {
             document.querySelector('#session-log-file-input') as HTMLInputElement,
             {target: {files: [new File(['x'], 'fresh-run.log')]}},
         );
+        fireEvent.change(
+            document.querySelector('#session-jdk-home-input') as HTMLInputElement,
+            {target: {value: '/usr/lib/jvm/corretto-17'}},
+        );
         fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
 
         // The mutation revalidates: the created session arrives with the list.
@@ -1375,7 +1324,7 @@ describe('browser history', () => {
 
         act(() => window.history.forward());
         expect(await screen.findByText('session-one')).not.toBeNull();
-        expect(window.location.pathname).toBe('/workspaces/ws-1/sessions');
+        await waitFor(() => expect(window.location.pathname).toBe('/workspaces/ws-1/sessions'));
         // History navigation reloads every page entry: /workspaces (1) and
         // back to /workspaces (2) fetch the collection; each sessions entry
         // fetches its list once (layout + index share one request).

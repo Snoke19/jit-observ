@@ -2,13 +2,12 @@ import {useState} from 'react';
 import {ChartNoAxesCombined} from 'lucide-react';
 import {FormDialog} from "@/components/common/dialog/FormDialog.tsx";
 import {TextField} from "@/components/common/fields/TextField.tsx";
-import {TextAreaField} from "@/components/common/fields/TextAreaField.tsx";
-import {CheckboxField} from "@/components/common/fields/CheckboxField.tsx";
 import {SelectField} from "@/components/common/fields/SelectField.tsx";
 import {FieldGroup} from "@/components/ui/field.tsx";
 import {useDialogSubmit} from "@/hooks/useDialogSubmit.ts";
 import {FileUploadField} from "@/components/common/file/FileUploadField.tsx";
 import type {SessionUploadConfig} from "@/lib/api/types.ts";
+import {LOG_FORMAT_LABELS, LogFormat, parseLogFormat} from "@/lib/api/types/logFormat.ts";
 import {formatApiRequestError} from "@/lib/api/errors.ts";
 
 export type CreateSessionValues = {
@@ -25,21 +24,14 @@ type CreateSessionDialogProps = {
 
 const FILENAME_MAX_LENGTH = 128;
 const PATH_MAX_LENGTH = 1024;
-const LOCATIONS_MAX_LENGTH = 4000;
-const CONFIG_FIELDS_ID = 'session-config-fields';
-const LOG_FORMAT_OPTIONS = [
-    {value: 'hotspot', label: 'HotSpot LogCompilation'},
-    {value: 'j9', label: 'OpenJ9'},
-    {value: 'graal', label: 'Graal VM'},
-];
-const DEFAULT_LOG_FORMAT = 'hotspot';
 
-function parseLocationList(value: string): string[] {
-    return value
-        .split(/\r?\n/)
-        .map((entry) => entry.trim())
-        .filter((entry) => entry.length > 0);
-}
+const CONFIG_FIELDS_ID = 'session-config-fields';
+const LOG_FORMAT_OPTIONS = Object.values(LogFormat).map((format) => ({
+    value: format,
+    label: LOG_FORMAT_LABELS[format],
+}));
+
+const DEFAULT_LOG_FORMAT = LogFormat.hotspot;
 
 export default function CreateSessionDialog({open, onOpenChange, onSubmit}: CreateSessionDialogProps) {
     const {submitting, submitError, setSubmitError, handleOpenChange, submit} =
@@ -53,12 +45,8 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
     const [name, setName] = useState('');
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [showValidationErrors, setShowValidationErrors] = useState(false);
-    const [logFormat, setLogFormat] = useState(DEFAULT_LOG_FORMAT);
+    const [logFormat, setLogFormat] = useState<LogFormat>(DEFAULT_LOG_FORMAT);
     const [projectDirectory, setProjectDirectory] = useState('');
-    const [classLocations, setClassLocations] = useState('');
-    const [sourceLocations, setSourceLocations] = useState('');
-    const [artifactsDirectory, setArtifactsDirectory] = useState('');
-    const [includeJdkSources, setIncludeJdkSources] = useState(true);
     const [jdkHome, setJdkHome] = useState('');
 
     const [wasOpen, setWasOpen] = useState(open);
@@ -71,10 +59,6 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
             setSubmitError(null);
             setLogFormat(DEFAULT_LOG_FORMAT);
             setProjectDirectory('');
-            setClassLocations('');
-            setSourceLocations('');
-            setArtifactsDirectory('');
-            setIncludeJdkSources(true);
             setJdkHome('');
         }
     }
@@ -104,22 +88,16 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
             return;
         }
 
-        const classLocationEntries = parseLocationList(classLocations);
-        const sourceLocationEntries = parseLocationList(sourceLocations);
         const config: SessionUploadConfig = {
             logFormat,
-            ...(projectDirectory.trim() ? {projectDirectory: projectDirectory.trim()} : {}),
-            ...(classLocationEntries.length > 0 ? {classLocations: classLocationEntries} : {}),
-            ...(sourceLocationEntries.length > 0 ? {sourceLocations: sourceLocationEntries} : {}),
-            ...(artifactsDirectory.trim() ? {artifactsDirectory: artifactsDirectory.trim()} : {}),
-            includeJdkSources,
-            ...(jdkHome.trim() ? {jdkHome: jdkHome.trim()} : {}),
+            projectDirectory: projectDirectory.trim(),
+            jdkHome: jdkHome.trim(),
         };
 
         setShowValidationErrors(false);
         setSubmitError(null);
         void submit(() => onSubmit({
-            name: trimmedName,
+            name,
             file: selectedFile,
             config,
         }));
@@ -175,7 +153,12 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
                         id="session-log-format-input"
                         label="LOG FORMAT"
                         value={logFormat}
-                        onChange={setLogFormat}
+                        onChange={(value) => {
+                            const format = parseLogFormat(value);
+                            if (format !== null) {
+                                setLogFormat(format);
+                            }
+                        }}
                         options={LOG_FORMAT_OPTIONS}
                         disabled={submitting}
                     />
@@ -186,39 +169,6 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
                         onChange={setProjectDirectory}
                         maxLength={PATH_MAX_LENGTH}
                         required={false}
-                        disabled={submitting}
-                    />
-                    <TextAreaField
-                        id="session-class-locations-input"
-                        label="CLASS LOCATIONS"
-                        value={classLocations}
-                        onChange={setClassLocations}
-                        maxLength={LOCATIONS_MAX_LENGTH}
-                        disabled={submitting}
-                    />
-                    <TextAreaField
-                        id="session-source-locations-input"
-                        label="SOURCE LOCATIONS"
-                        value={sourceLocations}
-                        onChange={setSourceLocations}
-                        maxLength={LOCATIONS_MAX_LENGTH}
-                        disabled={submitting}
-                    />
-                    <TextField
-                        id="session-artifacts-directory-input"
-                        label="ARTIFACTS DIRECTORY"
-                        value={artifactsDirectory}
-                        onChange={setArtifactsDirectory}
-                        maxLength={PATH_MAX_LENGTH}
-                        required={false}
-                        disabled={submitting}
-                    />
-                    <CheckboxField
-                        id="session-include-jdk-sources-input"
-                        label="INCLUDE JDK SOURCES"
-                        checked={includeJdkSources}
-                        onChange={setIncludeJdkSources}
-                        description="Resolve the JDK's src.zip for source viewing."
                         disabled={submitting}
                     />
                     <TextField

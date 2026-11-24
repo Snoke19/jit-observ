@@ -1,0 +1,1002 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1" name="viewport">
+    <title>JIT Observatory — compiler color system prototype</title>
+    <style>
+        /* ============================================================
+           Prototype for the compiler / compilation-kind color system.
+           Token values are the ship values; they must stay in sync with
+           src/index.css. Both themes are rendered side by side by scoping
+           the same variables under .theme-light / .theme-dark.
+           ============================================================ */
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 24px;
+            background: oklch(0.93 0.004 255);
+            font-family: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+            font-size: 13px;
+            color: oklch(0.24 0.008 255);
+        }
+
+        .page-title {
+            font-size: 18px;
+            font-weight: 700;
+            margin: 0 0 4px;
+        }
+
+        .page-note {
+            color: oklch(0.45 0.01 255);
+            margin: 0 0 20px;
+            font-size: 12px;
+        }
+
+        .theme {
+            border-radius: 12px;
+            padding: 16px;
+            max-width: 1180px;
+            margin: 0 0 24px;
+            overflow: hidden;
+        }
+
+        /* ---- theme variable scopes (values copied from src/index.css) ---- */
+        .theme-light {
+            --background: oklch(0.985 0.004 255);
+            --foreground: oklch(0.24 0.008 255);
+            --card: oklch(1 0 0);
+            --muted: oklch(0.95 0.006 255);
+            --muted-foreground: oklch(0.50 0.01 255);
+            --accent: oklch(0.94 0.007 255);
+            --border: oklch(0.89 0.006 255);
+            --ring: oklch(0.62 0.02 255);
+            --destructive: oklch(0.577 0.245 27.325);
+            --success: oklch(0.527 0.154 150);
+            --warning: oklch(0.476 0.114 75);
+            --chart-1: oklch(0.68 0.09 250);
+            --chart-2: oklch(0.68 0.08 305);
+            --chart-3: oklch(0.75 0.09 82);
+            --chart-4: oklch(0.66 0.08 175);
+
+            --compiler-hue-c1: 215;
+            --compiler-hue-c2: 335;
+            --compiler-hue-stub: 275;
+            --compiler-hue-aot: 125;
+            --compiler-l-base: 0.5;
+            --compiler-l-deep: 0.38;
+            --compiler-c-c1: 0.088;
+            --compiler-c-c1-deep: 0.065;
+            --compiler-c-c2: 0.1;
+            --compiler-c-stub: 0.1;
+            --compiler-c-aot: 0.1;
+            --compiler-c-aot-deep: 0.095;
+            --compiler-c1: oklch(var(--compiler-l-base) var(--compiler-c-c1) var(--compiler-hue-c1));
+            --compiler-c1-deep: oklch(var(--compiler-l-deep) var(--compiler-c-c1-deep) var(--compiler-hue-c1));
+            --compiler-c2: oklch(var(--compiler-l-base) var(--compiler-c-c2) var(--compiler-hue-c2));
+            --compiler-c2-deep: oklch(var(--compiler-l-deep) var(--compiler-c-c2) var(--compiler-hue-c2));
+            --compiler-stub: oklch(var(--compiler-l-base) var(--compiler-c-stub) var(--compiler-hue-stub));
+            --compiler-stub-deep: oklch(var(--compiler-l-deep) var(--compiler-c-stub) var(--compiler-hue-stub));
+            --compiler-aot: oklch(var(--compiler-l-base) var(--compiler-c-aot) var(--compiler-hue-aot));
+            --compiler-aot-deep: oklch(var(--compiler-l-deep) var(--compiler-c-aot-deep) var(--compiler-hue-aot));
+            --compiler-unloaded: oklch(0.5 0.035 255);
+            --compiler-stale: oklch(0.5 0.04 60);
+            /* Level: one ordered hue, a lightness rung per compiled tier; L0 neutral. */
+            --level-hue-tier: 290;
+            --level-0: oklch(0.5 0.02 255);
+            --level-1: oklch(0.5 0.09 var(--level-hue-tier));
+            --level-2: oklch(0.42 0.09 var(--level-hue-tier));
+            --level-3: oklch(0.34 0.09 var(--level-hue-tier));
+            --level-4: oklch(0.26 0.09 var(--level-hue-tier));
+
+            background: var(--background);
+            color: var(--foreground);
+            outline: 1px solid oklch(0.85 0.006 255);
+        }
+
+        .theme-dark {
+            --background: oklch(0.19 0.008 255);
+            --foreground: oklch(0.91 0.006 255);
+            --card: oklch(0.23 0.009 255);
+            --muted: oklch(0.26 0.009 255);
+            --muted-foreground: oklch(0.74 0.008 255);
+            --accent: oklch(0.30 0.01 255);
+            --border: oklch(1 0 0 / 12%);
+            --ring: oklch(0.63 0.02 255);
+            --destructive: oklch(0.70 0.19 22.216);
+            --success: oklch(0.768 0.177 150);
+            --warning: oklch(0.852 0.16 85);
+            --chart-1: oklch(0.72 0.09 250);
+            --chart-2: oklch(0.72 0.08 305);
+            --chart-3: oklch(0.78 0.09 82);
+            --chart-4: oklch(0.70 0.08 175);
+
+            --compiler-hue-c1: 215;
+            --compiler-hue-c2: 335;
+            --compiler-hue-stub: 275;
+            --compiler-hue-aot: 125;
+            --compiler-l-base: 0.82;
+            --compiler-l-deep: 0.70;
+            --compiler-c-c1: 0.1;
+            --compiler-c-c1-deep: 0.1;
+            --compiler-c-c2: 0.1;
+            --compiler-c-stub: 0.09;
+            --compiler-c-aot: 0.085;
+            --compiler-c-aot-deep: 0.085;
+            --compiler-c1: oklch(var(--compiler-l-base) var(--compiler-c-c1) var(--compiler-hue-c1));
+            --compiler-c1-deep: oklch(var(--compiler-l-deep) var(--compiler-c-c1-deep) var(--compiler-hue-c1));
+            --compiler-c2: oklch(var(--compiler-l-base) var(--compiler-c-c2) var(--compiler-hue-c2));
+            --compiler-c2-deep: oklch(var(--compiler-l-deep) var(--compiler-c-c2) var(--compiler-hue-c2));
+            --compiler-stub: oklch(var(--compiler-l-base) var(--compiler-c-stub) var(--compiler-hue-stub));
+            --compiler-stub-deep: oklch(var(--compiler-l-deep) var(--compiler-c-stub) var(--compiler-hue-stub));
+            --compiler-aot: oklch(var(--compiler-l-base) var(--compiler-c-aot) var(--compiler-hue-aot));
+            --compiler-aot-deep: oklch(var(--compiler-l-deep) var(--compiler-c-aot-deep) var(--compiler-hue-aot));
+            --compiler-unloaded: oklch(0.74 0.03 255);
+            --compiler-stale: oklch(0.75 0.04 60);
+            /* Level ladder re-spread for dark surfaces (0.70 = AA floor on hover). */
+            --level-0: oklch(0.74 0.02 255);
+            --level-1: oklch(0.86 0.07 var(--level-hue-tier));
+            --level-2: oklch(0.8 0.07 var(--level-hue-tier));
+            --level-3: oklch(0.74 0.07 var(--level-hue-tier));
+            --level-4: oklch(0.7 0.07 var(--level-hue-tier));
+
+            background: var(--background);
+            color: var(--foreground);
+        }
+
+        h2 {
+            font-size: 13px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin: 0 0 2px;
+        }
+
+        h3 {
+            font-size: 12px;
+            font-weight: 600;
+            margin: 18px 0 6px;
+        }
+
+        .desc {
+            font-size: 11px;
+            color: var(--muted-foreground);
+            margin: 0 0 10px;
+            line-height: 1.5;
+        }
+
+        .card {
+            background: var(--card);
+            border-radius: 10px;
+            padding: 12px;
+        }
+
+        /* ---- swatch rows ---- */
+        .swatch-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .swatch {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 8px;
+            border-radius: 8px;
+            background: var(--muted);
+            font-size: 11px;
+        }
+
+        .swatch .chip {
+            width: 18px;
+            height: 18px;
+            border-radius: 5px;
+        }
+
+        /* ---- classification badge (mirrors TintedBadge) ---- */
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            border-radius: 999px;
+            padding: 1px 6px;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        .b-c1 {
+            background: color-mix(in oklab, var(--compiler-c1) 10%, transparent);
+            color: var(--compiler-c1);
+        }
+
+        .b-c1-osr {
+            background: color-mix(in oklab, var(--compiler-c1-deep) 10%, transparent);
+            color: var(--compiler-c1-deep);
+        }
+
+        .b-c2 {
+            background: color-mix(in oklab, var(--compiler-c2) 10%, transparent);
+            color: var(--compiler-c2);
+        }
+
+        .b-c2-osr {
+            background: color-mix(in oklab, var(--compiler-c2-deep) 10%, transparent);
+            color: var(--compiler-c2-deep);
+        }
+
+        .b-c2n {
+            background: color-mix(in oklab, var(--compiler-stub) 10%, transparent);
+            color: var(--compiler-stub);
+        }
+
+        .b-c2i {
+            background: color-mix(in oklab, var(--compiler-stub-deep) 10%, transparent);
+            color: var(--compiler-stub-deep);
+        }
+
+        .b-cnt {
+            border: 1px solid var(--compiler-stub);
+            color: var(--compiler-stub);
+        }
+
+        .b-aot {
+            background: color-mix(in oklab, var(--compiler-aot) 10%, transparent);
+            color: var(--compiler-aot);
+        }
+
+        .b-aot-p {
+            background: color-mix(in oklab, var(--compiler-aot-deep) 10%, transparent);
+            color: var(--compiler-aot-deep);
+        }
+
+        .b-unloaded {
+            background: color-mix(in oklab, var(--compiler-unloaded) 12%, transparent);
+            color: var(--compiler-unloaded);
+        }
+
+        .b-stale {
+            background: color-mix(in oklab, var(--compiler-stale) 12%, transparent);
+            color: var(--compiler-stale);
+        }
+
+        .b-unknown {
+            border: 1px solid var(--muted-foreground);
+            color: var(--muted-foreground);
+        }
+
+        .lv-0 {
+            background: color-mix(in oklab, var(--level-0) 10%, transparent);
+            color: var(--level-0);
+        }
+
+        .lv-1 {
+            background: color-mix(in oklab, var(--level-1) 10%, transparent);
+            color: var(--level-1);
+        }
+
+        .lv-2 {
+            background: color-mix(in oklab, var(--level-2) 10%, transparent);
+            color: var(--level-2);
+        }
+
+        .lv-3 {
+            background: color-mix(in oklab, var(--level-3) 10%, transparent);
+            color: var(--level-3);
+        }
+
+        .lv-4 {
+            background: color-mix(in oklab, var(--level-4) 10%, transparent);
+            color: var(--level-4);
+        }
+
+        .lv-na {
+            background: color-mix(in oklab, var(--muted) 50%, transparent);
+            color: var(--muted-foreground);
+        }
+
+        .b-plain {
+            background: color-mix(in oklab, var(--muted) 50%, transparent);
+            color: var(--muted-foreground);
+        }
+
+        /* existing semantic badges (from the current UI) for adjacency comparison */
+        .b-success {
+            background: color-mix(in oklab, var(--success) 10%, transparent);
+            color: var(--success);
+        }
+
+        .b-warning {
+            background: color-mix(in oklab, var(--warning) 10%, transparent);
+            color: var(--warning);
+        }
+
+        .b-destructive {
+            background: color-mix(in oklab, var(--destructive) 10%, transparent);
+            color: var(--destructive);
+        }
+
+        .badge-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            align-items: center;
+        }
+
+        .badge-grid .combo {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .combo-note {
+            font-size: 10px;
+            color: var(--muted-foreground);
+        }
+
+        /* ---- dense table mock ---- */
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            font-size: 11.5px;
+        }
+
+        thead th {
+            text-align: left;
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--muted-foreground);
+            background: color-mix(in oklab, var(--muted) 50%, transparent);
+            padding: 7px 10px;
+        }
+
+        tbody td {
+            padding: 6px 10px;
+        }
+
+        tbody tr:nth-child(even) {
+            background: color-mix(in oklab, var(--muted) 35%, transparent);
+        }
+
+        tbody tr:hover {
+            background: color-mix(in oklab, var(--accent) 60%, transparent);
+        }
+
+        tbody tr.selected {
+            outline: 1.5px solid var(--ring);
+            outline-offset: -1.5px;
+        }
+
+        .muted-cell {
+            color: var(--muted-foreground);
+            font-size: 10.5px;
+        }
+
+        /* ---- timeline mock ---- */
+        .timeline {
+            padding: 10px 8px 8px;
+            border-radius: 8px;
+        }
+
+        .track {
+            position: relative;
+            height: 26px;
+            border-radius: 6px;
+            background: color-mix(in oklab, var(--muted) 40%, transparent);
+            margin-bottom: 10px;
+        }
+
+        .event {
+            position: absolute;
+            top: 6px;
+            height: 14px;
+            border-radius: 3px;
+        }
+
+        .e-c1 {
+            background: var(--compiler-c1);
+        }
+
+        .e-c2 {
+            background: var(--compiler-c2);
+        }
+
+        .e-osr-c1 {
+            background: var(--compiler-c1-deep);
+        }
+
+        .e-osr-c2 {
+            background: var(--compiler-c2-deep);
+        }
+
+        .e-c2n {
+            background: var(--compiler-stub);
+        }
+
+        .e-c2i {
+            background: var(--compiler-stub-deep);
+        }
+
+        .e-cnt {
+            background: transparent;
+            border: 1.5px solid var(--compiler-stub);
+        }
+
+        .e-aot {
+            background: var(--compiler-aot);
+        }
+
+        .e-aot-p {
+            background: var(--compiler-aot-deep);
+        }
+
+        .e-unloaded {
+            background: var(--compiler-unloaded);
+        }
+
+        .e-stale {
+            background: var(--compiler-stale);
+        }
+
+        .e-plain {
+            background: var(--muted-foreground);
+        }
+
+        .e-warn {
+            background: var(--warning);
+        }
+
+        .e-selected {
+            outline: 1.5px solid var(--ring);
+            outline-offset: 1px;
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 12px;
+            font-size: 10.5px;
+            color: var(--muted-foreground);
+        }
+
+        .legend .item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .legend .dot {
+            width: 14px;
+            height: 9px;
+            border-radius: 2px;
+        }
+
+        .legend .ring {
+            width: 12px;
+            height: 9px;
+            border-radius: 2px;
+            background: transparent;
+        }
+
+        .footer-note {
+            font-size: 10.5px;
+            color: var(--muted-foreground);
+            margin-top: 14px;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+<p class="page-title">JIT Observatory — compiler / compilation-kind color prototype</p>
+<p class="page-note">
+    Compiler identity = hue family (azure&nbsp;215° C1, magenta&nbsp;335° C2, violet&nbsp;275° runtime stubs, green&nbsp;125°
+    AOT).
+    Kind = tonal step inside the family (base&nbsp;L0.50 / deep&nbsp;L0.38 light, L0.82/L0.70 dark).
+    All pill combinations measured ≥ 4.5:1 (WCAG 2.2 AA) on every surface incl. zebra and hover rows, both themes.
+</p>
+
+<!-- ======================= LIGHT ======================= -->
+<div class="theme theme-light">
+    <h2>Light theme</h2>
+
+    <h3>Family tokens beside the existing theme palette</h3>
+    <p class="desc">Compiler families are new hues in unused corridors; chart/semantic colors keep their existing
+        meanings.</p>
+    <div class="card">
+        <div class="swatch-row">
+            <span class="swatch"><span class="chip"
+                                       style="background: var(--compiler-c1)"></span>C1&nbsp;azure 215</span>
+            <span class="swatch"><span class="chip"
+                                       style="background: var(--compiler-c2)"></span>C2&nbsp;magenta 335</span>
+            <span class="swatch"><span class="chip" style="background: var(--compiler-stub)"></span>stub&nbsp;violet 275</span>
+            <span class="swatch"><span class="chip"
+                                       style="background: var(--compiler-aot)"></span>AOT&nbsp;green 125</span>
+            <span class="swatch"><span class="chip" style="background: var(--compiler-unloaded)"></span>unloaded cool-gray</span>
+            <span class="swatch"><span class="chip"
+                                       style="background: var(--compiler-stale)"></span>stale warm-gray</span>
+        </div>
+        <div class="swatch-row">
+            <span class="swatch"><span class="chip" style="background: var(--success)"></span>success 150</span>
+            <span class="swatch"><span class="chip" style="background: var(--warning)"></span>warning 75</span>
+            <span class="swatch"><span class="chip" style="background: var(--destructive)"></span>destructive 27</span>
+            <span class="swatch"><span class="chip" style="background: var(--chart-1)"></span>chart-1 250</span>
+            <span class="swatch"><span class="chip" style="background: var(--chart-2)"></span>chart-2 305</span>
+            <span class="swatch"><span class="chip" style="background: var(--chart-3)"></span>chart-3 82</span>
+            <span class="swatch"><span class="chip" style="background: var(--chart-4)"></span>chart-4 175</span>
+        </div>
+    </div>
+
+    <h3>Every valid compiler / kind combination</h3>
+    <p class="desc">
+        Kind is read from the nmethod record only, so kinds never co-occur with STALE_TASK (a stale task never emitted).
+        C2N/C2I/CNT/AOT are attributed to their own families because real logs carry no compiler attribute on those
+        nmethods.
+        UNKNOWN is always the shared neutral outline; UNLOADED the shared muted cool-gray; the empty classification is
+        quiet gray.
+    </p>
+    <div class="card">
+        <div class="badge-grid">
+            <span class="combo"><span class="badge b-c1">C1</span><span class="combo-note">C1, no kind (58.6% of a real log)</span></span>
+            <span class="combo"><span class="badge b-c2">C2</span><span
+                    class="combo-note">C2, no kind (9.4%)</span></span>
+            <span class="combo"><span class="badge b-c1-osr">C1 OSR</span><span
+                    class="combo-note">C1 + OSR</span></span>
+            <span class="combo"><span class="badge b-c2-osr">C2 OSR</span><span
+                    class="combo-note">C2 + OSR</span></span>
+            <span class="combo"><span class="badge b-c2n">C2N</span><span class="combo-note">native wrapper (compiler-less, 18.1%)</span></span>
+            <span class="combo"><span class="badge b-c2i">C2I</span><span class="combo-note">interpreter adapter</span></span>
+            <span class="combo"><span class="badge b-cnt">Continuation Native</span><span class="combo-note">continuation native</span></span>
+            <span class="combo"><span class="badge b-aot">AOT</span><span class="combo-note">AOT</span></span>
+            <span class="combo"><span class="badge b-aot-p">AOT Preload</span><span
+                    class="combo-note">AOT preload</span></span>
+            <span class="combo"><span class="badge b-unloaded">Unloaded</span><span class="combo-note">emitted, then unloaded</span></span>
+            <span class="combo"><span class="badge b-unknown">Unknown</span><span class="combo-note">unrecognized compile_kind</span></span>
+            <span class="combo"><span class="badge b-stale">Stale</span><span class="combo-note">STALE_TASK — task obsolete before it emitted (12.7%)</span></span>
+            <span class="combo"><span class="badge b-plain">N/A</span><span class="combo-note">no compiler, no kind (queued/failed)</span></span>
+        </div>
+        <div class="badge-grid" style="margin-top: 10px;">
+            <span class="combo-note">adjacent existing semantics:</span>
+            <span class="badge b-success">OK</span>
+            <span class="badge b-warning">WARN</span>
+            <span class="badge b-destructive">FAILED</span>
+            <span class="combo-note">— success/warning/destructive still mean session health only</span>
+        </div>
+    </div>
+
+    <h3>Level classification (tier ladder)</h3>
+    <p class="desc">
+        Level is an ORDERED dimension — the HotSpot tiered-compilation rungs — so the four compiled tiers share one hue
+        (violet 290°, in the corridor between the stub family and chart-2, neither of which ever sits next to a level
+        chip)
+        with a lightness rung per tier: lighter = earlier tier. Level chips use the same filled-tint grammar as the
+        compiler badges; the dimensions stay separate through hue distance (L1-L3 sit 75° from C1 azure, L4 sits 45°
+        from C2 magenta). LEVEL_0 (interpreter / runtime stub, no optimizing-compiler code) is a
+        neutral ghost with its own gray pair. Compiler identity stays recognizable: L1-L3 sit 75° from C1 azure, L4 sits
+        45° from C2 magenta.
+    </p>
+    <div class="card">
+        <div class="badge-grid">
+            <span class="combo"><span class="badge lv-0">L0</span><span class="combo-note">interpreter / runtime stub (61 in a real log)</span></span>
+            <span class="combo"><span class="badge lv-1">L1</span><span class="combo-note">C1, no profiling (130)</span></span>
+            <span class="combo"><span class="badge lv-2">L2</span><span
+                    class="combo-note">C1, light profiling (7)</span></span>
+            <span class="combo"><span class="badge lv-3">L3</span><span
+                    class="combo-note">C1, full profiling (350)</span></span>
+            <span class="combo"><span class="badge lv-4">L4</span><span
+                    class="combo-note">C2, full optimization (79)</span></span>
+            <span class="combo"><span class="badge lv-na">N/A</span><span
+                    class="combo-note">no level recorded</span></span>
+        </div>
+    </div>
+
+    <h3>Compiler + level side by side</h3>
+    <div class="card">
+        <div class="badge-grid">
+            <span class="combo"><span class="badge b-c1">C1</span><span class="badge lv-3">L3</span><span
+                    class="combo-note">typical C1 row</span></span>
+            <span class="combo"><span class="badge b-c2">C2</span><span class="badge lv-4">L4</span><span
+                    class="combo-note">typical C2 row</span></span>
+            <span class="combo"><span class="badge b-c1-osr">C1 OSR</span><span class="badge lv-2">L2</span><span
+                    class="combo-note">OSR row</span></span>
+            <span class="combo"><span class="badge b-c2n">C2N</span><span class="badge lv-0">L0</span><span
+                    class="combo-note">stub row: L0 ghost, no violet-on-violet</span></span>
+            <span class="combo"><span class="badge b-stale">Stale</span><span class="badge lv-na">N/A</span><span
+                    class="combo-note">stale rows never carry a level</span></span>
+        </div>
+    </div>
+
+    <h3>Dense methods table (zebra rows, hover row, selected row)</h3>
+    <div class="card">
+        <table>
+            <thead>
+            <tr>
+                <th>Method</th>
+                <th>Last compile</th>
+                <th>Kind</th>
+                <th>Level</th>
+                <th>Compiles</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr>
+                <td>java/util/HashMap.get</td>
+                <td><span class="badge b-c2">C2</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-4">L4</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr>
+                <td>java/lang/String.hashCode</td>
+                <td><span class="badge b-c1">C1</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-1">L1</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr>
+                <td>com/observe/demo/Worker.runLoop</td>
+                <td><span class="badge b-c2-osr">C2 OSR</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-4">L4</span></td>
+                <td class="muted-cell">3</td>
+            </tr>
+            <tr>
+                <td>com/observe/demo/Worker.lambda$run$0</td>
+                <td><span class="badge b-c2n">C2N</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-na">N/A</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr class="hover-row">
+                <td>java/lang/invoke/LambdaForm.compile</td>
+                <td><span class="badge b-c1">C1</span></td>
+                <td><span class="badge b-unloaded">Unloaded</span></td>
+                <td><span class="badge lv-1">L1</span></td>
+                <td class="muted-cell">2</td>
+            </tr>
+            <tr>
+                <td>jdk/internal/reflect/GeneratedAccessor.invoke</td>
+                <td><span class="badge b-c2i">C2I</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-na">N/A</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr class="selected">
+                <td>com/observe/demo/Parser.parse</td>
+                <td><span class="badge b-c1-osr">C1 OSR</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-3">L3</span></td>
+                <td class="muted-cell">2</td>
+            </tr>
+            <tr>
+                <td>java/util/concurrent/Continuation.run</td>
+                <td><span class="badge b-cnt">Continuation Native</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-na">N/A</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr>
+                <td>jdk/aot/Preloaded.main</td>
+                <td><span class="badge b-aot">AOT</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-na">N/A</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr>
+                <td>com/observe/demo/Small.trigger</td>
+                <td><span class="badge b-c1">C1</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-2">L2</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr>
+                <td>com/observe/demo/QueuedOnly.work</td>
+                <td><span class="badge b-stale">Stale</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-na">N/A</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr>
+                <td>com/observe/demo/Orphan.handle</td>
+                <td><span class="badge b-unknown">Unknown</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-na">N/A</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h3>JIT timeline (small events, adjacency, overlays)</h3>
+    <div class="card timeline">
+        <div class="track">
+            <span class="event e-c1" style="left: 1%;  width: 14%" title="C1"></span>
+            <span class="event e-osr-c1" style="left: 15.5%; width: 5%" title="C1 OSR"></span>
+            <span class="event e-cnt" style="left: 21%; width: 3.5%" title="CNT"></span>
+            <span class="event e-c1" style="left: 25%; width: 9%" title="C1"></span>
+            <span class="event e-c2n" style="left: 34.5%; width: 4.5%" title="C2N"></span>
+            <span class="event e-c2" style="left: 39.5%; width: 16%" title="C2"></span>
+            <span class="event e-osr-c2" style="left: 56%; width: 5.5%" title="C2 OSR"></span>
+            <span class="event e-c2" style="left: 62%; width: 8%" title="C2"></span>
+            <span class="event e-c2i" style="left: 70.5%; width: 4%" title="C2I"></span>
+            <span class="event e-stale" style="left: 75%; width: 5%" title="Stale task"></span>
+            <span class="event e-aot" style="left: 80.5%; width: 5%" title="AOT"></span>
+            <span class="event e-unloaded" style="left: 86%; width: 6%" title="Unloaded"></span>
+            <span class="event e-plain" style="left: 92.5%; width: 5%" title="Unclassified"></span>
+            <span class="event e-warn e-selected" style="left: 47%; width: 8%; top: 1px; height: 8px;"
+                  title="selected warning overlay"></span>
+        </div>
+        <div class="legend">
+            <span class="item"><span class="dot e-c1"></span>C1</span>
+            <span class="item"><span class="dot e-c1-deep-none"
+                                     style="background: var(--compiler-c1-deep)"></span>OSR</span>
+            <span class="item"><span class="dot e-c2"></span>C2</span>
+            <span class="item"><span class="dot" style="background: var(--compiler-c2-deep)"></span>OSR</span>
+            <span class="item"><span class="dot e-c2n"></span>C2N</span>
+            <span class="item"><span class="dot" style="background: var(--compiler-stub-deep)"></span>C2I</span>
+            <span class="item"><span class="ring" style="border: 1.5px solid var(--compiler-stub)"></span>Continuation Native</span>
+            <span class="item"><span class="dot e-aot"></span>AOT</span>
+            <span class="item"><span class="dot" style="background: var(--compiler-aot-deep)"></span>AOT Preload</span>
+            <span class="item"><span class="dot e-unloaded"></span>Unloaded</span>
+            <span class="item"><span class="dot e-stale"></span>Stale</span>
+            <span class="item"><span class="dot" style="background: var(--muted-foreground)"></span>N/A</span>
+            <span class="item"><span class="dot e-warn"></span>existing warning overlay</span>
+        </div>
+    </div>
+
+    <p class="footer-note">
+        Surfaces exercised: card, zebra row (muted/35), hover row (accent/60), muted bands — badge text is measured on
+        its own
+        tint pill, not the bare surface. Hollow events (CNT, N/A) use a full-strength border so they keep ≥ 3:1 as
+        graphic marks.
+    </p>
+</div>
+
+<!-- ======================= DARK ======================= -->
+<div class="theme theme-dark">
+    <h2>Dark theme</h2>
+
+    <h3>Family tokens beside the existing theme palette</h3>
+    <div class="card">
+        <div class="swatch-row">
+            <span class="swatch"><span class="chip"
+                                       style="background: var(--compiler-c1)"></span>C1&nbsp;azure 215</span>
+            <span class="swatch"><span class="chip"
+                                       style="background: var(--compiler-c2)"></span>C2&nbsp;magenta 335</span>
+            <span class="swatch"><span class="chip" style="background: var(--compiler-stub)"></span>stub&nbsp;violet 275</span>
+            <span class="swatch"><span class="chip"
+                                       style="background: var(--compiler-aot)"></span>AOT&nbsp;green 125</span>
+            <span class="swatch"><span class="chip" style="background: var(--compiler-unloaded)"></span>unloaded cool-gray</span>
+            <span class="swatch"><span class="chip"
+                                       style="background: var(--compiler-stale)"></span>stale warm-gray</span>
+        </div>
+        <div class="swatch-row">
+            <span class="swatch"><span class="chip" style="background: var(--success)"></span>success 150</span>
+            <span class="swatch"><span class="chip" style="background: var(--warning)"></span>warning 85</span>
+            <span class="swatch"><span class="chip" style="background: var(--destructive)"></span>destructive 22</span>
+            <span class="swatch"><span class="chip" style="background: var(--chart-1)"></span>chart-1 250</span>
+            <span class="swatch"><span class="chip" style="background: var(--chart-2)"></span>chart-2 305</span>
+            <span class="swatch"><span class="chip" style="background: var(--chart-3)"></span>chart-3 82</span>
+            <span class="swatch"><span class="chip" style="background: var(--chart-4)"></span>chart-4 175</span>
+        </div>
+    </div>
+
+    <h3>Every valid compiler / kind combination</h3>
+    <div class="card">
+        <div class="badge-grid">
+            <span class="combo"><span class="badge b-c1">C1</span></span>
+            <span class="combo"><span class="badge b-c2">C2</span></span>
+            <span class="combo"><span class="badge b-c1-osr">C1 OSR</span></span>
+            <span class="combo"><span class="badge b-c2-osr">C2 OSR</span></span>
+            <span class="combo"><span class="badge b-c2n">C2N</span></span>
+            <span class="combo"><span class="badge b-c2i">C2I</span></span>
+            <span class="combo"><span class="badge b-cnt">Continuation Native</span></span>
+            <span class="combo"><span class="badge b-aot">AOT</span></span>
+            <span class="combo"><span class="badge b-aot-p">AOT Preload</span></span>
+            <span class="combo"><span class="badge b-unloaded">Unloaded</span></span>
+            <span class="combo"><span class="badge b-unknown">Unknown</span></span>
+            <span class="combo"><span class="badge b-stale">Stale</span></span>
+            <span class="combo"><span class="badge b-plain">N/A</span></span>
+        </div>
+        <div class="badge-grid" style="margin-top: 10px;">
+            <span class="combo-note">adjacent existing semantics:</span>
+            <span class="badge b-success">OK</span>
+            <span class="badge b-warning">WARN</span>
+            <span class="badge b-destructive">FAILED</span>
+        </div>
+    </div>
+
+    <h3>Level classification (tier ladder)</h3>
+    <p class="desc">
+        Level is an ORDERED dimension — the HotSpot tiered-compilation rungs — so the four compiled tiers share one hue
+        (violet 290°, in the corridor between the stub family and chart-2, neither of which ever sits next to a level
+        chip)
+        with a lightness rung per tier: lighter = earlier tier. Level chips use the same filled-tint grammar as the
+        compiler badges; the dimensions stay separate through hue distance (L1-L3 sit 75° from C1 azure, L4 sits 45°
+        from C2 magenta). LEVEL_0 (interpreter / runtime stub, no optimizing-compiler code) is a
+        neutral ghost with its own gray pair. Compiler identity stays recognizable: L1-L3 sit 75° from C1 azure, L4 sits
+        45° from C2 magenta.
+    </p>
+    <div class="card">
+        <div class="badge-grid">
+            <span class="combo"><span class="badge lv-0">L0</span><span class="combo-note">interpreter / runtime stub (61 in a real log)</span></span>
+            <span class="combo"><span class="badge lv-1">L1</span><span class="combo-note">C1, no profiling (130)</span></span>
+            <span class="combo"><span class="badge lv-2">L2</span><span
+                    class="combo-note">C1, light profiling (7)</span></span>
+            <span class="combo"><span class="badge lv-3">L3</span><span
+                    class="combo-note">C1, full profiling (350)</span></span>
+            <span class="combo"><span class="badge lv-4">L4</span><span
+                    class="combo-note">C2, full optimization (79)</span></span>
+            <span class="combo"><span class="badge lv-na">N/A</span><span
+                    class="combo-note">no level recorded</span></span>
+        </div>
+    </div>
+
+    <h3>Compiler + level side by side</h3>
+    <div class="card">
+        <div class="badge-grid">
+            <span class="combo"><span class="badge b-c1">C1</span><span class="badge lv-3">L3</span><span
+                    class="combo-note">typical C1 row</span></span>
+            <span class="combo"><span class="badge b-c2">C2</span><span class="badge lv-4">L4</span><span
+                    class="combo-note">typical C2 row</span></span>
+            <span class="combo"><span class="badge b-c1-osr">C1 OSR</span><span class="badge lv-2">L2</span><span
+                    class="combo-note">OSR row</span></span>
+            <span class="combo"><span class="badge b-c2n">C2N</span><span class="badge lv-0">L0</span><span
+                    class="combo-note">stub row: L0 ghost, no violet-on-violet</span></span>
+            <span class="combo"><span class="badge b-stale">Stale</span><span class="badge lv-na">N/A</span><span
+                    class="combo-note">stale rows never carry a level</span></span>
+        </div>
+    </div>
+
+    <h3>Dense methods table (zebra rows, hover row, selected row)</h3>
+    <div class="card">
+        <table>
+            <thead>
+            <tr>
+                <th>Method</th>
+                <th>Last compile</th>
+                <th>Kind</th>
+                <th>Level</th>
+                <th>Compiles</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr>
+                <td>java/util/HashMap.get</td>
+                <td><span class="badge b-c2">C2</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-4">L4</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr>
+                <td>java/lang/String.hashCode</td>
+                <td><span class="badge b-c1">C1</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-1">L1</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr>
+                <td>com/observe/demo/Worker.runLoop</td>
+                <td><span class="badge b-c2-osr">C2 OSR</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-4">L4</span></td>
+                <td class="muted-cell">3</td>
+            </tr>
+            <tr>
+                <td>com/observe/demo/Worker.lambda$run$0</td>
+                <td><span class="badge b-c2n">C2N</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-na">N/A</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr class="hover-row">
+                <td>java/lang/invoke/LambdaForm.compile</td>
+                <td><span class="badge b-c1">C1</span></td>
+                <td><span class="badge b-unloaded">Unloaded</span></td>
+                <td><span class="badge lv-1">L1</span></td>
+                <td class="muted-cell">2</td>
+            </tr>
+            <tr>
+                <td>jdk/internal/reflect/GeneratedAccessor.invoke</td>
+                <td><span class="badge b-c2i">C2I</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-na">N/A</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr class="selected">
+                <td>com/observe/demo/Parser.parse</td>
+                <td><span class="badge b-c1-osr">C1 OSR</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-3">L3</span></td>
+                <td class="muted-cell">2</td>
+            </tr>
+            <tr>
+                <td>java/util/concurrent/Continuation.run</td>
+                <td><span class="badge b-cnt">Continuation Native</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-na">N/A</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr>
+                <td>jdk/aot/Preloaded.main</td>
+                <td><span class="badge b-aot">AOT</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-na">N/A</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr>
+                <td>com/observe/demo/Small.trigger</td>
+                <td><span class="badge b-c1">C1</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-2">L2</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr>
+                <td>com/observe/demo/QueuedOnly.work</td>
+                <td><span class="badge b-stale">Stale</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-na">N/A</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            <tr>
+                <td>com/observe/demo/Orphan.handle</td>
+                <td><span class="badge b-unknown">Unknown</span></td>
+                <td><span class="badge b-plain">N/A</span></td>
+                <td><span class="badge lv-na">N/A</span></td>
+                <td class="muted-cell">1</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h3>JIT timeline (small events, adjacency, overlays)</h3>
+    <div class="card timeline">
+        <div class="track">
+            <span class="event e-c1" style="left: 1%;  width: 14%" title="C1"></span>
+            <span class="event e-osr-c1" style="left: 15.5%; width: 5%" title="C1 OSR"></span>
+            <span class="event e-cnt" style="left: 21%; width: 3.5%" title="CNT"></span>
+            <span class="event e-c1" style="left: 25%; width: 9%" title="C1"></span>
+            <span class="event e-c2n" style="left: 34.5%; width: 4.5%" title="C2N"></span>
+            <span class="event e-c2" style="left: 39.5%; width: 16%" title="C2"></span>
+            <span class="event e-osr-c2" style="left: 56%; width: 5.5%" title="C2 OSR"></span>
+            <span class="event e-c2" style="left: 62%; width: 8%" title="C2"></span>
+            <span class="event e-c2i" style="left: 70.5%; width: 4%" title="C2I"></span>
+            <span class="event e-stale" style="left: 75%; width: 5%" title="Stale task"></span>
+            <span class="event e-aot" style="left: 80.5%; width: 5%" title="AOT"></span>
+            <span class="event e-unloaded" style="left: 86%; width: 6%" title="Unloaded"></span>
+            <span class="event e-plain" style="left: 92.5%; width: 5%" title="Unclassified"></span>
+            <span class="event e-warn e-selected" style="left: 47%; width: 8%; top: 1px; height: 8px;"
+                  title="selected warning overlay"></span>
+        </div>
+        <div class="legend">
+            <span class="item"><span class="dot e-c1"></span>C1</span>
+            <span class="item"><span class="dot" style="background: var(--compiler-c1-deep)"></span>OSR</span>
+            <span class="item"><span class="dot e-c2"></span>C2</span>
+            <span class="item"><span class="dot" style="background: var(--compiler-c2-deep)"></span>OSR</span>
+            <span class="item"><span class="dot e-c2n"></span>C2N</span>
+            <span class="item"><span class="dot" style="background: var(--compiler-stub-deep)"></span>C2I</span>
+            <span class="item"><span class="ring" style="border: 1.5px solid var(--compiler-stub)"></span>Continuation Native</span>
+            <span class="item"><span class="dot e-aot"></span>AOT</span>
+            <span class="item"><span class="dot" style="background: var(--compiler-aot-deep)"></span>AOT Preload</span>
+            <span class="item"><span class="dot e-unloaded"></span>Unloaded</span>
+            <span class="item"><span class="dot e-stale"></span>Stale</span>
+            <span class="item"><span class="dot" style="background: var(--muted-foreground)"></span>N/A</span>
+            <span class="item"><span class="dot e-warn"></span>existing warning overlay</span>
+        </div>
+    </div>
+
+    <p class="footer-note">
+        Dark theme re-derives every family color from the same four hue constants and the shared tonal ladder
+        (L 0.82 base / 0.70 deep) — only the ladder constants and per-family chroma are theme-specific.
+    </p>
+</div>
+</body>
+</html>

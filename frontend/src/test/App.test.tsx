@@ -1,4 +1,4 @@
-import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {WorkspaceSummary} from '@/lib/api/types.ts';
@@ -57,8 +57,8 @@ describe('workspace loading', () => {
         renderApp();
 
         expect(await screen.findByText('alpha')).not.toBeNull();
-        expect(screen.getByText('beta')).not.toBeNull();
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(await screen.findByText('beta')).not.toBeNull();
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
         expect(fetchMock.mock.calls[0][0]).toBe(
             'http://localhost:8080/api/workspaces',
         );

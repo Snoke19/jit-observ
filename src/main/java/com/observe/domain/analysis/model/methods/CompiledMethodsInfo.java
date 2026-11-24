@@ -1,86 +1,94 @@
 package com.observe.domain.analysis.model.methods;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Data
-public class CompiledMethodsInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
-
-    private int modelClassCount;
-    private int rootPackageCount;
-    private int memberCount;
-    private int compiledMemberCount;
-    private int compilationCount;
-    private int emittedCount;
-    private int unfinishedCount;
-    private int failedCount;
-
-    private int c1Count;
-    private int c2Count;
-    private int c2nCount;
-    private int osrCount;
-
-    private int nativeBytesKnown;
-    private int unknownNativeSizeCount;
-
-    private int nmethodTagsInLog;
-    private int droppedCompilations;
-
-    private int codeCacheCompilationEvents;
-
-    private String lifecycleSummary;
+@NoArgsConstructor
+public class CompiledMethodsInfo {
 
     private final List<CompiledMethodInfo> methods = new ArrayList<>();
-    private final List<String> warnings = new ArrayList<>();
 
-    public void countCompiler(CompilationEntry entry) {
-        if (entry.isC2n()) {
-            c2nCount++;
-        } else if ("c1".equals(entry.getCompiler())) {
-            c1Count++;
-        } else if ("c2".equals(entry.getCompiler())) {
-            c2Count++;
-        }
-        if (entry.isOsr()) {
-            osrCount++;
-        }
+    public static CompiledMethodsInfo of(List<CompiledMethodInfo> methods) {
+        Objects.requireNonNull(methods, "methods");
+
+        CompiledMethodsInfo view = new CompiledMethodsInfo();
+        view.getMethods().addAll(methods);
+        return view;
     }
 
-    public void addNativeBytes(Integer size) {
-        if (size == null) {
-            unknownNativeSizeCount++;
-        } else {
-            nativeBytesKnown += size;
-        }
+
+    @JsonIgnore
+    public int getCompiledMemberCount() {
+        return (int) methods.stream()
+            .filter(CompiledMethodInfo::isEmitted)
+            .count();
     }
 
-    public void addMethod(CompiledMethodInfo method) {
-        methods.add(method);
+    @JsonIgnore
+    public int getCompilationCount() {
+        return allEntries().size();
     }
 
-    public void warn(String warning) {
-        warnings.add(warning);
+    @JsonIgnore
+    public int getEmittedCount() {
+        return (int) allEntries().stream()
+            .filter(CompilationEntry::isEmitted)
+            .count();
     }
 
-    public String getSummary() {
-        return "classes=" + modelClassCount
-            + " members=" + memberCount
-            + " compiledMembers=" + compiledMemberCount
-            + " compilations=" + compilationCount
-            + " emitted=" + emittedCount
-            + " unfinished=" + unfinishedCount
-            + " failed=" + failedCount
-            + " c1=" + c1Count + " c2=" + c2Count + " c2n=" + c2nCount + " osr=" + osrCount
-            + " nativeBytes=" + nativeBytesKnown
-            + " nativeSizeUnknown=" + unknownNativeSizeCount
-            + " nmethodTags=" + nmethodTagsInLog
-            + " dropped=" + droppedCompilations;
+    @JsonIgnore
+    public int getFailedCount() {
+        return (int) allEntries().stream()
+            .filter(CompilationEntry::isFailed)
+            .count();
+    }
+
+    @JsonIgnore
+    public long getNativeBytesKnown() {
+        return allEntries().stream()
+            .map(CompilationEntry::getNativeSize)
+            .filter(Objects::nonNull)
+            .mapToLong(Integer::longValue)
+            .sum();
+    }
+
+    @JsonIgnore
+    public Map<Compiler, Long> getCompilers() {
+        return allEntries().stream()
+            .filter(data -> !data.isC2n())
+            .map(CompilationEntry::getCompiler)
+            .filter(Objects::nonNull)
+            .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+    }
+
+    @JsonIgnore
+    public Map<CompilationKind, Long> getCompilationKinds() {
+        return allEntries().stream()
+            .map(CompilationEntry::getCompilationKind)
+            .filter(Objects::nonNull)
+            .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+    }
+
+    @JsonIgnore
+    public Map<Level, Long> getLevelsCount() {
+        return allEntries().stream()
+            .map(CompilationEntry::getLevel)
+            .filter(Objects::nonNull)
+            .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+    }
+
+    private List<CompilationEntry> allEntries() {
+        return methods.stream()
+            .flatMap(method -> method.getCompilations().stream())
+            .toList();
     }
 }

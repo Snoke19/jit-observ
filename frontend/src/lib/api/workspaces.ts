@@ -1,43 +1,38 @@
-import {apiFetch, isWorkspace, isWorkspaceSummaryArray} from './client';
-import type {WorkspaceRequest, WorkspaceSummary} from './types';
+import {apiFetch, NoContentSchema} from './client';
+import {
+    type WorkspaceRequest,
+    type WorkspaceSummary,
+    WorkspaceSummaryArraySchema,
+    WorkspaceSummarySchema,
+} from './types';
+
+const workspacesPath = '/api/workspaces';
+
+function workspacePath(id: string): string {
+    return `${workspacesPath}/${encodeURIComponent(id)}`;
+}
 
 export function listWorkspaces(signal?: AbortSignal): Promise<WorkspaceSummary[]> {
-    return apiFetch<WorkspaceSummary[]>('/api/workspaces', {
-        signal,
-        validate: isWorkspaceSummaryArray,
-    });
+    return apiFetch(workspacesPath, WorkspaceSummaryArraySchema, {signal});
 }
 
-/**
- * Creates a workspace with a server-generated id/createdAt. 201 on success;
- * 400 INVALID_REQUEST on blank/oversize name|description; 409
- * WORKSPACE_NAME_CONFLICT when the trimmed name already exists.
- */
+/** Creates a workspace. The server validates the request and assigns its ID. */
 export function createWorkspace(request: WorkspaceRequest): Promise<WorkspaceSummary> {
-    return apiFetch<WorkspaceSummary>('/api/workspaces', {
+    return apiFetch(workspacesPath, WorkspaceSummarySchema, {
         method: 'POST',
         body: request,
-        validate: isWorkspace,
     });
 }
 
-/**
- * Full PUT replacing the mutable fields (omitted description clears it).
- * 400 on validation violations, 404 WORKSPACE_NOT_FOUND when absent, 409
- * WORKSPACE_NAME_CONFLICT on rename to an existing name.
- */
-export function updateWorkspace(
-    id: string,
-    request: WorkspaceRequest,
-): Promise<WorkspaceSummary> {
-    return apiFetch<WorkspaceSummary>(`/api/workspaces/${id}`, {
+/** Replaces the mutable fields; omitting description clears it. */
+export function updateWorkspace(id: string, request: WorkspaceRequest): Promise<WorkspaceSummary> {
+    return apiFetch(workspacePath(id), WorkspaceSummarySchema, {
         method: 'PUT',
         body: request,
-        validate: isWorkspace,
     });
 }
 
-/** Deletes the workspace, its sessions, and persisted reports. 204 on success. */
+/** Deletes the workspace, its sessions, and persisted reports. Expects HTTP 204. */
 export function deleteWorkspace(id: string): Promise<void> {
-    return apiFetch<void>(`/api/workspaces/${id}`, {method: 'DELETE'});
+    return apiFetch(workspacePath(id), NoContentSchema, {method: 'DELETE'});
 }

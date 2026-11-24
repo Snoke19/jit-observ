@@ -25,7 +25,24 @@
     --success-foreground: oklch(0.985 0.002 255);
     --warning: oklch(0.476 0.114 75);
     --warning-foreground: oklch(0.985 0.002 255);
-    --info: oklch(0.52 0.15 250);
+    /*
+     * Method-signature colors: a restrained syntax-highlighting palette —
+     * code identity, not classification. The method name carries a
+     * low-chroma blue-gray accent (hue 250, 35° from the C1 azure badges it
+     * never shares a family with); types use a subdued teal (hue 185,
+     * chroma 0.06/0.055 — half the saturation of a classification color);
+     * the declaring class is a neutral gray a step stronger than the
+     * package text; package/punctuation stay muted. None of these approach
+     * classification saturation (0.085-0.12), so signatures never compete
+     * with the compiler/level chips in the same row. Verified >= 4.5:1 on
+     * card/zebra/hover/band/background in both themes by
+     * src/test/lib/method-signature-colors.test.ts.
+     */
+    --sig-method: oklch(0.32 0.04 250);
+    --sig-type: oklch(0.44 0.06 185);
+    --sig-class: oklch(0.43 0.012 255);
+    --sig-package: var(--muted-foreground);
+    --sig-punctuation: var(--muted-foreground);
     --border: oklch(0.89 0.006 255);
     --input: oklch(0.88 0.006 255);
     --ring: oklch(0.62 0.02 255);
@@ -34,6 +51,88 @@
     --chart-2: oklch(0.68 0.08 305);
     --chart-3: oklch(0.75 0.09 82);
     --chart-4: oklch(0.66 0.08 175);
+
+    /*
+     * Compiler classification colors. Compiler identity = hue family;
+     * compilation kind = a tonal step inside that family. Four families:
+     * c1 215° azure (C1), c2 335° magenta (C2), stub 275° violet (runtime
+     * stubs: C2N, C2I, CONTINUATION_NATIVE), aot 125° green (AOT,
+     * AOT_PRELOAD). The lightness ladder (base/deep) is shared by every
+     * family and is the only per-theme part; chroma is per family because
+     * azure hits the sRGB gamut cap (~0.09 at badge lightness) and the AOT
+     * green deliberately stays low to keep distance from --success (150°).
+     * Every value is checked reproducibly by
+     * src/test/lib/compiler-color-contrast.test.ts, which reads these
+     * tokens and asserts WCAG 2.2 AA: >= 4.5:1 for badge text on every
+     * surface the pills can sit on (card, zebra muted/35, hover accent/60,
+     * muted/50 bands) with text measured on its own 10-12% tint pill, and
+     * >= 3:1 for solid event fills and outline boundaries (WCAG 1.4.11
+     * non-text), in both themes. Rendered computed values were additionally
+     * confirmed in Chromium. Deliberate non-goals: the
+     * success/warning/destructive/info/chart families keep
+     * their existing meanings and are never used for classification.
+     * Mapped to classes in src/lib/compiler-colors.ts.
+     */
+    --compiler-hue-c1: 215;
+    --compiler-hue-c2: 335;
+    --compiler-hue-stub: 275;
+    --compiler-hue-aot: 125;
+
+    --compiler-l-base: 0.5;
+    --compiler-l-deep: 0.38;
+
+    --compiler-c-c1: 0.088;
+    --compiler-c-c1-deep: 0.065;
+    --compiler-c-c2: 0.1;
+    --compiler-c-stub: 0.1;
+    --compiler-c-aot: 0.1;
+    --compiler-c-aot-deep: 0.095;
+
+    --compiler-c1: oklch(var(--compiler-l-base) var(--compiler-c-c1) var(--compiler-hue-c1));
+    --compiler-c1-deep: oklch(var(--compiler-l-deep) var(--compiler-c-c1-deep) var(--compiler-hue-c1));
+    --compiler-c2: oklch(var(--compiler-l-base) var(--compiler-c-c2) var(--compiler-hue-c2));
+    --compiler-c2-deep: oklch(var(--compiler-l-deep) var(--compiler-c-c2) var(--compiler-hue-c2));
+    --compiler-stub: oklch(var(--compiler-l-base) var(--compiler-c-stub) var(--compiler-hue-stub));
+    --compiler-stub-deep: oklch(var(--compiler-l-deep) var(--compiler-c-stub) var(--compiler-hue-stub));
+    --compiler-aot: oklch(var(--compiler-l-base) var(--compiler-c-aot) var(--compiler-hue-aot));
+    --compiler-aot-deep: oklch(var(--compiler-l-deep) var(--compiler-c-aot-deep) var(--compiler-hue-aot));
+
+    /*
+     * Lifecycle states, not compiler identities: UNLOADED (emitted code no
+     * longer in the code cache) drains toward a cool gray; STALE_TASK (a
+     * queued task made obsolete before it emitted — never a C1/C2 identity
+     * and never combined with a compilation kind) gets a warm gray.
+     */
+    --compiler-unloaded: oklch(0.5 0.035 255);
+    --compiler-stale: oklch(0.5 0.04 60);
+
+    /*
+     * Level classification colors. Level is an ORDERED ladder — the HotSpot
+     * tiered-compilation rungs (0 interpreter/runtime stub → 4 C2) — so the
+     * four compiled tiers share ONE hue with a lightness rung per tier
+     * (lighter = earlier tier) instead of four unrelated colors. The tier
+     * hue 290° sits between the stub violet (275°) and chart-2 (305°),
+     * neither of which ever sits next to a level chip in the UI, and 75°/45°
+     * away from the C1/C2 hues that level chips actually pair with in the
+     * methods table. Level chips use the same filled-tint grammar as the
+     * compiler badges (bg-level-N/10); the dimensions stay separate through
+     * hue distance and the rung ladder. LEVEL_0 is deliberately neutral —
+     * the interpreter/stub rung has no optimizing-compiler code — and gets
+     * its own gray pair, distinct tokens from the muted-foreground grays
+     * the UNKNOWN classification uses. Dark chroma is lower (0.07 vs 0.09)
+     * because the AA floor on hover rows compresses the dark lightness span
+     * (0.70 is the floor for a /10 tint). Values verified >= 4.5:1 on every
+     * surface in both themes by the same contrast test as the compiler
+     * colors; adjacent rung steps are dE 0.08 (light) / 0.06-0.04 (dark).
+     * Mapped to classes in src/lib/level-colors.ts.
+     */
+    --level-hue-tier: 290;
+
+    --level-0: oklch(0.5 0.02 255);
+    --level-1: oklch(0.5 0.09 var(--level-hue-tier));
+    --level-2: oklch(0.42 0.09 var(--level-hue-tier));
+    --level-3: oklch(0.34 0.09 var(--level-hue-tier));
+    --level-4: oklch(0.26 0.09 var(--level-hue-tier));
 
     --radius: 0.625rem;
     --sidebar: oklch(0.97 0.005 255);
@@ -74,7 +173,11 @@
     --success-foreground: oklch(0.20 0.04 150);
     --warning: oklch(0.852 0.16 85);
     --warning-foreground: oklch(0.24 0.05 75);
-    --info: oklch(0.72 0.14 250);
+    --sig-method: oklch(0.85 0.04 250);
+    --sig-type: oklch(0.74 0.055 185);
+    --sig-class: oklch(0.80 0.012 255);
+    --sig-package: var(--muted-foreground);
+    --sig-punctuation: var(--muted-foreground);
 
     --border: oklch(1 0 0 / 12%);
     --input: oklch(1 0 0 / 16%);
@@ -84,6 +187,37 @@
     --chart-2: oklch(0.72 0.08 305);
     --chart-3: oklch(0.78 0.09 82);
     --chart-4: oklch(0.70 0.08 175);
+
+    /* Dark theme: same four hue constants, shifted tonal ladder. */
+    --compiler-l-base: 0.82;
+    --compiler-l-deep: 0.7;
+
+    --compiler-c-c1: 0.1;
+    --compiler-c-c1-deep: 0.1;
+    --compiler-c-c2: 0.1;
+    --compiler-c-stub: 0.09;
+    --compiler-c-aot: 0.085;
+    --compiler-c-aot-deep: 0.085;
+
+    --compiler-c1: oklch(var(--compiler-l-base) var(--compiler-c-c1) var(--compiler-hue-c1));
+    --compiler-c1-deep: oklch(var(--compiler-l-deep) var(--compiler-c-c1-deep) var(--compiler-hue-c1));
+    --compiler-c2: oklch(var(--compiler-l-base) var(--compiler-c-c2) var(--compiler-hue-c2));
+    --compiler-c2-deep: oklch(var(--compiler-l-deep) var(--compiler-c-c2) var(--compiler-hue-c2));
+    --compiler-stub: oklch(var(--compiler-l-base) var(--compiler-c-stub) var(--compiler-hue-stub));
+    --compiler-stub-deep: oklch(var(--compiler-l-deep) var(--compiler-c-stub) var(--compiler-hue-stub));
+    --compiler-aot: oklch(var(--compiler-l-base) var(--compiler-c-aot) var(--compiler-hue-aot));
+    --compiler-aot-deep: oklch(var(--compiler-l-deep) var(--compiler-c-aot-deep) var(--compiler-hue-aot));
+
+    --compiler-unloaded: oklch(0.74 0.03 255);
+    --compiler-stale: oklch(0.75 0.04 60);
+
+    /* Level ladder: same tier hue, rungs re-spread for the dark surfaces
+       (0.70 is the AA floor for a /10 tint on hover rows) and quieter chroma. */
+    --level-0: oklch(0.74 0.02 255);
+    --level-1: oklch(0.86 0.07 var(--level-hue-tier));
+    --level-2: oklch(0.8 0.07 var(--level-hue-tier));
+    --level-3: oklch(0.74 0.07 var(--level-hue-tier));
+    --level-4: oklch(0.7 0.07 var(--level-hue-tier));
 
     --sidebar: oklch(0.21 0.008 255);
     --sidebar-foreground: oklch(0.91 0.006 255);
@@ -115,7 +249,11 @@
     --color-success-foreground: var(--success-foreground);
     --color-warning: var(--warning);
     --color-warning-foreground: var(--warning-foreground);
-    --color-info: var(--info);
+    --color-sig-method: var(--sig-method);
+    --color-sig-type: var(--sig-type);
+    --color-sig-class: var(--sig-class);
+    --color-sig-package: var(--sig-package);
+    --color-sig-punctuation: var(--sig-punctuation);
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
@@ -123,6 +261,21 @@
     --color-chart-2: var(--chart-2);
     --color-chart-3: var(--chart-3);
     --color-chart-4: var(--chart-4);
+    --color-compiler-c1: var(--compiler-c1);
+    --color-compiler-c1-deep: var(--compiler-c1-deep);
+    --color-compiler-c2: var(--compiler-c2);
+    --color-compiler-c2-deep: var(--compiler-c2-deep);
+    --color-compiler-stub: var(--compiler-stub);
+    --color-compiler-stub-deep: var(--compiler-stub-deep);
+    --color-compiler-aot: var(--compiler-aot);
+    --color-compiler-aot-deep: var(--compiler-aot-deep);
+    --color-compiler-unloaded: var(--compiler-unloaded);
+    --color-compiler-stale: var(--compiler-stale);
+    --color-level-0: var(--level-0);
+    --color-level-1: var(--level-1);
+    --color-level-2: var(--level-2);
+    --color-level-3: var(--level-3);
+    --color-level-4: var(--level-4);
     --color-sidebar: var(--sidebar);
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar-primary: var(--sidebar-primary);

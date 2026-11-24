@@ -1,10 +1,11 @@
 package com.observe.server;
 
+import com.observe.domain.session.MethodFilter;
 import com.observe.domain.session.SessionController;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.repository.SessionRepository;
-import com.observe.domain.session.serialization.JavaReportSerializer;
+import com.observe.domain.session.serialization.JsonReportSerializer;
 import com.observe.domain.workspace.WorkspaceController;
 import com.observe.domain.workspace.WorkspaceService;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
@@ -51,7 +52,7 @@ public final class ApplicationContext {
             WorkspaceRepository workspaceRepository = new WorkspaceRepository(jdbc);
             store = SessionFileStore.atPath(storeRoot);
             this.sessionFileStore = store;
-            JavaReportSerializer reportSerializer = new JavaReportSerializer();
+            JsonReportSerializer reportSerializer = new JsonReportSerializer();
 
             reconcile(sessionRepository, store, reportSerializer);
 
@@ -62,8 +63,9 @@ public final class ApplicationContext {
                 workspaceRepository
             );
             WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
+            MethodFilter methodFilter = new MethodFilter(sessionService);
 
-            this.sessionController = new SessionController(sessionService);
+            this.sessionController = new SessionController(sessionService, methodFilter);
             this.workspaceController = new WorkspaceController(workspaceService);
             this.healthController = new HealthController(new HealthService(jdbc, store));
         } catch (SQLException | IOException | RuntimeException | Error exception) {
@@ -97,7 +99,7 @@ public final class ApplicationContext {
         healthController.register(routes);
     }
 
-    private static void reconcile(SessionRepository sessions, SessionFileStore store, JavaReportSerializer serializer) {
+    private static void reconcile(SessionRepository sessions, SessionFileStore store, JsonReportSerializer serializer) {
         try {
             new StartupReconciliation(sessions, store, serializer).run();
         } catch (RuntimeException e) {

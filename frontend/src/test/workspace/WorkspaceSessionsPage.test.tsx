@@ -128,6 +128,10 @@ describe('session writes', () => {
             document.querySelector('#session-log-file-input') as HTMLInputElement,
             {target: {files: [new File(['x'], 'broken-session.log')]}},
         );
+        fireEvent.change(
+            document.querySelector('#session-jdk-home-input') as HTMLInputElement,
+            {target: {value: '/usr/lib/jvm/corretto-17'}},
+        );
         fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
 
 
@@ -163,6 +167,10 @@ describe('session writes', () => {
         fireEvent.change(
             document.querySelector('#session-log-file-input') as HTMLInputElement,
             {target: {files: [new File(['x'], 'fresh-run.log')]}},
+        );
+        fireEvent.change(
+            document.querySelector('#session-jdk-home-input') as HTMLInputElement,
+            {target: {value: '/usr/lib/jvm/corretto-17'}},
         );
         fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
 
@@ -232,6 +240,10 @@ describe('session writes', () => {
             document.querySelector('#session-log-file-input') as HTMLInputElement,
             {target: {files: [new File(['x'], 'bad.log')]}},
         );
+        fireEvent.change(
+            document.querySelector('#session-jdk-home-input') as HTMLInputElement,
+            {target: {value: '/usr/lib/jvm/corretto-17'}},
+        );
         fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
 
 
@@ -267,6 +279,10 @@ describe('session writes', () => {
         fireEvent.change(
             document.querySelector('#session-log-file-input') as HTMLInputElement,
             {target: {files: [new File(['x'], 'run.log')]}},
+        );
+        fireEvent.change(
+            document.querySelector('#session-jdk-home-input') as HTMLInputElement,
+            {target: {value: '/usr/lib/jvm/corretto-17'}},
         );
         fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
 

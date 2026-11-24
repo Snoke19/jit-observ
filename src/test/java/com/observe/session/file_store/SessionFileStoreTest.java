@@ -4,7 +4,7 @@ import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
-import com.observe.domain.session.serialization.JavaReportSerializer;
+import com.observe.domain.session.serialization.JsonReportSerializer;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -82,11 +82,11 @@ class SessionFileStoreTest {
         info.getParseErrors().add("unrecognized tag");
         AnalysisReport report = AnalysisReport.builder().parserInfo(info).build();
 
-        JavaReportSerializer serializer = new JavaReportSerializer();
+        JsonReportSerializer serializer = new JsonReportSerializer();
         Path file = sessionFileStore.write("session-ser", FileSlot.REPORT,
             out -> serializer.write(report, out));
 
-        assertEquals(sessionFileStore.root().resolve("session-ser").resolve("report.ser"), file);
+        assertEquals(sessionFileStore.root().resolve("session-ser").resolve("report.json"), file);
         try (InputStream in = Files.newInputStream(file)) {
             AnalysisReport restored = serializer.read(in);
             // The in-memory report has null parser metadata until the extractor
@@ -94,9 +94,9 @@ class SessionFileStoreTest {
             // compare the stored values field-by-field instead of by equality.
             assertEquals("hotspot.log", restored.getParserInfo().getLogFile());
             assertEquals(List.of("unrecognized tag"), restored.getParserInfo().getParseErrors());
-            assertEquals("Unknown", restored.getParserInfo().getParserName());
-            assertEquals("Unknown", restored.getParserInfo().getParserVersion());
-            assertEquals("Unknown", restored.getParserInfo().getLogFormat());
+            assertNull(restored.getParserInfo().getParserName());
+            assertNull(restored.getParserInfo().getParserVersion());
+            assertNull(restored.getParserInfo().getLogFormat());
         }
     }
 

@@ -1,12 +1,10 @@
 package com.observe.domain.analysis.model;
 
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,22 +55,17 @@ import java.util.List;
  * {@code header} list, {@code classLocations}, {@code logMessages}) are silently
  * discarded by the stream reader, and fields this version added are left at their
  * defaults. Because field initializers do not run during deserialization,
- * {@link #readObject} normalizes what must not be null: every list field is reset
- * to empty, and the required parser environment fields get the {@code "Unknown"}
+ * and the required parser environment fields get the {@code "Unknown"}
  * fallback. Stale reports read back with empty class-location and diagnostic
  * lists, empty {@code mainClass}/{@code modelClasses} and {@code "Unknown"}
  * parser environment values — the established recovery is to delete the session
  * and re-upload the log.</p>
  */
 @Data
+@Builder
 @NoArgsConstructor
-public class ParserInfo implements Serializable {
-
-    /**
-     * Standard serialization version id.
-     */
-    @Serial
-    private static final long serialVersionUID = 1L;
+@AllArgsConstructor
+public class ParserInfo {
 
     /**
      * Fallback for parser environment fields ({@link #parserName},
@@ -271,8 +264,6 @@ public class ParserInfo implements Serializable {
      * always has a matching entry in this report. Empty when the configuration
      * resolved without warnings.
      *
-     * <p>Not {@code final}: absent from streams written before this field
-     * existed; {@link #readObject} resets it to an empty list.</p>
      */
     private List<String> configurationWarnings = new ArrayList<>();
 
@@ -286,10 +277,6 @@ public class ParserInfo implements Serializable {
      * {@link #loggedClassLocations} and {@link #configuredClassLocations} for
      * those.
      *
-     * <p>Not {@code final} because field initializers do not run during
-     * deserialization: streams written before this field existed would leave it
-     * null. {@link #readObject} resets it to an empty list — keep that in sync
-     * when adding further list fields.</p>
      */
     private List<String> modelClasses = new ArrayList<>();
 
@@ -321,8 +308,6 @@ public class ParserInfo implements Serializable {
      * {@code ParseCollector}. These are analysis/resolution limitations, not
      * parse errors — see {@link #parseErrors} for those.
      *
-     * <p>Not {@code final}: absent from streams written before this field
-     * existed; {@link #readObject} resets it to an empty list.</p>
      */
     private List<String> parserWarnings = new ArrayList<>();
 
@@ -332,8 +317,6 @@ public class ParserInfo implements Serializable {
      * {@code "Adding configured classpath: ..."}. Normal operation, not parsing
      * problems. Stored verbatim, in the order they occurred.
      *
-     * <p>Not {@code final}: absent from streams written before this field
-     * existed; {@link #readObject} resets it to an empty list.</p>
      */
     private List<String> parserMessages = new ArrayList<>();
 
@@ -366,38 +349,5 @@ public class ParserInfo implements Serializable {
      */
     public int getTotalClassifiedLines() {
         return headerLines + classLoaderLines + compilationLines + assemblyLines;
-    }
-
-    /**
-     * Field initializers do not run during deserialization, so a stream written
-     * by an earlier model version leaves fields it did not contain at their
-     * JVM defaults (null / zeroed). Normalize what must not be null:
-     *
-     * <ul>
-     *   <li>every list field absent from older streams — {@code modelClasses},
-     *       {@code loggedClassLocations}, {@code configuredClassLocations},
-     *       {@code configuredSourceLocations}, {@code configurationWarnings},
-     *       {@code parserWarnings}, {@code parserMessages} — is reset to
-     *       empty;</li>
-     *   <li>{@code parserName}, {@code parserVersion}, {@code logFormat} —
-     *       required non-null by the API contract; legacy reports get the
-     *       {@link #UNKNOWN_PARSER_METADATA} fallback instead of their real
-     *       values. Existing non-null values are never overwritten.</li>
-     * </ul>
-     * Keep this in sync when adding further fields.
-     */
-    @Serial
-    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
-        in.defaultReadObject();
-        if (modelClasses == null) modelClasses = new ArrayList<>();
-        if (loggedClassLocations == null) loggedClassLocations = new ArrayList<>();
-        if (configuredClassLocations == null) configuredClassLocations = new ArrayList<>();
-        if (configuredSourceLocations == null) configuredSourceLocations = new ArrayList<>();
-        if (configurationWarnings == null) configurationWarnings = new ArrayList<>();
-        if (parserWarnings == null) parserWarnings = new ArrayList<>();
-        if (parserMessages == null) parserMessages = new ArrayList<>();
-        if (parserName == null) parserName = UNKNOWN_PARSER_METADATA;
-        if (parserVersion == null) parserVersion = UNKNOWN_PARSER_METADATA;
-        if (logFormat == null) logFormat = UNKNOWN_PARSER_METADATA;
     }
 }

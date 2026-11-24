@@ -139,7 +139,7 @@ class StartupReconciliationTest {
         String orphanId = UUID.randomUUID().toString();
         Path orphanDir = store.root().resolve(orphanId);
         Files.createDirectories(orphanDir);
-        Files.write(orphanDir.resolve("report.ser"), new byte[]{1, 2, 3});
+        Files.write(orphanDir.resolve("report.json"), new byte[]{1, 2, 3});
 
         StartupReconciliation.Report report = reconciliation().run();
 
@@ -188,7 +188,7 @@ class StartupReconciliationTest {
         Session session = saveDoneSession();
         Path dir = store.root().resolve(session.getId().toString());
         Files.createDirectories(dir);
-        Files.write(dir.resolve("report.ser"), new byte[]{9, 9, 9});
+        Files.write(dir.resolve("report.json"), new byte[]{9, 9, 9});
         markDoneWithReportSize(session);
 
         StartupReconciliation.Report report = reconciliation().run();
