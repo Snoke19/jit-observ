@@ -21,7 +21,6 @@ type MethodsFilterInputProps = {
     onRemove: (token: string) => void;
     onClear: () => void;
     countVisible: number;
-    countTotal: number;
 };
 
 function matchesQuery(option: PackageOption, needle: string, selected: readonly string[]): boolean {
@@ -47,7 +46,6 @@ export function MethodsFilterInput({
                                        onRemove,
                                        onClear,
                                        countVisible,
-                                       countTotal,
                                    }: MethodsFilterInputProps) {
 
     const containerRef = useRef<HTMLDivElement>(null);
@@ -284,7 +282,7 @@ export function MethodsFilterInput({
                     </InputGroupButton>
                 )}
                 <InputGroupAddon align="inline-end" className="text-xs">
-                    {countVisible === countTotal ? `${countTotal}` : `${countVisible} / ${countTotal}`}
+                    {countVisible}
                 </InputGroupAddon>
             </InputGroup>
             <Popover open={open} onOpenChange={nextOpen => !nextOpen && close()}>

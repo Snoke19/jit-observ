@@ -6,7 +6,10 @@ import lombok.NoArgsConstructor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Data
 @NoArgsConstructor
@@ -50,47 +53,37 @@ public class CompiledMethodsInfo {
     }
 
     @JsonIgnore
-    public int getUnfinishedCount() {
-        return (int) allEntries().stream()
-            .filter(CompilationEntry::isUnfinished)
-            .count();
-    }
-
-    @JsonIgnore
-    public int getOsrCount() {
-        return (int) allEntries().stream()
-            .filter(CompilationEntry::isOsr)
-            .count();
-    }
-
-    @JsonIgnore
-    public int getC1Count() {
-        return (int) allEntries().stream()
-            .filter(entry -> !entry.isC2n() && entry.getCompiler() == Compiler.C1)
-            .count();
-    }
-
-    @JsonIgnore
-    public int getC2Count() {
-        return (int) allEntries().stream()
-            .filter(entry -> !entry.isC2n() && entry.getCompiler() == Compiler.C2)
-            .count();
-    }
-
-    @JsonIgnore
-    public int getC2nCount() {
-        return (int) allEntries().stream()
-            .filter(CompilationEntry::isC2n)
-            .count();
-    }
-
-    @JsonIgnore
     public long getNativeBytesKnown() {
         return allEntries().stream()
             .map(CompilationEntry::getNativeSize)
             .filter(Objects::nonNull)
             .mapToLong(Integer::longValue)
             .sum();
+    }
+
+    @JsonIgnore
+    public Map<Compiler, Long> getCompilers() {
+        return allEntries().stream()
+            .filter(data -> !data.isC2n())
+            .map(CompilationEntry::getCompiler)
+            .filter(Objects::nonNull)
+            .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+    }
+
+    @JsonIgnore
+    public Map<CompilationKind, Long> getCompilationKinds() {
+        return allEntries().stream()
+            .map(CompilationEntry::getCompilationKind)
+            .filter(Objects::nonNull)
+            .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+    }
+
+    @JsonIgnore
+    public Map<Level, Long> getLevelsCount() {
+        return allEntries().stream()
+            .map(CompilationEntry::getLevel)
+            .filter(Objects::nonNull)
+            .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
     }
 
     private List<CompilationEntry> allEntries() {

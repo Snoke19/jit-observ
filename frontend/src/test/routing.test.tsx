@@ -184,13 +184,10 @@ function seedMethodsReport(): CompiledMethodsReport {
         compilationCount: 1,
         emittedCount: 1,
         failedCount: 0,
-        c1Count: 0,
-        c2Count: 1,
-        c2nCount: 0,
-        osrCount: 0,
-        unfinishedCount: 0,
+        compilersCount: {C2: 1},
+        compilationKindsCount: {},
+        levelsCount: {LEVEL_4: 1},
         nativeBytesKnown: 1024,
-        packageFilteredMemberCount: 1,
         methods: [method],
     };
 }

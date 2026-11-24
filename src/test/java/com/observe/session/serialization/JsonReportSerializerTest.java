@@ -296,7 +296,7 @@ class JsonReportSerializerTest {
                 .compiler(Compiler.C2)
                 .compilationKind(CompilationKind.UNKNOWN)
                 .emitted(true)
-                .level(4)
+                .level(Level.LEVEL_4)
                 .nativeSize(256)
                 .iicount(10000L)
                 .build());

@@ -46,6 +46,7 @@ export default function MethodsSection() {
     }
 
     const packages = packagesState.kind === 'ready' ? packagesState.packages : [];
+    const hasActiveFilters = packageTokens.length > 0 || query.trim() !== '';
 
     return (
         <div className="flex flex-col gap-4">
@@ -63,16 +64,13 @@ export default function MethodsSection() {
                             onRemove={removePackageToken}
                             onClear={clearFilters}
                             countVisible={data.report.methods.length}
-                            countTotal={data.report.packageFilteredMemberCount}
                         />
                     </div>
-                    {data.report.packageFilteredMemberCount === 0 ? (
+                    {data.report.methods.length === 0 ? (
                         <div role="status" className="p-6 text-center text-sm text-muted-foreground">
-                            No compilation attempts were recorded for this session.
-                        </div>
-                    ) : data.report.methods.length === 0 ? (
-                        <div role="status" className="p-6 text-center text-sm text-muted-foreground">
-                            No methods match the current search and filters.
+                            {data.report.compilationCount === 0 && !hasActiveFilters
+                                ? 'No compilation attempts were recorded for this session.'
+                                : 'No methods match the current search and filters.'}
                         </div>
                     ) : (
                         <MethodsTable methods={sortedMethods} sort={sort} onSortToggle={toggleSort}/>

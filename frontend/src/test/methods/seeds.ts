@@ -37,13 +37,13 @@ export function seedReport(
         compilationCount: methods.reduce((sum, m) => sum + m.totalCompiles, 0),
         emittedCount: methods.reduce((sum, m) => sum + m.totalCompiles, 0),
         failedCount: 0,
-        c1Count: methods.reduce((sum, m) => sum + countByCompiler(m, 'C1'), 0),
-        c2Count: methods.reduce((sum, m) => sum + countByCompiler(m, 'C2'), 0),
-        c2nCount: 0,
-        osrCount: methods.filter((m) => m.lastCompilationKind === 'OSR').length,
-        unfinishedCount: 0,
+        compilersCount: {
+            C1: methods.reduce((sum, m) => sum + countByCompiler(m, 'C1'), 0),
+            C2: methods.reduce((sum, m) => sum + countByCompiler(m, 'C2'), 0)
+        },
+        compilationKindsCount: {OSR: methods.filter((m) => m.lastCompilationKind === 'OSR').length},
+        levelsCount: {},
         nativeBytesKnown: methods.reduce((sum, m) => sum + (m.nativeSize ?? 0), 0),
-        packageFilteredMemberCount: methods.length,
         methods,
         ...overrides,
     };

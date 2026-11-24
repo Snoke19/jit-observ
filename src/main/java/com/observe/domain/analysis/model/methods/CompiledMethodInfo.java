@@ -71,11 +71,8 @@ public class CompiledMethodInfo {
 
     public Level getLastLevel() {
         CompilationEntry last = lastCompilation();
-        Integer level = last != null ? last.getLevel() : null;
 
-        if (level == null || level < 0 || level >= Level.values().length) return null;
-
-        return Level.values()[level];
+        return last != null ? last.getLevel() : null;
     }
 
     public Long getLastiicount() {

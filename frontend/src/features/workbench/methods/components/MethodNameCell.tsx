@@ -7,8 +7,8 @@ import {kindBadge} from '@/lib/compiler-colors.ts';
 import {methodSignatureClass} from '@/lib/method-signature-colors.ts';
 
 type MethodNameCellProps = {
-    returnTypeName: string;
-    paramTypeNames: string[];
+    returnTypeName: string | null;
+    paramTypeNames: string[] | null;
     methodName: string;
     signature: string | null;
     kind: CompilationKind | null;
@@ -40,11 +40,15 @@ export function MethodNameCell({
         <TableCell className="max-w-md px-3 py-2.5">
             <div className="flex min-w-0 items-baseline gap-2">
                 <span className="min-w-0 wrap-anywhere whitespace-normal font-mono text-xs leading-snug">
-                    <span className={methodSignatureClass('type')}>{returnTypeName}</span>
-                    {' '}
+                    {returnTypeName !== null && (
+                        <>
+                            <span className={methodSignatureClass('type')}>{returnTypeName}</span>
+                            {' '}
+                        </>
+                    )}
                     <span className={methodSignatureClass('method')}>{methodName}</span>
                     <span className={methodSignatureClass('punctuation')}>{'('}</span>
-                    {paramTypeNames.map((paramType, index) => (
+                    {(paramTypeNames ?? []).map((paramType, index) => (
                         <Fragment key={`${index}-${paramType}`}>
                             {index > 0 && <span className={methodSignatureClass('punctuation')}>{', '}</span>}
                             <span className={methodSignatureClass('type')}>{paramType}</span>

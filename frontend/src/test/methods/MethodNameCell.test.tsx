@@ -5,8 +5,8 @@ import type {CompilationKind} from '@/lib/api/types/compilationKind.ts';
 import type {Compiler} from '@/lib/api/types/compiler.ts';
 
 type CellProps = {
-    returnTypeName?: string;
-    paramTypeNames?: string[];
+    returnTypeName?: string | null;
+    paramTypeNames?: string[] | null;
     methodName?: string;
     signature?: string | null;
     kind?: CompilationKind | null;
@@ -54,6 +54,15 @@ describe('MethodNameCell signature styling', () => {
         }
 
         expect(screen.getByText('String').className).toBe('text-sig-type');
+    });
+
+    it('renders the method when type metadata is missing', () => {
+        renderCell({returnTypeName: null, paramTypeNames: null});
+
+        expect(screen.getByText('compute')).not.toBeNull();
+        expect(screen.queryByText('null')).toBeNull();
+        expect(screen.getByText('(')).not.toBeNull();
+        expect(screen.getByText(')')).not.toBeNull();
     });
 
     it('styles the declaring class with the secondary neutral token, distinguished by weight', () => {

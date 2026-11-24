@@ -25,7 +25,7 @@ public class CompilationEntry {
     private Compiler compiler;
     private CompilationKind compilationKind;
 
-    private Integer level;
+    private Level level;
 
     private Integer nativeSize;
     private Long iicount;
@@ -45,9 +45,5 @@ public class CompilationEntry {
 
     public boolean isC2n() {
         return compilationKind == CompilationKind.C2N;
-    }
-
-    public boolean isUnfinished() {
-        return !finished;
     }
 }

@@ -126,12 +126,11 @@ describe('MethodsSection', () => {
         expect(rows.length).toBe(3); // header + 2 methods
     });
 
-    it('renders the empty state when the report lists no methods', async () => {
+    it('explains when a report contains no compilation attempts', async () => {
         mockSessionEndpoints(() => jsonResponse(seedReport([], {
             compiledMemberCount: 0,
             compilationCount: 0,
             emittedCount: 0,
-            c2Count: 0,
             nativeBytesKnown: 0,
         })));
         renderSection();
@@ -248,7 +247,6 @@ describe('MethodsSection package filtering', () => {
 
             const report: CompiledMethodsReport = {
                 ...packageReport,
-                packageFilteredMemberCount: packageMatched.length,
                 methods: matched,
             };
             return Promise.resolve(jsonResponse(report));
@@ -495,7 +493,7 @@ describe('MethodsSection package filtering', () => {
         expect(screen.queryByText('gammaWorker')).toBeNull();
         // The packages endpoint is independent of the search word.
         expect(packageRequestCount()).toBe(1);
-        expect(searchCount()).toBe('1 / 3');
+        expect(searchCount()).toBe('1');
     });
 
     it('applies the search text immediately on Enter when no package matches', async () => {

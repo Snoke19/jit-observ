@@ -1,7 +1,11 @@
 import {formatBytes, formatCount} from '@/lib/format.ts';
 import {cn} from 'cn';
 import type {CompiledMethodsReport} from '@/lib/api/types.ts';
+import {Compiler} from '@/lib/api/types/compiler.ts';
+import {CompilationKind} from '@/lib/api/types/compilationKind.ts';
+import {Level} from '@/lib/api/types/level.ts';
 import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
+import {levelBadge} from '@/lib/level-colors.ts';
 
 type MethodsStatsProps = {
     report: CompiledMethodsReport;
@@ -45,9 +49,42 @@ export function MethodsStats({report}: MethodsStatsProps) {
             tone: report.failedCount > 0 ? 'destructive' : undefined,
         },
     ];
+    const secondary: SecondaryStatProps[] = [
+        ...Object.values(Compiler).flatMap((compiler) => {
+            const value = report.compilersCount[compiler];
+            const badge = classificationBadge(compiler, null);
+            return value === undefined ? [] : [{
+                label: badge.label,
+                value,
+                title: badge.title,
+                pillClassName: badge.className
+            }];
+        }),
+        ...Object.values(CompilationKind).flatMap((kind) => {
+            const value = report.compilationKindsCount[kind];
+            const badge = kindBadge(kind);
+            return value === undefined ? [] : [{
+                label: badge.label,
+                value,
+                title: badge.title,
+                pillClassName: badge.className
+            }];
+        }),
+        ...Object.values(Level).flatMap((level) => {
+            const value = report.levelsCount[level];
+            const badge = levelBadge(level);
+            return value === undefined ? [] : [{
+                label: badge.label,
+                value,
+                title: badge.title,
+                pillClassName: badge.className
+            }];
+        }),
+    ];
 
     return (
-        <section className="flex flex-col gap-3 rounded-xl bg-card px-4 py-3 lg:flex-row lg:items-center lg:gap-6">
+        <section
+            className="flex flex-col gap-3 rounded-xl bg-card px-4 py-3 lg:h-18 lg:flex-row lg:items-center lg:gap-6 lg:overflow-hidden">
             <div className="grid grid-cols-4 gap-x-4 sm:gap-x-6">
                 {primary.map((stat) => (
                     <div key={stat.label} title={stat.title} className="min-w-0">
@@ -64,18 +101,9 @@ export function MethodsStats({report}: MethodsStatsProps) {
 
             <div className="hidden lg:block lg:h-10 lg:w-px lg:shrink-0 lg:bg-border"/>
 
-            <dl className="flex flex-wrap items-center gap-1.5 text-xs">
-                <SecondaryStat label="C1" value={report.c1Count} title="C1 attempts (tiers 1–3)"
-                               pillClassName={classificationBadge('C1', null).className}/>
-                <SecondaryStat label="C2" value={report.c2Count} title="C2 attempts (tier 4)"
-                               pillClassName={classificationBadge('C2', null).className}/>
-                <SecondaryStat label="C2N" value={report.c2nCount} title="Runtime stub compilations"
-                               pillClassName={classificationBadge(null, 'C2N').className}/>
-                <SecondaryStat label="OSR" value={report.osrCount} title="On-stack replacement attempts"
-                               pillClassName={kindBadge('OSR').className}/>
-                <SecondaryStat label="Unfinished" value={report.unfinishedCount}
-                               title="Attempts with neither an nmethod nor a completion record"
-                               pillClassName={classificationBadge(null, null).className}/>
+            <dl className="grid max-h-full grid-flow-col grid-rows-2 content-center gap-x-1.5 gap-y-1 overflow-x-auto whitespace-nowrap text-xs"
+                aria-label="Compilation classifications">
+                {secondary.map((stat) => <SecondaryStat key={stat.label} {...stat}/>)}
                 <div className="rounded-md bg-muted/60 px-2 py-1"
                      title="Sum of recorded native sizes; compilations without an nmsize are excluded, not zeroed">
                     <dt className="sr-only">Native code (known)</dt>

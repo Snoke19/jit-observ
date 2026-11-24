@@ -9,13 +9,10 @@ function report(overrides: Partial<CompiledMethodsReport> = {}): CompiledMethods
         compilationCount: 5,
         emittedCount: 4,
         failedCount: 1,
-        c1Count: 2,
-        c2Count: 1,
-        c2nCount: 1,
-        osrCount: 1,
-        unfinishedCount: 1,
+        compilersCount: {C1: 2, C2: 1},
+        compilationKindsCount: {C2N: 1, OSR: 1, AOT: 2},
+        levelsCount: {LEVEL_4: 3},
         nativeBytesKnown: 512,
-        packageFilteredMemberCount: 3,
         methods: [],
         ...overrides,
     };
@@ -33,7 +30,7 @@ describe('MethodsStats', () => {
     it('renders classification chips with the central mapping classes', () => {
         render(<MethodsStats report={report()}/>);
 
-        const chips = ['C1', 'C2', 'C2N', 'OSR', 'Unfinished'].map((label) => {
+        const chips = ['C1', 'C2', 'C2N', 'OSR', 'AOT', 'L4'].map((label) => {
             const chip = screen.getByText(new RegExp(` ${label}$`)).closest('div');
             expect(chip).not.toBeNull();
             return chip!.className;
@@ -45,7 +42,8 @@ describe('MethodsStats', () => {
         expect(chips[1]).toContain('text-compiler-c2');
         expect(chips[2]).toContain('bg-compiler-stub/10');
         expect(chips[3]).toContain('border-muted-foreground');
-        expect(chips[4]).toContain('bg-muted/50');
+        expect(chips[4]).toContain('bg-compiler-aot/10');
+        expect(chips[5]).toContain('bg-level-4/10');
     });
 
     it('keeps semantic hues out of the classification chips', () => {

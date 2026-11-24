@@ -54,7 +54,6 @@ function renderInput({
                 onRemove={handles.handleRemove}
                 onClear={handles.handleClear}
                 countVisible={countVisible}
-                countTotal={4}
             />
         );
     }
@@ -178,7 +177,7 @@ describe('MethodsFilterInput', () => {
         const group = filterInput().closest('[data-slot=input-group]');
         if (!group) throw new Error('filter input group not found');
         const addons = group.querySelectorAll('[data-slot=input-group-addon]');
-        expect(addons[addons.length - 1]?.textContent).toBe('1 / 4');
+        expect(addons[addons.length - 1]?.textContent).toBe('1');
     });
 });
 
@@ -890,7 +889,6 @@ describe('MethodsFilterInput keyboard selection', () => {
                     onRemove={handles.handleRemove}
                     onClear={handles.handleClear}
                     countVisible={packageList.length}
-                    countTotal={packageList.length}
                 />
             );
         }

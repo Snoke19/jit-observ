@@ -4,9 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.ApiServer;
 import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.model.methods.CompilationEntry;
-import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
-import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
+import com.observe.domain.analysis.model.methods.*;
 import com.observe.domain.analysis.model.methods.Compiler;
 import com.observe.domain.session.SessionService;
 import org.junit.jupiter.api.AfterAll;
@@ -721,7 +719,7 @@ class ApiIntegrationTest {
         CompilationEntry entry = CompilationEntry.builder()
             .compileId(compileId)
             .compiler(Compiler.C2)
-            .level(4)
+            .level(Level.LEVEL_4)
             .emitted(true)
             .finished(true)
             .success(true)
@@ -779,6 +777,8 @@ class ApiIntegrationTest {
         assertThat(unfiltered.get("compiledMemberCount").asInt()).isEqualTo(3);
         assertThat(unfiltered.get("compilationCount").asInt()).isEqualTo(3);
         assertThat(unfiltered.get("emittedCount").asInt()).isEqualTo(3);
+        assertThat(unfiltered.get("compilersCount").get("C2").asLong()).isEqualTo(3L);
+        assertThat(unfiltered.get("levelsCount").get("LEVEL_4").asLong()).isEqualTo(3L);
 
         JsonNode compute = unfiltered.get("methods").get(0);
         assertThat(compute.get("signature").asText()).isEqualTo("com.demo.service.Alpha");
@@ -808,7 +808,6 @@ class ApiIntegrationTest {
         JsonNode searched = jsonBody(get(methodsPath + "?search=beta"));
         assertThat(searched.get("methods")).hasSize(1);
         assertThat(searched.get("methods").get(0).get("methodName").asText()).isEqualTo("run");
-        assertThat(searched.get("packageFilteredMemberCount").asInt()).isEqualTo(3);
         assertThat(searched.get("compiledMemberCount").asInt()).isEqualTo(1);
 
         assertThat(jsonBody(get(methodsPath + "?search=BETA")).get("methods")).hasSize(1);
@@ -818,9 +817,6 @@ class ApiIntegrationTest {
         JsonNode both = jsonBody(get(methodsPath + "?search=work&packageFilter=com.other"));
         assertThat(both.get("methods")).hasSize(1);
         assertThat(both.get("methods").get(0).get("methodName").asText()).isEqualTo("work");
-        assertThat(both.get("packageFilteredMemberCount").asInt()).isEqualTo(1);
-
-        assertThat(jsonBody(get(methodsPath)).get("packageFilteredMemberCount").asInt()).isEqualTo(3);
 
         HttpResponse<String> packages = get(methodsPath + "/packages");
         assertThat(packages.statusCode()).isEqualTo(200);

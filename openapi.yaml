@@ -712,9 +712,8 @@ paths:
             word appears case-insensitively in its member name, declaring
             class, or the compiler, compilation kind or level of its last
             compilation. Blank, absent, or whitespace-only values mean no text
-            filtering. `search` narrows the rows (and the aggregate counters)
-            that survive `packageFilter` further; `packageFilteredMemberCount`
-            reports how many rows those tokens matched alone.
+             filtering. `search` narrows the rows and aggregate counters that
+             survive `packageFilter` further.
           schema: { type: string }
           example: 'compute'
       description: >
@@ -738,14 +737,11 @@ paths:
         Counts describe compilation attempts unless the name says otherwise:
         `compiledMemberCount` counts distinct methods with at least one emitted
         nmethod, `emittedCount` attempts that produced an nmethod, `failedCount`
-        attempts recorded as failed (a `<failure>` record on the task, or
-        `success=false` on its completion record), `unfinishedCount`
-        attempts with neither an nmethod nor a completion record,
-        `nativeBytesKnown` the sum of known native sizes (unknown sizes are
-        excluded, not zeroed). `c1Count`/`c2Count` count emitted attempts
-        classified as C1/C2; `c2nCount` counts runtime-stub compilations
-        (compile_kind=c2n) and `osrCount`
-        on-stack-replacement attempts (compile_kind=osr).
+         attempts recorded as failed (a `<failure>` record on the task, or
+         `success=false` on its completion record), and `nativeBytesKnown` the
+         sum of known native sizes (unknown sizes are excluded, not zeroed).
+         `compilersCount`, `compilationKindsCount`, and `levelsCount` group
+         attempts by their recorded classifications.
         All timestamps are log-relative (JVM uptime seconds), not wall-clock
         instants.
         Lookup is scoped to the owning workspace, and both ids are matched
@@ -780,17 +776,19 @@ paths:
                     compilationCount: 2
                     emittedCount: 1
                     failedCount: 1
-                    c1Count: 1
-                    c2Count: 0
-                    c2nCount: 0
-                    osrCount: 0
-                    unfinishedCount: 0
+                    compilersCount:
+                      C1: 1
+                    compilationKindsCount: { }
+                    levelsCount:
+                      LEVEL_3: 1
                     nativeBytesKnown: 1234
-                    packageFilteredMemberCount: 1
                     methods:
                       - compileId: '42'
                         methodName: bar
                         signature: com.example.Foo
+                        returnTypeName: int
+                        paramTypeNames:
+                          - long
                         lastCompiler: null
                         lastCompilationKind: null
                         lastLevel: LEVEL_4
@@ -1353,33 +1351,47 @@ components:
             Attempts recorded as failed: a `<failure>` record on the
             compilation task (with or without a completion record), or
             `success=false` on its completion record.
-        c1Count:
-          type: integer
-          description: Attempts compiled by C1 (compiler=c1, excluding c2n stubs).
-        c2Count:
-          type: integer
-          description: Attempts compiled by C2 (compiler=c2, excluding c2n stubs).
-        c2nCount:
-          type: integer
-          description: Runtime stub compilations (compile_kind=c2n).
-        osrCount:
-          type: integer
-          description: On-stack-replacement attempts (compile_kind=osr).
-        unfinishedCount:
-          type: integer
-          description: Attempts with neither an nmethod nor a completion record.
+        compilersCount:
+          type: object
+          description: >
+            Counts by compiler, excluding C2N runtime stubs. A key is present
+            only when at least one matching attempt exists.
+          additionalProperties: false
+          properties:
+            C1: { type: integer, format: int64 }
+            C2: { type: integer, format: int64 }
+            STALE_TASK: { type: integer, format: int64 }
+        compilationKindsCount:
+          type: object
+          description: >
+            Counts by compilation kind. A key is present only when at least
+            one matching attempt exists.
+          additionalProperties: false
+          properties:
+            UNLOADED: { type: integer, format: int64 }
+            OSR: { type: integer, format: int64 }
+            C2N: { type: integer, format: int64 }
+            C2I: { type: integer, format: int64 }
+            AOT: { type: integer, format: int64 }
+            AOT_PRELOAD: { type: integer, format: int64 }
+            CONTINUATION_NATIVE: { type: integer, format: int64 }
+            UNKNOWN: { type: integer, format: int64 }
+        levelsCount:
+          type: object
+          description: >
+            Counts by HotSpot compilation tier. A key is present only when at
+            least one matching attempt exists.
+          additionalProperties: false
+          properties:
+            LEVEL_0: { type: integer, format: int64 }
+            LEVEL_1: { type: integer, format: int64 }
+            LEVEL_2: { type: integer, format: int64 }
+            LEVEL_3: { type: integer, format: int64 }
+            LEVEL_4: { type: integer, format: int64 }
         nativeBytesKnown:
           type: integer
           format: int64
           description: Sum of known native sizes; unknown sizes are excluded, not zeroed.
-        packageFilteredMemberCount:
-          type: integer
-          description: >
-            Number of methods matching the `packageFilter` tokens alone,
-            ignoring the `search` word — the pool the search word narrows down.
-            Equals the report's total method rows when no tokens are set. The
-            aggregate counters above describe the rows listed in `methods`, so
-            they move with both filters; only this field stays pre-search.
         methods:
           type: array
           description: >
@@ -1392,13 +1404,10 @@ components:
         - compilationCount
         - emittedCount
         - failedCount
-        - c1Count
-        - c2Count
-        - c2nCount
-        - osrCount
-        - unfinishedCount
+        - compilersCount
+        - compilationKindsCount
+        - levelsCount
         - nativeBytesKnown
-        - packageFilteredMemberCount
         - methods
     MethodPackageCounts:
       type: object
@@ -1437,17 +1446,21 @@ components:
             classes, generated lambdas).
         returnTypeName:
           type: string
+          nullable: true
           description: >
             Return type of the method in simple form (package qualifier
             stripped from every dotted name; generics, arrays and wildcards
             keep their separators); void for constructors. The declaring
-            class (signature) keeps its fully-qualified name.
+            class (signature) keeps its fully-qualified name. Null when the
+            parsed member has no return type metadata.
         paramTypeNames:
           type: array
+          nullable: true
           description: >
             Parameter types in simple form (package qualifier stripped, as
             with returnTypeName), in declaration order; empty for a method
-            without parameters.
+            without parameters. Null when the parsed member has no parameter
+            metadata.
           items:
             type: string
         lastCompiler:
@@ -1620,7 +1633,7 @@ components:
         WORKSPACE_NOT_FOUND: No workspace with that id.
         SESSION_NOT_FOUND: No session with that id in that workspace.
         SESSION_NOT_PENDING: Reserved for compatibility; the upload claim flow was removed, so this code is not currently emitted.
-        INVALID_REQUEST: Blank or over-long workspace name/description, malformed path id, malformed JSON, malformed multipart body or missing boundary, missing `log` part, `log` filename over 255 characters or containing control characters, an unknown `logFormat` key, or a non-boolean `includeJdkSources` value.
+        INVALID_REQUEST: Blank or over-long workspace name/description, malformed path id, malformed JSON, malformed multipart body or missing boundary, missing `log` part, `log` filename over 255 characters or containing control characters, or an unknown `logFormat` key.
         PAYLOAD_TOO_LARGE: Multipart file or request exceeds the configured size limit.
         INVALID_LOG: Log parsing failed; the session was marked FAILED when the state update succeeded.
         REPORT_READ_FAILED: No report for the session, or the report could not be read.
@@ -1634,8 +1647,7 @@ components:
         characters, description over 1024 characters, malformed path id,
         malformed JSON, malformed multipart body or missing boundary, missing
         `log` part, `log` filename over 255 characters or containing control
-        characters, an unknown `logFormat` key, or a non-boolean
-        `includeJdkSources` value.
+        characters, or an unknown `logFormat` key.
       content:
         application/json:
           schema:
