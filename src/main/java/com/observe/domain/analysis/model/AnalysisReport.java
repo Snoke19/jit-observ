@@ -1,20 +1,17 @@
 package com.observe.domain.analysis.model;
 
-import java.io.Serial;
-import java.io.Serializable;
+import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
-/**
- * The assembled JIT report. Currently carries only the {@link ParserInfo} piece;
- * further pieces (stats, compilations, code cache, tag census) will be added as
- * record components as they land.
- *
- * <p>Access pieces via the record accessors, e.g. {@code report.parserInfo()}.</p>
- */
-public record AnalysisReport(ParserInfo parserInfo) implements Serializable {
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public final class AnalysisReport {
 
-    /**
-     * Standard serialization version id.
-     */
-    @Serial
-    private static final long serialVersionUID = 1L;
+    private ParserInfo parserInfo;
+    private CompiledMethodsInfo compiledMethodsInfo;
 }

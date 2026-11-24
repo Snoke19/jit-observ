@@ -2,16 +2,19 @@ package com.observe.domain.session;
 
 import com.observe.domain.analysis.SessionAnalysis;
 import com.observe.domain.analysis.SessionAnalysisResult;
+import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.parser.ParseConfiguration;
-import com.observe.domain.session.dto.SessionParseInfo;
-import com.observe.domain.session.dto.SessionResponse;
-import com.observe.domain.session.dto.SessionSummaryResponse;
+import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
+import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
+import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
+import com.observe.domain.session.dto.*;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
+import com.observe.domain.workspace.model.Workspace;
+import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.exception.*;
 import com.observe.shared.persistence.PersistenceConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +27,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Stream;
 
 @Slf4j
 public class SessionService {
@@ -31,29 +35,32 @@ public class SessionService {
     private final ReportSerializer reportSerializer;
     private final SessionFileStore sessionFileStore;
     private final SessionRepository sessionRepository;
+    private final WorkspaceRepository workspaceRepository;
 
     public SessionService(ReportSerializer reportSerializer,
                           SessionRepository sessionRepository,
-                          SessionFileStore sessionFileStore) {
+                          SessionFileStore sessionFileStore,
+                          WorkspaceRepository workspaceRepository) {
         this.reportSerializer = Objects.requireNonNull(reportSerializer, "reportSerializer");
         this.sessionFileStore = Objects.requireNonNull(sessionFileStore, "sessionFileStore");
         this.sessionRepository = Objects.requireNonNull(sessionRepository, "sessionRepository");
+        this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
     }
 
     public static Path temporaryUploadDirectory() {
         return Path.of(System.getProperty("java.io.tmpdir"), "jit-observ-uploads");
     }
 
-    public SessionResponse createAndUpload(String workspaceId, String name, InputStream logInputStream, String originalFilename,
-                                           ParseConfiguration configuration) {
+    public SessionResponse createAndUpload(String workspaceId, String name, InputStream logStream, String fileName, ParseConfiguration configuration) {
         Objects.requireNonNull(workspaceId, "workspaceId");
-        Objects.requireNonNull(logInputStream, "logInputStream");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(logStream, "logStream");
         Objects.requireNonNull(configuration, "configuration");
         workspaceId = workspaceId.toLowerCase(Locale.ROOT);
 
         Session session = Session.builder()
             .id(UUID.randomUUID())
-            .name(sessionName(name, originalFilename))
+            .name(name)
             .workspaceId(workspaceId)
             .state(Session.State.RUNNING)
             .createdAt(Instant.now())
@@ -69,14 +76,7 @@ public class SessionService {
             throw exception;
         }
 
-        return processUpload(session, logInputStream, originalFilename, configuration);
-    }
-
-    private static String sessionName(String requestedName, String originalFilename) {
-        if (requestedName != null && !requestedName.isBlank()) {
-            return requestedName;
-        }
-        return originalFilename;
+        return processUpload(session, logStream, fileName, configuration);
     }
 
     public Optional<Session> find(String sessionId, String workspaceId) {
@@ -104,19 +104,88 @@ public class SessionService {
         }
     }
 
-    public List<SessionSummaryResponse> findSummariesByWorkspaceId(String workspaceId) {
+    public SessionListResponse findSummariesByWorkspaceId(String workspaceId) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         String id = workspaceId.toLowerCase(Locale.ROOT);
 
-        return sessionRepository.findByWorkspaceId(id).stream()
+        List<SessionSummaryResponse> sessionSummaries = sessionRepository.findByWorkspaceId(id).stream()
             .map(SessionSummaryResponse::new)
             .toList();
+
+        String workspaceName = workspaceRepository.findById(id)
+            .map(Workspace::name)
+            .orElse(null);
+
+        return new SessionListResponse(sessionSummaries, workspaceName);
     }
 
     public SessionParseInfo findReportParserInfo(String workspaceId, String sessionId) {
         Session session = find(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
+        ParserInfo parserInfo = findAnalysisReport(session, sessionId).getParserInfo();
+        if (parserInfo == null) {
+            throw new ReportFileNotFoundException(sessionId);
+        }
+        return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
+    }
+
+    public MethodsInfoDto findReportMethods(String workspaceId, String sessionId, String packageFilter, String search) {
+        Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
+
+        CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
+        if (compiledMethodsInfo == null) {
+            throw new ReportFileNotFoundException(sessionId);
+        }
+
+        // Tokens are comma-separated package prefixes; without any, the table is unfiltered.
+        List<String> packageTokens = packageFilter == null || packageFilter.isBlank()
+            ? List.of()
+            : Stream.of(packageFilter.split(",")).map(String::trim).filter(token -> !token.isEmpty()).toList();
+
+        List<CompiledMethodInfo> packageMatched = compiledMethodsInfo.getMethods().stream()
+            .filter(method -> packageTokens.isEmpty()
+                || MethodFilter.matchesAnyPackageFilter(method.getClassSignature(), packageTokens))
+            .toList();
+
+        List<CompiledMethodInfo> matched = packageMatched.stream()
+            .filter(method -> MethodFilter.matchesSearchFilter(method, search))
+            .toList();
+
+        CompiledMethodsInfo scoped = CompiledMethodsInfo.of(matched);
+
+        return MethodsInfoDto.builder()
+            .compiledMemberCount(scoped.getCompiledMemberCount())
+            .compilationCount(scoped.getCompilationCount())
+            .emittedCount(scoped.getEmittedCount())
+            .failedCount(scoped.getFailedCount())
+            .compilersCount(scoped.getCompilers())
+            .compilationKindsCount(scoped.getCompilationKinds())
+            .levelsCount(scoped.getLevelsCount())
+            .nativeBytesKnown(scoped.getNativeBytesKnown())
+            .methods(matched.stream().map(method ->
+                    MethodDto.builder()
+                        .compileId(method.getLastCompileId())
+                        .methodName(method.getMemberName())
+                        .signature(method.getClassSignature())
+                        .returnTypeName(SimpleTypeNames.simple(method.getReturnTypeName()))
+                        .paramTypeNames(SimpleTypeNames.simpleAll(method.getParamTypeNames()))
+                        .lastCompiler(method.getLastCompiler())
+                        .lastCompilationKind(method.getLastCompilationKind())
+                        .lastLevel(method.getLastLevel())
+                        .iicount(method.getLastiicount())
+                        .nativeSize(method.getLastNativeSize())
+                        .totalCompiles(method.getCompilerCountsSum())
+                        .compilerCounts(method.getCompilerCounts())
+                        .queuedSeconds(method.getLastQueuedSeconds())
+                        .compileStartSeconds(method.getLastCompileStartSeconds())
+                        .methodEmitSeconds(method.getLastCompileEmitSeconds())
+                        .build()
+                ).toList()
+            ).build();
+    }
+
+    public AnalysisReport findAnalysisReport(Session session, String sessionId) {
         String id = session.getId().toString();
         if (!session.isDone()) {
             throw new ReportFileNotFoundException(id);
@@ -126,30 +195,27 @@ public class SessionService {
             .orElseThrow(() -> new ReportFileNotFoundException(id));
 
         try (InputStream reportInputStream = new BufferedInputStream(Files.newInputStream(reportFile))) {
-            ParserInfo parserInfo = Optional.ofNullable(reportSerializer.read(reportInputStream).parserInfo())
+            return Optional.ofNullable(reportSerializer.read(reportInputStream))
                 .orElseThrow(() -> new ReportFileNotFoundException(sessionId));
-
-            return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
         } catch (IOException exception) {
             log.error("Failed to load report: sessionId={}", id, exception);
             throw new SerializeReadException("Report could not be read", exception);
         }
     }
 
-    private SessionResponse processUpload(Session session, InputStream logInputStream, String originalFilename,
-                                          ParseConfiguration configuration) {
+    private SessionResponse processUpload(Session session, InputStream logStream, String originalFilename, ParseConfiguration configuration) {
         String sessionId = session.getId().toString();
-        String analysisSessionName = session.getName() != null ? session.getName() : originalFilename;
+        String sessionName = session.getName();
         Path stagedLogFile = null;
 
         try {
             Path temporaryUploadDirectory = temporaryUploadDirectory();
             Files.createDirectories(temporaryUploadDirectory);
             stagedLogFile = Files.createTempFile(temporaryUploadDirectory, "upload-", ".log");
-            Files.copy(logInputStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(logStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
             SessionAnalysisResult analysisResult = SessionAnalysis.parse(sessionId, originalFilename, stagedLogFile, configuration);
 
-            return saveReportAndUpdateSession(session, analysisSessionName, analysisResult);
+            return saveReportAndUpdateSession(session, sessionName, analysisResult);
         } catch (IOException ioException) {
             log.error("Failed to stage or read upload [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
 

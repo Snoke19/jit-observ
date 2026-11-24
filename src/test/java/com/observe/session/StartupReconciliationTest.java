@@ -61,7 +61,7 @@ class StartupReconciliationTest {
             if (failReads) {
                 throw new IOException("corrupt report");
             }
-            return new AnalysisReport(new ParserInfo());
+            return AnalysisReport.builder().parserInfo(new ParserInfo()).build();
         }
     }
 
@@ -139,7 +139,7 @@ class StartupReconciliationTest {
         String orphanId = UUID.randomUUID().toString();
         Path orphanDir = store.root().resolve(orphanId);
         Files.createDirectories(orphanDir);
-        Files.write(orphanDir.resolve("report.ser"), new byte[]{1, 2, 3});
+        Files.write(orphanDir.resolve("report.json"), new byte[]{1, 2, 3});
 
         StartupReconciliation.Report report = reconciliation().run();
 
@@ -154,7 +154,7 @@ class StartupReconciliationTest {
         store.write(
             session.getId().toString(),
             FileSlot.REPORT,
-            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+            out -> serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out)
         );
         Path tmp = store.root().resolve(session.getId().toString()).resolve("report-12345.tmp");
         Files.createFile(tmp);
@@ -188,7 +188,7 @@ class StartupReconciliationTest {
         Session session = saveDoneSession();
         Path dir = store.root().resolve(session.getId().toString());
         Files.createDirectories(dir);
-        Files.write(dir.resolve("report.ser"), new byte[]{9, 9, 9});
+        Files.write(dir.resolve("report.json"), new byte[]{9, 9, 9});
         markDoneWithReportSize(session);
 
         StartupReconciliation.Report report = reconciliation().run();
@@ -208,7 +208,7 @@ class StartupReconciliationTest {
         store.write(
             session.getId().toString(),
             FileSlot.REPORT,
-            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+            out -> serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out)
         );
 
         StartupReconciliation.Report report = reconciliation().run();
@@ -244,7 +244,7 @@ class StartupReconciliationTest {
         store.write(
             session.getId().toString(),
             FileSlot.REPORT,
-            out -> serializer.write(new AnalysisReport(new ParserInfo()), out)
+            out -> serializer.write(AnalysisReport.builder().parserInfo(new ParserInfo()).build(), out)
         );
 
         StartupReconciliation.Report report = reconciliation().run();

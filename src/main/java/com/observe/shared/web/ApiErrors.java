@@ -37,22 +37,22 @@ public final class ApiErrors {
     }
 
     private static void handleWorkspaceMissing(WorkspaceMissingException e, Context ctx) {
-        log.debug("Workspace not found [WORKSPACE_NOT_FOUND]: {}", e.getMessage());
+        log.debug("Workspace not found [WORKSPACE_NOT_FOUND]: {}", e.getMessage(), e);
         ctx.status(404).json(ApiError.of(WORKSPACE_NOT_FOUND, "Workspace not found"));
     }
 
     private static void handleWorkspaceConflict(WorkspaceConflictException e, Context ctx) {
-        log.warn("Workspace conflict [WORKSPACE_NAME_CONFLICT]: {}", e.getMessage());
+        log.warn("Workspace conflict [WORKSPACE_NAME_CONFLICT]: {}", e.getMessage(), e);
         conflict(ctx);
     }
 
     private static void handleSessionMissing(SessionNotFoundException e, Context ctx) {
-        log.debug("Session not found [SESSION_NOT_FOUND]: {}", e.getMessage());
+        log.debug("Session not found [SESSION_NOT_FOUND]: {}", e.getMessage(), e);
         ctx.status(404).json(ApiError.of(SESSION_NOT_FOUND, "Session not found"));
     }
 
     private static void handleInvalidLog(InvalidLogFileException e, Context ctx) {
-        log.warn("Invalid log file [INVALID_LOG]: {}", e.getMessage());
+        log.warn("Invalid log file [INVALID_LOG]: {}", e.getMessage(), e);
         ctx.status(422).json(ApiError.of(INVALID_LOG, "Invalid log file"));
     }
 
@@ -72,23 +72,23 @@ public final class ApiErrors {
     }
 
     private static void handleIllegalArgument(IllegalArgumentException e, Context ctx) {
-        log.debug("Bad request [INVALID_REQUEST]: {}", e.getMessage());
+        log.debug("Bad request [INVALID_REQUEST]: {}", e.getMessage(), e);
         badRequest(ctx, e.getMessage());
     }
 
-    private static void handleUploadFileException(UploadFileException exception, Context ctx) {
-        log.debug("Bad request upload file [INVALID_REQUEST]: {}", exception.getMessage());
-        badRequest(ctx, exception.getMessage());
+    private static void handleUploadFileException(UploadFileException e, Context ctx) {
+        log.debug("Bad request upload file [INVALID_REQUEST]: {}", e.getMessage(), e);
+        badRequest(ctx, e.getMessage());
     }
 
-    private static void handleReportFileNotFoundException(ReportFileNotFoundException exception, Context ctx) {
-        log.debug("Session report not found! : {}", exception.getMessage());
-        ctx.status(404).json(ApiError.of(REPORT_READ_FAILED, exception.getMessage()));
+    private static void handleReportFileNotFoundException(ReportFileNotFoundException e, Context ctx) {
+        log.debug("Session report not found! : {}", e.getMessage(), e);
+        ctx.status(404).json(ApiError.of(REPORT_READ_FAILED, e.getMessage()));
     }
 
-    private static void handleSerializeReadException(SerializeReadException exception, Context ctx) {
-        log.debug("Cannot read report! : {}", exception.getMessage());
-        ctx.status(422).json(ApiError.of(REPORT_READ_FAILED, exception.getMessage()));
+    private static void handleSerializeReadException(SerializeReadException e, Context ctx) {
+        log.debug("Cannot read report! : {}", e.getMessage(), e);
+        ctx.status(422).json(ApiError.of(REPORT_READ_FAILED, e.getMessage()));
     }
 
     private static void handleGenericException(Exception e, Context ctx) {

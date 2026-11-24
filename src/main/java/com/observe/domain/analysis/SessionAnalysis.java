@@ -3,9 +3,14 @@ package com.observe.domain.analysis;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.parser.*;
-import com.observe.domain.analysis.report.AnalysisReportFactory;
-import com.observe.domain.analysis.report.ParserInfoExtractor;
+import com.observe.domain.analysis.parser.LogFormat;
+import com.observe.domain.analysis.parser.ParseCollector;
+import com.observe.domain.analysis.parser.ParserFactory;
+import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
+import com.observe.domain.analysis.parser.configuration.SessionParserConfigurer;
+import com.observe.domain.analysis.report.ParserReportFactory;
+import com.observe.domain.analysis.report.info.ParserInfoExtractor;
+import com.observe.domain.analysis.report.method.CompiledMethodsExtractor;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import lombok.extern.slf4j.Slf4j;
@@ -38,13 +43,12 @@ public final class SessionAnalysis {
      * applied to the other log's assembly), so parsing is serialized
      * process-wide. JITWatch 1.7.0 also exposes no automatic log-format
      * detection — the format comes from the request via
-     * {@link ParseConfiguration#logFormatOrDefault()}.</p>
      */
-    public static synchronized SessionAnalysisResult parse(String id,
+    public static synchronized SessionAnalysisResult parse(String sessionId,
                                                            String name,
                                                            Path logFile,
                                                            ParseConfiguration configuration) throws SessionParseException {
-        if (id == null || id.isBlank()) {
+        if (sessionId == null || sessionId.isBlank()) {
             throw new SessionParseException("session id is null or blank");
         }
 
@@ -62,7 +66,7 @@ public final class SessionAnalysis {
         }
 
         ParseCollector collected = new ParseCollector();
-        LogFormat format = configuration.logFormatOrDefault();
+        LogFormat format = configuration.getLogFormat();
         SessionParserConfigurer.ResolvedLocations locations;
 
         final AnalysisReport report;
@@ -71,25 +75,39 @@ public final class SessionAnalysis {
             locations = SessionParserConfigurer.configure(parser, input, configuration);
 
             log.info("Session analysis configuration: id={}, format={}, classes={}, sources={}",
-                id, format.displayName(), locations.classLocations(), locations.sourceLocations());
+                sessionId, format.displayName(), locations.classLocations(), locations.sourceLocations());
             for (String warning : locations.warnings()) {
-                log.warn("Session configuration warning: id={}, warning={}", id, warning);
+                log.warn("Session configuration warning: id={}, warning={}", sessionId, warning);
             }
 
             parser.processLogFile(input.toFile(), collected);
-            report = new AnalysisReportFactory(new ParserInfoExtractor(parser, format), name, collected, locations).build();
-        } catch (Exception e) {
+
+            ParserReportFactory factory = ParserReportFactory.builder()
+                .parserInfoExtractor(new ParserInfoExtractor(parser, format))
+                .compiledMethodsExtractor(new CompiledMethodsExtractor(parser))
+                .logFile(name)
+                .collected(collected)
+                .configuredLocations(locations)
+                .build();
+
+            report = factory.analysisReport();
+
+        } catch (Exception | LinkageError e) {
+            // LinkageError, not Exception: a class file in the configured locations
+            // that is newer than this JVM fails class loading with
+            // UnsupportedClassVersionError, which would otherwise escape every
+            // handler below and leave the session in RUNNING.
             throw new SessionParseException("Failed to parse/build report for " + input, e);
         }
 
-        ParserInfo info = report.parserInfo();
+        ParserInfo info = report.getParserInfo();
         String warning = computeWarning(info);
         boolean reportedError = info.isHasParseError() || !info.getParseErrors().isEmpty();
         Session.Status status = reportedError ? Session.Status.ERROR : (warning == null ? Session.Status.OK : Session.Status.WARN);
 
         log.info("Session parsed: id={}, name={}, status={}, warning={}, jdk={}, lines=[header={}, classLoader={}, " +
                 "compilation={}, assembly={}], configuredLocations=[classes={}, sources={}]",
-            id,
+            sessionId,
             name,
             status,
             warning,

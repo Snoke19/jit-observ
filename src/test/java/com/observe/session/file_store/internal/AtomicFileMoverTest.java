@@ -23,30 +23,30 @@ class AtomicFileMoverTest {
 
     @Test
     void write_creates_new_target_file() throws IOException {
-        Path target = tempDir.resolve("report.ser");
+        Path target = tempDir.resolve("report.json");
 
         Path written = mover.write(target, out -> out.write(bytes("first")));
 
         assertThat(written).isEqualTo(target);
         assertThat(Files.readString(target)).isEqualTo("first");
-        assertThat(fileNames()).containsExactly("report.ser");
+        assertThat(fileNames()).containsExactly("report.json");
     }
 
     @Test
     void write_replaces_existing_target_file() throws IOException {
-        Path target = tempDir.resolve("report.ser");
+        Path target = tempDir.resolve("report.json");
         Files.writeString(target, "old");
 
         Path written = mover.write(target, out -> out.write(bytes("new")));
 
         assertThat(written).isEqualTo(target);
         assertThat(Files.readString(target)).isEqualTo("new");
-        assertThat(fileNames()).containsExactly("report.ser");
+        assertThat(fileNames()).containsExactly("report.json");
     }
 
     @Test
     void failed_write_keeps_existing_target_and_removes_temp_file() throws IOException {
-        Path target = tempDir.resolve("report.ser");
+        Path target = tempDir.resolve("report.json");
         Files.writeString(target, "old");
 
         assertThatThrownBy(() -> mover.write(target, out -> {
@@ -55,12 +55,12 @@ class AtomicFileMoverTest {
         })).isInstanceOf(IOException.class).hasMessage("disk full");
 
         assertThat(Files.readString(target)).isEqualTo("old");
-        assertThat(fileNames()).containsExactly("report.ser");
+        assertThat(fileNames()).containsExactly("report.json");
     }
 
     @Test
     void runtime_failure_during_write_keeps_existing_target_and_removes_temp_file() throws IOException {
-        Path target = tempDir.resolve("report.ser");
+        Path target = tempDir.resolve("report.json");
         Files.writeString(target, "old");
 
         assertThatThrownBy(() -> mover.write(target, out -> {
@@ -69,12 +69,12 @@ class AtomicFileMoverTest {
         })).isInstanceOf(IllegalStateException.class).hasMessage("serializer bug");
 
         assertThat(Files.readString(target)).isEqualTo("old");
-        assertThat(fileNames()).containsExactly("report.ser");
+        assertThat(fileNames()).containsExactly("report.json");
     }
 
     @Test
     void failed_write_of_new_target_creates_no_target_and_removes_temp_file() throws IOException {
-        Path target = tempDir.resolve("report.ser");
+        Path target = tempDir.resolve("report.json");
 
         assertThatThrownBy(() -> mover.write(target, out -> {
             out.write(bytes("partially written"));

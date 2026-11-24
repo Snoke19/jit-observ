@@ -7,7 +7,7 @@ import java.util.UUID;
 
 public class RequestValidation {
 
-    private static final int MAX_SESSION_NAME_SIZE = 100;
+    private static final int MAX_SESSION_NAME_SIZE = 128;
     private static final int MAX_UPLOAD_FILENAME_LENGTH = 255;
 
     public static String validateSessionName(String name) {

@@ -28,6 +28,11 @@ currently contains `ParserInfo`, including:
 - HotSpot split-log header information;
 - header, class-loader, compilation, and assembly line counts.
 
+It also contains a **compiled-methods section** (`CompiledMethodsInfo`): aggregate compilation statistics (per-compiler,
+OSR, native sizes, dropped compilations) plus every method with at least one compilation record, each carrying its
+compilation attempts with inlining and lifecycle (invalidation/deopt/trap) views. It is served through the
+`/methods` endpoint described below.
+
 The report model is designed to grow with additional JIT-specific sections later. Reports are persisted as Java object
 graphs using native Java serialization.
 
@@ -49,7 +54,7 @@ JIT Observatory
     +----------------------+
     |                      |
     v                      v
- SQLite                report.ser
+ SQLite                report.json
  metadata              report snapshot
     |                      |
     +----------+-----------+
@@ -58,7 +63,7 @@ JIT Observatory
          Javalin REST API
                |
                v
-          future frontend
+             frontend (see frontend/)
 ```
 
 The application separates HTTP handling, application logic, analysis/report construction, and persistence.
@@ -103,7 +108,7 @@ The HTTP application organizes persisted data as:
 ```
 Workspace
  └── Session
-      └── report.ser
+      └── report.json
 ```
 
 Session lifecycle:
@@ -142,14 +147,17 @@ The API is implemented with **Javalin 7.2.4**.
 | `GET`    | `/api/workspaces/{workspaceId}/sessions`                         | List sessions (sorted by `createdAt`)                  |
 | `DELETE` | `/api/workspaces/{workspaceId}/sessions/{sessionId}`             | Delete a session                                       |
 | `GET`    | `/api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info` | Read the persisted `ParserInfo` report                 |
+| `GET`    | `/api/workspaces/{workspaceId}/sessions/{sessionId}/methods`     | Read the compiled-methods analysis of the report       |
 | `GET`    | `/api/health`                                                    | Health/readiness endpoint                              |
 
 There is no single-session GET endpoint. Use the session list for stored session summaries;
 session creation returns the full session details.
 
-`GET /api/workspaces/{workspaceId}/sessions` returns an empty array for an unknown but
-well-formed workspace instead of `404`; session lookup is scoped to the owning workspace
-for parser-info and deletion, and cross-workspace access returns `404`.
+`GET /api/workspaces/{workspaceId}/sessions` returns a `{workspaceName, sessions}` object:
+the workspace's name (never `null` for an existing workspace, even an empty one) plus
+lightweight session summaries. An unknown but well-formed workspace returns `200` with an
+empty array and a `null` name instead of `404`; session lookup is scoped to the owning
+workspace for parser-info, methods, and deletion, and cross-workspace access returns `404`.
 
 All path ids (workspace and session) are matched case-insensitively. Malformed ids answer
 `400 INVALID_REQUEST` before any database lookup.
@@ -179,8 +187,8 @@ Session creation returns a full `Session` object:
 | `reportSize`  | integer | Bytes of the last persisted report; `null` until a report exists |
 | `done`        | boolean | `true` only when `state == DONE`                                 |
 
-Session list returns lightweight `SessionSummary` objects with only `id`,
-`name`, `state`, and `status`.
+Session list returns an object with the workspace's `workspaceName` and a `sessions`
+array of lightweight `SessionSummary` objects (only `id`, `name`, `state`, and `status`).
 
 ### Parser-info contract
 
@@ -203,6 +211,31 @@ Reports are opaque Java object files and are not migrated: the only supported
 recovery for an unreadable report is to delete the session and re-upload the
 source log.
 
+### Compiled-methods contract
+
+`GET /api/workspaces/{workspaceId}/sessions/{sessionId}/methods` returns the
+compiled-methods section of the persisted report: aggregate compilation
+statistics (per-compiler counts, OSR, native sizes, dropped compilations) plus
+every method with at least one compilation record, each carrying its attempts
+with inlining and lifecycle (invalidation/deopt/trap) views. All timestamps
+inside the report are log-relative (JVM uptime seconds), not wall-clock
+instants. Lookup is scoped to the owning workspace.
+
+It answers:
+
+- `400 INVALID_REQUEST` when either path id is malformed;
+- `404 SESSION_NOT_FOUND` when the session does not exist or belongs to another
+  workspace;
+- `404 REPORT_READ_FAILED` when the session exists but is not `DONE` (`PENDING`,
+  `RUNNING`, or `FAILED`), has no report file on disk, or the readable report
+  has no compiled-methods section (reports persisted before this section
+  existed);
+- `422 REPORT_READ_FAILED` when a report file exists but cannot be read or
+  deserialized.
+
+The same recovery rule as parser-info applies: delete the session and re-upload
+the source log.
+
 The authoritative API contract is [openapi.yaml](openapi.yaml).
 
 ### Upload contract
@@ -216,7 +249,7 @@ Successful processing:
 2. stage the uploaded log in a temporary file;
 3. parse it with JITWatch;
 4. build the report;
-5. serialize the report to a `report.ser` file using Java object serialization;
+5. serialize the report to a `report.json` file using Java object serialization;
 6. persist the report using an atomic rename where supported (plain replace otherwise);
 7. update the session metadata/state;
 8. return the completed session with HTTP `201`.
@@ -243,7 +276,7 @@ Nested session operations are always scoped to the workspace in the URL.
 
 A session belonging to workspace A cannot be accessed through workspace B's URL. Cross-workspace access returns `404`.
 
-This applies to session deletion and parser-info retrieval.
+This applies to session deletion, parser-info retrieval, and methods retrieval.
 
 ### Validation
 
@@ -418,7 +451,7 @@ temporary file followed by an atomic move where supported.
 
 ### Report serialization
 
-Each session's report is stored as `report.ser` inside the session directory. The file contains the
+Each session's report is stored as `report.json` inside the session directory. The file contains the
 `AnalysisReport` Java object graph written with `ObjectOutputStream` and read back with `ObjectInputStream`; there is no
 intermediate JSON, XML, or schema mapping.
 
@@ -637,7 +670,7 @@ src/main/java/com/observe/
 │   ├── analysis/
 │   │   ├── model/          Parsed report/domain models (AnalysisReport, ParserInfo)
 │   │   ├── parser/         Log-format selection, parse listeners, configuration loading
-│   │   └── report/         Report construction (AnalysisReportFactory, ParserInfoExtractor)
+│   │   └── report/         Report construction (ParserReportFactory, info/ParserInfoExtractor)
 │   │
 │   ├── session/            SessionController, SessionService
 │   │   ├── dto/            HTTP session response DTOs
@@ -744,7 +777,7 @@ future improvement rather than claiming cross-platform support today.
 
 ## Frontend boundary
 
-The backend is being stabilized before the web UI is implemented.
+A web frontend lives in [frontend/](frontend/README.md) (React + TypeScript) and talks to the API over REST/JSON.
 
 The intended boundary is:
 
@@ -757,9 +790,10 @@ JIT Observatory API
    |
    +-- workspace/session metadata
    +-- persisted ParserInfo report
+   +-- compiled-methods analysis
 ```
 
-A frontend should depend only on the public HTTP contract defined by the API and [openapi.yaml](openapi.yaml).
+The frontend should depend only on the public HTTP contract defined by the API and [openapi.yaml](openapi.yaml).
 
 It should **not** depend directly on:
 
@@ -769,8 +803,8 @@ It should **not** depend directly on:
 - repository classes;
 - internal analysis models.
 
-The planned frontend is an interactive developer tool for exploring the report and, as the report model grows, JIT
-methods, compilation events, and timelines.
+The frontend is an interactive developer tool for exploring the report: session summaries, parser health and
+diagnostics, and compiled-methods analysis.
 
 ## Testing
 

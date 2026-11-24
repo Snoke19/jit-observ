@@ -1,32 +1,30 @@
-import type {SessionState, SessionStatus, SessionSummary} from "@/lib/api";
+import {Link} from 'react-router';
+import {AlertCircle, ChartNoAxesCombined, Trash2, TriangleAlert} from "lucide-react";
 import {TableCell, TableRow} from "@/components/ui/table";
-import {AlertCircle, ChartNoAxesCombined, ExternalLink, Trash2, TriangleAlert} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import type {MouseEvent} from 'react';
 import {Badge} from "@/components/ui/badge.tsx";
+import {useTableRowNavigation} from '@/hooks/useTableRowNavigation.ts';
+import {sessionPath} from '@/features/sessions/sessionPath.ts';
+import type {SessionState, SessionStatus, SessionSummary} from "@/lib/api/types.ts";
 
 type SessionTableRowProps = {
+    workspaceId: string;
     session: SessionSummary;
-    disabled: boolean;
-    onOpen: (session: SessionSummary) => void;
     onDelete: (session: SessionSummary) => void;
 };
 
-export default function SessionTableRow({session, disabled, onOpen, onDelete}: SessionTableRowProps) {
-    const sessionName = session.name ?? session.id;
-
-    const handleOpenSession = () => onOpen(session);
-    const handleDeleteClick = (event: MouseEvent<HTMLButtonElement>) => {
-        event.stopPropagation();
-        onDelete(session);
-    };
+export default function SessionTableRow({workspaceId, session, onDelete}: SessionTableRowProps) {
 
     return (
-        <TableRow onClick={handleOpenSession} className="cursor-pointer transition-colors">
+        <TableRow onClick={useTableRowNavigation(sessionPath(workspaceId, session.id))}
+                  className="cursor-pointer transition-colors">
             <TableCell className="font-mono text-xs font-semibold text-foreground">
                 <div className="flex min-w-0 items-center gap-1">
                     <ChartNoAxesCombined size={18} className="shrink-0 text-primary"/>
-                    <span className="break-all">{sessionName}</span>
+                    <Link to={sessionPath(workspaceId, session.id)}
+                          className="break-all underline-offset-2 hover:underline">
+                        {session.name}
+                    </Link>
                 </div>
             </TableCell>
             <TableCell>
@@ -42,20 +40,10 @@ export default function SessionTableRow({session, disabled, onOpen, onDelete}: S
                 <div className="flex items-center justify-end gap-1">
                     <Button variant="ghost"
                             size="icon"
-                            aria-label={`Open session ${sessionName}`}
-                            title="Open Session"
-                            className="hover:bg-success/10 hover:text-success"
-                            onClick={handleOpenSession}
-                            disabled={disabled}>
-                        <ExternalLink/>
-                    </Button>
-                    <Button variant="ghost"
-                            size="icon"
-                            aria-label={`Delete session ${sessionName}`}
+                            aria-label={`Delete session ${session.name ?? session.id}`}
                             title="Delete Session"
                             className="hover:bg-destructive/10 hover:text-destructive"
-                            onClick={handleDeleteClick}
-                            disabled={disabled}>
+                            onClick={() => onDelete(session)}>
                         <Trash2/>
                     </Button>
                 </div>
@@ -114,16 +102,12 @@ function renderStateBadge(state: SessionState) {
 
     return (
         <Badge variant={variant} className={className}>
-            <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden="true"/>
+            <span className="size-1.5 shrink-0 rounded-full bg-current"/>
             {state}
         </Badge>
     );
 }
 
-/**
- * The session summary carries no diagnostic text fields; diagnostics are
- * derived from the state/status pairing of the spec.
- */
 function renderDiagnostics(session: SessionSummary) {
     if (session.state === 'FAILED') {
         return (
@@ -150,7 +134,6 @@ function renderDiagnostics(session: SessionSummary) {
         );
     }
 
-    // state === 'DONE' — diagnostics follow the parse status.
     if (session.status === 'ERROR') {
         return (
             <span className="flex items-center gap-1 truncate text-destructive">

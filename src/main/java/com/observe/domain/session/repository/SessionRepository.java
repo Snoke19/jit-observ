@@ -78,6 +78,7 @@ public final class SessionRepository {
     private static void validateForSave(Session session, String workspaceId) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(workspaceId, "workspaceId");
+        Objects.requireNonNull(session.getName(), "session.name");
         Objects.requireNonNull(session.getId(), "session.id");
         Objects.requireNonNull(session.getState(), "session.state");
         Objects.requireNonNull(session.getCreatedAt(), "session.createdAt");

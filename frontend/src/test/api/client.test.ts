@@ -1,408 +1,106 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {Session, WorkspaceSummary} from '@/lib/api';
-import {
-    API_BASE_URL,
-    ApiError,
-    apiFetch,
-    isSession,
-    isSessionSummaryArray,
-    isWorkspaceSummaryArray,
-} from '@/lib/api/client.ts';
-
-const fetchMock = vi.fn();
-
-function jsonResponse(data: unknown, status = 200): Response {
-    return new Response(JSON.stringify(data), {
-        status,
-        headers: {'Content-Type': 'application/json'},
-    });
-}
-
-function textResponse(body: string, status: number, contentType = 'text/plain'): Response {
-    return new Response(body, {
-        status,
-        headers: {'Content-Type': contentType},
-    });
-}
-
-function lastFetchCall(): [string, RequestInit] {
-    const call = fetchMock.mock.calls.at(-1);
-    if (!call) {
-        throw new Error('fetch was not called');
-    }
-    return [String(call[0]), call[1] as RequestInit];
-}
-
-beforeEach(() => {
-    vi.stubGlobal('fetch', fetchMock);
-});
+import {afterEach, expect, it, vi} from 'vitest';
+import {z} from 'zod';
+import {apiFetch, NoContentSchema} from '@/lib/api/client.ts';
+import {getHealth} from '@/lib/api/health.ts';
+import {CompiledMethodSchema, SessionListResponseSchema, WorkspaceSummaryArraySchema} from '@/lib/api/types.ts';
 
 afterEach(() => {
     vi.unstubAllGlobals();
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
 });
 
-describe('apiFetch', () => {
-    it('resolves the parsed JSON body from a successful response', async () => {
-        const workspace: WorkspaceSummary = {
-            id: 'ws-1',
-            name: 'alpha',
-            description: null,
-            createdAt: '2026-10-06T10:00:00Z',
-            sessionCount: 0,
-        };
-        fetchMock.mockResolvedValueOnce(jsonResponse(workspace));
+it.each(['fetch', 'success body', 'error body'])('preserves cancellation during %s', async phase => {
+    const controller = new AbortController();
+    const reason = new Error('navigation');
 
-        const result = await apiFetch<WorkspaceSummary>('/api/workspaces/ws-1');
+    function abort(): never {
+        controller.abort(reason);
+        throw reason;
+    }
 
-        expect(result).toEqual(workspace);
-        const [url, init] = lastFetchCall();
-        expect(url).toBe(`${API_BASE_URL}/api/workspaces/ws-1`);
-        expect(init.method).toBeUndefined();
-        expect(init.body).toBeUndefined();
-        expect((init.headers as Headers).has('Content-Type')).toBe(false);
+    vi.stubGlobal('fetch', async () => phase === 'fetch' ? abort() : {
+        ok: phase === 'success body', status: phase === 'success body' ? 200 : 400,
+        json: async () => abort(),
     });
-
-    it('serializes a plain-object body as JSON and keeps the request options', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({id: 'ws-1'}, 201));
-
-        await apiFetch('/api/workspaces', {
-            method: 'POST',
-            body: {name: 'alpha'},
-        });
-
-        const [, init] = lastFetchCall();
-        expect(init.method).toBe('POST');
-        expect(init.body).toBe(JSON.stringify({name: 'alpha'}));
-        expect((init.headers as Headers).get('Content-Type')).toBe(
-            'application/json',
-        );
-    });
-
-    it('does not treat URLSearchParams / ArrayBuffer as plain JSON bodies', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({ok: true}));
-
-        const params = new URLSearchParams({q: 'x'});
-        await apiFetch('/search', {method: 'POST', body: params});
-
-        const [, init] = lastFetchCall();
-        expect(init.body).toBe(params);
-        expect((init.headers as Headers).has('Content-Type')).toBe(false);
-    });
-
-    it('resolves undefined for a 204 No Content response', async () => {
-        fetchMock.mockResolvedValueOnce(new Response(null, {status: 204}));
-
-        await expect(
-            apiFetch<void>('/api/workspaces/ws-1', {method: 'DELETE'}),
-        ).resolves.toBeUndefined();
-
-        expect(lastFetchCall()[1].method).toBe('DELETE');
-    });
-
-    it('normalizes a non-JSON 2xx body to an ApiError instead of leaking SyntaxError', async () => {
-        fetchMock.mockResolvedValueOnce(
-            new Response('<html lang="eng">ok</html>', {
-                status: 200,
-                headers: {'Content-Type': 'text/html'},
-            }),
-        );
-
-        const request = apiFetch('/api/workspaces/ws-1');
-
-        await expect(request).rejects.toBeInstanceOf(ApiError);
-        await expect(request).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 200,
-            code: 'INTERNAL_ERROR',
-            message: 'Malformed response body',
-        });
-    });
-
-    it('rejects with ApiError preserving the HTTP status, recognized code, and message', async () => {
-        fetchMock.mockResolvedValueOnce(
-            jsonResponse(
-                {code: 'WORKSPACE_NOT_FOUND', message: 'workspace missing'},
-                404,
-            ),
-        );
-
-        const request = apiFetch('/api/workspaces/missing');
-
-        await expect(request).rejects.toBeInstanceOf(ApiError);
-        await expect(request).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 404,
-            code: 'WORKSPACE_NOT_FOUND',
-            message: 'workspace missing',
-        });
-    });
-
-    it('accepts every spec-defined error code', async () => {
-        const codes: Array<{ code: string; status: number }> = [
-            {code: 'WORKSPACE_NOT_FOUND', status: 404},
-            {code: 'SESSION_NOT_FOUND', status: 404},
-            {code: 'SESSION_NOT_PENDING', status: 409},
-            {code: 'INVALID_REQUEST', status: 400},
-            {code: 'PAYLOAD_TOO_LARGE', status: 413},
-            {code: 'INVALID_LOG', status: 422},
-            {code: 'REPORT_READ_FAILED', status: 422},
-            {code: 'STORAGE_ERROR', status: 500},
-            {code: 'WORKSPACE_NAME_CONFLICT', status: 409},
-            {code: 'INTERNAL_ERROR', status: 500},
-        ];
-        for (const {code, status} of codes) {
-            fetchMock.mockResolvedValueOnce(
-                jsonResponse({code, message: `msg for ${code}`}, status),
-            );
-            await expect(apiFetch('/x')).rejects.toMatchObject({code, status});
-        }
-    });
-
-    it('falls back to INTERNAL_ERROR when the error code is an unknown string', async () => {
-        fetchMock.mockResolvedValueOnce(
-            jsonResponse({code: 'NOT_A_REAL_CODE', message: 'surprise!'}, 500),
-        );
-
-        await expect(apiFetch('/api/workspaces')).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 500,
-            code: 'INTERNAL_ERROR',
-            // Preserve the server message when present.
-            message: 'surprise!',
-        });
-    });
-
-    it('falls back to INTERNAL_ERROR for a malformed error response (wrong shape)', async () => {
-        fetchMock.mockResolvedValueOnce(
-            jsonResponse({error: 'oops', detail: 'something broke'}, 500),
-        );
-
-        await expect(apiFetch('/api/workspaces')).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 500,
-            code: 'INTERNAL_ERROR',
-            message: 'Request failed with status 500',
-        });
-    });
-
-    it('falls back to INTERNAL_ERROR when an HTTP error body is not valid JSON', async () => {
-        fetchMock.mockResolvedValueOnce(
-            textResponse('Bad Gateway', 502, 'text/html'),
-        );
-
-        await expect(apiFetch('/api/workspaces')).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 502,
-            code: 'INTERNAL_ERROR',
-            message: 'Request failed with status 502',
-        });
-    });
-
-    it('falls back to INTERNAL_ERROR for invalid JSON in a successful response', async () => {
-        // Response.json() will throw SyntaxError on truly invalid JSON text.
-        fetchMock.mockResolvedValueOnce(
-            textResponse('{not valid json', 200, 'application/json'),
-        );
-
-        await expect(apiFetch('/api/workspaces')).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 200,
-            code: 'INTERNAL_ERROR',
-            message: 'Malformed response body',
-        });
-    });
-
-    it('falls back to INTERNAL_ERROR for a JSON body that is not a spec error (non-object)', async () => {
-        fetchMock.mockResolvedValueOnce(
-            jsonResponse('just a string', 500),
-        );
-
-        await expect(apiFetch('/api/workspaces')).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 500,
-            code: 'INTERNAL_ERROR',
-            message: 'Request failed with status 500',
-        });
-    });
-
-    it('falls back to INTERNAL_ERROR for a non-JSON error body', async () => {
-        fetchMock.mockResolvedValueOnce(
-            new Response('<html lang="eng">Bad Gateway</html>', {
-                status: 502,
-                headers: {'Content-Type': 'text/html'},
-            }),
-        );
-
-        await expect(apiFetch('/api/workspaces')).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 502,
-            code: 'INTERNAL_ERROR',
-            message: 'Request failed with status 502',
-        });
-    });
-
-    it('falls back to INTERNAL_ERROR for a JSON body that is not a spec error', async () => {
-        fetchMock.mockResolvedValueOnce(
-            jsonResponse({error: 'unexpected shape'}, 500),
-        );
-
-        await expect(apiFetch('/api/workspaces')).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 500,
-            code: 'INTERNAL_ERROR',
-            message: 'Request failed with status 500',
-        });
-    });
-
-    it('normalizes a transport failure to INTERNAL_ERROR with status 0', async () => {
-        fetchMock.mockRejectedValueOnce(new TypeError('connection refused'));
-
-        await expect(apiFetch('/api/workspaces')).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 0,
-            code: 'INTERNAL_ERROR',
-            message: 'connection refused',
-        });
-    });
-
-    it('uses a fallback message for a non-Error transport rejection', async () => {
-        fetchMock.mockRejectedValueOnce('offline');
-
-        await expect(apiFetch('/api/workspaces')).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 0,
-            code: 'INTERNAL_ERROR',
-            message: 'Network request failed',
-        });
-    });
-
-    it('sends FormData as-is without setting Content-Type or a boundary', async () => {
-        const file = new File(['log line'], 'session.log', {
-            type: 'text/plain',
-        });
-        const form = new FormData();
-        form.append('name', 'fresh-run');
-        form.append('log', file);
-        const created: Session = {
-            id: 'sess-1',
-            name: 'fresh-run',
-            workspaceId: 'ws-1',
-            state: 'DONE',
-            status: 'OK',
-            createdAt: '2026-10-06T10:00:00Z',
-            reportSize: 8,
-            done: true,
-        };
-        fetchMock.mockResolvedValueOnce(jsonResponse(created, 201));
-
-        await apiFetch('/api/workspaces/ws-1/sessions', {
-            method: 'POST',
-            body: form,
-            validate: isSession,
-        });
-
-        const [url, init] = lastFetchCall();
-        expect(url).toBe(`${API_BASE_URL}/api/workspaces/ws-1/sessions`);
-        expect(init.method).toBe('POST');
-        expect(init.body).toBe(form);
-        const headers = init.headers as Headers;
-        expect(headers.has('Content-Type')).toBe(false);
-        expect(headers.get('Content-Type')).toBeNull();
-        const sent = init.body as FormData;
-        expect(sent.get('name')).toBe('fresh-run');
-        expect((sent.get('log') as File).name).toBe('session.log');
-        expect((sent.get('log') as File).size).toBe('log line'.length);
-    });
-
-    it('forwards the abort signal and surfaces a cancellation as a normalized transport failure', async () => {
-        const controller = new AbortController();
-        let receivedSignal: AbortSignal | undefined;
-        fetchMock.mockImplementation(
-            (_input: RequestInfo | URL, init?: RequestInit) => {
-                receivedSignal = init?.signal ?? undefined;
-                return new Promise<Response>((_resolve, reject) => {
-                    init?.signal?.addEventListener('abort', () => {
-                        reject(
-                            new DOMException(
-                                'The operation was aborted.',
-                                'AbortError',
-                            ),
-                        );
-                    });
-                });
-            },
-        );
-
-        const request = apiFetch('/api/workspaces', {
-            signal: controller.signal,
-        });
-        controller.abort();
-
-        expect(receivedSignal).toBe(controller.signal);
-        await expect(request).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 0,
-            code: 'INTERNAL_ERROR',
-        });
-        // Callers with a signal use this flag to ignore intentional cancellation.
-        expect(controller.signal.aborted).toBe(true);
-    });
+    await expect(apiFetch('/test', z.string(), {signal: controller.signal})).rejects.toBe(reason);
 });
 
-describe('per-endpoint validators', () => {
-    describe('isWorkspaceSummaryArray', () => {
-        it('accepts an array of valid WorkspaceSummary-shaped objects', () => {
-            expect(
-                isWorkspaceSummaryArray([
-                    {id: 'ws-1', name: 'alpha', sessionCount: 0, description: null, createdAt: '2026-10-06T10:00:00Z'},
-                ]),
-            ).toBe(true);
-        });
-
-        it('rejects a non-array success body', () => {
-            expect(isWorkspaceSummaryArray({id: 'ws-1'})).toBe(false);
-            expect(isWorkspaceSummaryArray(null)).toBe(false);
-            expect(isWorkspaceSummaryArray('oops')).toBe(false);
-        });
-
-        it('rejects an array missing required string fields', () => {
-            expect(isWorkspaceSummaryArray([{id: 'ws-1'}])).toBe(false);
-            expect(isWorkspaceSummaryArray([{name: 'no-id'}])).toBe(false);
-        });
+it('only accepts a 204 when the schema permits undefined', async () => {
+    vi.stubGlobal('fetch', async () => new Response(null, {status: 204}));
+    vi.spyOn(console, 'error').mockImplementation(() => {
     });
+    await expect(apiFetch('/test', NoContentSchema)).resolves.toBeUndefined();
+    await expect(apiFetch('/test', z.string())).rejects.toMatchObject({code: 'INTERNAL_ERROR', status: 204});
+});
 
-    describe('isSessionSummaryArray', () => {
-        it('accepts an array of SessionSummary-shaped objects', () => {
-            expect(
-                isSessionSummaryArray([
-                    {
-                        id: 's-1',
-                        name: 'sess',
-                        state: 'DONE',
-                        status: 'OK',
-                    },
-                ]),
-            ).toBe(true);
-        });
-
-        it('rejects a non-array or array missing fields', () => {
-            expect(isSessionSummaryArray({id: 's-1'})).toBe(false);
-            expect(isSessionSummaryArray([{id: 's-1', name: 's'}])).toBe(false);
-        });
+it('reports the nested field while retaining HTTP status', async () => {
+    vi.stubGlobal('fetch', async () => Response.json([{
+        id: '1',
+        name: 'test',
+        description: null,
+        createdAt: 'today',
+        sessionCount: 'two'
+    }]));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {
     });
+    await expect(apiFetch('/test', WorkspaceSummaryArraySchema)).rejects.toMatchObject({
+        status: 200,
+        message: 'Malformed response body'
+    });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('[0].sessionCount'));
+});
 
-    it('rejects a success body that fails the provided shape validator', async () => {
-        // listWorkspaces expects WorkspaceSummary[]; a bare object is invalid.
-        fetchMock.mockResolvedValueOnce(jsonResponse({id: 'ws-1', name: 'alpha'}));
+it('accepts a queued method with one compiler/kind pair and no emitted compiler', () => {
+    const row = {
+        compileId: '3', signature: null, methodName: 'queued', returnTypeName: 'void',
+        paramTypeNames: [], lastCompiler: null,
+        lastCompilationKind: null, lastLevel: 'LEVEL_1', iicount: 100, nativeSize: null,
+        queuedSeconds: 0.3, compileStartSeconds: null, methodEmitSeconds: null, totalCompiles: 1,
+        compilerCounts: [{compiler: null, compilationKind: null}]
+    };
+    expect(CompiledMethodSchema.parse(row)).toEqual(row);
+});
 
-        await expect(
-            apiFetch('/api/workspaces', {validate: isWorkspaceSummaryArray}),
-        ).rejects.toMatchObject({
-            name: 'ApiError',
-            status: 200,
-            code: 'INTERNAL_ERROR',
-            message: 'Malformed response body',
-        });
+it('accepts a method whose last compilation carries no tier', () => {
+    const row = {
+        compileId: null, signature: null, methodName: 'stale', returnTypeName: 'void',
+        paramTypeNames: ['int'], lastCompiler: null,
+        lastCompilationKind: null, lastLevel: null, iicount: null, nativeSize: null,
+        queuedSeconds: null, compileStartSeconds: null, methodEmitSeconds: null,
+        totalCompiles: 1, compilerCounts: [{compiler: null, compilationKind: null}]
+    };
+    expect(CompiledMethodSchema.parse(row)).toEqual(row);
+});
+
+it('accepts a legacy session summary with null name, null status and unknown workspace', () => {
+    const list = {
+        workspaceName: null,
+        sessions: [{id: '1', name: null, state: 'PENDING', status: null}]
+    };
+    expect(SessionListResponseSchema.parse(list)).toEqual(list);
+});
+
+it('resolves the Health body of a degraded 503 probe', async () => {
+    vi.stubGlobal('fetch', async () => Response.json(
+        {status: 'DOWN', database: 'UP', storage: 'DOWN'}, {status: 503}));
+    await expect(getHealth()).resolves.toEqual({status: 'DOWN', database: 'UP', storage: 'DOWN'});
+});
+
+it('maps a non-spec error body to INTERNAL_ERROR with the HTTP status', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<html lang="en">Bad Gateway</html>', {status: 502}));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {
+    });
+    await expect(apiFetch('/test', z.string())).rejects.toMatchObject({
+        code: 'INTERNAL_ERROR', status: 502, message: 'Request failed with status 502'
+    });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Invalid API error body'));
+});
+
+it('maps an unknown error code to INTERNAL_ERROR and keeps the message', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({code: 'SOMETHING_ELSE', message: 'boom'}, {status: 503}));
+    vi.spyOn(console, 'error').mockImplementation(() => {
+    });
+    await expect(apiFetch('/test', z.string())).rejects.toMatchObject({
+        code: 'INTERNAL_ERROR', status: 503, message: 'boom'
     });
 });

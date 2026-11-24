@@ -1,8 +1,8 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {useState} from 'react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type {WorkspaceSummary} from '@/lib/api';
-import WorkspaceDialog from '../../features/workspaces/WorkspaceDialog.tsx';
+import type {WorkspaceSummary} from '@/lib/api/types.ts';
+import WorkspaceDialog from '../../features/workspaces/dialog/WorkspaceDialog.tsx';
 
 function ReopenableDialog({
                               onSubmit,

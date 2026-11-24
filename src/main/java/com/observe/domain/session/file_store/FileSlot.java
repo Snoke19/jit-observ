@@ -2,7 +2,7 @@ package com.observe.domain.session.file_store;
 
 public enum FileSlot {
 
-    REPORT("report.ser");
+    REPORT("report.json");
 
     private final String filename;
 

@@ -1,0 +1,70 @@
+import type {CompiledMethod} from '@/lib/api/types.ts';
+import type {SortKey, SortState} from '../hooks/useMethodsSort.ts';
+import {Table, TableBody, TableHeader, TableRow} from '@/components/ui/table.tsx';
+import {
+    dataTableBodyClassName,
+    dataTableClassName,
+    dataTableHeaderClassName,
+} from '@/components/common/table/table-styles.ts';
+import {MethodRow} from './MethodRow.tsx';
+import {MethodsPagination} from './MethodsPagination.tsx';
+import {type Column, SortableHead} from './SortableHead.tsx';
+import {usePaginatedList} from '@/hooks/usePaginatedList.ts';
+
+const PAGE_SIZE = 100;
+
+const COLUMNS: Column[] = [
+    {key: 'compileId', label: 'Compile Id'},
+    {key: 'method', label: 'Method', width: 'w-90'},
+    {key: 'compiler', label: 'Tier'},
+    {key: 'level', label: 'Level'},
+    {key: 'iicount', label: 'iicount'},
+    {key: 'comp', label: 'Compiles', width: 'w-50'},
+    {key: 'native_size', label: 'Native Size'},
+    {key: 'queued', label: 'Queued'},
+    {key: 'compile_start', label: 'Compile Start'},
+    {key: 'nmethod_emit', label: 'NMethod Emit'},
+];
+
+type MethodsTableProps = {
+    methods: readonly CompiledMethod[];
+    sort: SortState;
+    onSortToggle: (key: SortKey) => void;
+};
+
+function methodKey(method: CompiledMethod, index: number): string {
+    const prefix = method.signature ? `${method.signature}.${method.methodName}` : method.methodName;
+    return method.compileId ? `${prefix}#${method.compileId}` : `${prefix}:${index}`;
+}
+
+export function MethodsTable({methods, sort, onSortToggle}: MethodsTableProps) {
+    const {page, pageCount, start, visible, setPage} = usePaginatedList(methods, PAGE_SIZE);
+
+    return (
+        <div>
+            <Table className={`${dataTableClassName} min-w-4xl`}>
+                <TableHeader className={dataTableHeaderClassName}>
+                    <TableRow className="hover:bg-transparent">
+                        {COLUMNS.map(column => (
+                            <SortableHead key={column.key} column={column} sort={sort} onSortToggle={onSortToggle}/>
+                        ))}
+                    </TableRow>
+                </TableHeader>
+                <TableBody className={dataTableBodyClassName}>
+                    {visible.map((method, index) => (
+                        <MethodRow key={methodKey(method, start + index)} method={method}/>
+                    ))}
+                </TableBody>
+            </Table>
+            {pageCount > 1 && (
+                <MethodsPagination
+                    page={page}
+                    pageCount={pageCount}
+                    total={methods.length}
+                    pageSize={PAGE_SIZE}
+                    onPageChange={setPage}
+                />
+            )}
+        </div>
+    );
+}

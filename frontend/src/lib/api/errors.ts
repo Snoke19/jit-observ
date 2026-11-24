@@ -1,14 +1,13 @@
 import {ApiError} from './client';
 
-export function formatApiRequestError(prefix: string, error: unknown): string {
-    if (error instanceof ApiError) {
-        // Status 0 is reserved by the client for transport/network failures;
-        // reporting it as an HTTP response is misleading to users.
-        return error.status === 0
-            ? `${prefix}: Network request failed${error.message ? `: ${error.message}` : ''}`
-            : `${prefix}: ${error.message} (HTTP ${error.status})`;
-    }
+export function formatApiErrorDetail(error: unknown): string {
+    if (!(error instanceof ApiError)) return error instanceof Error ? error.message : 'Unexpected error';
+    if (error.status !== 0) return `${error.message} (HTTP ${error.status})`;
+    return error.message && error.message !== 'Network request failed'
+        ? `Network request failed: ${error.message}`
+        : 'Network request failed';
+}
 
-    const message = error instanceof Error ? error.message : 'Unexpected error';
-    return `${prefix}: ${message}`;
+export function formatApiRequestError(prefix: string, error: unknown): string {
+    return `${prefix}: ${formatApiErrorDetail(error)}`;
 }

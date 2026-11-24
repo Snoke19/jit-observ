@@ -5,6 +5,7 @@ import com.chrisnewland.jitwatch.model.JITEvent;
 import com.chrisnewland.jitwatch.parser.ILogParseErrorListener;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -47,7 +48,7 @@ public class ParseCollector implements IJITListener, ILogParseErrorListener {
      * parse failed ({@code ILogParser.hasParseError()}).
      */
     public List<String> parseErrors() {
-        return parseErrors;
+        return Collections.unmodifiableList(parseErrors);
     }
 
     /**

@@ -1,0 +1,46 @@
+import type {LoaderFunctionArgs} from 'react-router';
+import type {ParserInfo, SessionState, SessionStatus} from "@/lib/api/types.ts";
+import {ApiError} from "@/lib/api/client.ts";
+import {getParserInfo} from "@/lib/api/sessions.ts";
+
+export const SESSION_ROUTE_ID = 'session';
+
+export type SessionHeader = {
+    name: string | null;
+    state: SessionState;
+    status: SessionStatus | null;
+};
+
+export type ParserState =
+    | { status: 'unavailable' }
+    | { status: 'success'; info: ParserInfo };
+
+export type SessionLoaderData = {
+    session: SessionHeader | null;
+    parser: ParserState;
+};
+
+export async function sessionLoader({params, request}: LoaderFunctionArgs): Promise<SessionLoaderData> {
+    const workspaceId = params.workspaceId;
+    const sessionId = params.sessionId;
+    if (!workspaceId || !sessionId) {
+        throw new ApiError('INVALID_REQUEST', 'Missing workspace or session id.', 400);
+    }
+
+    try {
+        const report = await getParserInfo(workspaceId, sessionId, request.signal);
+        return {
+            session: {
+                name: report.sessionName,
+                state: report.state,
+                status: report.status,
+            },
+            parser: {status: 'success', info: report.parserInfo},
+        };
+    } catch (error) {
+        if (error instanceof ApiError && error.code === 'REPORT_READ_FAILED') {
+            return {session: null, parser: {status: 'unavailable'}};
+        }
+        throw error;
+    }
+}

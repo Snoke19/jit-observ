@@ -1,9 +1,11 @@
 import {act, cleanup, renderHook} from '@testing-library/react';
+import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {WorkspaceSummary} from '@/lib/api';
+import type {ReactNode} from 'react';
+import type {WorkspaceSummary} from '@/lib/api/types.ts';
 import {toast} from '@/components/ui/toast.tsx';
-import {useWorkspaceSubmissions} from '@/features/workspaces/hooks/useWorkspaceSubmissions.ts';
-import {useDeleteWorkspace} from '@/features/workspaces/hooks/useDeleteWorkspace.ts';
+import {useWorkspaceActions} from '@/features/workspaces/hooks/useWorkspaceActions.ts';
+
 
 const fetchMock = vi.fn();
 
@@ -17,6 +19,15 @@ function seedWorkspace(): WorkspaceSummary {
     };
 }
 
+function setupHook<T>(hook: () => T) {
+    const wrapper = ({children}: { children: ReactNode }) => {
+        const router = createMemoryRouter([{path: '*', Component: () => children}],
+            {initialEntries: ['/x']});
+        return <RouterProvider router={router}/>;
+    };
+    return renderHook(hook, {wrapper});
+}
+
 beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock);
 });
@@ -28,18 +39,15 @@ afterEach(() => {
 });
 
 describe('workspace mutation errors', () => {
-    it('rethrows a failed create without success updates or an error toast', async () => {
+    it('rethrows a failed create without a success toast', async () => {
         fetchMock.mockRejectedValueOnce(new TypeError('connection refused'));
-        const setWorkspaces = vi.fn();
         const toastAdd = vi.spyOn(toast, 'add');
-        const {result} = renderHook(() =>
-            useWorkspaceSubmissions({setWorkspaces}),
-        );
+        const {result} = setupHook(() => useWorkspaceActions());
 
         let failure: unknown;
         await act(async () => {
             try {
-                await result.current.handleDialogSubmit(null, {
+                await result.current.saveWorkspace(null, {
                     name: 'alpha',
                     description: '',
                 });
@@ -49,22 +57,18 @@ describe('workspace mutation errors', () => {
         });
 
         expect(failure).toBeInstanceOf(Error);
-        expect(setWorkspaces).not.toHaveBeenCalled();
         expect(toastAdd).not.toHaveBeenCalled();
     });
 
-    it('rethrows a failed update without success updates or an error toast', async () => {
+    it('rethrows a failed update without a success toast', async () => {
         fetchMock.mockRejectedValueOnce(new TypeError('connection refused'));
-        const setWorkspaces = vi.fn();
         const toastAdd = vi.spyOn(toast, 'add');
-        const {result} = renderHook(() =>
-            useWorkspaceSubmissions({setWorkspaces}),
-        );
+        const {result} = setupHook(() => useWorkspaceActions());
 
         let failure: unknown;
         await act(async () => {
             try {
-                await result.current.handleDialogSubmit('ws-1', {
+                await result.current.saveWorkspace('ws-1', {
                     name: 'alpha',
                     description: '',
                 });
@@ -74,91 +78,37 @@ describe('workspace mutation errors', () => {
         });
 
         expect(failure).toBeInstanceOf(Error);
-        expect(setWorkspaces).not.toHaveBeenCalled();
         expect(toastAdd).not.toHaveBeenCalled();
     });
 
-    it('rethrows a failed delete without success updates or an error toast', async () => {
+    it('rethrows a failed delete without success side effects', async () => {
         fetchMock.mockRejectedValueOnce(new TypeError('connection refused'));
-        const setWorkspaces = vi.fn();
         const toastAdd = vi.spyOn(toast, 'add');
-        const onDeleted = vi.fn();
-        const onDeleteSuccess = vi.fn();
-        const clearDialogWorkspace = vi.fn();
-        const {result} = renderHook(() =>
-            useDeleteWorkspace({
-                setWorkspaces,
-                onDeleted,
-                onDeleteSuccess,
-                clearDialogWorkspace,
-            }),
-        );
+        const {result} = setupHook(() => useWorkspaceActions());
 
         let failure: unknown;
         await act(async () => {
             try {
-                await result.current.handleDeleteConfirm(seedWorkspace());
+                await result.current.deleteWorkspace(seedWorkspace());
             } catch (error) {
                 failure = error;
             }
         });
 
         expect(failure).toBeInstanceOf(Error);
-        expect(setWorkspaces).not.toHaveBeenCalled();
         expect(toastAdd).not.toHaveBeenCalled();
-        expect(onDeleted).not.toHaveBeenCalled();
-        expect(onDeleteSuccess).not.toHaveBeenCalled();
-        expect(clearDialogWorkspace).not.toHaveBeenCalled();
     });
 
-    it('keeps a successful delete successful when onDeleted throws', async () => {
+    it('a successful delete revalidates and reports success', async () => {
         fetchMock.mockResolvedValueOnce(new Response(null, {status: 204}));
         const workspace = seedWorkspace();
-        const setWorkspaces = vi.fn();
         const toastAdd = vi.spyOn(toast, 'add');
-        const onDeleted = vi.fn(() => {
-            throw new Error('notification failed');
-        });
-        const {result} = renderHook(() =>
-            useDeleteWorkspace({
-                setWorkspaces,
-                onDeleted,
-                onDeleteSuccess: vi.fn(),
-                clearDialogWorkspace: vi.fn(),
-            }),
-        );
+        const {result} = setupHook(() => useWorkspaceActions());
 
         await act(async () => {
-            await expect(result.current.handleDeleteConfirm(workspace)).resolves.eq('deleted');
+            await expect(result.current.deleteWorkspace(workspace)).resolves.eq('deleted');
         });
 
-        expect(onDeleted).toHaveBeenCalledWith(workspace);
-        expect(setWorkspaces).toHaveBeenCalledTimes(1);
-        expect(toastAdd).toHaveBeenNthCalledWith(1, expect.objectContaining({type: 'success'}));
-        expect(toastAdd).toHaveBeenNthCalledWith(2, expect.objectContaining({type: 'error'}));
-    });
-
-    it('keeps a successful delete successful when onDeleted rejects', async () => {
-        fetchMock.mockResolvedValueOnce(new Response(null, {status: 204}));
-        const workspace = seedWorkspace();
-        const setWorkspaces = vi.fn();
-        const toastAdd = vi.spyOn(toast, 'add');
-        const onDeleted = vi.fn(() => Promise.reject(new Error('notification failed')));
-        const {result} = renderHook(() =>
-            useDeleteWorkspace({
-                setWorkspaces,
-                onDeleted,
-                onDeleteSuccess: vi.fn(),
-                clearDialogWorkspace: vi.fn(),
-            }),
-        );
-
-        await act(async () => {
-            await expect(result.current.handleDeleteConfirm(workspace)).resolves.eq('deleted');
-        });
-
-        expect(onDeleted).toHaveBeenCalledWith(workspace);
-        expect(setWorkspaces).toHaveBeenCalledTimes(1);
-        expect(toastAdd).toHaveBeenNthCalledWith(1, expect.objectContaining({type: 'success'}));
+        expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({type: 'success'}));
     });
 });

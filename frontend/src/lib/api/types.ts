@@ -1,182 +1,169 @@
-export type WorkspaceSummary = {
-    id: string;
-    name: string;
-    description: string | null;
-    createdAt: string;
-    /** Current number of sessions in the workspace (all session states counted). */
-    sessionCount: number;
-};
+import {z} from "zod";
+import {Compiler} from "@/lib/api/types/compiler.ts";
+import {CompilationKind} from "@/lib/api/types/compilationKind.ts";
+import {LogFormat} from "@/lib/api/types/logFormat.ts";
+import {Level} from "@/lib/api/types/level.ts";
 
-export type WorkspaceRequest = {
-    /** Required. Trimmed server-side; must be non-blank, at most 128 chars. */
-    name: string;
-    /** Optional; stored verbatim, at most 1024 chars. May be omitted or null. */
-    description?: string | null;
-};
+const text = z.string();
+const num = z.number();
+const flag = z.boolean();
+const strings = z.array(text);
 
-export type SessionState = 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
+export const CompilerSchema = z.enum(Compiler);
+export const CompilationKindSchema = z.enum(CompilationKind);
+export const LevelSchema = z.enum(Level);
+export const LogFormatSchema = z.enum(LogFormat);
 
-export type SessionStatus = 'OK' | 'WARN' | 'ERROR';
+export const SessionStateSchema = z.enum(["PENDING", "RUNNING", "DONE", "FAILED"]);
+export type SessionState = z.infer<typeof SessionStateSchema>;
 
-export type Session = {
-    id: string;
-    /** Display name supplied at creation; null only for legacy rows. */
-    name: string | null;
-    workspaceId: string;
-    state: SessionState;
-    /** Null while PENDING/RUNNING; OK/WARN/ERROR after parse. */
-    status: SessionStatus | null;
-    /** Set when the session is created; never changes afterwards. */
-    createdAt: string;
-    /** Bytes of the last persisted report; null until one is persisted. */
-    reportSize: number | null;
-    /** True only when state == DONE. */
-    done: boolean;
-};
+export const SessionStatusSchema = z.enum(["OK", "WARN", "ERROR"]);
+export type SessionStatus = z.infer<typeof SessionStatusSchema>;
 
-/**
- * Lightweight session summary from the workspace session list. It carries no
- * workspaceId/createdAt/report metadata, and there is no single-session GET:
- * full sessions are only returned by creation and upload.
- */
-export type SessionSummary = {
-    id: string;
-    name: string | null;
-    state: SessionState;
-    status: SessionStatus | null;
-};
+export const ErrorCodeSchema = z.enum(["WORKSPACE_NOT_FOUND", "SESSION_NOT_FOUND", "SESSION_NOT_PENDING", "INVALID_REQUEST", "PAYLOAD_TOO_LARGE", "INVALID_LOG", "REPORT_READ_FAILED", "STORAGE_ERROR", "WORKSPACE_NAME_CONFLICT", "INTERNAL_ERROR"]);
+export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
-/**
- * Optional per-request parsing configuration for session creation. Every
- * field means "use the default" when omitted (or blank for strings / empty
- * for arrays): the staged log's directory as project/artifact base, no
- * application class/source locations, JDK sources from the running JVM.
- */
-export type SessionUploadConfig = {
-    /** Log format key; unknown keys answer 400, known-but-unregistered (j9, graal) fail with 422. */
-    logFormat?: string;
-    /** Base directory other relative config paths resolve against. */
-    projectDirectory?: string;
-    /** Directories or JAR/ZIP archives for bytecode resolution. */
-    classLocations?: string[];
-    /** Directories or JAR/ZIP archives for source-code lookup. */
-    sourceLocations?: string[];
-    /** Directory searched for JITWatch class dump directories. */
-    artifactsDirectory?: string;
-    /** Whether to resolve the JDK's src.zip; omission is distinguishable from an explicit false. */
-    includeJdkSources?: boolean;
-    /** JDK installation for source resolution; invalid values only warn. */
-    jdkHome?: string;
-};
+export const WorkspaceSummarySchema = z.object({
+    id: text,
+    name: text,
+    createdAt: text,
+    description: text.nullable(),
+    sessionCount: num,
+});
+export type WorkspaceSummary = z.infer<typeof WorkspaceSummarySchema>;
 
-/** parser-info response: the persisted report wrapped with session metadata. */
-export type SessionParseInfo = {
-    sessionId: string;
-    state: SessionState;
-    status: SessionStatus | null;
-    sessionName: string | null;
-    parserInfo: ParserInfo;
-};
+export const WorkspaceSummaryArraySchema = z.array(WorkspaceSummarySchema);
 
-/**
- * General information about the parsed log: log metadata, JVM metadata,
- * classpath overview, parsing diagnostics, log statistics and parser
- * environment. Raw header lines are never returned (they carry the
- * producer's JVM arguments, system properties and filesystem paths) — only
- * their counts.
- */
-export type ParserInfo = {
-    /** Parsed log filename; null when unknown. */
-    logFile: string | null;
-    /** Main class / launcher target recorded in the log header's command element; null when absent. */
-    mainClass: string | null;
-    /** Release text of the exact JVM build that produced the log; null when the header carries none. */
-    vmVersion: string | null;
-    /** Parser that produced this report ("JITWatch"), or "Unknown" on legacy reports. */
-    parserName: string;
-    /** Parser version ("1.7.0"), or "Unknown" on legacy reports. */
-    parserVersion: string;
-    /** Display name of the log format actually used, or "Unknown" on legacy reports. */
-    logFormat: string;
-    /** JDK major version (8, 11, 17, ...); 0 when the log carries none. */
-    jdkMajorVersion: number;
-    /** Log wall-clock start in epoch milliseconds; 0 when absent. */
-    baseTimestamp: number;
-    /** True when the log carries the JVM's end-of-complete-log marker; independent of hasParseError. */
-    parseCompleted: boolean;
-    headerLines: number;
-    classLoaderLines: number;
-    compilationLines: number;
-    assemblyLines: number;
-    /**
-     * Total lines the parser classified into the four categories below
-     * (their sum, supplied by the backend). Unclassified lines are not counted.
-     */
-    totalClassifiedLines: number;
-    /**
-     * Classpath locations derived from the log content itself — paths of the
-     * machine that produced the log, not of the analysis server. Never
-     * includes server-configured locations.
-     */
-    loggedClassLocations: string[];
-    /**
-     * Server-side class locations configured for this parse (request
-     * classLocations plus discovered class-dump directories). Empty when none
-     * were configured — which usually means application classes could not be
-     * resolved (the session carries a warning), not a parse error.
-     */
-    configuredClassLocations: string[];
-    /**
-     * Server-side source locations configured for this parse, plus the JDK
-     * src.zip when found. Empty when none were configured — source viewing is
-     * opt-in and its absence is not a failure.
-     */
-    configuredSourceLocations: string[];
-    /**
-     * Warnings generated while resolving the parser configuration for this
-     * parse. These describe the analysis configuration, not the parse, and are
-     * kept separate from the parser diagnostics. A WARN session status always
-     * has a matching entry here.
-     */
-    configurationWarnings: string[];
-    /** Sorted fully-qualified names of every class registered in the parser model. */
-    modelClasses: string[];
-    /** True when the log did not parse cleanly; expect parseErrors entries. */
-    hasParseError: boolean;
-    hiddenClassWarningNeeded: boolean;
-    /** Warning text when hiddenClassWarningNeeded; null when the parser does not expose the message. */
-    hiddenClassWarning: string | null;
-    /** Parse errors (severity ERROR); empty when clean. */
-    parseErrors: string[];
-    /** Non-fatal parser diagnostics (severity WARNING): resolution/analysis limitations, not parse errors. */
-    parserWarnings: string[];
-    /** Informational parser messages (severity INFO): normal progress entries. */
-    parserMessages: string[];
-};
+export const WorkspaceRequestSchema = z.object({
+    name: text.trim().min(1).max(128),
+    description: text.max(1024).nullable().optional(),
+});
+export type WorkspaceRequest = z.infer<typeof WorkspaceRequestSchema>;
 
-export type HealthStatus = 'UP' | 'DOWN';
+export const SessionSchema = z.object({
+    id: text,
+    workspaceId: text,
+    createdAt: text,
+    name: text.nullable(),
+    state: SessionStateSchema,
+    status: SessionStatusSchema.nullable(),
+    reportSize: num.nullable(),
+    done: flag,
+});
+export type Session = z.infer<typeof SessionSchema>;
 
-export type Health = {
-    /** DOWN yields HTTP 503; UP also means ready to serve traffic. */
-    status: HealthStatus;
-    database: HealthStatus;
-    storage: HealthStatus;
-};
+export const SessionSummarySchema = z.object({
+    id: text,
+    name: text.nullable(),
+    state: SessionStateSchema,
+    status: SessionStatusSchema.nullable(),
+});
+export type SessionSummary = z.infer<typeof SessionSummarySchema>;
 
-/** Frozen machine-readable error classification from the spec. */
-export type ErrorCode =
-    | 'WORKSPACE_NOT_FOUND'
-    | 'SESSION_NOT_FOUND'
-    | 'SESSION_NOT_PENDING'
-    | 'INVALID_REQUEST'
-    | 'PAYLOAD_TOO_LARGE'
-    | 'INVALID_LOG'
-    | 'REPORT_READ_FAILED'
-    | 'STORAGE_ERROR'
-    | 'WORKSPACE_NAME_CONFLICT'
-    | 'INTERNAL_ERROR';
+export const SessionListResponseSchema = z.object({
+    workspaceName: text.nullable(),
+    sessions: SessionSummarySchema.array(),
+});
+export type SessionListResponse = z.infer<typeof SessionListResponseSchema>;
 
-export type ErrorBody = {
-    code: ErrorCode;
-    message: string;
-};
+export const SessionUploadConfigSchema = z.object({
+    logFormat: LogFormatSchema,
+    projectDirectory: text.trim().min(1),
+    jdkHome: text.trim().min(1),
+});
+export type SessionUploadConfig = z.infer<typeof SessionUploadConfigSchema>;
+
+export const ParserInfoSchema = z.object({
+    logFile: text.nullable(),
+    mainClass: text.nullable(),
+    vmVersion: text.nullable(),
+    hiddenClassWarning: text.nullable(),
+    parserName: text,
+    parserVersion: text,
+    logFormat: text,
+    jdkMajorVersion: num,
+    baseTimestamp: num,
+    headerLines: num,
+    classLoaderLines: num,
+    compilationLines: num,
+    assemblyLines: num,
+    totalClassifiedLines: num,
+    parseCompleted: flag,
+    hasParseError: flag,
+    hiddenClassWarningNeeded: flag,
+    loggedClassLocations: strings,
+    configuredClassLocations: strings,
+    configuredSourceLocations: strings,
+    configurationWarnings: strings,
+    modelClasses: strings,
+    parseErrors: strings,
+    parserWarnings: strings,
+    parserMessages: strings,
+});
+export type ParserInfo = z.infer<typeof ParserInfoSchema>;
+
+export const SessionParseInfoSchema = z.object({
+    sessionId: text,
+    sessionName: text.nullable(),
+    state: SessionStateSchema,
+    status: SessionStatusSchema.nullable(),
+    parserInfo: ParserInfoSchema,
+});
+export type SessionParseInfo = z.infer<typeof SessionParseInfoSchema>;
+
+export const CompilerCompilationCountSchema = z.object({
+    compiler: CompilerSchema.nullable(),
+    compilationKind: CompilationKindSchema.nullable(),
+});
+export type CompilerCompilationCount = z.infer<typeof CompilerCompilationCountSchema>;
+
+export const CompiledMethodSchema = z.object({
+    compileId: text.nullable(),
+    signature: text.nullable(),
+    methodName: text,
+    returnTypeName: text.nullable(),
+    paramTypeNames: text.array().nullable(),
+    lastCompiler: CompilerSchema.nullable(),
+    lastCompilationKind: CompilationKindSchema.nullable(),
+    lastLevel: LevelSchema.nullable(),
+    iicount: num.nullable(),
+    nativeSize: num.nullable(),
+    queuedSeconds: num.nullable(),
+    compileStartSeconds: num.nullable(),
+    methodEmitSeconds: num.nullable(),
+    totalCompiles: num,
+    compilerCounts: CompilerCompilationCountSchema.array(),
+});
+export type CompiledMethod = z.infer<typeof CompiledMethodSchema>;
+
+export const CompiledMethodsReportSchema = z.object({
+    compiledMemberCount: num,
+    compilationCount: num,
+    emittedCount: num,
+    failedCount: num,
+    compilersCount: z.partialRecord(CompilerSchema, num),
+    compilationKindsCount: z.partialRecord(CompilationKindSchema, num),
+    levelsCount: z.partialRecord(LevelSchema, num),
+    nativeBytesKnown: num,
+    methods: CompiledMethodSchema.array(),
+});
+export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
+
+export const MethodPackageCountsSchema = z.record(text, num);
+export type MethodPackageCounts = z.infer<typeof MethodPackageCountsSchema>;
+
+export type PackageOption = { name: string; count: number };
+
+export const HealthStatusSchema = z.enum(["UP", "DOWN"]);
+
+export const HealthSchema = z.object({
+    status: HealthStatusSchema,
+    database: HealthStatusSchema,
+    storage: HealthStatusSchema,
+});
+export type Health = z.infer<typeof HealthSchema>;
+
+export const ErrorBodySchema = z.object({
+    code: ErrorCodeSchema,
+    message: text,
+});

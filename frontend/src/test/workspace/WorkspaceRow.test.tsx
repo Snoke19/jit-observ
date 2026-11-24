@@ -1,7 +1,8 @@
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
+import {createMemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type {WorkspaceSummary} from '@/lib/api';
-import {WorkspaceRow} from '@/features/workspaces/WorkspaceRow.tsx';
+import type {WorkspaceSummary} from '@/lib/api/types.ts';
+import {WorkspaceTableRow} from '@/features/workspaces/WorkspaceTableRow.tsx';
 
 const workspace: WorkspaceSummary = {
     id: 'ws-1',
@@ -12,49 +13,102 @@ const workspace: WorkspaceSummary = {
 };
 
 function renderRow() {
-    const onOpen = vi.fn();
     const onEdit = vi.fn();
     const onDelete = vi.fn();
-    render(
-        <table>
-            <tbody>
-            <WorkspaceRow
-                workspace={workspace}
-                onOpen={onOpen}
-                onEdit={onEdit}
-                onDelete={onDelete}
-            />
-            </tbody>
-        </table>,
+    const router = createMemoryRouter(
+        [
+            {
+                path: '/workspaces/ws-1/sessions',
+                Component: () => <p>workspace sessions</p>,
+            },
+            {
+                path: '*',
+                Component: () => (
+                    <table>
+                        <tbody>
+                        <WorkspaceTableRow workspace={workspace} onEdit={onEdit} onDelete={onDelete}/>
+                        </tbody>
+                    </table>
+                ),
+                HydrateFallback: () => null,
+            },
+        ],
+        {initialEntries: ['/workspaces']},
     );
-    return {onOpen, onEdit, onDelete};
+    render(<RouterProvider router={router}/>);
+    return {onEdit, onDelete};
 }
 
 afterEach(() => {
     cleanup();
 });
 
-describe('workspace row actions', () => {
-    it('opens through the row and the dedicated Open button', () => {
-        const {onOpen} = renderRow();
+describe('workspace row', () => {
+    it('renders the workspace name as a semantic link to its session list', () => {
+        renderRow();
 
-        fireEvent.click(screen.getByText('alpha'));
-        expect(onOpen).toHaveBeenCalledTimes(1);
-
-        fireEvent.click(screen.getByRole('button', {name: 'Open Workspace'}));
-        expect(onOpen).toHaveBeenCalledTimes(2);
-        expect(onOpen).toHaveBeenCalledWith(workspace);
+        const link = screen.getByRole('link', {name: 'alpha'});
+        expect(link.getAttribute('href')).toBe('/workspaces/ws-1/sessions');
     });
 
-    it('keeps edit and delete independent from opening', () => {
-        const {onOpen, onEdit, onDelete} = renderRow();
+    it('activating the name link navigates to the workspace session list', async () => {
+        renderRow();
+
+        fireEvent.click(screen.getByRole('link', {name: 'alpha'}));
+        expect(await screen.findByText('workspace sessions')).not.toBeNull();
+    });
+
+    it('clicking a non-interactive cell navigates to the workspace session list', async () => {
+        renderRow();
+
+        fireEvent.click(screen.getByText('first workspace'));
+        expect(await screen.findByText('workspace sessions')).not.toBeNull();
+    });
+
+    it('keyboard users can activate row navigation through the name link', () => {
+        renderRow();
+
+        const link = screen.getByRole('link', {name: 'alpha'});
+        link.focus();
+        expect(document.activeElement).toBe(link);
+    });
+
+    it('does not navigate when the click ends a text selection', async () => {
+        renderRow();
+
+        const selection = vi.spyOn(window, 'getSelection');
+        selection.mockReturnValue({toString: () => 'selected text'} as Selection);
+        try {
+            fireEvent.click(screen.getByText('first workspace'));
+            expect(screen.queryByText('workspace sessions')).toBeNull();
+        } finally {
+            selection.mockRestore();
+        }
+
+        fireEvent.click(screen.getByText('first workspace'));
+        expect(await screen.findByText('workspace sessions')).not.toBeNull();
+    });
+
+    it('keeps edit and delete as independent, accessible icon buttons', () => {
+        const {onEdit, onDelete} = renderRow();
 
         fireEvent.click(screen.getByRole('button', {name: 'Edit Workspace'}));
         expect(onEdit).toHaveBeenCalledWith(workspace);
-        expect(onOpen).not.toHaveBeenCalled();
+        expect(screen.queryByText('workspace sessions')).toBeNull();
 
         fireEvent.click(screen.getByRole('button', {name: 'Delete Workspace'}));
         expect(onDelete).toHaveBeenCalledWith(workspace);
-        expect(onOpen).not.toHaveBeenCalled();
+        expect(screen.queryByText('workspace sessions')).toBeNull();
+
+        expect(screen.getByLabelText('Edit Workspace')).not.toBeNull();
+        expect(screen.getByLabelText('Delete Workspace')).not.toBeNull();
+    });
+
+    it('renders the metadata cells it is given', () => {
+        renderRow();
+
+        expect(screen.getByText('first workspace')).not.toBeNull();
+        expect(screen.getByText('2')).not.toBeNull();
+        expect(screen.getByText(/2026-10-06/)).not.toBeNull();
     });
 });

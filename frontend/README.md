@@ -2,8 +2,9 @@
 
 React 19 + TypeScript + Vite single-page app for browsing JIT workspaces and
 profiling sessions. Workspaces and sessions are simple entry points; the core
-of the product is the **session workbench**, where HotSpot compilation-log
-analysis views will live.
+of the product is the **session workbench**, where the HotSpot compilation-log
+analysis views live: the parser report (health, diagnostics, class locations)
+and the compiled-methods section.
 
 The backend is a separate service (default `http://localhost:8080`).
 
@@ -35,19 +36,28 @@ Verify in order: **lint → typecheck → test**.
 
 ```
 src/
-  app/          App root, route tree (routes.tsx), layout (RootLayout, Topbar,
+  app/          App root, router (router.tsx), layout (RootLayout, Topbar,
                 PageContainer), top-level pages (NotFound)
   features/
-    workspaces/ Workspace list, provider + layout for /workspaces/:id routes
-    sessions/   Session list for a workspace
-    workbench/  Session workbench (JIT analysis views) — the product core
+    workspaces/ Workspace list: collection loader, workspace context loader
+                (workspace existence + name for the session routes), table
+                with create/edit/delete dialogs, route error boundary
+    sessions/   Session list of a workspace: sessionsLoader (session list +
+                workspace resolution in one request), table with create/upload
+                and delete dialogs, route error boundary
+    workbench/  Session workbench (parser report overview + compiled
+                methods section) — the product core
   components/
     ui/         Stock shadcn/ui primitives ONLY (generated; do not hand-edit
                 beyond what the shadcn CLI produces)
-    common/     Project composites: dialog kit, fields, list status, panels,
-                table shell/styles
-  lib/          API client (lib/api), formatting helpers
-  hooks/        Generic hooks (useDialogSubmit)
+    common/     Project composites: dialog kit, fields, error/status panels,
+                toolbar, table shell/styles
+  lib/          API client (lib/api), route-error classification (lib/router),
+                formatting helpers
+  hooks/        Generic UI hooks: useDialogSubmit (dialog submit state),
+                useDisclosure/useItemDialog (dialog open state),
+                useFilter (list filtering), useTableRowNavigation
+                (full-row click navigation)
   test/         Vitest suites (global fetch is stubbed; no API mocks)
 ```
 

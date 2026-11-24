@@ -1,11 +1,13 @@
+import {Outlet} from 'react-router';
 import {Toaster} from '@/components/ui/toast.tsx';
-import {AppRoutes} from './routes.tsx';
+import {TooltipProvider} from '@/components/ui/tooltip.tsx';
 
-/** Application root: global providers around the route tree. */
 export default function App() {
     return (
         <Toaster>
-            <AppRoutes/>
+            <TooltipProvider>
+                <Outlet/>
+            </TooltipProvider>
         </Toaster>
     );
 }

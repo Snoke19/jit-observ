@@ -1,11 +1,13 @@
 package com.observe.workspace;
 
+import com.observe.domain.analysis.parser.LogFormat;
+import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
-import com.observe.domain.session.serialization.JavaReportSerializer;
+import com.observe.domain.session.serialization.JsonReportSerializer;
 import com.observe.domain.workspace.WorkspaceService;
 import com.observe.domain.workspace.dto.WorkspaceDto;
 import com.observe.domain.workspace.model.Workspace;
@@ -190,9 +192,10 @@ class WorkspaceServiceDeleteTest {
         String workspaceId = workspace.id().toString();
         SessionFileStore realStore = SessionFileStore.atPath(tempDir.resolve("race-store"));
         SessionService sessionService = new SessionService(
-            new JavaReportSerializer(),
+            new JsonReportSerializer(),
             sessions,
-            realStore
+            realStore,
+            workspaces
         );
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
@@ -201,8 +204,9 @@ class WorkspaceServiceDeleteTest {
             Future<SessionResponse> creation = executor.submit(() -> {
                 ready.countDown();
                 if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timed out waiting to race");
-                return sessionService.createAndUpload(workspaceId, null,
-                    new ByteArrayInputStream(MINIMAL_LOG.getBytes(StandardCharsets.UTF_8)), "race.log", new com.observe.domain.analysis.parser.ParseConfiguration(null, null, null, null, null, null, null));
+                return sessionService.createAndUpload(workspaceId, "test1",
+                    new ByteArrayInputStream(MINIMAL_LOG.getBytes(StandardCharsets.UTF_8)), "race.log",
+                    new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), "null"));
             });
             Future<?> deletion = executor.submit(() -> {
                 ready.countDown();
