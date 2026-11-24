@@ -219,7 +219,7 @@ export function classificationBadge(compiler: Compiler | null, kind: Compilation
  * the chip mirrors the distribution's deep step of that family, so the
  * combined row treatment (base compiler badge + deep kind chip) encodes
  * the same (compiler, kind) pair the distribution encodes. Without a
- * compiler OSR falls to the neutral outline like UNKNOWN.
+ * compiler OSR gets the quiet unclassified neutral treatment.
  */
 export function kindBadge(kind: CompilationKind, compiler?: Compiler | null): ClassificationBadge {
     if (compiler === 'STALE_TASK') {
@@ -235,7 +235,7 @@ export function kindBadge(kind: CompilationKind, compiler?: Compiler | null): Cl
             };
         }
         return {
-            className: NEUTRAL_OUTLINE_CLASS,
+            className: 'border border-border/80 bg-muted/30 text-muted-foreground',
             label: COMPILATION_KIND_LABELS.OSR,
             title: KIND_TITLES.OSR,
         };

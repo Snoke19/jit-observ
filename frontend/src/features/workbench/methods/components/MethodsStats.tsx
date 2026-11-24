@@ -85,7 +85,7 @@ export function MethodsStats({report}: MethodsStatsProps) {
     return (
         <section
             className="flex flex-col gap-3 rounded-xl bg-card px-4 py-3 lg:h-18 lg:flex-row lg:items-center lg:gap-6 lg:overflow-hidden">
-            <div className="grid grid-cols-4 gap-x-4 sm:gap-x-6">
+            <div className="grid shrink-0 grid-cols-4 gap-x-4 sm:gap-x-6">
                 {primary.map((stat) => (
                     <div key={stat.label} title={stat.title} className="min-w-0">
                         <p className={cn(
@@ -94,17 +94,17 @@ export function MethodsStats({report}: MethodsStatsProps) {
                         )}>
                             {stat.value}
                         </p>
-                        <p className="mt-1 text-xs leading-tight text-muted-foreground">{stat.label}</p>
+                        <p className="mt-1 whitespace-nowrap text-xs leading-tight text-muted-foreground">{stat.label}</p>
                     </div>
                 ))}
             </div>
 
             <div className="hidden lg:block lg:h-10 lg:w-px lg:shrink-0 lg:bg-border"/>
 
-            <dl className="grid max-h-full grid-flow-col grid-rows-2 content-center gap-x-1.5 gap-y-1 overflow-x-auto whitespace-nowrap text-xs"
+            <dl className="flex flex-wrap items-center gap-1.5 whitespace-nowrap text-xs"
                 aria-label="Compilation classifications">
                 {secondary.map((stat) => <SecondaryStat key={stat.label} {...stat}/>)}
-                <div className="rounded-md bg-muted/60 px-2 py-1"
+                <div className="inline-flex w-fit shrink-0 rounded-md bg-muted/60 px-2 py-1"
                      title="Sum of recorded native sizes; compilations without an nmsize are excluded, not zeroed">
                     <dt className="sr-only">Native code (known)</dt>
                     <dd className="font-mono tabular-nums text-muted-foreground">
@@ -119,7 +119,7 @@ export function MethodsStats({report}: MethodsStatsProps) {
 
 function SecondaryStat({label, value, title, pillClassName}: SecondaryStatProps) {
     return (
-        <div className={cn('rounded-md px-2 py-1', pillClassName)} title={title}>
+        <div className={cn('inline-flex w-fit shrink-0 rounded-md px-2 py-1', pillClassName)} title={title}>
             <dt className="sr-only">{label}</dt>
             <dd className="font-mono tabular-nums">
                 {formatCount(value)}

@@ -41,7 +41,7 @@ describe('MethodsStats', () => {
         expect(chips[1]).toContain('bg-compiler-c2/10');
         expect(chips[1]).toContain('text-compiler-c2');
         expect(chips[2]).toContain('bg-compiler-stub/10');
-        expect(chips[3]).toContain('border-muted-foreground');
+        expect(chips[3]).toContain('border-border/80');
         expect(chips[4]).toContain('bg-compiler-aot/10');
         expect(chips[5]).toContain('bg-level-4/10');
     });
@@ -53,6 +53,18 @@ describe('MethodsStats', () => {
         expect(container.innerHTML).not.toContain('bg-warning');
         expect(container.innerHTML).not.toContain('bg-info');
         expect(container.innerHTML).not.toContain('bg-chart-');
+    });
+
+    it('sizes classification chips independently and wraps them naturally', () => {
+        render(<MethodsStats report={report()}/>);
+
+        const classifications = screen.getByLabelText('Compilation classifications');
+        expect(classifications.className).toContain('flex');
+        expect(classifications.className).toContain('flex-wrap');
+
+        const c1Chip = screen.getByText(/ C1$/).closest('div');
+        expect(c1Chip?.className).toContain('w-fit');
+        expect(c1Chip?.className).toContain('shrink-0');
     });
 
     it('marks failed compilations destructive only when they exist', () => {
