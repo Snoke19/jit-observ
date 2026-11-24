@@ -38,6 +38,7 @@ function renderInput({
         handleClear: onClear ?? vi.fn(),
     };
     let currentQuery = appliedQuery;
+    let currentPackagesLoading = packagesLoading;
 
     function Harness() {
         return (
@@ -48,7 +49,7 @@ function renderInput({
                     handles.handleApplyQuery(value);
                 }}
                 packages={packages}
-                packagesLoading={packagesLoading}
+                packagesLoading={currentPackagesLoading}
                 selected={selected}
                 onSelect={handles.handleSelect}
                 onRemove={handles.handleRemove}
@@ -66,6 +67,10 @@ function renderInput({
         // Simulates an external applied-query change (back/forward, clear-all).
         setAppliedQuery: (value: string) => {
             currentQuery = value;
+            view.rerender(<Harness/>);
+        },
+        setPackagesLoading: (value: boolean) => {
+            currentPackagesLoading = value;
             view.rerender(<Harness/>);
         },
     };
@@ -114,6 +119,7 @@ describe('MethodsFilterInput', () => {
 
         const input = filterInput();
         expect(input.getAttribute('aria-label')).toBe('Search and filter by package');
+        expect(input.getAttribute('aria-autocomplete')).toBe('list');
         expect(screen.getByRole('button', {name: 'Remove package com.observe'})).not.toBeNull();
         expect(screen.getByRole('button', {name: 'Clear filters'})).not.toBeNull();
         expect(input.getAttribute('aria-expanded')).toBe('false');
@@ -126,6 +132,18 @@ describe('MethodsFilterInput', () => {
         expect(openInput.getAttribute('aria-expanded')).toBe('true');
         expect(openInput.getAttribute('aria-controls')).toBe(screen.getByRole('listbox').id);
         expect(openInput.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[0].id);
+    });
+
+    it('renders suggestions as semantic options rather than buttons', () => {
+        renderInput();
+
+        fireEvent.click(filterInput());
+
+        const options = screen.getAllByRole('option');
+        expect(options.length).toBeGreaterThan(0);
+        for (const option of options) {
+            expect(option.getAttribute('aria-selected')).not.toBeNull();
+        }
     });
 
     it('marks the highlighted option with aria-selected', () => {
@@ -151,6 +169,24 @@ describe('MethodsFilterInput', () => {
     it('hides the clear action while the field is empty', () => {
         renderInput();
         expect(screen.queryByRole('button', {name: 'Clear filters'})).toBeNull();
+    });
+
+    it('returns focus to the field after removing a chip or clearing the filters', () => {
+        const {handleRemove, handleClear} = renderInput({appliedQuery: 'alpha', selected: ['com.observe']});
+
+        const remove = screen.getByRole('button', {name: 'Remove package com.observe'});
+        remove.focus();
+        fireEvent.click(remove);
+
+        expect(handleRemove).toHaveBeenCalledWith('com.observe');
+        expect(document.activeElement).toBe(filterInput());
+
+        const clear = screen.getByRole('button', {name: 'Clear filters'});
+        clear.focus();
+        fireEvent.click(clear);
+
+        expect(handleClear).toHaveBeenCalledTimes(1);
+        expect(document.activeElement).toBe(filterInput());
     });
 
     it('shows the clear action for a word alone or chips alone', () => {
@@ -469,6 +505,47 @@ describe('MethodsFilterInput draft vs applied query', () => {
         }
     });
 
+    it('applies only the new typing after an external update replaced the draft', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery, setAppliedQuery} = renderInput({appliedQuery: 'old'});
+
+            const input = filterInput();
+            input.focus();
+            fireEvent.change(input, {target: {value: 'pending'}});
+
+            setAppliedQuery('external');
+            expect(filterInput().value).toBe('external');
+
+            fireEvent.change(input, {target: {value: 'newer'}});
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+
+            // The draft typed before the external update is gone; only the
+            // input typed after it is applied, once.
+            expect(handleApplyQuery).toHaveBeenCalledTimes(1);
+            expect(handleApplyQuery).toHaveBeenCalledWith('newer');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('clears the keyboard highlight when an external update replaces the query', () => {
+        const {setAppliedQuery} = renderInput();
+
+        fireEvent.click(filterInput());
+        fireEvent.keyDown(filterInput(), {key: 'ArrowDown'});
+        expect(filterInput().getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[0].id);
+
+        // The highlighted package is still suggested, so only an explicit
+        // reset keeps the active option from surviving the navigation.
+        setAppliedQuery('com');
+
+        expect(filterInput().value).toBe('com');
+        expect(filterInput().getAttribute('aria-activedescendant')).toBeNull();
+    });
+
     it('ensures clearing filters cannot be undone by a pending debounce', () => {
         vi.useFakeTimers();
         try {
@@ -666,6 +743,40 @@ describe('MethodsFilterInput suggestions', () => {
         expect(screen.queryByRole('option')).toBeNull();
     });
 
+    it('keeps the loading dropdown open when typing has no current matches', () => {
+        renderInput({packages: [], packagesLoading: true});
+
+        typeIntoInput('no.match', () => {
+        });
+
+        expect(screen.getByRole('listbox')).not.toBeNull();
+        expect(screen.getByText('Loading packages…')).not.toBeNull();
+        expect(screen.getByRole('combobox').getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('closes the stale loading dropdown after loading ends with no matches', () => {
+        const {setPackagesLoading} = renderInput({packages: [], packagesLoading: true});
+
+        typeIntoInput('no.match', () => {
+        });
+        expect(screen.getByRole('listbox')).not.toBeNull();
+
+        setPackagesLoading(false);
+
+        expect(screen.queryByRole('listbox')).toBeNull();
+        expect(screen.getByRole('combobox').getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('keeps the dropdown closed after typing no match when packages are loaded', () => {
+        renderInput({packages: [], packagesLoading: false});
+
+        typeIntoInput('no.match', () => {
+        });
+
+        expect(screen.queryByRole('listbox')).toBeNull();
+        expect(screen.getByRole('combobox').getAttribute('aria-expanded')).toBe('false');
+    });
+
     it('caps the rendered suggestions and states how many more match', () => {
         renderInput({packages: manyPackages(60)});
 
@@ -758,6 +869,25 @@ describe('MethodsFilterInput keyboard selection', () => {
         expect(handleApplyQuery).not.toHaveBeenCalled();
         expect(filterInput().value).toBe('com.observe');
         expect(screen.queryByRole('listbox')).toBeNull();
+    });
+
+    it('cancels a pending debounce when Enter confirms an already-selected package', () => {
+        vi.useFakeTimers();
+        try {
+            const {handleApplyQuery} = renderInput({selected: ['com.observe']});
+
+            const input = filterInput();
+            fireEvent.change(input, {target: {value: 'com.observe'}});
+            fireEvent.keyDown(input, {key: 'Enter'});
+
+            act(() => {
+                vi.advanceTimersByTime(300);
+            });
+
+            expect(handleApplyQuery).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('ignores empty input on Enter', () => {

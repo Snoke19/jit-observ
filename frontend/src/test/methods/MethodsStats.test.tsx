@@ -41,7 +41,7 @@ describe('MethodsStats', () => {
         expect(chips[1]).toContain('bg-compiler-c2/10');
         expect(chips[1]).toContain('text-compiler-c2');
         expect(chips[2]).toContain('bg-compiler-stub/10');
-        expect(chips[3]).toContain('border-border/80');
+        expect(chips[3]).toContain('border-muted-foreground');
         expect(chips[4]).toContain('bg-compiler-aot/10');
         expect(chips[5]).toContain('bg-level-4/10');
     });

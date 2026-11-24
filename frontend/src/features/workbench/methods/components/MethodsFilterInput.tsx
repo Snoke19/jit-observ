@@ -1,9 +1,8 @@
 import type {KeyboardEvent, ReactNode} from 'react';
-import {useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {Search, X} from 'lucide-react';
 import {cn} from 'cn';
 import {Badge} from '@/components/ui/badge.tsx';
-import {Button} from '@/components/ui/button.tsx';
 import {InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput} from '@/components/ui/input-group.tsx';
 import {Popover, PopoverContent} from '@/components/ui/popover.tsx';
 import type {PackageOption} from '@/lib/api/types.ts';
@@ -32,6 +31,15 @@ function isApplicable(value: string, appliedQuery: string): boolean {
     return value.trim() !== appliedQuery.trim();
 }
 
+function getMatchingPackages(
+    packages: readonly PackageOption[],
+    draft: string,
+    selected: readonly string[],
+): PackageOption[] {
+    const needle = draft.trim().toLowerCase();
+    return packages.filter(option => matchesQuery(option, needle, selected));
+}
+
 function Kbd({children}: { children: ReactNode }) {
     return <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono">{children}</kbd>;
 }
@@ -51,18 +59,18 @@ export function MethodsFilterInput({
     const containerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const appliedQueryRef = useRef(appliedQuery);
     const listBoxId = useId();
 
     const [draft, setDraft] = useState(appliedQuery);
     const [prevAppliedQuery, setPrevAppliedQuery] = useState(appliedQuery);
+    const [open, setOpen] = useState(false);
+    const [highlighted, setHighlighted] = useState<string | null>(null);
+
     if (prevAppliedQuery !== appliedQuery) {
         setPrevAppliedQuery(appliedQuery);
         setDraft(appliedQuery);
+        setHighlighted(null);
     }
-
-    const [open, setOpen] = useState(false);
-    const [highlighted, setHighlighted] = useState<string | null>(null);
 
     const cancelTimer = useCallback(() => {
         if (timerRef.current !== null) {
@@ -71,20 +79,15 @@ export function MethodsFilterInput({
         }
     }, []);
 
-    // Synchronously track appliedQuery and cancel pending debounce timers before paint/macrotasks
     useLayoutEffect(() => {
-        appliedQueryRef.current = appliedQuery;
         cancelTimer();
         return cancelTimer;
     }, [appliedQuery, cancelTimer]);
 
-    const matches = useMemo(() => {
-        const needle = draft.trim().toLowerCase();
-        return packages.filter(option => matchesQuery(option, needle, selected));
-    }, [packages, draft, selected]);
-
-    const visibleSuggestions = useMemo(() => matches.slice(0, MAX_VISIBLE_SUGGESTIONS), [matches]);
+    const matches = getMatchingPackages(packages, draft, selected);
+    const visibleSuggestions = matches.slice(0, MAX_VISIBLE_SUGGESTIONS);
     const hiddenCount = matches.length - visibleSuggestions.length;
+    const popoverOpen = open && (packagesLoading || matches.length > 0);
 
     const highlightIndex = highlighted !== null
         ? visibleSuggestions.findIndex(option => option.name === highlighted)
@@ -96,12 +99,12 @@ export function MethodsFilterInput({
         document.getElementById(`${listBoxId}-option-${highlightIndex}`)?.scrollIntoView?.({block: 'nearest'});
     }, [highlightIndex, listBoxId, open]);
 
-    const close = useCallback(() => {
+    function close() {
         setOpen(false);
         setHighlighted(null);
-    }, []);
+    }
 
-    const select = useCallback((value: string) => {
+    function select(value: string) {
         const token = value.trim();
         if (!token) {
             return;
@@ -112,9 +115,9 @@ export function MethodsFilterInput({
         setDraft('');
         close();
         inputRef.current?.focus();
-    }, [cancelTimer, onSelect, close]);
+    }
 
-    const applyDraft = useCallback(() => {
+    function applyDraft() {
         cancelTimer();
 
         if (!isApplicable(draft, appliedQuery)) {
@@ -122,47 +125,41 @@ export function MethodsFilterInput({
         }
 
         onApplyQuery(draft);
-    }, [cancelTimer, draft, appliedQuery, onApplyQuery]);
+    }
 
-    const removePackage = useCallback((token: string) => {
+    function removePackage(token: string) {
         cancelTimer();
         setDraft(appliedQuery);
         onRemove(token);
-    }, [cancelTimer, appliedQuery, onRemove]);
+        inputRef.current?.focus();
+    }
 
-    const handleClear = useCallback(() => {
+    function handleClear() {
         cancelTimer();
         setDraft('');
         onClear();
-    }, [cancelTimer, onClear]);
+        inputRef.current?.focus();
+    }
 
-    const handleQueryChange = useCallback((value: string) => {
+    function handleQueryChange(value: string) {
         setDraft(value);
         setHighlighted(null);
-        const needle = value.trim().toLowerCase();
-        setOpen(packages.some(option => matchesQuery(option, needle, selected)));
+        setOpen(packagesLoading || getMatchingPackages(packages, value, selected).length > 0);
 
         cancelTimer();
         if (isApplicable(value, appliedQuery)) {
-            const baseQuery = appliedQuery;
             const timerId = setTimeout(() => {
                 if (timerRef.current !== timerId) {
                     return;
                 }
                 timerRef.current = null;
-                if (baseQuery !== appliedQueryRef.current) {
-                    return;
-                }
-                if (!isApplicable(value, appliedQueryRef.current)) {
-                    return;
-                }
                 onApplyQuery(value);
             }, SEARCH_APPLY_DEBOUNCE_MS);
             timerRef.current = timerId;
         }
-    }, [packages, selected, cancelTimer, appliedQuery, onApplyQuery]);
+    }
 
-    const handleKeyDown = useCallback((event: KeyboardEvent<HTMLInputElement>) => {
+    function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
         switch (event.key) {
             case 'ArrowDown': {
                 event.preventDefault();
@@ -206,6 +203,7 @@ export function MethodsFilterInput({
                 } else if (exact && !selected.includes(exact.name)) {
                     select(exact.name);
                 } else if (exact) {
+                    cancelTimer();
                     close();
                 } else if (trimmed && visibleSuggestions.length > 0) {
                     select(visibleSuggestions[0].name);
@@ -231,12 +229,12 @@ export function MethodsFilterInput({
                 break;
             }
         }
-    }, [visibleSuggestions, open, highlightIndex, draft, packages, selected, select, close, applyDraft, removePackage]);
+    }
 
     return (
         <div ref={containerRef} className="relative w-full min-w-0">
             <InputGroup
-                className={cn('h-auto min-h-9 flex-wrap gap-1.5 px-2 py-1', 'bg-background', open && 'border-ring')}>
+                className={cn('h-auto min-h-9 flex-wrap gap-1.5 px-2 py-1', 'bg-background', popoverOpen && 'border-ring')}>
                 <InputGroupAddon>
                     <Search className="size-3.5 text-muted-foreground"/>
                 </InputGroupAddon>
@@ -269,10 +267,11 @@ export function MethodsFilterInput({
                     autoComplete="off"
                     spellCheck={false}
                     role="combobox"
+                    aria-autocomplete="list"
                     aria-label="Search and filter by package"
-                    aria-expanded={open}
-                    aria-controls={open ? listBoxId : undefined}
-                    aria-activedescendant={open && highlightIndex >= 0 ? `${listBoxId}-option-${highlightIndex}` : undefined}
+                    aria-expanded={popoverOpen}
+                    aria-controls={popoverOpen ? listBoxId : undefined}
+                    aria-activedescendant={popoverOpen && highlightIndex >= 0 ? `${listBoxId}-option-${highlightIndex}` : undefined}
                     className="h-6 min-w-32 px-1 font-mono text-xs text-foreground placeholder:font-sans placeholder:text-muted-foreground"
                 />
                 {(draft !== '' || selected.length > 0) && (
@@ -285,7 +284,7 @@ export function MethodsFilterInput({
                     {countVisible}
                 </InputGroupAddon>
             </InputGroup>
-            <Popover open={open} onOpenChange={nextOpen => !nextOpen && close()}>
+            <Popover open={popoverOpen} onOpenChange={nextOpen => !nextOpen && close()}>
                 <PopoverContent anchor={containerRef} sideOffset={5} className="p-0" initialFocus={false}>
                     <div className="flex h-full w-full flex-col overflow-hidden">
                         <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
@@ -304,19 +303,19 @@ export function MethodsFilterInput({
                             {visibleSuggestions.map((option, index) => {
                                 const isHighlighted = index === highlightIndex;
                                 return (
-                                    <Button key={option.name}
-                                            type="button"
-                                            variant="ghost"
-                                            tabIndex={-1}
-                                            id={`${listBoxId}-option-${index}`}
-                                            role="option"
-                                            aria-selected={isHighlighted}
-                                            onClick={() => select(option.name)}
-                                            className={cn(
-                                                'h-auto w-full select-none justify-between gap-3 rounded-md px-2.5 py-2 ' +
-                                                'text-left text-xs font-normal hover:bg-accent/60 hover:text-accent-foreground',
-                                                isHighlighted && 'bg-accent text-accent-foreground',
-                                            )}
+                                    <div key={option.name}
+                                         tabIndex={-1}
+                                         id={`${listBoxId}-option-${index}`}
+                                         role="option"
+                                         aria-selected={isHighlighted}
+                                         onMouseDown={event => event.preventDefault()}
+                                         onClick={() => select(option.name)}
+                                         className={cn(
+                                             'flex h-auto w-full cursor-pointer select-none items-center justify-between gap-3 ' +
+                                             'rounded-md px-2.5 py-2 text-left text-xs font-normal ' +
+                                             'hover:bg-accent/60 hover:text-accent-foreground',
+                                             isHighlighted && 'bg-accent text-accent-foreground',
+                                         )}
                                     >
                                         <span className="min-w-0 truncate font-mono" title={option.name}>
                                             {option.name}
@@ -325,7 +324,7 @@ export function MethodsFilterInput({
                                             className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
                                             {option.count.toLocaleString()}
                                         </span>
-                                    </Button>
+                                    </div>
                                 );
                             })}
                         </div>

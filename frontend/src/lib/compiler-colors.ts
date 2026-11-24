@@ -235,7 +235,7 @@ export function kindBadge(kind: CompilationKind, compiler?: Compiler | null): Cl
             };
         }
         return {
-            className: 'border border-border/80 bg-muted/30 text-muted-foreground',
+            className: NEUTRAL_OUTLINE_CLASS,
             label: COMPILATION_KIND_LABELS.OSR,
             title: KIND_TITLES.OSR,
         };

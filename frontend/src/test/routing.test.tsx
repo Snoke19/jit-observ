@@ -696,7 +696,7 @@ describe('routes', () => {
 
         expect(await screen.findByRole('heading', {name: 'session-two'})).not.toBeNull();
         const updatedNavigation = screen.getByRole('navigation', {name: 'breadcrumb'});
-        expect(within(updatedNavigation).getByText('session-two')).not.toBeNull();
+        expect(await within(updatedNavigation).findByText('session-two')).not.toBeNull();
         expect(within(updatedNavigation).queryByText('session-one')).toBeNull();
     });
 
@@ -1324,7 +1324,7 @@ describe('browser history', () => {
 
         act(() => window.history.forward());
         expect(await screen.findByText('session-one')).not.toBeNull();
-        expect(window.location.pathname).toBe('/workspaces/ws-1/sessions');
+        await waitFor(() => expect(window.location.pathname).toBe('/workspaces/ws-1/sessions'));
         // History navigation reloads every page entry: /workspaces (1) and
         // back to /workspaces (2) fetch the collection; each sessions entry
         // fetches its list once (layout + index share one request).

@@ -470,7 +470,7 @@ describe('MethodsSection package filtering', () => {
         mockPackageServer();
         renderSection();
         await screen.findByText('alphaWorker');
-        expect(packageRequestCount()).toBe(1);
+        await waitFor(() => expect(packageRequestCount()).toBe(1));
 
         vi.useFakeTimers();
         try {
@@ -615,7 +615,7 @@ describe('MethodsSection package filtering', () => {
         mockPackageServer();
         renderSection();
         await screen.findByText('alphaWorker');
-        expect(packageRequestCount()).toBe(1);
+        await waitFor(() => expect(packageRequestCount()).toBe(1));
 
         const input = packageInput();
         fireEvent.click(input);
@@ -634,7 +634,7 @@ describe('MethodsSection package filtering', () => {
         mockPackageServer();
         const router = renderSection();
         await screen.findByText('alphaWorker');
-        expect(packageRequestCount()).toBe(1);
+        await waitFor(() => expect(packageRequestCount()).toBe(1));
         const methodsBefore = methodsRequestCount();
 
         await act(async () => {

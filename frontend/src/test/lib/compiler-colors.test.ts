@@ -109,8 +109,8 @@ describe('kindBadge', () => {
     });
 
     it('leaves OSR neutral without a compiler', () => {
-        expect(kindBadge('OSR').className).toBe('border border-border/80 bg-muted/30 text-muted-foreground');
-        expect(kindBadge('OSR', null).className).toBe('border border-border/80 bg-muted/30 text-muted-foreground');
+        expect(kindBadge('OSR').className).toBe('border border-muted-foreground text-muted-foreground');
+        expect(kindBadge('OSR', null).className).toBe('border border-muted-foreground text-muted-foreground');
         expect(kindBadge('OSR').label).toBe('OSR');
     });
 
