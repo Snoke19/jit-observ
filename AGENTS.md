@@ -89,8 +89,7 @@ mvn -q -DskipTests compile
   `ApiErrorCode`. All of them are built by the exception handlers in
   `shared/web/ApiErrors` (registered for exceptions from
   `com.observe.exception` and `IllegalArgumentException`); controllers never
-  construct `{code, message}` bodies themselves (the health 503 carries a
-  `HealthResponse`, not an error body).
+  construct `{code, message}` bodies themselves.
 - `ApiIntegrationTest` asserts the parser-info JSON field-by-field — the
   complete set of `ParserInfo` properties (currently 25) — so the served JSON
   cannot silently drift from the contract. Adding report data means updating
@@ -115,8 +114,6 @@ mvn -q -DskipTests compile
 - `session/file_store/SessionFileStore` owns all report filesystem paths;
   `session/serialization` holds the report serializer.
 - `com.observe.exception` = domain failures; `shared/web` = HTTP mapping;
-  `system` = health; `com.observe.demo` = sample classes for generating logs,
-  not used by the server.
 - Tests: `ApiIntegrationTest` boots a real server on an ephemeral port with a
   temp DB/store and drives it over HTTP, including a real `target/classes`
   project layout. `SessionParserConfigurerTest` pins the class/source

@@ -154,15 +154,6 @@ export type MethodPackageCounts = z.infer<typeof MethodPackageCountsSchema>;
 
 export type PackageOption = { name: string; count: number };
 
-export const HealthStatusSchema = z.enum(["UP", "DOWN"]);
-
-export const HealthSchema = z.object({
-    status: HealthStatusSchema,
-    database: HealthStatusSchema,
-    storage: HealthStatusSchema,
-});
-export type Health = z.infer<typeof HealthSchema>;
-
 export const ErrorBodySchema = z.object({
     code: ErrorCodeSchema,
     message: text,

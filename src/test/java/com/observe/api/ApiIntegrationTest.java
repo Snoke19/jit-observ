@@ -311,21 +311,6 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("health probe reports UP with component states")
-    void health_reports_component_states() throws Exception {
-        HttpResponse<String> response = get("/health");
-
-        assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.headers().firstValue("Content-Type"))
-            .hasValueSatisfying(value -> assertThat(value).startsWith("application/json"));
-
-        JsonNode body = jsonBody(response);
-        assertThat(body.get("status").asText()).isEqualTo("UP");
-        assertThat(body.get("database").asText()).isEqualTo("UP");
-        assertThat(body.get("storage").asText()).isEqualTo("UP");
-    }
-
-    @Test
     @DisplayName("CORS allows the local frontend origin, including error responses")
     void cors_allows_local_frontend_origin() throws Exception {
         String origin = "http://localhost:5173";

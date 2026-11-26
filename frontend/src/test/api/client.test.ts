@@ -1,7 +1,6 @@
 import {afterEach, expect, it, vi} from 'vitest';
 import {z} from 'zod';
 import {apiFetch, NoContentSchema} from '@/lib/api/client.ts';
-import {getHealth} from '@/lib/api/health.ts';
 import {CompiledMethodSchema, SessionListResponseSchema, WorkspaceSummaryArraySchema} from '@/lib/api/types.ts';
 
 afterEach(() => {
@@ -78,12 +77,6 @@ it('accepts a legacy session summary with null name, null status and unknown wor
         sessions: [{id: '1', name: null, state: 'PENDING', status: null}]
     };
     expect(SessionListResponseSchema.parse(list)).toEqual(list);
-});
-
-it('resolves the Health body of a degraded 503 probe', async () => {
-    vi.stubGlobal('fetch', async () => Response.json(
-        {status: 'DOWN', database: 'UP', storage: 'DOWN'}, {status: 503}));
-    await expect(getHealth()).resolves.toEqual({status: 'DOWN', database: 'UP', storage: 'DOWN'});
 });
 
 it('maps a non-spec error body to INTERNAL_ERROR with the HTTP status', async () => {
