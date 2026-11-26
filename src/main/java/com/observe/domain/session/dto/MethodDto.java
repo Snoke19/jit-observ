@@ -16,6 +16,7 @@ import java.util.List;
 @AllArgsConstructor
 public class MethodDto {
 
+    private String methodId;
     private String compileId;
 
     private String methodName;
@@ -26,6 +27,8 @@ public class MethodDto {
     private Compiler lastCompiler;
     private CompilationKind lastCompilationKind;
     private Level lastLevel;
+
+    private boolean stale;
 
     private Long iicount;
     private Integer nativeSize;

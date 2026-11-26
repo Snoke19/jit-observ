@@ -7,9 +7,7 @@ import com.observe.domain.analysis.model.methods.*;
 import com.observe.domain.analysis.model.methods.Compiler;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.Comparator;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
@@ -51,6 +49,7 @@ public final class CompiledMethodsExtractor {
         }
 
         CompiledMethodInfo method = CompiledMethodInfo.builder()
+            .methodId(UUID.randomUUID())
             .classSignature(classSignature)
             .memberName(member.getMemberName())
             .returnTypeName(member.getReturnTypeName())
@@ -96,11 +95,12 @@ public final class CompiledMethodsExtractor {
         Task task = compilation.getTagTask();
         Tag taskDone = compilation.getTagTaskDone();
 
-        boolean emitted = nMethod != null;
-        boolean finished = taskDone != null;
         Boolean success = TagValues.bool(taskDone, "success");
-        boolean failed = compilation.isFailed() || Boolean.FALSE.equals(success);
         boolean staleTask = task != null && CompilationUtil.isStaleTask(task);
+
+        // JitWatch's Compilation.isFailed() is true when a <failure/> child is present
+        // on the task — i.e. a raw structural fact, not a verdict.
+        boolean hasFailureTag = compilation.isFailed();
 
         String compilerName = compilation.getCompiledAttribute(ATTR_COMPILER);
         String compileKind = compilation.getCompiledAttribute(ATTR_COMPILE_KIND);
@@ -108,21 +108,40 @@ public final class CompiledMethodsExtractor {
         Integer nmsize = TagValues.integer(taskDone, ATTR_NMSIZE);
         Long iicount = TagValues.longValue(queued, ATTR_IICOUNT);
 
+        Double queuedSeconds = TagValues.stampSeconds(queued);
+        Double startSeconds = TagValues.stampSeconds(task);
+        Double emitSeconds = TagValues.stampSeconds(nMethod);
+
+        Double lastEventAtMs = maxTimestamp(queuedSeconds, startSeconds, emitSeconds);
+
         return CompilationEntry.builder()
             .compileId(compilation.getCompileID())
-            .compiler(Compiler.classify(compilerName, emitted, staleTask))
+            .compiler(Compiler.classify(compilerName))
             .compilationKind(CompilationKind.from(compileKind))
             .level(Level.fromValue(level).orElse(null))
             .nativeSize(nmsize)
             .iicount(iicount)
-            .queuedSeconds(TagValues.stampSeconds(queued))
-            .startSeconds(TagValues.stampSeconds(task))
-            .emitSeconds(TagValues.stampSeconds(nMethod))
-            .emitted(emitted)
-            .finished(finished)
-            .failed(failed)
+            .queuedSeconds(queuedSeconds)
+            .startSeconds(startSeconds)
+            .emitSeconds(emitSeconds)
+            .lastEventAtMs(lastEventAtMs)
+            .emitted(nMethod != null)
+            .hasTaskTag(task != null)
+            .hasNMethodTag(nMethod != null)
+            .finished(taskDone != null)
+            .hasFailureTag(hasFailureTag)
+            .stale(staleTask)
             .success(success)
             .build();
+    }
+
+    private static Double maxTimestamp(Double... timestamps) {
+        OptionalDouble max = Arrays.stream(timestamps)
+            .filter(Objects::nonNull)
+            .mapToDouble(Double::doubleValue)
+            .max();
+
+        return max.isPresent() ? max.getAsDouble() : null;
     }
 
     private static <T> List<T> orEmpty(List<T> list) {

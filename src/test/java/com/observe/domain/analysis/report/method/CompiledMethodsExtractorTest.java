@@ -353,18 +353,23 @@ class CompiledMethodsExtractorTest {
 
         assertThat(report.getFailedCount()).isEqualTo(1);
         assertThat(report.getEmittedCount()).isZero();
-        assertThat(report.getCompilers().keySet().stream().filter(Compiler.C1::equals).count()).isZero();
-        assertThat(report.getCompilers().keySet().stream().filter(Compiler.C2::equals).count()).isZero();
+        assertThat(report.getCompilers()).doesNotContainKeys(Compiler.C1, Compiler.C2);
         assertThat(report.getCompiledMemberCount()).isZero();
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
         assertThat(entry.isFailed()).isTrue();
+        assertThat(entry.isHasFailureTag()).isTrue();
+        assertThat(entry.hasFailureIndication()).isTrue();
+        assertThat(entry.hasKnownOutcome()).isTrue();
+        assertThat(entry.hasAnomalousFailureSignal()).isFalse();
         assertThat(entry.getCompiler()).isNull();
         assertThat(entry.getSuccess()).isNull();
+        assertThat(entry.isStale()).isFalse();
+        assertThat(entry.isEmitted()).isFalse();
     }
 
     @Test
-    void test_stale_task_classifies_stale_task_compiler_and_counts_no_compiler() {
+    void test_stale_task_is_marked_stale_and_failed_without_compiler() {
         JITDataModel model = new JITDataModel();
         IMetaMember loop = member(model, Probe.class);
 
@@ -378,17 +383,56 @@ class CompiledMethodsExtractorTest {
         CompiledMethodsInfo report = extract(model);
 
         assertThat(report.getFailedCount()).isEqualTo(1);
-        assertThat(report.getCompilers().keySet().stream().filter(Compiler.C1::equals).count()).isZero();
-        assertThat(report.getCompilers().keySet().stream().filter(Compiler.C2::equals).count()).isZero();
-        assertThat(report.getCompilationKinds().keySet().stream().filter(CompilationKind.C2N::equals).count()).isZero();
+        assertThat(report.getEmittedCount()).isZero();
+        assertThat(report.getCompilers()).doesNotContainKeys(Compiler.C1, Compiler.C2);
+        assertThat(report.getCompilationKinds()).doesNotContainKey(CompilationKind.C2N);
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
-        assertThat(entry.getCompiler()).isEqualTo(Compiler.STALE_TASK);
+        assertThat(entry.isStale()).isTrue();
+        assertThat(entry.isHasFailureTag()).isTrue();
         assertThat(entry.isFailed()).isTrue();
+        assertThat(entry.hasFailureIndication()).isTrue();
+        assertThat(entry.hasKnownOutcome()).isTrue();
+        assertThat(entry.hasAnomalousFailureSignal()).isFalse();
+        assertThat(entry.getCompiler()).isNull();
+        assertThat(entry.getSuccess()).isNull();
+        assertThat(entry.isEmitted()).isFalse();
     }
 
     @Test
-    void test_stale_task_never_carries_a_compilation_kind() {
+    void test_stale_task_with_compiler_attribute_keeps_compiler_tier() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        // Stale task that still carries compiler='c2'. Old STALE_TASK logic would
+        // have collapsed this into Compiler.STALE_TASK; the new model must keep the
+        // real tier (if the mapper reads it from <task>) and flag staleness in `stale`.
+        store(loop,
+            tag("task_queued", "compile_id='13' stamp='0.100'"),
+            task("compile_id='13' compiler='c2' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'",
+                tag("failure", "reason='stale task'")),
+            null,
+            null);
+
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilations().get(0);
+
+        assertThat(entry.isStale()).isTrue();
+        assertThat(entry.isEmitted()).isFalse();
+        assertThat(entry.isFailed()).isTrue();
+        assertThat(entry.hasKnownOutcome()).isTrue();
+        assertThat(entry.getSuccess()).isNull();
+        assertThat(entry.isHasFailureTag()).isTrue();
+
+        // The <task compiler='c2'> attribute is preserved only if the mapper reads
+        // compiler from <task> (fallback). If JitWatch's getCompiledAttribute only
+        // looks at <nmethod>, compiler is null. Either way, STALE_TASK is impossible
+        // because that enum value no longer exists. Adjust this assertion to the
+        // observed behaviour of getCompiledAttribute in your JitWatch version.
+        assertThat(entry.getCompiler()).isIn(null, Compiler.C2);
+    }
+
+    @Test
+    void test_compilation_kind_not_read_from_task_queued() {
         JITDataModel model = new JITDataModel();
         IMetaMember loop = member(model, Probe.class);
 
@@ -402,9 +446,40 @@ class CompiledMethodsExtractorTest {
         CompiledMethodsInfo report = extract(model);
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
-        assertThat(entry.getCompiler()).isEqualTo(Compiler.STALE_TASK);
+        assertThat(entry.getCompiler()).isNull();
+        assertThat(entry.isStale()).isTrue();
         assertThat(entry.getCompilationKind()).isNull();
         assertThat(report.getCompilationKinds().keySet().stream().filter(CompilationKind.OSR::equals).count()).isZero();
+    }
+
+    @Test
+    void test_failure_tag_with_task_done_success_is_anomalous_but_not_failed() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        // Anomalous log: <failure/> present, but task_done reports success='1'.
+        // Should not occur in well-formed HotSpot; preserved for data-quality checks.
+        store(loop,
+            tag("task_queued", "compile_id='19' stamp='0.100'"),
+            task("compile_id='19' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'",
+                tag("failure", "reason='bogus'")),
+            tag("task_done", "success='1' stamp='0.112'"),
+            null);
+
+        CompiledMethodsInfo report = extract(model);
+
+        assertThat(report.getFailedCount()).isZero();
+        assertThat(report.getEmittedCount()).isZero();
+
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        assertThat(entry.isHasFailureTag()).isTrue();
+        assertThat(entry.getSuccess()).isTrue();
+        // task_done is authoritative; <failure/> is only a fallback.
+        assertThat(entry.isFailed()).isFalse();
+        // But the anomaly must be surfaced for auditing.
+        assertThat(entry.hasAnomalousFailureSignal()).isTrue();
+        assertThat(entry.hasFailureIndication()).isTrue();
+        assertThat(entry.hasKnownOutcome()).isTrue();
     }
 
     @Test

@@ -12,7 +12,7 @@ import java.util.Map;
 
 @Data
 @Builder
-public class MethodsInfoDto {
+public class MethodsGeneralDto {
 
     private int compiledMemberCount;
     private int compilationCount;

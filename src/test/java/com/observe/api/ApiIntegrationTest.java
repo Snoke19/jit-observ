@@ -710,6 +710,7 @@ class ApiIntegrationTest {
                                        String returnTypeName,
                                        String[] paramTypeNames) {
         CompiledMethodInfo method = CompiledMethodInfo.builder()
+            .methodId(UUID.randomUUID())
             .classSignature(signature)
             .memberName(memberName)
             .returnTypeName(returnTypeName)

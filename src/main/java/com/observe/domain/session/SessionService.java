@@ -130,7 +130,7 @@ public class SessionService {
         return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
     }
 
-    public MethodsInfoDto findReportMethods(String workspaceId, String sessionId, String packageFilter, String search) {
+    public MethodsGeneralDto findReportMethods(String workspaceId, String sessionId, String packageFilter, String search) {
         Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
 
         CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
@@ -154,7 +154,7 @@ public class SessionService {
 
         CompiledMethodsInfo scoped = CompiledMethodsInfo.of(matched);
 
-        return MethodsInfoDto.builder()
+        return MethodsGeneralDto.builder()
             .compiledMemberCount(scoped.getCompiledMemberCount())
             .compilationCount(scoped.getCompilationCount())
             .emittedCount(scoped.getEmittedCount())
@@ -165,6 +165,7 @@ public class SessionService {
             .nativeBytesKnown(scoped.getNativeBytesKnown())
             .methods(matched.stream().map(method ->
                     MethodDto.builder()
+                        .methodId(Objects.requireNonNull(method.getMethodId(), "methodId").toString())
                         .compileId(method.getLastCompileId())
                         .methodName(method.getMemberName())
                         .signature(method.getClassSignature())
@@ -172,6 +173,7 @@ public class SessionService {
                         .paramTypeNames(SimpleTypeNames.simpleAll(method.getParamTypeNames()))
                         .lastCompiler(method.getLastCompiler())
                         .lastCompilationKind(method.getLastCompilationKind())
+                        .stale(method.getLastStale())
                         .lastLevel(method.getLastLevel())
                         .iicount(method.getLastiicount())
                         .nativeSize(method.getLastNativeSize())
