@@ -22,6 +22,7 @@ public interface MethodInfoMapper {
     @Mapping(target = "compilationTimelineEntries", source = "compilations")
     MethodInfoDto toDto(CompiledMethodInfo info);
 
+    @Mapping(target = "compileId", source = "compileId")
     @Mapping(target = "failureReason", source = "failureReason")
     @Mapping(target = "failed", source = "failed")
     @Mapping(target = "stale", source = "stale")

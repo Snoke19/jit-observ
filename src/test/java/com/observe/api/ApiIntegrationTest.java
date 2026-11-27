@@ -707,8 +707,28 @@ class ApiIntegrationTest {
             .compiler(Compiler.C2)
             .level(Level.LEVEL_4)
             .tags(CompilationEntry.CompilationTags.builder()
+                .taskQueued(CompilationEntry.TagData.builder()
+                    .tagName("task_queued")
+                    .stampSeconds(0.5)
+                    .attributes(Map.of("iicount", "120"))
+                    .build())
+                .task(CompilationEntry.TagData.builder()
+                    .tagName("task")
+                    .stampSeconds(0.6)
+                    .build())
                 .nmethod(CompilationEntry.TagData.builder()
                     .tagName("nmethod")
+                    .stampSeconds(0.8)
+                    .attributes(Map.of("entry", switch (compileId) {
+                        case "1", "3" -> "0xabc";
+                        case "2" -> "0xdef";
+                        default -> "0x" + compileId;
+                    }))
+                    .build())
+                .taskDone(CompilationEntry.TagData.builder()
+                    .tagName("task_done")
+                    .stampSeconds(0.9)
+                    .attributes(Map.of("success", "1", "nmsize", "256"))
                     .build())
                 .build())
             .build();

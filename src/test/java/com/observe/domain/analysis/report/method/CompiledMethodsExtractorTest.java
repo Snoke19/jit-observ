@@ -55,8 +55,13 @@ class CompiledMethodsExtractorTest {
     }
 
     private static CompiledMethodsInfo extract(JITDataModel model) {
+        return extract(model, null);
+    }
+
+    private static CompiledMethodsInfo extract(JITDataModel model, SplitLog splitLog) {
         ILogParser parser = mock(ILogParser.class);
         when(parser.getModel()).thenReturn(model);
+        when(parser.getSplitLog()).thenReturn(splitLog);
         return new CompiledMethodsExtractor(parser).buildCompiledMethods();
     }
 

@@ -347,6 +347,7 @@ class JsonReportSerializerTest {
                     .nmethod(CompilationEntry.TagData.builder()
                         .tagName("nmethod")
                         .stampSeconds(3.0)
+                        .attributes(java.util.Map.of("entry", "0xabc"))
                         .reconstructedXml("<nmethod compile_id=\"1\"/>")
                         .build())
                     .taskDone(CompilationEntry.TagData.builder()

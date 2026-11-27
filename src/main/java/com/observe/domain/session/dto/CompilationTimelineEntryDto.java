@@ -14,6 +14,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class CompilationTimelineEntryDto {
 
+    private String compileId;
     private String failureReason;
     private boolean failed;
     private boolean stale;
