@@ -262,7 +262,7 @@ describe('MethodsSection', () => {
         fireEvent.click((await screen.findByText('compute')).closest('td')!);
 
         const timeline = await screen.findByRole('region', {name: 'Method compilation timeline'});
-        expect(await within(timeline).findByText('No compilation timestamps are available.')).not.toBeNull();
+        expect(await within(timeline).findByText('No non-negative compilation timestamps are available.')).not.toBeNull();
         expect(within(timeline).queryByLabelText('Timeline legend')).toBeNull();
         expect(timeline.textContent).not.toContain('0 s');
 
@@ -301,15 +301,19 @@ describe('MethodsSection', () => {
         fireEvent.click((await screen.findByText('compute')).closest('td')!);
 
         const timeline = await screen.findByRole('region', {name: 'Method compilation timeline'});
-        const queued = within(timeline).getByLabelText('Queued at 300 s');
-        const started = within(timeline).getByLabelText('Task started at 300.1 s');
-        const emitted = within(timeline).getByLabelText('nmethod emitted at 300.2 s');
+        const queued = within(timeline).getByText('Queued at 300 s').closest('circle')!;
+        const started = within(timeline).getByText('Task started at 300.1 s').closest('rect')!;
+        const installed = within(timeline).getByText('nmethod installed at 300.2 s').closest('circle')!;
 
-        expect(Number.parseFloat(queued.style.left)).toBeLessThan(10);
-        expect(Number.parseFloat(started.style.left)).toBeGreaterThan(40);
-        expect(Number.parseFloat(started.style.left)).toBeLessThan(60);
-        expect(Number.parseFloat(emitted.style.left)).toBeGreaterThan(90);
-        expect(within(timeline).getByText(/scaled to this method's compilation window/)).not.toBeNull();
+        const queuedCx = Number.parseFloat(queued.getAttribute('cx')!);
+        const startedCx = Number.parseFloat(started.getAttribute('x')!) + 4.5;
+        const installedCx = Number.parseFloat(installed.getAttribute('cx')!);
+
+        expect(queuedCx).toBeGreaterThan(1000);
+        expect(queuedCx).toBeLessThan(startedCx);
+        expect(startedCx).toBeLessThan(installedCx);
+        expect(installedCx).toBeLessThan(1100);
+        expect(within(timeline).getByText(/Time starts at 0 seconds\./)).not.toBeNull();
     });
 
     it('allows retrying a failed method-detail request', async () => {
