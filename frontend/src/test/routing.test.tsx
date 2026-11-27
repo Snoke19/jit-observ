@@ -88,7 +88,7 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (url.endsWith('/api/workspaces/ws-2/sessions')) {
         return Promise.resolve(jsonResponse({workspaceName: 'beta', sessions: [betaSession]}));
     }
-    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods/packages')) {
+    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods-packages')) {
         return Promise.resolve(jsonResponse({}));
     }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods')) {
@@ -163,6 +163,7 @@ function seedSessionParseInfo(overrides: Partial<SessionParseInfo> = {}): Sessio
 /** Minimal methods report for the Compiled Methods section. */
 function seedMethodsReport(): CompiledMethodsReport {
     const method: CompiledMethod = {
+        methodId: 'method-1',
         compileId: '1',
         methodName: 'run',
         signature: 'example.Foo',

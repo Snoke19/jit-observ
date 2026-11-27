@@ -1,15 +1,19 @@
 package com.observe.domain.analysis.report.method;
 
-import com.chrisnewland.jitwatch.compilation.CompilationUtil;
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.model.methods.*;
 import com.observe.domain.analysis.model.methods.Compiler;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.*;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
+import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_COMPILER;
+import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_COMPILE_KIND;
 
 /**
  * Reads the compiled-method part of a parsed JITWatch model into the report's
@@ -49,7 +53,6 @@ public final class CompiledMethodsExtractor {
         }
 
         CompiledMethodInfo method = CompiledMethodInfo.builder()
-            .methodId(UUID.randomUUID())
             .classSignature(classSignature)
             .memberName(member.getMemberName())
             .returnTypeName(member.getReturnTypeName())
@@ -95,53 +98,39 @@ public final class CompiledMethodsExtractor {
         Task task = compilation.getTagTask();
         Tag taskDone = compilation.getTagTaskDone();
 
-        Boolean success = TagValues.bool(taskDone, "success");
-        boolean staleTask = task != null && CompilationUtil.isStaleTask(task);
-
-        // JitWatch's Compilation.isFailed() is true when a <failure/> child is present
-        // on the task — i.e. a raw structural fact, not a verdict.
-        boolean hasFailureTag = compilation.isFailed();
-
         String compilerName = compilation.getCompiledAttribute(ATTR_COMPILER);
         String compileKind = compilation.getCompiledAttribute(ATTR_COMPILE_KIND);
         int level = compilation.getLevel();
-        Integer nmsize = TagValues.integer(taskDone, ATTR_NMSIZE);
-        Long iicount = TagValues.longValue(queued, ATTR_IICOUNT);
 
-        Double queuedSeconds = TagValues.stampSeconds(queued);
-        Double startSeconds = TagValues.stampSeconds(task);
-        Double emitSeconds = TagValues.stampSeconds(nMethod);
-
-        Double lastEventAtMs = maxTimestamp(queuedSeconds, startSeconds, emitSeconds);
+        CompilationEntry.CompilationTags tags =
+            CompilationEntry.CompilationTags.builder()
+                .taskQueued(toTagData(queued))
+                .task(toTagData(task))
+                .nmethod(toTagData(nMethod))
+                .taskDone(toTagData(taskDone))
+                .build();
 
         return CompilationEntry.builder()
             .compileId(compilation.getCompileID())
             .compiler(Compiler.classify(compilerName))
             .compilationKind(CompilationKind.from(compileKind))
             .level(Level.fromValue(level).orElse(null))
-            .nativeSize(nmsize)
-            .iicount(iicount)
-            .queuedSeconds(queuedSeconds)
-            .startSeconds(startSeconds)
-            .emitSeconds(emitSeconds)
-            .lastEventAtMs(lastEventAtMs)
-            .emitted(nMethod != null)
-            .hasTaskTag(task != null)
-            .hasNMethodTag(nMethod != null)
-            .finished(taskDone != null)
-            .hasFailureTag(hasFailureTag)
-            .stale(staleTask)
-            .success(success)
+            .tags(tags)
             .build();
     }
 
-    private static Double maxTimestamp(Double... timestamps) {
-        OptionalDouble max = Arrays.stream(timestamps)
-            .filter(Objects::nonNull)
-            .mapToDouble(Double::doubleValue)
-            .max();
+    private static CompilationEntry.TagData toTagData(Tag tag) {
+        if (tag == null) return null;
 
-        return max.isPresent() ? max.getAsDouble() : null;
+        return CompilationEntry.TagData.builder()
+            .tagName(tag.getName())
+            .stampSeconds(TagValues.stampSeconds(tag))
+            .attributes(new LinkedHashMap<>(tag.getAttributes()))
+            .children(tag.getChildren().stream()
+                .map(CompiledMethodsExtractor::toTagData)
+                .collect(Collectors.toList()))
+            .reconstructedXml(tag.toString())
+            .build();
     }
 
     private static <T> List<T> orEmpty(List<T> list) {

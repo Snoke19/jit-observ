@@ -5,7 +5,9 @@ info:
   description: >
     Upload HotSpot JIT compilation logs (`-XX:+LogCompilation`) into sessions
     grouped by workspaces, and browse the parsed reports.
-    All timestamps are ISO-8601 strings (Instant.toString). Errors use
+    Session/workspace `createdAt` values are ISO-8601 strings; parser
+    `baseTimestamp` values are epoch milliseconds, and compilation timestamps
+    are JVM-uptime seconds. Errors use
     `{ "code": "<FROZEN_CODE>", "message": "<human-readable>" }`; the frontend
     classifies failures by `code`, never by parsing `message`.
     Input validation (deterministic on both endpoints that apply it):
@@ -288,15 +290,16 @@ paths:
         The request must be `multipart/form-data` with five required form
         fields: the `log` file part, the `name` text part, and the parsing
         configuration fields `logFormat`, `projectDirectory`, `jdkHome`.
-        A missing or blank `name`, a missing `log` part, a malformed multipart
-        body, a `log` filename longer than 255 characters or containing control
-        characters, or a missing, blank or unknown parsing configuration field
-        answers 400 INVALID_REQUEST; a blank log filename is accepted.
+        A missing or blank required field, a missing `log` part, a malformed
+        multipart body, a `log` filename longer than 255 characters or
+        containing control characters, or an unknown `logFormat` key answers
+        400 INVALID_REQUEST; a blank log filename is accepted.
         Configuration values are validated before parsing starts: a
-        `projectDirectory` that is not an existing, readable directory fails the
-        parse with 422 INVALID_LOG, while a `jdkHome` that is missing or
-        unreadable only records a configuration warning and parsing continues
-        without JDK sources.
+        supplied `projectDirectory` value that does not resolve to an
+        existing, readable directory fails the parse with 422 INVALID_LOG,
+        while a supplied `jdkHome` value that does not resolve to a readable
+        directory or source archive only records a configuration warning and
+        parsing continues without JDK sources.
         Class and source locations are not request fields: the server derives
         them from `projectDirectory` and `jdkHome` (see the field descriptions
         below), so the same project directory always yields the same locations.
@@ -328,6 +331,9 @@ paths:
               properties:
                 name:
                   type: string
+                  minLength: 1
+                  maxLength: 128
+                  pattern: '\S'
                   description: >
                     Required session name. Must be non-blank and at most 128
                     characters; stored verbatim (not trimmed).
@@ -343,7 +349,8 @@ paths:
                     name but is reported verbatim as ParserInfo.logFile (null when
                     the filename is blank).
                 logFormat:
-                  type: string
+                  allOf:
+                    - $ref: '#/components/schemas/LogFormatKey'
                   description: >
                     Required log format key, matched case-insensitively. JITWatch
                     1.7.0 exposes no automatic log-format detection, so the
@@ -356,11 +363,15 @@ paths:
                     selected format is reported back in ParserInfo.logFormat.
                 projectDirectory:
                   type: string
+                  minLength: 1
+                  pattern: '\S'
                   description: >
-                    Required. Existing, readable project base directory; relative
-                    values resolve against the server's working directory. A
-                    missing, unreadable or malformed value fails the parse with
-                    422 INVALID_LOG. Class locations are discovered here:
+                    Required. Existing, readable project base directory;
+                    relative values resolve against the server's working
+                    directory. A missing or blank form value fails with 400
+                    INVALID_REQUEST. A supplied value that does not resolve to
+                    an existing, readable directory fails the parse with 422
+                    INVALID_LOG. Class locations are discovered here:
                     `<projectDirectory>/target/classes`, plus
                     `DUMP_LAMBDA_PROXY_CLASS_FILES` and `DUMP_CLASS_FILES` when
                     they are readable directories. Source locations are
@@ -369,15 +380,19 @@ paths:
                     records a configuration warning (session status WARN).
                 jdkHome:
                   type: string
+                  minLength: 1
+                  pattern: '\S'
                   description: >
                     Required. JDK installation used for JDK source resolution;
                     relative values resolve against the project directory. A
                     readable `lib/src.zip`, `src.zip`, `jre/src.zip` or
                     `jre/lib/src.zip` under the home is added to the source
                     locations (when the directory is named `jre`, the parent's
-                    `src.zip` locations are also checked). A missing, unreadable
-                    or malformed jdkHome does not fail the parse: it records a
-                    configuration warning and JDK sources are simply unavailable.
+                    `src.zip` locations are also checked). A missing or blank
+                    form value fails with 400 INVALID_REQUEST. A supplied value
+                    that does not resolve to a readable directory or source
+                    archive does not fail the parse: it records a configuration
+                    warning and JDK sources are simply unavailable.
             examples:
               minimal:
                 summary: The five required parts
@@ -740,14 +755,14 @@ paths:
          sum of known native sizes (unknown sizes are excluded, not zeroed).
          `compilersCount`, `compilationKindsCount`, and `levelsCount` group
          attempts by their recorded classifications.
-        All timestamps are log-relative (JVM uptime seconds), not wall-clock
-        instants.
+        The three compilation time fields are log-relative (JVM uptime
+        seconds), not wall-clock instants.
         Lookup is scoped to the owning workspace, and both ids are matched
         case-insensitively.
         Answers 400 INVALID_REQUEST when either path id is malformed. Answers
         404 SESSION_NOT_FOUND when the session does not exist or belongs to
         another workspace. Answers 404 REPORT_READ_FAILED when the session
-        exists but is not DONE (PENDING, RUNNING, or FAILED), has no report
+        exists but is not DONE (        PENDING, RUNNING, or FAILED), has no report
         file on disk, or the readable report has no compiled-methods section
         (reports written before this section existed). Answers 422
         REPORT_READ_FAILED when a report file exists but cannot be read or
@@ -781,12 +796,14 @@ paths:
                       LEVEL_3: 1
                     nativeBytesKnown: 1234
                     methods:
-                      - compileId: '42'
+                      - methodId: 44444444-4444-4444-4444-444444444444
+                        compileId: '42'
                         methodName: bar
                         signature: com.example.Foo
                         returnTypeName: int
                         paramTypeNames:
                           - long
+                        stale: false
                         lastCompiler: null
                         lastCompilationKind: null
                         lastLevel: LEVEL_4
@@ -830,7 +847,85 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
-  /api/workspaces/{workspaceId}/sessions/{sessionId}/methods/packages:
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/methods/{methodId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+      - name: methodId
+        in: path
+        required: true
+        description: Method UUID from the compiled-methods report.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCompiledMethod
+      tags: [ Sessions ]
+      summary: Get one compiled method and its compilation timeline
+      description: >
+        Returns the method metadata and every recorded compilation attempt in
+        log order. Lookup is scoped to the owning workspace, and workspace,
+        session and method ids are matched case-insensitively. A malformed id
+        answers 400 INVALID_REQUEST. If no method has the supplied valid UUID,
+        the current implementation answers 500 INTERNAL_ERROR.
+      responses:
+        '200':
+          description: The method and its compilation timeline.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompiledMethodInfo'
+              examples:
+                basic:
+                  value:
+                    uuid: 44444444-4444-4444-4444-444444444444
+                    methodName: compute
+                    signature: com.example.Foo
+                    returnTypeName: java.lang.String
+                    paramTypeNames: [ int ]
+                    compilationTimelineEntries:
+                      - failureReason: null
+                        failed: false
+                        stale: false
+                        compiler: C2
+                        compilationKind: OSR
+                        level: LEVEL_4
+                        queuedSeconds: 2.5
+                        compileStartSeconds: 2.6
+                        methodEmitSeconds: 2.8
+                        iicount: 20000
+                        nativeSize: 1234
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: >
+            SESSION_NOT_FOUND when the session does not exist or belongs to
+            another workspace; REPORT_READ_FAILED when the session has no
+            readable compiled-methods report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+                reportMissing:
+                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
+        '422':
+          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unreadable:
+                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/methods-packages:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
       - name: sessionId
@@ -927,21 +1022,34 @@ components:
           nullable: true
           description: Optional; null when not provided.
         createdAt: { type: string, format: date-time }
-        sessionCount: { type: integer, description: Number of sessions in the workspace. }
+        sessionCount:
+          type: integer
+          minimum: 0
+          description: Number of sessions in the workspace.
     WorkspaceRequest:
       type: object
       required: [ name ]
       properties:
         name:
           type: string
-          minLength: 1
-          maxLength: 128
-          description: Required. Trimmed server-side; blank rejected; at most 128 characters. Uniqueness is exact-match on the trimmed name (no case folding).
+          pattern: '\S'
+          description: >
+            Required and non-blank. The server trims surrounding whitespace
+            before storage and enforces a maximum of 128 characters on the
+            trimmed value. Names are unique by exact, case-sensitive match
+            after trimming.
         description:
           type: string
           maxLength: 1024
           nullable: true
           description: Optional; may be omitted or null. Stored verbatim (not trimmed); at most 1024 characters.
+    LogFormatKey:
+      type: string
+      description: >
+        Accepted format keys are matched case-insensitively. This build has a
+        parser registered for hotspot only; j9 and graal are recognized keys
+        but their uploads fail parsing with 422 INVALID_LOG.
+      enum: [ hotspot, j9, graal ]
     Session:
       type: object
       description: "Mirrors SessionResponse (com.observe.session.dto.SessionResponse). The internal report storage path is not public; report availability is exposed via done/state/reportSize and content via parser-info."
@@ -950,23 +1058,22 @@ components:
         id: { type: string, format: uuid }
         name:
           type: string
-          nullable: true
-          description: >
-            Display name supplied when the session is created. Required for
-            uploads; only legacy rows may have null.
+          description: Display name supplied when this session was created.
         workspaceId:
           type: string
           format: uuid
           description: Owning workspace id, set when the session is created.
-        state: { $ref: '#/components/schemas/SessionState' }
+        state:
+          type: string
+          enum: [ DONE ]
+          description: Successful create-and-upload responses are always complete.
         status:
           allOf:
             - $ref: '#/components/schemas/SessionStatus'
           description: >-
-            Null while PENDING or RUNNING; OK/WARN/ERROR after parse. ERROR is
-            also possible with state DONE when the parser reported recoverable
-            errors (the report is still available), and is always the status
-            when state is FAILED.
+            Always present in this response, which is returned after parsing.
+            OK/WARN after a clean parse or warnings; ERROR means the parser
+            reported recoverable errors, while the report remains available.
         createdAt:
           type: string
           format: date-time
@@ -974,11 +1081,12 @@ components:
         reportSize:
           type: integer
           format: int64
-          nullable: true
-          description: "Size in bytes of the last persisted report; null until a report is persisted. It can stay non-null on FAILED when an earlier report existed (including a DONE session demoted to FAILED at startup). Together with done/state, this is the report-availability metadata; the internal storage path is not public."
+          minimum: 0
+          description: Size in bytes of the persisted report.
         done:
           type: boolean
-          description: True only when state == DONE.
+          enum: [ true ]
+          description: True; successful create-and-upload responses are complete.
     SessionSummary:
       type: object
       description: "Mirrors SessionSummaryResponse (subset of Session: no workspaceId/createdAt/report fields)."
@@ -992,11 +1100,12 @@ components:
         status:
           allOf:
             - $ref: '#/components/schemas/SessionStatus'
+          nullable: true
           description: >-
-            Null while PENDING or RUNNING; OK/WARN/ERROR after parse. ERROR is
-            also possible with state DONE when the parser reported recoverable
-            errors (the report is still available), and is always the status
-            when state is FAILED.
+            Null while PENDING or RUNNING, or on legacy rows without a stored
+            status. OK/WARN/ERROR after parse. ERROR is also possible with state
+            DONE when the parser reported recoverable errors (the report is
+            still available), and is always the status when state is FAILED.
     SessionState:
       type: string
       enum: [ PENDING, RUNNING, DONE, FAILED ]
@@ -1024,11 +1133,11 @@ components:
         FAILED: Upload/parse failed (or reconciliation demoted it); retry via a new create-and-upload request.
     SessionStatus:
       type: string
-      nullable: true
       enum: [ OK, WARN, ERROR ]
       description: >
         Frozen contract — mirrors Session.Status exactly; separate parser-result
-        semantics alongside SessionState. Null while PENDING (and for RUNNING).
+        semantics alongside SessionState. Null while PENDING or RUNNING; legacy
+        rows may also have no stored status.
         OK: parsed cleanly. WARN: parsed with warnings, or configuration
         reported warnings while parsing. ERROR: the parser reported recoverable
         errors (state DONE, report still available) or the upload/parse failed
@@ -1050,14 +1159,17 @@ components:
           format: uuid
           description: Session id that produced this report.
         state:
-          $ref: '#/components/schemas/SessionState'
+          type: string
+          enum: [ DONE ]
+          description: Parser-info is available only for completed sessions.
         status:
           allOf:
             - $ref: '#/components/schemas/SessionStatus'
+          nullable: true
           description: >-
-            OK/WARN/ERROR after parse. ERROR is also possible with state DONE
-            when the parser reported recoverable errors (the report is still
-            available), and is always the status when state is FAILED.
+            Usually OK/WARN/ERROR after parse; may be null for legacy session
+            rows that predate status persistence. ERROR on a DONE session means
+            the parser reported recoverable errors; the report remains available.
         sessionName:
           type: string
           nullable: true
@@ -1241,9 +1353,9 @@ components:
             describe the analysis configuration, not the parse, and are kept
             separate from the JITWatch diagnostics (parserWarnings,
             parseErrors) so the two origins stay distinguishable. The session
-            status is derived from exactly these values plus the parser
-            diagnostics, so a WARN status always has a matching entry in this
-            list. Empty when the configuration resolved without warnings, and
+            A configuration warning contributes to WARN status, but a WARN
+            status can also come from parser diagnostics without an entry here.
+            Empty when the configuration resolved without warnings, and
             on reports written by an earlier application version.
         modelClasses:
           type: array
@@ -1293,7 +1405,7 @@ components:
     CompiledMethodsReport:
       type: object
       description: >
-        Mirrors MethodsInfoDto, the flattened view of
+        Mirrors MethodsGeneralDto, the flattened view of
         com.observe.domain.analysis.model.methods.CompiledMethodsInfo. One
         entry per method matching the filter parameters (every method with at
         least one compilation record when no filters are set), plus aggregate
@@ -1302,29 +1414,34 @@ components:
       properties:
         compiledMemberCount:
           type: integer
+          minimum: 0
           description: Distinct methods with at least one emitted nmethod (at most methods.length).
         compilationCount:
           type: integer
+          minimum: 0
           description: Compilation attempts recorded for the listed methods.
         emittedCount:
           type: integer
+          minimum: 0
           description: Attempts that produced an nmethod.
         failedCount:
           type: integer
+          minimum: 0
           description: >
-            Attempts recorded as failed: a `<failure>` record on the
-            compilation task (with or without a completion record), or
-            `success=false` on its completion record.
+            Attempts whose task_done success attribute is false, or which
+            contain a failure tag when no task_done success value is present.
+            A failure tag alongside success=true is reported as an anomaly but
+            is not counted as failed.
         compilersCount:
           type: object
           description: >
-            Counts by compiler, excluding C2N runtime stubs. A key is present
-            only when at least one matching attempt exists.
+            Counts by recognized compiler tier; C2N runtime-stub attempts and
+            attempts without a recognized compiler are excluded. A key is
+            present only when at least one matching attempt exists.
           additionalProperties: false
           properties:
-            C1: { type: integer, format: int64 }
-            C2: { type: integer, format: int64 }
-            STALE_TASK: { type: integer, format: int64 }
+            C1: { type: integer, format: int64, minimum: 1 }
+            C2: { type: integer, format: int64, minimum: 1 }
         compilationKindsCount:
           type: object
           description: >
@@ -1332,14 +1449,14 @@ components:
             one matching attempt exists.
           additionalProperties: false
           properties:
-            UNLOADED: { type: integer, format: int64 }
-            OSR: { type: integer, format: int64 }
-            C2N: { type: integer, format: int64 }
-            C2I: { type: integer, format: int64 }
-            AOT: { type: integer, format: int64 }
-            AOT_PRELOAD: { type: integer, format: int64 }
-            CONTINUATION_NATIVE: { type: integer, format: int64 }
-            UNKNOWN: { type: integer, format: int64 }
+            UNLOADED: { type: integer, format: int64, minimum: 1 }
+            OSR: { type: integer, format: int64, minimum: 1 }
+            C2N: { type: integer, format: int64, minimum: 1 }
+            C2I: { type: integer, format: int64, minimum: 1 }
+            AOT: { type: integer, format: int64, minimum: 1 }
+            AOT_PRELOAD: { type: integer, format: int64, minimum: 1 }
+            CONTINUATION_NATIVE: { type: integer, format: int64, minimum: 1 }
+            UNKNOWN: { type: integer, format: int64, minimum: 1 }
         levelsCount:
           type: object
           description: >
@@ -1347,14 +1464,15 @@ components:
             least one matching attempt exists.
           additionalProperties: false
           properties:
-            LEVEL_0: { type: integer, format: int64 }
-            LEVEL_1: { type: integer, format: int64 }
-            LEVEL_2: { type: integer, format: int64 }
-            LEVEL_3: { type: integer, format: int64 }
-            LEVEL_4: { type: integer, format: int64 }
+            LEVEL_0: { type: integer, format: int64, minimum: 1 }
+            LEVEL_1: { type: integer, format: int64, minimum: 1 }
+            LEVEL_2: { type: integer, format: int64, minimum: 1 }
+            LEVEL_3: { type: integer, format: int64, minimum: 1 }
+            LEVEL_4: { type: integer, format: int64, minimum: 1 }
         nativeBytesKnown:
           type: integer
           format: int64
+          minimum: 0
           description: Sum of known native sizes; unknown sizes are excluded, not zeroed.
         methods:
           type: array
@@ -1376,7 +1494,7 @@ components:
     MethodPackageCounts:
       type: object
       description: >
-        Mirrors the response of the methods/packages endpoint: package names
+        Mirrors the response of the methods-packages endpoint: package names
         mapped to the number of compiled methods the package would match as a
         `packageFilter` token (the methods in the package itself plus
         everything below it). Ancestor packages are included even when no
@@ -1394,6 +1512,10 @@ components:
         The per-compilation fields are null when that compilation does not
         carry them and are never zero-filled.
       properties:
+        methodId:
+          type: string
+          format: uuid
+          description: Server-generated method UUID used by the method-detail endpoint.
         compileId:
           type: string
           nullable: true
@@ -1427,14 +1549,16 @@ components:
             metadata.
           items:
             type: string
+        stale:
+          type: boolean
+          description: True when the last compilation attempt has the exact failure reason `stale task`.
         lastCompiler:
           allOf:
             - $ref: '#/components/schemas/Compiler'
           nullable: true
           description: >
-            Compiler classification of the last compilation; null when the
-            last attempt never emitted (queued-only or failed) or its compiler
-            attribute is not c1/c2.
+            Compiler classification of the last compilation; null when no
+            recognized c1/c2 compiler attribute is available.
         lastCompilationKind:
           allOf:
             - $ref: '#/components/schemas/CompilationKind'
@@ -1460,12 +1584,14 @@ components:
           description: Invocation/backedge counter of the last compilation's queue record.
         nativeSize:
           type: integer
+          format: int64
           nullable: true
           description: >
             Native size (nmsize) from the last compilation's completion
             record; null when the record carries none (unknown size).
         totalCompiles:
           type: integer
+          minimum: 1
           description: Number of compilation attempts recorded for this method.
         compilerCounts:
           type: array
@@ -1491,11 +1617,13 @@ components:
           nullable: true
           description: Log-relative emission timestamp of the last compilation; null when it never emitted.
       required:
+        - methodId
         - compileId
         - methodName
         - signature
         - returnTypeName
         - paramTypeNames
+        - stale
         - lastCompiler
         - lastCompilationKind
         - lastLevel
@@ -1506,20 +1634,119 @@ components:
         - queuedSeconds
         - compileStartSeconds
         - methodEmitSeconds
+    CompiledMethodInfo:
+      type: object
+      description: >
+        A compiled method and all of its compilation attempts, in log order.
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          description: Method UUID used to retrieve this method; necessarily present on a successful lookup by UUID.
+        methodName:
+          type: string
+          description: Member name (no class, parameter or return types).
+        signature:
+          type: string
+          nullable: true
+          description: Declaring class fully-qualified name; null for metadata-only members.
+        returnTypeName:
+          type: string
+          nullable: true
+          description: >
+            Parsed return type name, retaining package qualifiers; null when
+            type metadata is unavailable.
+        paramTypeNames:
+          type: array
+          nullable: true
+          description: Parsed parameter type names in declaration order, retaining package qualifiers.
+          items:
+            type: string
+        compilationTimelineEntries:
+          type: array
+          description: Recorded compilation attempts in log order.
+          items:
+            $ref: '#/components/schemas/CompilationTimelineEntry'
+      required:
+        - uuid
+        - methodName
+        - signature
+        - returnTypeName
+        - paramTypeNames
+        - compilationTimelineEntries
+    CompilationTimelineEntry:
+      type: object
+      description: One compilation attempt and its available log evidence.
+      properties:
+        failureReason:
+          type: string
+          nullable: true
+          description: Reason attribute from a failure child tag.
+        failed:
+          type: boolean
+          description: >
+            Uses the task_done success attribute when present; otherwise true
+            when a failure tag is present. A failure tag can coexist with
+            success=true, in which case failureReason is set but failed is false.
+        stale:
+          type: boolean
+          description: True when the failure reason is exactly `stale task`.
+        compiler:
+          allOf:
+            - $ref: '#/components/schemas/Compiler'
+          nullable: true
+        compilationKind:
+          allOf:
+            - $ref: '#/components/schemas/CompilationKind'
+          nullable: true
+        level:
+          allOf:
+            - $ref: '#/components/schemas/Level'
+          nullable: true
+        queuedSeconds:
+          type: number
+          format: double
+          nullable: true
+        compileStartSeconds:
+          type: number
+          format: double
+          nullable: true
+        methodEmitSeconds:
+          type: number
+          format: double
+          nullable: true
+        iicount:
+          type: integer
+          format: int64
+          nullable: true
+        nativeSize:
+          type: integer
+          format: int64
+          nullable: true
+      required:
+        - failureReason
+        - failed
+        - stale
+        - compiler
+        - compilationKind
+        - level
+        - queuedSeconds
+        - compileStartSeconds
+        - methodEmitSeconds
+        - iicount
+        - nativeSize
     CompilerCompilationCount:
       type: object
       description: >
-        One recorded compilation attempt of a method: its compiler
-        classification and, when its nmethod record carries one, its
-        compilation kind.
+        One recorded compilation attempt of a method. Its recognized compiler
+        tier and compilation kind may be null independently.
       properties:
         compiler:
           allOf:
             - $ref: '#/components/schemas/Compiler'
           nullable: true
           description: >
-            Null for attempts that neither emitted nor went stale, and for
-            unrecognized compiler names.
+            Null when no recognized c1/c2 compiler tier is available.
         compilationKind:
           allOf:
             - $ref: '#/components/schemas/CompilationKind'
@@ -1533,13 +1760,10 @@ components:
     Compiler:
       type: string
       description: >
-        Compiler classification of a compilation attempt. C1 and C2 are
-        normalized from the compiler attribute of an attempt that emitted an
-        nmethod. STALE_TASK marks an attempt whose task was recorded as
-        stale, i.e. made obsolete before it emitted. Attempts that neither
-        emitted nor went stale, and attempts with an unrecognized compiler
-        attribute, are served as null, not as an enum value.
-      enum: [ C1, C2, STALE_TASK ]
+        Recognized HotSpot compiler tiers. Other values, including unknown
+        compiler names, are represented as null; task staleness is a separate
+        boolean field and is never a compiler enum value.
+      enum: [ C1, C2 ]
     CompilationKind:
       type: string
       description: >
@@ -1580,7 +1804,7 @@ components:
         WORKSPACE_NOT_FOUND: No workspace with that id.
         SESSION_NOT_FOUND: No session with that id in that workspace.
         SESSION_NOT_PENDING: Reserved for compatibility; the upload claim flow was removed, so this code is not currently emitted.
-        INVALID_REQUEST: Blank or over-long workspace name/description, malformed path id, malformed JSON, malformed multipart body or missing boundary, missing `log` part, `log` filename over 255 characters or containing control characters, or an unknown `logFormat` key.
+        INVALID_REQUEST: Blank or over-long workspace name/description or session name, malformed path id, malformed JSON, malformed multipart body or missing boundary, missing required multipart field, `log` filename over 255 characters or containing control characters, or an unknown `logFormat` key.
         PAYLOAD_TOO_LARGE: Multipart file or request exceeds the configured size limit.
         INVALID_LOG: Log parsing failed; the session was marked FAILED when the state update succeeded.
         REPORT_READ_FAILED: No report for the session, or the report could not be read.
@@ -1590,11 +1814,11 @@ components:
   responses:
     BadRequest:
       description: >
-        Invalid request (code INVALID_REQUEST): blank name, name over 128
-        characters, description over 1024 characters, malformed path id,
-        malformed JSON, malformed multipart body or missing boundary, missing
-        `log` part, `log` filename over 255 characters or containing control
-        characters, or an unknown `logFormat` key.
+        Invalid request (code INVALID_REQUEST): blank or over-long workspace
+        name/description or session name, malformed path id, malformed JSON,
+        malformed multipart body or missing boundary, missing/blank required
+        multipart field, `log` filename over 255 characters or containing
+        control characters, or an unknown `logFormat` key.
       content:
         application/json:
           schema:

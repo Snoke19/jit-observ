@@ -31,7 +31,7 @@ export function getCompiledMethods(workspaceId: string,
 
 export async function getMethodPackages(workspaceId: string, sessionId: string, signal?: AbortSignal): Promise<PackageOption[]> {
     const counts: MethodPackageCounts = await apiFetch(
-        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/packages`,
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods-packages`,
         MethodPackageCountsSchema,
         {signal},
     );

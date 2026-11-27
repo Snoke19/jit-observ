@@ -31,7 +31,7 @@ public class MethodDto {
     private boolean stale;
 
     private Long iicount;
-    private Integer nativeSize;
+    private Long nativeSize;
 
     private int totalCompiles;
     private List<CompilerCompilationCount> compilerCounts;

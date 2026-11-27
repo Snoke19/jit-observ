@@ -2,6 +2,8 @@ package com.observe.domain.session;
 
 import com.observe.domain.analysis.SessionAnalysis;
 import com.observe.domain.analysis.SessionAnalysisResult;
+import com.observe.domain.analysis.mapper.MethodInfoMapper;
+import com.observe.domain.analysis.mapper.MethodsGeneralMapper;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
@@ -130,6 +132,20 @@ public class SessionService {
         return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
     }
 
+    public MethodInfoDto getMethodById(String workspaceId, String sessionId, UUID methodId) {
+        Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
+
+        CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
+        if (compiledMethodsInfo == null) throw new ReportFileNotFoundException(sessionId);
+
+        CompiledMethodInfo info = compiledMethodsInfo.getMethods().stream()
+            .filter(data -> methodId.equals(data.getMethodId()))
+            .findFirst()
+            .orElseThrow(() -> new NoSuchElementException("Method not found: " + methodId));
+
+        return MethodInfoMapper.INSTANCE.toDto(info);
+    }
+
     public MethodsGeneralDto findReportMethods(String workspaceId, String sessionId, String packageFilter, String search) {
         Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
 
@@ -154,37 +170,7 @@ public class SessionService {
 
         CompiledMethodsInfo scoped = CompiledMethodsInfo.of(matched);
 
-        return MethodsGeneralDto.builder()
-            .compiledMemberCount(scoped.getCompiledMemberCount())
-            .compilationCount(scoped.getCompilationCount())
-            .emittedCount(scoped.getEmittedCount())
-            .failedCount(scoped.getFailedCount())
-            .compilersCount(scoped.getCompilers())
-            .compilationKindsCount(scoped.getCompilationKinds())
-            .levelsCount(scoped.getLevelsCount())
-            .nativeBytesKnown(scoped.getNativeBytesKnown())
-            .methods(matched.stream().map(method ->
-                    MethodDto.builder()
-                        .methodId(Objects.requireNonNull(method.getMethodId(), "methodId").toString())
-                        .compileId(method.getLastCompileId())
-                        .methodName(method.getMemberName())
-                        .signature(method.getClassSignature())
-                        .returnTypeName(SimpleTypeNames.simple(method.getReturnTypeName()))
-                        .paramTypeNames(SimpleTypeNames.simpleAll(method.getParamTypeNames()))
-                        .lastCompiler(method.getLastCompiler())
-                        .lastCompilationKind(method.getLastCompilationKind())
-                        .stale(method.getLastStale())
-                        .lastLevel(method.getLastLevel())
-                        .iicount(method.getLastiicount())
-                        .nativeSize(method.getLastNativeSize())
-                        .totalCompiles(method.getCompilerCountsSum())
-                        .compilerCounts(method.getCompilerCounts())
-                        .queuedSeconds(method.getLastQueuedSeconds())
-                        .compileStartSeconds(method.getLastCompileStartSeconds())
-                        .methodEmitSeconds(method.getLastCompileEmitSeconds())
-                        .build()
-                ).toList()
-            ).build();
+        return MethodsGeneralMapper.INSTANCE.toDto(scoped);
     }
 
     public AnalysisReport findAnalysisReport(Session session, String sessionId) {

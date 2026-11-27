@@ -9,6 +9,7 @@ function countByCompiler(method: CompiledMethod, compiler: string): number {
 export function seedMethod(overrides: Partial<CompiledMethod> = {}): CompiledMethod {
     const compileId = String(nextCompileId++);
     return {
+        methodId: compileId,
         compileId: compileId,
         methodName: 'run',
         signature: 'com.demo.Test',

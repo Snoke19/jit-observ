@@ -8,6 +8,8 @@ import io.javalin.http.UploadedFile;
 import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.UUID;
+
 import static com.observe.shared.RequestValidation.*;
 
 @RequiredArgsConstructor
@@ -24,7 +26,8 @@ public final class SessionController {
         routes.get("/api/workspaces/{workspaceId}/sessions", this::getAll);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info", this::getParserInfo);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods", this::getMethods);
-        routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods/packages", this::getMethodPackages);
+        routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods/{methodId}", this::getMethodById);
+        routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods-packages", this::getMethodPackages);
         routes.delete("/api/workspaces/{workspaceId}/sessions/{sessionId}", this::deleteById);
     }
 
@@ -61,6 +64,14 @@ public final class SessionController {
         String search = ctx.queryParam("search");
 
         ctx.json(sessionService.findReportMethods(workspaceId, sessionId, packageFilter, search));
+    }
+
+    private void getMethodById(Context ctx) {
+        String workspaceId = validateId(ctx.pathParam("workspaceId"));
+        String sessionId = validateId(ctx.pathParam("sessionId"));
+        String methodId = validateId(ctx.pathParam("methodId"));
+
+        ctx.json(sessionService.getMethodById(workspaceId, sessionId, UUID.fromString(methodId)));
     }
 
     private void getMethodPackages(Context ctx) {

@@ -45,6 +45,7 @@ describe('CompiledMethodsReportSchema', () => {
             levelsCount: {},
             nativeBytesKnown: 0,
             methods: [{
+                methodId: 'method-unknown',
                 compileId: null,
                 signature: null,
                 methodName: 'unknown',

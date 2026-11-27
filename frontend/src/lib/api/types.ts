@@ -118,6 +118,7 @@ export const CompilerCompilationCountSchema = z.object({
 export type CompilerCompilationCount = z.infer<typeof CompilerCompilationCountSchema>;
 
 export const CompiledMethodSchema = z.object({
+    methodId: text,
     compileId: text.nullable(),
     signature: text.nullable(),
     methodName: text,

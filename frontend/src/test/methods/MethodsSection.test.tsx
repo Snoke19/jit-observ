@@ -16,7 +16,7 @@ function jsonResponse(data: unknown, status = 200): Response {
 const EMPTY_PACKAGES: MethodPackageCounts = {};
 
 /**
- * Routes fetch calls by URL, as the server does: `/methods/packages` answers
+ * Routes fetch calls by URL, as the server does: `/methods-packages` answers
  * with the package counts (MethodPackageCounts), everything else with the given methods response.
  * Each call receives a fresh Response (a Response body can be read once).
  */
@@ -26,7 +26,7 @@ function mockSessionEndpoints(
 ): void {
     const packagesResponse = typeof packages === 'function' ? packages : () => jsonResponse(packages);
     fetchMock.mockImplementation((input: RequestInfo | URL) =>
-        Promise.resolve(String(input).includes('/methods/packages') ? packagesResponse() : methods()));
+        Promise.resolve(String(input).includes('/methods-packages') ? packagesResponse() : methods()));
 }
 
 const populatedReport = seedReport([
@@ -103,7 +103,7 @@ describe('MethodsSection', () => {
                 expect.objectContaining({signal: expect.any(AbortSignal)}),
             );
             expect(fetchMock).toHaveBeenCalledWith(
-                'http://localhost:8080/api/workspaces/ws-1/sessions/sess-1/methods/packages',
+                'http://localhost:8080/api/workspaces/ws-1/sessions/sess-1/methods-packages',
                 expect.objectContaining({signal: expect.any(AbortSignal)}),
             );
         });
@@ -166,7 +166,7 @@ describe('MethodsSection', () => {
     it('recovers through Retry, which revalidates the methods route', async () => {
         let methodsRequests = 0;
         fetchMock.mockImplementation((input: RequestInfo | URL) => {
-            if (String(input).includes('/methods/packages')) {
+            if (String(input).includes('/methods-packages')) {
                 return Promise.resolve(jsonResponse({}));
             }
             methodsRequests += 1;
@@ -187,7 +187,7 @@ describe('MethodsSection', () => {
 
     it('reports package-endpoint failures through the methods boundary', async () => {
         fetchMock.mockImplementation((input: RequestInfo | URL) => {
-            if (String(input).includes('/methods/packages')) {
+            if (String(input).includes('/methods-packages')) {
                 return Promise.resolve(jsonResponse({code: 'SESSION_NOT_FOUND', message: 'gone'}, 404));
             }
             return Promise.resolve(jsonResponse(populatedReport));
@@ -210,7 +210,7 @@ describe('MethodsSection', () => {
 
 describe('MethodsSection package filtering', () => {
     /**
-     * Simulates the server contract: `/methods/packages` always reports the
+     * Simulates the server contract: `/methods-packages` always reports the
      * unfiltered session packages; `/methods` filters its rows by the
      * comma-separated `packageFilter` tokens (OR, boundary-aware prefix) and
      * the `search` word (case-insensitive contains over name and class), and
@@ -220,7 +220,7 @@ describe('MethodsSection package filtering', () => {
     function mockPackageServer(): void {
         fetchMock.mockImplementation((input: RequestInfo | URL) => {
             const url = String(input);
-            if (url.includes('/methods/packages')) {
+            if (url.includes('/methods-packages')) {
                 return Promise.resolve(jsonResponse({
                     alpha: 1,
                     'alpha.one': 1,
@@ -258,18 +258,18 @@ describe('MethodsSection package filtering', () => {
     }
 
     function lastMethodsRequest(): string {
-        const urls = requestedUrls().filter(url => url.includes('/methods') && !url.includes('/methods/packages'));
+        const urls = requestedUrls().filter(url => url.includes('/methods') && !url.includes('/methods-packages'));
         const last = urls[urls.length - 1];
         if (!last) throw new Error('no methods request recorded');
         return last;
     }
 
     function packageRequestCount(): number {
-        return fetchMock.mock.calls.filter(([input]) => String(input).includes('/methods/packages')).length;
+        return fetchMock.mock.calls.filter(([input]) => String(input).includes('/methods-packages')).length;
     }
 
     function methodsRequestCount(): number {
-        return requestedUrls().filter(url => url.includes('/methods') && !url.includes('/methods/packages')).length;
+        return requestedUrls().filter(url => url.includes('/methods') && !url.includes('/methods-packages')).length;
     }
 
     function packageInput() {
@@ -345,7 +345,7 @@ describe('MethodsSection package filtering', () => {
         };
         fetchMock.mockImplementation((input: RequestInfo | URL) => {
             const url = String(input);
-            if (url.includes('/methods/packages')) {
+            if (url.includes('/methods-packages')) {
                 return Promise.resolve(jsonResponse({alpha: 1, 'alpha.one': 1, beta: 1, 'beta.two': 1}));
             }
             if (url.includes('packageFilter=')) {
@@ -648,7 +648,7 @@ describe('MethodsSection package filtering', () => {
     it('retries the package options after a package-endpoint failure', async () => {
         let packageRequests = 0;
         fetchMock.mockImplementation((input: RequestInfo | URL) => {
-            if (String(input).includes('/methods/packages')) {
+            if (String(input).includes('/methods-packages')) {
                 packageRequests += 1;
                 return Promise.resolve(packageRequests === 1
                     ? jsonResponse({code: 'STORAGE_ERROR', message: 'store down'}, 500)
@@ -677,7 +677,7 @@ describe('MethodsSection package filtering', () => {
         });
 
         await waitFor(() => expect(requestedUrls().some(url =>
-            url.includes('/workspaces/ws-2/sessions/sess-2/methods/packages'))).toBe(true));
+            url.includes('/workspaces/ws-2/sessions/sess-2/methods-packages'))).toBe(true));
         expect(packageRequestCount()).toBe(2);
     });
 
@@ -711,7 +711,7 @@ describe('MethodsSection package filtering', () => {
 
     it('caps the package suggestions when the session exposes many packages', async () => {
         fetchMock.mockImplementation((input: RequestInfo | URL) => {
-            if (String(input).includes('/methods/packages')) {
+            if (String(input).includes('/methods-packages')) {
                 const counts: Record<string, number> = {};
                 for (let index = 0; index < 60; index += 1) {
                     counts[`pkg.${String(index).padStart(3, '0')}.app`] = index + 1;
@@ -739,7 +739,7 @@ describe('MethodsSection package filtering', () => {
         // total, or the ratio goes impossible ("4 / 3").
         fetchMock.mockImplementation((input: RequestInfo | URL) => {
             const url = String(input);
-            if (url.includes('/methods/packages')) {
+            if (url.includes('/methods-packages')) {
                 return Promise.resolve(jsonResponse({}));
             }
             const queuedOnly = seedMethod({

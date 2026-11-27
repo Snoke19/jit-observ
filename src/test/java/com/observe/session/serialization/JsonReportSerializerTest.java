@@ -15,12 +15,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("JavaReportSerializer round-trip")
 class JsonReportSerializerTest {
+
+    private static final UUID METHOD_ID = UUID.fromString("7f2c5ad8-5cc4-4d86-b53b-92dc75432a10");
 
     private final JsonReportSerializer serializer = new JsonReportSerializer();
 
@@ -282,23 +285,103 @@ class JsonReportSerializerTest {
     class CompiledMethods {
 
         @Test
-        void test_compiler_counts_survive_the_round_trip() throws IOException {
+        void test_method_id_is_non_null_and_has_no_setter() {
+            assertThatThrownBy(() -> CompiledMethodInfo.builder().methodId(null).build())
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("methodId");
+            assertThat(java.util.Arrays.stream(CompiledMethodInfo.class.getMethods())
+                .noneMatch(method -> "setMethodId".equals(method.getName()))).isTrue();
+        }
+
+        @Test
+        void test_missing_method_ids_are_generated_and_unique() throws IOException {
+            String json = """
+                {
+                  "compiledMethodsInfo": {
+                    "methods": [
+                      { "methodId": null },
+                      { "classSignature": "com.observe.probe.Events" }
+                    ]
+                  }
+                }
+                """;
+
+            AnalysisReport restored = serializer.read(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))
+            );
+
+            assertThat(restored.getCompiledMethodsInfo().getMethods())
+                .extracting(CompiledMethodInfo::getMethodId)
+                .first()
+                .isNull();
+        }
+
+        @Test
+        void test_compilation_tags_and_derived_data_survive_the_round_trip() throws IOException {
             CompiledMethodsInfo compiledMethodsInfo = new CompiledMethodsInfo();
             CompiledMethodInfo method = CompiledMethodInfo.builder()
+                .methodId(METHOD_ID)
                 .classSignature("com.observe.probe.Events")
                 .memberName("compiled")
                 .returnTypeName("int")
                 .paramTypeNames(new String[]{"int"})
-                .emittedCount(1)
                 .build();
-            method.addCompilation(CompilationEntry.builder()
+
+            CompilationEntry emittedEntry = CompilationEntry.builder()
                 .compileId("1")
                 .compiler(Compiler.C2)
                 .compilationKind(CompilationKind.UNKNOWN)
-                .emitted(true)
                 .level(Level.LEVEL_4)
-                .nativeSize(256)
-                .iicount(10000L)
+                .tags(CompilationEntry.CompilationTags.builder()
+                    .taskQueued(CompilationEntry.TagData.builder()
+                        .tagName("task_queued")
+                        .stampSeconds(1.0)
+                        .attributes(java.util.Map.of("iicount", "10000"))
+                        .reconstructedXml("<task_queued compile_id=\"1\" iicount=\"10000\"/>")
+                        .build())
+                    .task(CompilationEntry.TagData.builder()
+                        .tagName("task")
+                        .stampSeconds(2.0)
+                        .reconstructedXml("<task compile_id=\"1\"/>")
+                        .build())
+                    .nmethod(CompilationEntry.TagData.builder()
+                        .tagName("nmethod")
+                        .stampSeconds(3.0)
+                        .reconstructedXml("<nmethod compile_id=\"1\"/>")
+                        .build())
+                    .taskDone(CompilationEntry.TagData.builder()
+                        .tagName("task_done")
+                        .stampSeconds(4.0)
+                        .attributes(java.util.Map.of("success", "true", "nmsize", "256"))
+                        .reconstructedXml("<task_done success=\"true\" nmsize=\"256\"/>")
+                        .build())
+                    .build())
+                .build();
+            method.addCompilation(emittedEntry);
+
+            CompilationEntry.TagData failureTag = CompilationEntry.TagData.builder()
+                .tagName("failure")
+                .attributes(java.util.Map.of("reason", "stale task"))
+                .reconstructedXml("<failure reason=\"stale task\"/>")
+                .build();
+            method.addCompilation(CompilationEntry.builder()
+                .compileId("2")
+                .compiler(Compiler.C1)
+                .compilationKind(CompilationKind.OSR)
+                .tags(CompilationEntry.CompilationTags.builder()
+                    .task(CompilationEntry.TagData.builder()
+                        .tagName("task")
+                        .stampSeconds(5.0)
+                        .children(List.of(failureTag))
+                        .reconstructedXml("<task compile_id=\"2\"><failure reason=\"stale task\"/></task>")
+                        .build())
+                    .taskDone(CompilationEntry.TagData.builder()
+                        .tagName("task_done")
+                        .stampSeconds(6.0)
+                        .attributes(java.util.Map.of("success", "false"))
+                        .reconstructedXml("<task_done success=\"false\"/>")
+                        .build())
+                    .build())
                 .build());
             compiledMethodsInfo.getMethods().add(method);
 
@@ -307,10 +390,44 @@ class JsonReportSerializerTest {
             AnalysisReport restored = roundTrip(original);
 
             assertThat(restored.getCompiledMethodsInfo().getMethods()).hasSize(1);
-            assertThat(restored.getCompiledMethodsInfo().getMethods().get(0).getCompilerCounts()).hasSize(1);
-            MethodDto.CompilerCompilationCount compilerCount = restored.getCompiledMethodsInfo().getMethods().get(0).getCompilerCounts().get(0);
+            CompiledMethodInfo restoredMethod = restored.getCompiledMethodsInfo().getMethods().get(0);
+            assertThat(restoredMethod.getMethodId()).isEqualTo(METHOD_ID);
+            assertThat(restoredMethod.getCompilerCounts()).hasSize(2);
+            MethodDto.CompilerCompilationCount compilerCount = restoredMethod.getCompilerCounts().get(0);
             assertThat(compilerCount.compiler()).isEqualTo(Compiler.C2);
             assertThat(compilerCount.compilationKind()).isEqualTo(CompilationKind.UNKNOWN);
+
+            CompilationEntry restoredEmittedEntry = restoredMethod.getCompilations().get(0);
+            assertThat(restoredMethod.getEmittedCount()).isEqualTo(1);
+            assertThat(restoredMethod.isEmitted()).isTrue();
+            assertThat(restoredEmittedEntry.isEmitted()).isTrue();
+            assertThat(restoredEmittedEntry.getIicount()).isEqualTo(10000L);
+            assertThat(restoredEmittedEntry.getNativeSize()).isEqualTo(256L);
+            assertThat(restoredEmittedEntry.getSuccess()).isTrue();
+            assertThat(restoredEmittedEntry.getTags().getTaskQueued().getAttributes().get("iicount"))
+                .isEqualTo("10000");
+            assertThat(restoredEmittedEntry.getTags().getTaskQueued().getReconstructedXml())
+                .isEqualTo("<task_queued compile_id=\"1\" iicount=\"10000\"/>");
+            assertThat(restoredEmittedEntry.getTags().getTask().getReconstructedXml())
+                .isEqualTo("<task compile_id=\"1\"/>");
+            assertThat(restoredEmittedEntry.getTags().getNmethod().getReconstructedXml())
+                .isEqualTo("<nmethod compile_id=\"1\"/>");
+            assertThat(restoredEmittedEntry.getTags().getTaskDone().getAttributes().get("nmsize"))
+                .isEqualTo("256");
+            assertThat(restoredEmittedEntry.getTags().getTaskDone().getReconstructedXml())
+                .isEqualTo("<task_done success=\"true\" nmsize=\"256\"/>");
+
+            CompilationEntry restoredFailedEntry = restoredMethod.getCompilations().get(1);
+            assertThat(restoredFailedEntry.isFailed()).isTrue();
+            assertThat(restoredFailedEntry.isStale()).isTrue();
+            assertThat(restoredMethod.getLastFailureReason()).isEqualTo("stale task");
+            assertThat(restoredFailedEntry.getTags().getTask().getChildren()).hasSize(1);
+            assertThat(restoredFailedEntry.getTags().getTask().getChildren().get(0).getReconstructedXml())
+                .isEqualTo("<failure reason=\"stale task\"/>");
+            assertThat(restoredFailedEntry.getTags().getTaskDone().getAttributes().get("success"))
+                .isEqualTo("false");
+            assertThat(restoredFailedEntry.getTags().getTaskDone().getReconstructedXml())
+                .isEqualTo("<task_done success=\"false\"/>");
         }
     }
 

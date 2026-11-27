@@ -706,9 +706,11 @@ class ApiIntegrationTest {
             .compileId(compileId)
             .compiler(Compiler.C2)
             .level(Level.LEVEL_4)
-            .emitted(true)
-            .finished(true)
-            .success(true)
+            .tags(CompilationEntry.CompilationTags.builder()
+                .nmethod(CompilationEntry.TagData.builder()
+                    .tagName("nmethod")
+                    .build())
+                .build())
             .build();
 
         method.addCompilation(entry);
@@ -734,7 +736,7 @@ class ApiIntegrationTest {
 
         String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
         assertError(get(methodsPath), 404, "REPORT_READ_FAILED");
-        assertError(get(methodsPath + "/packages"), 404, "REPORT_READ_FAILED");
+        assertError(get(methodsPath.replace("/methods", "/methods-packages")), 404, "REPORT_READ_FAILED");
     }
 
     @Test
@@ -804,7 +806,7 @@ class ApiIntegrationTest {
         assertThat(both.get("methods")).hasSize(1);
         assertThat(both.get("methods").get(0).get("methodName").asText()).isEqualTo("work");
 
-        HttpResponse<String> packages = get(methodsPath + "/packages");
+        HttpResponse<String> packages = get(methodsPath.replace("/methods", "/methods-packages"));
         assertThat(packages.statusCode()).isEqualTo(200);
 
         assertThat(jsonBody(packages)).isEqualTo(json.readTree(

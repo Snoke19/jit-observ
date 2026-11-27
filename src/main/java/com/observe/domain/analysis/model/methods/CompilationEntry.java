@@ -5,55 +5,41 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class CompilationEntry {
 
-    private String compileId;
+    private static final String FAILURE_TAG = "failure";
+    private static final String REASON_ATTRIBUTE = "reason";
+    private static final String STALE_TASK_REASON = "stale task";
 
-    /**
-     * Compiler tier reported on the {@code <task>}, or {@code null} if absent/unknown.
-     * Staleness is tracked separately in {@link #stale}.
-     */
+    private String compileId;
     private Compiler compiler;
     private CompilationKind compilationKind;
-
     private Level level;
 
-    private Integer nativeSize;
-    private Long iicount;
+    @Builder.Default
+    private CompilationTags tags = new CompilationTags();
 
-    private Double queuedSeconds;
-    private Double startSeconds;
-    private Double emitSeconds;
+    private static Double stampOf(TagData tag) {
+        return tag == null ? null : tag.getStampSeconds();
+    }
 
-    private boolean emitted;
-    private boolean hasTaskTag;
-    private boolean hasNMethodTag;
-    private boolean finished;
-
-    /**
-     * A {@code <failure/>} child element was present inside the {@code <task>} block.
-     * <p>Raw structural fact, not a verdict. HotSpot normally emits it only when the
-     * compilation failed, but it is preserved as-is so that anomalies can be detected
-     * later via {@link #hasAnomalousFailureSignal()}.
-     */
-    private boolean hasFailureTag;
-
-    /**
-     * JITWatch's {@code CompilationUtil.isStaleTask} matched {@code reason="stale"}.
-     */
-    private boolean stale;
-
-    /**
-     * Raw {@code task_done success} attribute value; {@code null} means it was not
-     * reported in the log. This is the authoritative source of the final verdict.
-     */
-    private Boolean success;
-
-    private Double lastEventAtMs;
+    private static Double later(Double current, Double candidate) {
+        if (candidate == null) {
+            return current;
+        }
+        if (current == null || candidate > current) {
+            return candidate;
+        }
+        return current;
+    }
 
     public boolean isOsr() {
         return compilationKind == CompilationKind.OSR;
@@ -63,39 +49,165 @@ public class CompilationEntry {
         return compilationKind == CompilationKind.C2N;
     }
 
-    /**
-     * Final verdict for this compilation attempt.
-     * <p>{@code task_done success} is authoritative when present; {@code <failure/>}
-     * is used only as a fallback when {@code task_done} is missing.
-     */
-    public boolean isFailed() {
-        if (success != null) {
-            return !success;
+    public boolean isEmitted() {
+        return tags != null && tags.getNmethod() != null;
+    }
+
+    public boolean isFinished() {
+        return tags != null && tags.getTaskDone() != null;
+    }
+
+    public Boolean getSuccess() {
+        TagData taskDone = tags == null ? null : tags.getTaskDone();
+        return taskDone == null ? null : taskDone.getBooleanAttribute("success");
+    }
+
+    public Long getNativeSize() {
+        TagData taskDone = tags == null ? null : tags.getTaskDone();
+        return taskDone == null ? null : taskDone.getLongAttribute("nmsize");
+    }
+
+    public Long getIicount() {
+        TagData taskQueued = tags == null ? null : tags.getTaskQueued();
+        return taskQueued == null ? null : taskQueued.getLongAttribute("iicount");
+    }
+
+    public String getFailureReason() {
+        TagData failure = getFailureTag();
+        if (failure == null || failure.getAttributes() == null) {
+            return null;
         }
-        return hasFailureTag;
+
+        String reason = failure.getAttributes().get(REASON_ATTRIBUTE);
+        return reason == null || reason.isBlank() ? null : reason.trim();
     }
 
-    /**
-     * Any failure signal at all, regardless of the final verdict.
-     * Useful for diagnostics and log auditing.
-     */
+    public boolean isStale() {
+        return STALE_TASK_REASON.equals(getFailureReason());
+    }
+
+    public Double getLastEventAtSeconds() {
+        if (tags == null) {
+            return null;
+        }
+
+        Double latest = null;
+        latest = later(latest, stampOf(tags.getTaskQueued()));
+        latest = later(latest, stampOf(tags.getTask()));
+        latest = later(latest, stampOf(tags.getNmethod()));
+        latest = later(latest, stampOf(tags.getTaskDone()));
+        return latest;
+    }
+
+    public boolean isFailed() {
+        Boolean success = getSuccess();
+        return success != null ? !success : hasFailureTag();
+    }
+
     public boolean hasFailureIndication() {
-        return hasFailureTag || Boolean.FALSE.equals(success);
+        return hasFailureTag() || Boolean.FALSE.equals(getSuccess());
     }
 
-    /**
-     * {@code false} when neither {@code task_done} nor {@code <failure/>} was observed,
-     * i.e. the outcome cannot be determined from the log.
-     */
     public boolean hasKnownOutcome() {
-        return success != null || hasFailureTag;
+        return getSuccess() != null || hasFailureTag();
     }
 
-    /**
-     * Log anomaly: {@code <failure/>} present but {@code task_done} reports success.
-     * Should not occur in a well-formed HotSpot log; surfaced for data-quality checks.
-     */
     public boolean hasAnomalousFailureSignal() {
-        return hasFailureTag && Boolean.TRUE.equals(success);
+        return hasFailureTag() && Boolean.TRUE.equals(getSuccess());
+    }
+
+    public boolean hasFailureTag() {
+        return getFailureTag() != null;
+    }
+
+    private TagData getFailureTag() {
+        TagData task = tags == null ? null : tags.getTask();
+        if (task == null || task.getChildren() == null) {
+            return null;
+        }
+
+        return task.getChildren().stream()
+            .filter(child -> child != null && FAILURE_TAG.equals(child.getTagName()))
+            .findFirst()
+            .orElse(null);
+    }
+
+    public Double getQueuedSeconds() {
+        return stampOf(tags == null ? null : tags.getTaskQueued());
+    }
+
+    public Double getStartSeconds() {
+        return stampOf(tags == null ? null : tags.getTask());
+    }
+
+    public Double getEmitSeconds() {
+        return stampOf(tags == null ? null : tags.getNmethod());
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CompilationTags {
+        private TagData taskQueued;
+        private TagData task;
+        private TagData nmethod;
+        private TagData taskDone;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TagData {
+
+        private String tagName;
+        private Double stampSeconds;
+        private Map<String, String> attributes;
+
+        @Builder.Default
+        private List<TagData> children = new ArrayList<>();
+
+        /**
+         * Reconstructed XML from the parsed JITWatch tag, not original log text.
+         */
+        private String reconstructedXml;
+
+        public Long getLongAttribute(String name) {
+            if (attributes == null) {
+                return null;
+            }
+
+            String value = attributes.get(name);
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+
+            try {
+                return Long.valueOf(value.trim());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+
+        public Boolean getBooleanAttribute(String name) {
+            if (attributes == null) {
+                return null;
+            }
+
+            String value = attributes.get(name);
+            if (value == null) {
+                return null;
+            }
+
+            if ("1".equals(value) || "true".equalsIgnoreCase(value)) {
+                return Boolean.TRUE;
+            }
+            if ("0".equals(value) || "false".equalsIgnoreCase(value)) {
+                return Boolean.FALSE;
+            }
+
+            return null;
+        }
     }
 }

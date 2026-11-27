@@ -57,7 +57,7 @@ public class CompiledMethodsInfo {
         return allEntries().stream()
             .map(CompilationEntry::getNativeSize)
             .filter(Objects::nonNull)
-            .mapToLong(Integer::longValue)
+            .mapToLong(Long::longValue)
             .sum();
     }
 

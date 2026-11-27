@@ -132,7 +132,7 @@ class MethodFilterTest {
                 .isInstanceOf(SessionNotFoundException.class);
 
             // The lookup is (sessionId, workspaceId); swapping the two made
-            // /methods/packages 404 with SESSION_NOT_FOUND for valid sessions.
+            // /methods-packages 404 with SESSION_NOT_FOUND for valid sessions.
             verify(sessionService).find("sess-1", "ws-1");
         }
 

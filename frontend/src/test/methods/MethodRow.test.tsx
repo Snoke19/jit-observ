@@ -5,6 +5,7 @@ import type {CompiledMethod} from '@/lib/api/types.ts';
 
 function method(overrides: Partial<CompiledMethod> = {}): CompiledMethod {
     return {
+        methodId: 'method-7',
         compileId: '7',
         methodName: 'runLoop',
         signature: 'com.observe.demo.Worker',

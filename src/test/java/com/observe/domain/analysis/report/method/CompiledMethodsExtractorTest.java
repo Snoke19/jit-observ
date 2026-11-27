@@ -76,6 +76,7 @@ class CompiledMethodsExtractorTest {
 
         assertThat(report.getMethods()).hasSize(1);
         CompiledMethodInfo method = report.getMethods().get(0);
+        assertThat(method.getMethodId()).isNotNull();
         assertThat(method.getMemberName()).isEqualTo("loop");
         assertThat(method.getCompilations()).hasSize(1);
 
@@ -358,7 +359,7 @@ class CompiledMethodsExtractorTest {
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
         assertThat(entry.isFailed()).isTrue();
-        assertThat(entry.isHasFailureTag()).isTrue();
+        assertThat(entry.hasFailureTag()).isTrue();
         assertThat(entry.hasFailureIndication()).isTrue();
         assertThat(entry.hasKnownOutcome()).isTrue();
         assertThat(entry.hasAnomalousFailureSignal()).isFalse();
@@ -389,7 +390,7 @@ class CompiledMethodsExtractorTest {
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
         assertThat(entry.isStale()).isTrue();
-        assertThat(entry.isHasFailureTag()).isTrue();
+        assertThat(entry.hasFailureTag()).isTrue();
         assertThat(entry.isFailed()).isTrue();
         assertThat(entry.hasFailureIndication()).isTrue();
         assertThat(entry.hasKnownOutcome()).isTrue();
@@ -421,7 +422,7 @@ class CompiledMethodsExtractorTest {
         assertThat(entry.isFailed()).isTrue();
         assertThat(entry.hasKnownOutcome()).isTrue();
         assertThat(entry.getSuccess()).isNull();
-        assertThat(entry.isHasFailureTag()).isTrue();
+        assertThat(entry.hasFailureTag()).isTrue();
 
         // The <task compiler='c2'> attribute is preserved only if the mapper reads
         // compiler from <task> (fallback). If JitWatch's getCompiledAttribute only
@@ -472,7 +473,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getEmittedCount()).isZero();
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
-        assertThat(entry.isHasFailureTag()).isTrue();
+        assertThat(entry.hasFailureTag()).isTrue();
         assertThat(entry.getSuccess()).isTrue();
         // task_done is authoritative; <failure/> is only a fallback.
         assertThat(entry.isFailed()).isFalse();
@@ -721,6 +722,9 @@ class CompiledMethodsExtractorTest {
             .containsExactly("alpha", "loop", "loop");
 
         List<CompiledMethodInfo> methods = report.getMethods();
+        assertThat(methods).extracting(CompiledMethodInfo::getMethodId)
+            .doesNotContainNull()
+            .doesNotHaveDuplicates();
         assertThat(methods.get(0).getClassSignature()).isEqualTo(methods.get(1).getClassSignature());
         assertThat(methods.get(2).getClassSignature()).isNotEqualTo(methods.get(0).getClassSignature());
     }
