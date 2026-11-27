@@ -1,5 +1,13 @@
-import {useLoaderData, useLocation, useNavigation, useParams, useRevalidator, useSearchParams} from 'react-router';
-import {methodsLoader} from './methodsLoader.ts';
+import {
+    Outlet,
+    useLocation,
+    useNavigation,
+    useParams,
+    useRevalidator,
+    useRouteLoaderData,
+    useSearchParams
+} from 'react-router';
+import {METHODS_ROUTE_ID, type MethodsLoaderData} from './methodsLoader.ts';
 import {useMethodsSort} from './hooks/useMethodsSort.ts';
 import {useMethodsFilterParams} from './hooks/useMethodsFilterParams.ts';
 import {usePackageOptions} from './hooks/usePackageOptions.ts';
@@ -10,8 +18,8 @@ import ReportUnavailableNotice from '@/features/workbench/ReportUnavailableNotic
 import {TableCard} from '@/components/common/table/TableCard.tsx';
 
 export default function MethodsSection() {
-    const data = useLoaderData<typeof methodsLoader>();
-    const {workspaceId, sessionId} = useParams();
+    const data = useRouteLoaderData(METHODS_ROUTE_ID) as MethodsLoaderData;
+    const {workspaceId, sessionId, methodId} = useParams();
     if (!workspaceId || !sessionId) throw new Error('MethodsSection rendered outside its route: workspaceId and sessionId are required');
     const revalidate = useRevalidator();
     const [, setSearchParams] = useSearchParams();
@@ -32,15 +40,6 @@ export default function MethodsSection() {
 
     const packagesState = usePackageOptions(workspaceId, sessionId, data.kind === 'report');
 
-    if (data.kind === 'unavailable') {
-        return (
-            <ReportUnavailableNotice
-                message="The compiled-methods analysis needs a completed session report."
-                onRetry={() => revalidate.revalidate()}
-            />
-        );
-    }
-
     if (packagesState.kind === 'error') {
         throw packagesState.error;
     }
@@ -49,34 +48,51 @@ export default function MethodsSection() {
     const hasActiveFilters = packageTokens.length > 0 || query.trim() !== '';
 
     return (
-        <div className="flex flex-col gap-4">
-            <MethodsStats report={data.report}/>
-            <TableCard className="w-full">
-                <div className="min-w-0">
-                    <div className="flex items-center bg-muted/50 px-3 py-3">
-                        <MethodsFilterInput
-                            appliedQuery={query}
-                            onApplyQuery={setQuery}
-                            packages={packages}
-                            packagesLoading={packagesState.kind === 'loading' || packagesState.kind === 'disabled'}
-                            selected={packageTokens}
-                            onSelect={addPackageToken}
-                            onRemove={removePackageToken}
-                            onClear={clearFilters}
-                            countVisible={data.report.methods.length}
-                        />
+        <>
+            <div hidden={Boolean(methodId)}>
+                {data.kind === 'unavailable' ? (
+                    <ReportUnavailableNotice
+                        message="The compiled-methods analysis needs a completed session report."
+                        onRetry={() => revalidate.revalidate()}
+                    />
+                ) : (
+                    <div className="flex flex-col gap-4">
+                        <MethodsStats report={data.report}/>
+                        <TableCard className="w-full">
+                            <div className="min-w-0">
+                                <div className="flex items-center bg-muted/50 px-3 py-3">
+                                    <MethodsFilterInput
+                                        appliedQuery={query}
+                                        onApplyQuery={setQuery}
+                                        packages={packages}
+                                        packagesLoading={packagesState.kind === 'loading' || packagesState.kind === 'disabled'}
+                                        selected={packageTokens}
+                                        onSelect={addPackageToken}
+                                        onRemove={removePackageToken}
+                                        onClear={clearFilters}
+                                        countVisible={data.report.methods.length}
+                                    />
+                                </div>
+                                {data.report.methods.length === 0 ? (
+                                    <div role="status" className="p-6 text-center text-sm text-muted-foreground">
+                                        {data.report.compilationCount === 0 && !hasActiveFilters
+                                            ? 'No compilation attempts were recorded for this session.'
+                                            : 'No methods match the current search and filters.'}
+                                    </div>
+                                ) : (
+                                    <MethodsTable
+                                        methods={sortedMethods}
+                                        sort={sort}
+                                        onSortToggle={toggleSort}
+                                        methodDestination={method => `${location.pathname}/${method.methodId}${location.search}`}
+                                    />
+                                )}
+                            </div>
+                        </TableCard>
                     </div>
-                    {data.report.methods.length === 0 ? (
-                        <div role="status" className="p-6 text-center text-sm text-muted-foreground">
-                            {data.report.compilationCount === 0 && !hasActiveFilters
-                                ? 'No compilation attempts were recorded for this session.'
-                                : 'No methods match the current search and filters.'}
-                        </div>
-                    ) : (
-                        <MethodsTable methods={sortedMethods} sort={sort} onSortToggle={toggleSort}/>
-                    )}
-                </div>
-            </TableCard>
-        </div>
+                )}
+            </div>
+            <Outlet/>
+        </>
     );
 }

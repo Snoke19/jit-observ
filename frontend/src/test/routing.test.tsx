@@ -66,7 +66,7 @@ function seedCreatedSession(overrides: Partial<Session> = {}): Session {
 }
 
 function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    const url = String(input);
+    const url = new URL(String(input), 'http://localhost').pathname;
     if (url.endsWith('/api/workspaces') && init?.method === 'POST') {
         return Promise.resolve(jsonResponse({
             id: 'ws-1',
@@ -87,6 +87,20 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     }
     if (url.endsWith('/api/workspaces/ws-2/sessions')) {
         return Promise.resolve(jsonResponse({workspaceName: 'beta', sessions: [betaSession]}));
+    }
+    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods/method-1')) {
+        return Promise.resolve(jsonResponse({
+            uuid: 'method-1',
+            methodName: 'run',
+            signature: 'example.Foo',
+            returnTypeName: 'void',
+            paramTypeNames: ['int'],
+            compilationTimelineEntries: [{
+                compileId: '1', failureReason: null, failed: false, stale: false, compiler: 'C2',
+                compilationKind: null, level: 'LEVEL_4', queuedSeconds: 1,
+                compileStartSeconds: 1.5, methodEmitSeconds: 2, iicount: null, nativeSize: 1024,
+            }],
+        }));
     }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods-packages')) {
         return Promise.resolve(jsonResponse({}));
@@ -766,6 +780,80 @@ describe('routes', () => {
         const current = within(crumbs[crumbs.length - 1]).getByText('Compiled Methods');
         expect(current.getAttribute('aria-current')).toBe('page');
         expect(current.closest('a')).toBeNull();
+    });
+
+    it('adds the opened method name as the final breadcrumb', async () => {
+        const router = renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
+        fireEvent.click((await screen.findByText('run')).closest('td')!);
+
+        expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
+        expect(router.state.location.pathname).toBe('/workspaces/ws-1/sessions/sess-1/methods/method-1');
+        const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
+        await within(navigation).findByText('run');
+        const crumbs = within(navigation).getAllByRole('listitem');
+        expect(crumbs.map(item => item.textContent)).toEqual([
+            'WORKSPACES',
+            'alpha',
+            'session-one',
+            'Compiled Methods',
+            'run',
+        ]);
+        expect(navigation.textContent).toContain('Compiled Methods/run');
+
+        fireEvent.click(within(crumbs[3]).getByRole('link', {name: 'Compiled Methods'}));
+
+        await screen.findByText('Compiled methods');
+        await waitFor(() => expect(within(navigation).queryByText('run')).toBeNull());
+
+        fireEvent.click((await screen.findByText('run')).closest('td')!);
+        expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
+        fireEvent.click(within(screen.getByRole('complementary', {name: 'Session analysis'}))
+            .getByRole('link', {name: 'Compiled Methods'}));
+
+        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        await waitFor(() => expect(within(navigation).queryByText('run')).toBeNull());
+    });
+
+    it('returns browser Back to the filtered methods URL', async () => {
+        const methodsUrl = '/workspaces/ws-1/sessions/sess-1/methods?search=run';
+        const router = renderRoute(methodsUrl);
+        fireEvent.click((await screen.findByText('run')).closest('td')!);
+
+        expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
+        expect(router.state.location.pathname + router.state.location.search)
+            .toBe('/workspaces/ws-1/sessions/sess-1/methods/method-1?search=run');
+
+        fireEvent.click(screen.getByRole('button', {name: 'history back'}));
+
+        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(router.state.location.pathname + router.state.location.search).toBe(methodsUrl);
+        expect(screen.getByRole('combobox', {name: 'Search and filter by package'})).not.toBeNull();
+    });
+
+    it('preserves filters when the methods breadcrumb returns from method details', async () => {
+        const methodsUrl = '/workspaces/ws-1/sessions/sess-1/methods?packageFilter=example';
+        const router = renderRoute(methodsUrl);
+        fireEvent.click((await screen.findByText('run')).closest('td')!);
+        expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
+
+        const crumb = within(screen.getByRole('navigation', {name: 'breadcrumb'}))
+            .getByRole('link', {name: 'Compiled Methods'});
+        expect(crumb.getAttribute('href')).toBe(methodsUrl);
+        fireEvent.click(crumb);
+
+        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(screen.getByRole('combobox', {name: 'Search and filter by package'})).not.toBeNull();
+        expect(router.state.location.pathname + router.state.location.search).toBe(methodsUrl);
+    });
+
+    it('loads method details from a direct URL', async () => {
+        const methodUrl = '/workspaces/ws-1/sessions/sess-1/methods/method-1';
+        renderRoute(methodUrl);
+
+        expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
+        expect(currentPath()).toBe(methodUrl);
+        // The detail header names the loaded method (signature + params).
+        expect(await screen.findByText('example.Foo.run(int)')).not.toBeNull();
     });
 
     it('drops the session crumb when the report is unavailable', async () => {

@@ -32,7 +32,12 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   id `session`, data via `sessionLoader` in
   `features/workbench/overview/sessionLoader.ts`, errors via `SessionWorkbenchErrorBoundary`
   retrying with `useRevalidator`) with the `methods` child route loading its
-  report through `methodsLoader` and errors via `MethodsErrorBoundary`; bare
+  report through `methodsLoader` and errors via `MethodsErrorBoundary`;
+  `methods` is itself a layout route: its component stays mounted (hidden via
+  `hidden={Boolean(methodId)}`) while its `:methodId` child shows the method
+  detail (`features/workbench/methods/details/` — `methodLoader`,
+  `MethodDetailsSection`, `MethodDetailsErrorBoundary`), so table page/sort
+  state survive the detail round trip; bare
   `/workspaces/:workspaceId` and `*`
   render the not-found page. The root route also carries the root
   `ErrorBoundary` (`RootErrorBoundary`) and `HydrateFallback` (`RootFallback`)
@@ -66,7 +71,8 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
     `RootLayout`) reads them with `useMatches()`. A function `label` gets the
     matched route's loader data (and returns null to drop the crumb); `to` is
     a route pattern resolved with `generatePath` and becomes a link only for
-    ancestors. `/workspaces` (`WORKSPACES`), the workspace (name + id), the
+    ancestors; `preserveSearch` optionally carries the current query string.
+    `/workspaces` (`WORKSPACES`), the workspace (name + id), the
     session (its name), and `methods` (`Compiled Methods`) carry metadata;
     index routes, `*` and error-only routes do not.
   - Sessions: the layout route's `sessionsLoader`
@@ -96,19 +102,30 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
     session-list request, paid on deep links (the whole payload, because the
     API has no single-workspace GET); in-app navigation into a session reuses
     the layout's loader data.
-  - Compiled methods: the `methods` child route runs `methodsLoader`
+  - Compiled methods: the `methods` layout route runs `methodsLoader`
     (`features/workbench/methods/methodsLoader.ts`) when entered; the report
     is not fetched when opening the workbench overview. `REPORT_READ_FAILED`
     becomes the in-section unavailable panel (retry revalidates); other
     failures throw into `MethodsErrorBoundary` (retry revalidates, back goes
-    to the overview). Filtering/sorting stay
-    client-side in `useMethodsQuery`.
+    to the overview). Filtering is **server-side**: `/methods` answers
+    `?packageFilter=` (comma tokens, boundary-prefix OR) and `?search=`; the
+    token/word state lives in the URL via `useMethodsFilterParams`
+    (`features/workbench/methods/hooks/`), so changing filters navigates and
+    the loader refetches — never reintroduce a client-side package filter.
+    Sorting only is client-side in `useMethodsSort`; pagination (`usePaginatedList`, 100/page) is table-local. The
+    detail child's
+    `methodLoader` fetches `/methods/{methodId}` with `request.signal`; the
+    detail page (`details/MethodDetails.tsx`) is header signature +
+    compilation timeline + attempts table, and breadcrumbs are the only way
+    back — the `Compiled Methods` crumb links to the section path with
+    `preserveSearch`.
   - `request.signal` is passed into every loader API call, so React Router
     aborts interrupted navigations.
 - Folder structure: `src/app/` (root, routes, layout, pages), `src/features/{workspaces,sessions,workbench}/`
   (feature code; hooks in each feature's `hooks/`), `src/components/ui/` (**stock shadcn primitives only** —
   safe for `shadcn add` to overwrite), `src/components/common/` (hand-written composites), `src/lib/` (API,
-  formatting), `src/hooks/` (only the generic `useDialogSubmit`). The single toast manager is the `toast`
+  formatting), `src/hooks/` (generic hooks: `useDialogSubmit`, `useDisclosure`, `useItemDialog`,
+  `useTableRowNavigation`, `usePaginatedList`, `useFilter`). The single toast manager is the `toast`
   exported from `components/ui/toast.tsx` — import that one; there is no separate manager module.
 - `components/common/dialog/` is the shared dialog kit (`FormDialog` and `DeleteDialog`); file-upload
   inputs are in `components/common/file/`. `FormDialog` composes stock shadcn `DialogContent`/
@@ -116,9 +133,10 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   in `components/common/fields/` (`TextField`, `TextAreaField`) wrap stock `Field`/`FieldLabel` from
   `ui/field.tsx` and `InputGroup` from `ui/input-group.tsx` (not from `fields/`). Pair dialogs with
   `useDialogSubmit` (in-flight guard, error state, and explicit `keep-open` outcomes for domain-level
-  failures). Build new dialogs from these, not from `ui/dialog.tsx` directly. List screens share the
-  `list-status.ts` state machine + `ListStatus`, and each data list is one borderless `TableCard` block (toolbar +
-  status + table) with shared `table-styles.ts` classes in `components/common/`; hooks return
+  failures). Build new dialogs from these, not from `ui/dialog.tsx` directly. Each data list is one borderless
+  `TableCard` block (toolbar + status + table) with shared `table-styles.ts` classes in `components/common/`;
+  loader/collection states are local conditionals in the tables and route components (there is no
+  `ListStatus` state machine — it was deleted), and hooks return
   state, never JSX. `StatusPanel` is the reusable error/empty-result panel.
 
 ## Conventions and gotchas
@@ -154,13 +172,23 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
 - Icons are explicit Lucide React components. Inside `Button`, pass them as children with
   `data-icon="inline-start"`/`"inline-end"`; icon-only buttons need an `aria-label` (a `title` may mirror it
   for the tooltip). Decorative icons should be `aria-hidden`.
+- Table row navigation goes through `useTableRowNavigation(destination)`
+  (`src/hooks/`) — whole-row click, with guards that ignore clicks starting
+  inside `a`/`button` and ignore text selection. `WorkspaceTableRow`/
+  `SessionTableRow` keep a semantic link on the name as the row's keyboard
+  Tab stop. The methods table is the deliberate exception: its name cell is
+  plain text (no button, no aria-label — `MethodNameCell`) and the row click
+  is the only affordance; don't re-add a name button there.
 - Error copy convention: `Failed to <action>: <message> (HTTP <status>)`, produced by `formatApiRequestError`
   (`@/lib/api/errors`). Timestamp display goes through `formatLocalTimestamp` (`@/lib/format.ts`).
 
 ## Tests
 
 - Vitest + jsdom + Testing Library. Timezone is pinned to `America/New_York` in `vite.config.ts`; timestamp tests depend
-  on it.
+  on it. The global async-wait budget (`asyncUtilTimeout`) lives in `src/test/setup.ts` — raise it there
+  when loader-driven tests start timing out under full-suite load, not per test. A failing set that
+  repeats across full runs is a real regression (diagnose it); a varying 1–3-test set that passes
+  isolated is the known parallel-worker flake (rerun before diagnosing).
 - Tests stub global `fetch` with `vi.stubGlobal` and assert full URLs/HTTP methods; there are no API module mocks. Reset
   with `vi.unstubAllGlobals()` and `cleanup()` in `afterEach`.
 - While a Base UI modal is open it marks outside content `aria-hidden`, so Testing Library role queries cannot see the

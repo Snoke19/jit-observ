@@ -3,7 +3,8 @@
 JIT Observatory: a Javalin REST API (Java 17 / Maven) that accepts HotSpot
 `-XX:+LogCompilation` logs, parses them with JITWatch 1.7.0, and persists a
 report (`report.json`, Jackson JSON) plus workspace/session
-metadata in SQLite. Entry point: `com.observe.ApiServer`. It observes JIT
+metadata in SQLite. Entry point: `com.observe.ApiServer`. The `frontend/`
+directory holds the React SPA that consumes the API. The tool observes JIT
 behavior; it does not optimize or benchmark anything.
 
 ## Commands
@@ -29,6 +30,37 @@ mvn -q -DskipTests compile
   Maven or a distribution under `~/.m2/wrapper/dists`.
 - Full-suite output is enormous (`com.observe` is DEBUG in `logback.xml`,
   Liquibase logs at INFO). Filter or redirect; the summary is at the end.
+
+## Frontend (`frontend/`)
+
+A React 19 + Vite SPA (React Router v7, Tailwind 4, Vitest + Testing Library
+in jsdom) that consumes the same API; `openapi.yaml` is the contract for both.
+`frontend/AGENTS.md` carries the UI conventions — read it before touching
+components.
+
+```bash
+npx vitest run        # full suite
+npx tsc -b            # THE typecheck; plain `tsc --noEmit` checks nothing
+npx eslint .
+npx vite build
+```
+
+- The root `tsconfig` is project-references-only: `tsc --noEmit` at the
+  frontend root silently checks nothing; `tsc -b` is the gate. `vite build`
+  must run from `frontend/` — from the repo root, npx fetches a stray vite
+  and fails with `UNRESOLVED_ENTRY index.html`.
+- Data flows through route loaders (`src/app/router.tsx`) into strict zod
+  schemas in `src/lib/api/types.ts`. Never loosen a schema or add silent
+  fallbacks for failed requests — errors surface through route error
+  boundaries on purpose.
+- `src/test/setup.ts` sets the global async wait budget. A failing set that
+  REPEATS across full runs is a real regression — diagnose it. A varying
+  1–3-test set that passes isolated is the known parallel-worker flake;
+  rerun before diagnosing.
+- Whole-row table navigation goes through `src/hooks/useTableRowNavigation.ts`
+  (its guards exclude clicks on `a`/`button` and text selection). Nullable
+  display is table-specific: `N/A` in the methods list, `—` in the detail
+  attempts table.
 
 ## Environment and config gotchas
 
@@ -122,5 +154,7 @@ mvn -q -DskipTests compile
 ## Documentation
 
 - Trust `pom.xml`, `ApiServer`/`ApplicationContext`, and tests over prose.
+  On the frontend, trust `frontend/AGENTS.md`, `vite.config.ts`, and the
+  tests over prose.
 - The repository has no Maven wrapper, and the build never produces
   `target/cp.txt`; derive run commands from the current `pom.xml`/`AGENTS.md`.

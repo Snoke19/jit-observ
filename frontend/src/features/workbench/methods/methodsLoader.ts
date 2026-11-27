@@ -3,6 +3,8 @@ import type {CompiledMethodsReport} from "@/lib/api/types.ts";
 import {ApiError} from "@/lib/api/client.ts";
 import {getCompiledMethods} from "@/lib/api/methods.ts";
 
+export const METHODS_ROUTE_ID = 'methods';
+
 export type MethodsLoaderData =
     | { kind: 'report'; report: CompiledMethodsReport }
     | { kind: 'unavailable' };

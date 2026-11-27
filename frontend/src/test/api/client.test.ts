@@ -2,6 +2,7 @@ import {afterEach, expect, it, vi} from 'vitest';
 import {z} from 'zod';
 import {apiFetch, NoContentSchema} from '@/lib/api/client.ts';
 import {CompiledMethodSchema, SessionListResponseSchema, WorkspaceSummaryArraySchema} from '@/lib/api/types.ts';
+import {getCompiledMethod} from '@/lib/api/methods.ts';
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -69,6 +70,30 @@ it('accepts a method whose last compilation carries no tier', () => {
         totalCompiles: 1, compilerCounts: [{compiler: null, compilationKind: null}]
     };
     expect(CompiledMethodSchema.parse(row)).toEqual(row);
+});
+
+it('fetches a compiled method by id and validates its timeline', async () => {
+    const method = {
+        uuid: 'method-1',
+        methodName: 'run',
+        signature: 'com.demo.Worker',
+        returnTypeName: 'void',
+        paramTypeNames: [],
+        compilationTimelineEntries: [{
+            compileId: '42', failureReason: null, failed: false, stale: false, compiler: 'C2',
+            compilationKind: null, level: 'LEVEL_4', queuedSeconds: 1,
+            compileStartSeconds: 1.5, methodEmitSeconds: 2, iicount: 1000, nativeSize: 64,
+        }],
+    };
+    const fetch = vi.fn(async () => Response.json(method));
+    vi.stubGlobal('fetch', fetch);
+    const controller = new AbortController();
+
+    await expect(getCompiledMethod('ws/1', 'session 1', 'method/1', controller.signal)).resolves.toEqual(method);
+    expect(fetch).toHaveBeenCalledWith(
+        'http://localhost:8080/api/workspaces/ws%2F1/sessions/session%201/methods/method%2F1',
+        expect.objectContaining({signal: controller.signal}),
+    );
 });
 
 it('accepts a legacy session summary with null name, null status and unknown workspace', () => {

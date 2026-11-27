@@ -30,6 +30,7 @@ type MethodsTableProps = {
     methods: readonly CompiledMethod[];
     sort: SortState;
     onSortToggle: (key: SortKey) => void;
+    methodDestination: (method: CompiledMethod) => string;
 };
 
 function methodKey(method: CompiledMethod, index: number): string {
@@ -37,7 +38,7 @@ function methodKey(method: CompiledMethod, index: number): string {
     return method.compileId ? `${prefix}#${method.compileId}` : `${prefix}:${index}`;
 }
 
-export function MethodsTable({methods, sort, onSortToggle}: MethodsTableProps) {
+export function MethodsTable({methods, sort, onSortToggle, methodDestination}: MethodsTableProps) {
     const {page, pageCount, start, visible, setPage} = usePaginatedList(methods, PAGE_SIZE);
 
     return (
@@ -52,7 +53,9 @@ export function MethodsTable({methods, sort, onSortToggle}: MethodsTableProps) {
                 </TableHeader>
                 <TableBody className={dataTableBodyClassName}>
                     {visible.map((method, index) => (
-                        <MethodRow key={methodKey(method, start + index)} method={method}/>
+                        <MethodRow key={methodKey(method, start + index)}
+                                   method={method}
+                                   destination={methodDestination(method)}/>
                     ))}
                 </TableBody>
             </Table>

@@ -1,7 +1,11 @@
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen} from '@testing-library/react';
+import {createMemoryRouter, MemoryRouter, RouterProvider} from 'react-router';
 import {afterEach, describe, expect, it} from 'vitest';
 import {MethodRow} from '@/features/workbench/methods/components/MethodRow.tsx';
 import type {CompiledMethod} from '@/lib/api/types.ts';
+
+const LIST_PATH = '/workspaces/ws-1/sessions/sess-1/methods';
+const METHOD_PATH = `${LIST_PATH}/method-7`;
 
 function method(overrides: Partial<CompiledMethod> = {}): CompiledMethod {
     return {
@@ -28,8 +32,13 @@ function method(overrides: Partial<CompiledMethod> = {}): CompiledMethod {
 describe('MethodRow classification rendering', () => {
     afterEach(cleanup);
 
+    // The row reads the router (full-row navigation), so it renders inside one.
+    function renderClassificationRow(overrides: Partial<CompiledMethod> = {}) {
+        render(<MemoryRouter><MethodRow method={method(overrides)} destination={METHOD_PATH}/></MemoryRouter>);
+    }
+
     it('renders OSR as the deep step of the compiler family in both badge and segment', () => {
-        render(<MethodRow method={method()}/>);
+        renderClassificationRow();
 
         const compilerBadge = screen.getByText('C1');
         expect(compilerBadge.className).toContain('bg-compiler-c1/10');
@@ -50,12 +59,12 @@ describe('MethodRow classification rendering', () => {
     });
 
     it('renders STALE_TASK as the state treatment in badge and segment', () => {
-        render(<MethodRow method={method({
+        renderClassificationRow({
             lastCompiler: 'STALE_TASK',
             lastCompilationKind: null,
             lastLevel: null,
             compilerCounts: [{compiler: 'STALE_TASK', compilationKind: null}],
-        })}/>);
+        });
 
         for (const stale of screen.getAllByText('Stale')) {
             const painted = stale.className.includes('compiler-stale')
@@ -68,13 +77,13 @@ describe('MethodRow classification rendering', () => {
     });
 
     it('renders a compiler-less stub kind in the stub family and N/A for the compiler', () => {
-        render(<MethodRow method={method({
+        renderClassificationRow({
             lastCompiler: null,
             lastCompilationKind: 'C2N',
             lastLevel: null,
             iicount: null,
             compilerCounts: [{compiler: null, compilationKind: 'C2N'}],
-        })}/>);
+        });
 
         expect(screen.getAllByText('N/A').length).toBe(3);
 
@@ -88,5 +97,34 @@ describe('MethodRow classification rendering', () => {
             expect(el.className.includes('bg-compiler-stub/10') || el.closest('div')!.className.includes('bg-compiler-stub'))
                 .toBe(true);
         }
+    });
+});
+
+describe('MethodRow navigation', () => {
+    afterEach(cleanup);
+
+    function renderNavigableRow() {
+        const router = createMemoryRouter([
+            {
+                path: LIST_PATH,
+                element: <table>
+                    <tbody><MethodRow method={method()} destination={METHOD_PATH}/></tbody>
+                </table>,
+            },
+            {path: METHOD_PATH, element: <p>method details reached</p>},
+        ], {initialEntries: [LIST_PATH]});
+        render(<RouterProvider router={router}/>);
+    }
+
+    it('opens the method details from a plain cell click', async () => {
+        renderNavigableRow();
+
+        const row = screen.getByText('runLoop').closest('tr');
+        if (!row) throw new Error('method row not found');
+        // The first cell (compile id) carries no controls, so the click must
+        // fall through to the row.
+        fireEvent.click(row.querySelectorAll('td')[0]);
+
+        expect(await screen.findByText('method details reached')).not.toBeNull();
     });
 });

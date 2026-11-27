@@ -150,6 +150,32 @@ export const CompiledMethodsReportSchema = z.object({
 });
 export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
 
+export const CompilationTimelineEntrySchema = z.object({
+    compileId: text.nullable(),
+    failureReason: text.nullable(),
+    failed: flag,
+    stale: flag,
+    compiler: CompilerSchema.nullable(),
+    compilationKind: CompilationKindSchema.nullable(),
+    level: LevelSchema.nullable(),
+    queuedSeconds: num.nullable(),
+    compileStartSeconds: num.nullable(),
+    methodEmitSeconds: num.nullable(),
+    iicount: num.nullable(),
+    nativeSize: num.nullable(),
+});
+export type CompilationTimelineEntry = z.infer<typeof CompilationTimelineEntrySchema>;
+
+export const CompiledMethodInfoSchema = z.object({
+    uuid: text,
+    methodName: text,
+    signature: text.nullable(),
+    returnTypeName: text.nullable(),
+    paramTypeNames: strings.nullable(),
+    compilationTimelineEntries: CompilationTimelineEntrySchema.array(),
+});
+export type CompiledMethodInfo = z.infer<typeof CompiledMethodInfoSchema>;
+
 export const MethodPackageCountsSchema = z.record(text, num);
 export type MethodPackageCounts = z.infer<typeof MethodPackageCountsSchema>;
 

@@ -37,7 +37,7 @@ export function usePackageOptions(workspaceId: string, sessionId: string, enable
             active = false;
             controller.abort();
         };
-    }, [key]);
+    }, [key, workspaceId, sessionId]);
 
     if (key === null) return {kind: 'disabled'};
     return result?.key === key ? result.state : {kind: 'loading'};

@@ -886,7 +886,8 @@ paths:
                     returnTypeName: java.lang.String
                     paramTypeNames: [ int ]
                     compilationTimelineEntries:
-                      - failureReason: null
+                      - compileId: '42'
+                        failureReason: null
                         failed: false
                         stale: false
                         compiler: C2
@@ -1678,6 +1679,10 @@ components:
       type: object
       description: One compilation attempt and its available log evidence.
       properties:
+        compileId:
+          type: string
+          nullable: true
+          description: JIT compiler compile_id from the log.
         failureReason:
           type: string
           nullable: true
@@ -1724,6 +1729,7 @@ components:
           format: int64
           nullable: true
       required:
+        - compileId
         - failureReason
         - failed
         - stale

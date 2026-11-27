@@ -2,8 +2,11 @@ import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing
 import {createMemoryRouter, Outlet, RouterProvider} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
-import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
+import {METHODS_ROUTE_ID, methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
 import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
+import {methodLoader} from '@/features/workbench/methods/details/methodLoader.ts';
+import MethodDetailsSection from '@/features/workbench/methods/details/MethodDetailsSection.tsx';
+import MethodDetailsErrorBoundary from '@/features/workbench/methods/details/MethodDetailsErrorBoundary.tsx';
 import {seedMethod, seedReport} from './seeds.ts';
 import type {CompiledMethodsReport, MethodPackageCounts} from '@/lib/api/types.ts';
 
@@ -66,9 +69,18 @@ function createSectionRouter() {
                 {index: true, Component: () => <p>overview</p>},
                 {
                     path: 'methods',
+                    id: METHODS_ROUTE_ID,
                     loader: methodsLoader,
                     Component: MethodsSection,
                     ErrorBoundary: MethodsErrorBoundary,
+                    children: [
+                        {
+                            path: ':methodId',
+                            loader: methodLoader,
+                            Component: MethodDetailsSection,
+                            ErrorBoundary: MethodDetailsErrorBoundary,
+                        },
+                    ],
                 },
             ],
         },
@@ -124,6 +136,209 @@ describe('MethodsSection', () => {
 
         const rows = screen.getAllByRole('row');
         expect(rows.length).toBe(3); // header + 2 methods
+    });
+
+    it('opens fetched method details and returns to the list', async () => {
+        const method = populatedReport.methods[0];
+        const detail = {
+            uuid: method.methodId,
+            methodName: method.methodName,
+            signature: method.signature,
+            returnTypeName: method.returnTypeName,
+            paramTypeNames: method.paramTypeNames,
+            compilationTimelineEntries: [
+                {
+                    compileId: '42', failureReason: null, failed: false, stale: false, compiler: 'C2',
+                    compilationKind: null, level: 'LEVEL_4', queuedSeconds: 1,
+                    compileStartSeconds: 1.5, methodEmitSeconds: 2, iicount: 1000, nativeSize: 64,
+                },
+                {
+                    compileId: '43', failureReason: 'stale task', failed: true, stale: true, compiler: 'C1',
+                    compilationKind: 'OSR', level: 'LEVEL_3', queuedSeconds: 3,
+                    compileStartSeconds: 3.5, methodEmitSeconds: null, iicount: 2000, nativeSize: null,
+                },
+            ],
+        };
+        fetchMock.mockImplementation((input: RequestInfo | URL) => {
+            const url = String(input);
+            if (url.includes('/methods-packages')) return Promise.resolve(jsonResponse({}));
+            if (url.endsWith(`/methods/${method.methodId}`)) return Promise.resolve(jsonResponse(detail));
+            return Promise.resolve(jsonResponse(populatedReport));
+        });
+        const router = renderSection();
+
+        fireEvent.click((await screen.findByText('compute')).closest('td')!);
+
+        expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
+        // The list stays mounted but hidden while the detail is open, so its
+        // state survives the round trip.
+        expect(screen.getByText('Compiled methods').closest('div[hidden]')).not.toBeNull();
+        expect(await screen.findByText('com.demo.Alpha.compute(int, String)')).not.toBeNull();
+        expect(screen.getByText('stale task')).not.toBeNull();
+        expect(screen.getAllByText('#43').length).toBeGreaterThan(0);
+        expect(screen.getByRole('region', {name: 'Compilation attempts'})).not.toBeNull();
+        // The hidden table also shows the seeded 1,000 iicount; the attempt's
+        // own value must come from the attempts table.
+        expect(within(screen.getByRole('region', {name: 'Compilation attempts'})).getByText('1,000')).not.toBeNull();
+        expect(screen.getAllByText('Stale').length).toBeGreaterThan(0);
+        expect(fetchMock).toHaveBeenCalledWith(
+            `http://localhost:8080/api/workspaces/ws-1/sessions/sess-1/methods/${method.methodId}`,
+            expect.objectContaining({signal: expect.any(AbortSignal)}),
+        );
+
+        // Breadcrumbs are the way back: the 'Compiled Methods' crumb links to
+        // the section path.
+        await act(async () => {
+            await router.navigate('/workspaces/ws-1/sessions/sess-1/methods');
+        });
+
+        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(screen.getByText('Compiled methods').closest('div[hidden]')).toBeNull();
+        expect(await screen.findByText('compute')).not.toBeNull();
+    });
+
+    it('keeps the table page across a detail round trip', {timeout: 30000}, async () => {
+        // 250 methods make the table paginate (PAGE_SIZE 100); names are
+        // zero-padded so the default name sort puts C200 first on page 3.
+        const largeReport = seedReport(Array.from({length: 250}, (_, index) =>
+            seedMethod({signature: `com.demo.C${String(index).padStart(3, '0')}`}),
+        ));
+        fetchMock.mockImplementation((input: RequestInfo | URL) => {
+            const url = String(input);
+            if (url.includes('/methods-packages')) return Promise.resolve(jsonResponse({}));
+            if (/\/methods\/[^/?]+$/.test(url)) {
+                return Promise.resolve(jsonResponse({
+                    uuid: 'detail-1', methodName: 'run', signature: 'com.demo.C200',
+                    returnTypeName: 'void', paramTypeNames: [], compilationTimelineEntries: [],
+                }));
+            }
+            return Promise.resolve(jsonResponse(largeReport));
+        });
+        const router = renderSection();
+
+        // A 250-row table stretches past the global 3s wait under full-suite
+        // worker load; these two transitions get their own budget.
+        expect(await screen.findByText('Showing 1–100 of 250', {}, {timeout: 10000})).not.toBeNull();
+        fireEvent.click(screen.getByRole('button', {name: 'Next page'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Next page'}));
+        expect(screen.getByText('Showing 201–250 of 250')).not.toBeNull();
+
+        const c200Row = screen.getByText('C200').closest('tr');
+        if (!c200Row) throw new Error('method row not found');
+        fireEvent.click(c200Row.querySelectorAll('td')[0]);
+        expect(await screen.findByRole('heading', {name: 'Method Details'}, {timeout: 10000})).not.toBeNull();
+
+        await act(async () => {
+            await router.navigate('/workspaces/ws-1/sessions/sess-1/methods');
+        });
+
+        expect(screen.getByText('Showing 201–250 of 250')).not.toBeNull();
+        expect(screen.getByText('C200')).not.toBeNull();
+    });
+
+    it('shows a notice when compilation attempts have no timestamps', async () => {
+        const method = populatedReport.methods[0];
+        fetchMock.mockImplementation((input: RequestInfo | URL) => {
+            const url = String(input);
+            if (url.includes('/methods-packages')) return Promise.resolve(jsonResponse({}));
+            if (url.endsWith(`/methods/${method.methodId}`)) {
+                return Promise.resolve(jsonResponse({
+                    uuid: method.methodId,
+                    methodName: method.methodName,
+                    signature: method.signature,
+                    returnTypeName: method.returnTypeName,
+                    paramTypeNames: null,
+                    compilationTimelineEntries: [{
+                        compileId: '44', failureReason: null, failed: false, stale: false, compiler: 'C2',
+                        compilationKind: null, level: 'LEVEL_4', queuedSeconds: null,
+                        compileStartSeconds: null, methodEmitSeconds: null, iicount: null, nativeSize: null,
+                    }],
+                }));
+            }
+            return Promise.resolve(jsonResponse(populatedReport));
+        });
+        renderSection();
+
+        fireEvent.click((await screen.findByText('compute')).closest('td')!);
+
+        const timeline = await screen.findByRole('region', {name: 'Method compilation timeline'});
+        expect(await within(timeline).findByText('No compilation timestamps are available.')).not.toBeNull();
+        expect(within(timeline).queryByLabelText('Timeline legend')).toBeNull();
+        expect(timeline.textContent).not.toContain('0 s');
+
+        // Missing values speak one language in the attempts table: every
+        // missing cell falls back to '—' (never the shared formatter's 'N/A').
+        const attempts = screen.getByRole('region', {name: 'Compilation attempts'});
+        // Kind, Queued, Task start, Emitted, iicount and Native size all fall
+        // back to the same placeholder.
+        expect(within(attempts).getAllByText('—')).toHaveLength(6);
+        expect(within(attempts).queryByText('N/A')).toBeNull();
+    });
+
+    it('scales late compilation attempts to the method time window', async () => {
+        const method = populatedReport.methods[0];
+        fetchMock.mockImplementation((input: RequestInfo | URL) => {
+            const url = String(input);
+            if (url.includes('/methods-packages')) return Promise.resolve(jsonResponse({}));
+            if (url.endsWith(`/methods/${method.methodId}`)) {
+                return Promise.resolve(jsonResponse({
+                    uuid: method.methodId,
+                    methodName: method.methodName,
+                    signature: method.signature,
+                    returnTypeName: method.returnTypeName,
+                    paramTypeNames: method.paramTypeNames,
+                    compilationTimelineEntries: [{
+                        compileId: '45', failureReason: null, failed: false, stale: false, compiler: 'C2',
+                        compilationKind: null, level: 'LEVEL_4', queuedSeconds: 300,
+                        compileStartSeconds: 300.1, methodEmitSeconds: 300.2, iicount: null, nativeSize: null,
+                    }],
+                }));
+            }
+            return Promise.resolve(jsonResponse(populatedReport));
+        });
+        renderSection();
+
+        fireEvent.click((await screen.findByText('compute')).closest('td')!);
+
+        const timeline = await screen.findByRole('region', {name: 'Method compilation timeline'});
+        const queued = within(timeline).getByLabelText('Queued at 300 s');
+        const started = within(timeline).getByLabelText('Task started at 300.1 s');
+        const emitted = within(timeline).getByLabelText('nmethod emitted at 300.2 s');
+
+        expect(Number.parseFloat(queued.style.left)).toBeLessThan(10);
+        expect(Number.parseFloat(started.style.left)).toBeGreaterThan(40);
+        expect(Number.parseFloat(started.style.left)).toBeLessThan(60);
+        expect(Number.parseFloat(emitted.style.left)).toBeGreaterThan(90);
+        expect(within(timeline).getByText(/scaled to this method's compilation window/)).not.toBeNull();
+    });
+
+    it('allows retrying a failed method-detail request', async () => {
+        const methodId = populatedReport.methods[0].methodId;
+        let detailRequests = 0;
+        fetchMock.mockImplementation((input: RequestInfo | URL) => {
+            const url = String(input);
+            if (url.includes('/methods-packages')) return Promise.resolve(jsonResponse({}));
+            if (url.endsWith(`/methods/${methodId}`)) {
+                detailRequests += 1;
+                return detailRequests === 1
+                    ? Promise.resolve(jsonResponse({code: 'STORAGE_ERROR', message: 'report store down'}, 500))
+                    : Promise.resolve(jsonResponse({
+                        uuid: methodId, methodName: 'compute', signature: 'com.demo.Alpha',
+                        returnTypeName: 'int', paramTypeNames: ['int', 'String'],
+                        compilationTimelineEntries: [],
+                    }));
+            }
+            return Promise.resolve(jsonResponse(populatedReport));
+        });
+        renderSection();
+        fireEvent.click((await screen.findByText('compute')).closest('td')!);
+
+        const alert = await screen.findByRole('alert');
+        expect(alert.textContent).toContain('report store down (HTTP 500)');
+        fireEvent.click(within(alert).getByRole('button', {name: 'Retry'}));
+
+        expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
+        expect(detailRequests).toBe(2);
     });
 
     it('explains when a report contains no compilation attempts', async () => {
