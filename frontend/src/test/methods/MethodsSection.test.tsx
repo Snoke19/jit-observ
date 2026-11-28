@@ -301,12 +301,12 @@ describe('MethodsSection', () => {
         fireEvent.click((await screen.findByText('compute')).closest('td')!);
 
         const timeline = await screen.findByRole('region', {name: 'Method compilation timeline'});
-        const queued = within(timeline).getByText('Queued at 300 s').closest('circle')!;
-        const started = within(timeline).getByText('Task started at 300.1 s').closest('rect')!;
-        const installed = within(timeline).getByText('nmethod installed at 300.2 s').closest('circle')!;
+        const queued = timeline.querySelector('circle[data-event="queued"]')!;
+        const started = timeline.querySelector('rect[data-event="task-start"]')!;
+        const installed = timeline.querySelector('circle[data-event="emit"]')!;
 
         const queuedCx = Number.parseFloat(queued.getAttribute('cx')!);
-        const startedCx = Number.parseFloat(started.getAttribute('x')!) + 4.5;
+        const startedCx = Number.parseFloat(started.getAttribute('x')!) + 5;
         const installedCx = Number.parseFloat(installed.getAttribute('cx')!);
 
         expect(queuedCx).toBeGreaterThan(1000);

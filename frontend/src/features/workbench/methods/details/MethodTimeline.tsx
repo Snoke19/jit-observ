@@ -1,35 +1,166 @@
-import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import type {KeyboardEvent as ReactKeyboardEvent} from 'react';
+import {useLayoutEffect, useMemo, useRef, useState} from 'react';
+import type {ScaleLinear} from 'd3';
+import {axisBottom, select, ticks} from 'd3';
 import {RotateCcw, ZoomIn, ZoomOut} from 'lucide-react';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
+import {COMPILATION_KIND_LABELS} from '@/lib/api/types/compilationKind.ts';
+import {COMPILER_LABELS} from '@/lib/api/types/compiler.ts';
+import {LEVEL_META} from '@/lib/api/types/level.ts';
 import {outcome} from './compilationOutcome.ts';
 import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
 import {levelBadge} from '@/lib/level-colors.ts';
-import {formatLogSeconds} from '@/lib/format.ts';
+import {formatBytes, formatCount, formatLogSeconds, formatSeconds} from '@/lib/format.ts';
 import {ScrollArea as ScrollAreaPrimitive} from '@base-ui/react/scroll-area';
+import {Tooltip, TooltipTrigger} from '@/components/ui/tooltip.tsx';
 import {Badge} from '@/components/ui/badge.tsx';
 import {ScrollBar} from '@/components/ui/scroll-area.tsx';
+import {cn} from 'cn';
+import type {TimelineTooltipRow, TooltipClampProps} from './methodTimelineTooltips.tsx';
+import {TimelineTooltipContent, TooltipBody} from './methodTimelineTooltips.tsx';
+import {MIN_ZOOM, PLOT_PADDING_LEFT, useTimelineViewport} from './useTimelineViewport.ts';
 
 type MethodTimelineProps = {
     entries: CompilationTimelineEntry[];
 };
 
-type ZoomAnchor = {
-    time: number;
-    viewportX: number;
+type TimelineRow = {
+    entry: CompilationTimelineEntry;
+    /** Position in the method's entry list (log order); the fallback id/label when compile_id is missing. */
+    ordinal: number;
+    key: string;
 };
 
-const BASE_PLOT_WIDTH = 1100;
-const PLOT_PADDING_LEFT = 20;
-const LABEL_WIDTH = 208;
-const ROW_HEIGHT = 56;
+type PhaseId = 'queue-wait' | 'execution';
+
+type TimelineEventId = 'queued' | 'task-start' | 'emit';
+
+type TimelineInterval = {
+    start: number;
+    end: number;
+};
+
+/** Identifies the active event marker: one attempt plus which event of that attempt. */
+type ActiveMarker = {
+    attemptKey: string;
+    event: TimelineEventId;
+};
+
+const ROW_HEIGHT = 44;
 const AXIS_HEIGHT = 42;
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 1000;
+// Width of the fixed "Compile attempt" label region left of the scroll area;
+// the timeline starts at its right border.
+const LABEL_WIDTH = 224;
+// Marker focus: center the active event on a window of this fraction of the
+// whole timeline range. A fraction yields the same moderate focus zoom (~20x)
+// for any timeline length: the bars around the dot become clearly visible
+// without being stretched to screen-width; MIN_ZOOM/MAX_ZOOM still clamp.
+const FOCUS_WINDOW_FRACTION = 0.05;
+// Below this true pixel width an interval bar is too faint to see, so it is
+// drawn as a compact tick instead of being stretched to a false minimum bar
+// width. Bars at or above it render at their exact geometric width.
+const MIN_READABLE_BAR_PX = 2;
+// Compact indicator for subpixel intervals: a thin full-opacity tick centered on
+// the interval's true geometric location (taller than a bar, unlike an event marker).
+const SHORT_TICK_WIDTH_PX = 2;
+const SHORT_TICK_HEIGHT_PX = 14;
+// Invisible per-interval hover target for the tooltip; wide bars are covered
+// exactly, narrow ones get a minimum-size area around their true location.
+const INTERVAL_HIT_MIN_WIDTH_PX = 16;
+const INTERVAL_HIT_HEIGHT_PX = 24;
+
+const PHASE_TITLES: Record<PhaseId, string> = {
+    'queue-wait': 'Queue wait',
+    execution: 'Compilation execution',
+};
+
+/** A timestamp usable for rendering: present, finite and non-negative. */
+function validSeconds(value: number | null): number | null {
+    return value !== null && Number.isFinite(value) && value >= 0 ? value : null;
+}
 
 function eventTimes(entry: CompilationTimelineEntry): number[] {
-    return [entry.queuedSeconds, entry.compileStartSeconds, entry.methodEmitSeconds]
-        .filter((time): time is number => time !== null && Number.isFinite(time) && time >= 0);
+    return [validSeconds(entry.queuedSeconds), validSeconds(entry.compileStartSeconds), validSeconds(entry.methodEmitSeconds)]
+        .filter((time): time is number => time !== null);
 }
+
+/**
+ * Chronological sort key: the earliest valid queue/start timestamp. Attempts
+ * without a usable queue or start timestamp sort last, in log order.
+ */
+function chronologicalKey(entry: CompilationTimelineEntry): number {
+    const queued = validSeconds(entry.queuedSeconds);
+    const start = validSeconds(entry.compileStartSeconds);
+    if (queued !== null && start !== null) return Math.min(queued, start);
+    return queued ?? start ?? Number.POSITIVE_INFINITY;
+}
+
+function attemptKey(entry: CompilationTimelineEntry, ordinal: number): string {
+    return entry.compileId === null ? `attempt-${ordinal}` : entry.compileId;
+}
+
+function attemptDisplay(entry: CompilationTimelineEntry, ordinal: number): string {
+    return entry.compileId === null ? `Attempt ${ordinal + 1}` : `#${entry.compileId}`;
+}
+
+function compilerText(entry: CompilationTimelineEntry): string {
+    return entry.compiler === null ? '—' : COMPILER_LABELS[entry.compiler];
+}
+
+function kindText(entry: CompilationTimelineEntry): string {
+    return entry.compilationKind === null ? '—' : COMPILATION_KIND_LABELS[entry.compilationKind];
+}
+
+function levelText(entry: CompilationTimelineEntry): string {
+    return entry.level === null ? '—' : LEVEL_META[entry.level].label;
+}
+
+function eventTooltipRows(
+    entry: CompilationTimelineEntry,
+    display: string,
+    time: number,
+    extra: TimelineTooltipRow | null,
+): TimelineTooltipRow[] {
+    const rows: TimelineTooltipRow[] = [
+        {label: 'Compile', value: display},
+        {label: 'Time', value: formatLogSeconds(time)},
+        {label: 'Compiler', value: compilerText(entry)},
+        {label: 'Kind', value: kindText(entry)},
+        {label: 'Level', value: levelText(entry)},
+    ];
+    if (extra !== null) rows.push(extra);
+    if (entry.failureReason !== null) rows.push({label: 'Failure', value: entry.failureReason});
+    return rows;
+}
+
+function intervalTooltipRows(entry: CompilationTimelineEntry, start: number, end: number): TimelineTooltipRow[] {
+    const rows: TimelineTooltipRow[] = [
+        {label: 'Start', value: formatLogSeconds(start)},
+        {label: 'End', value: formatLogSeconds(end)},
+        {label: 'Duration', value: formatSeconds(end - start)},
+    ];
+    if (entry.failureReason !== null) rows.push({label: 'Failure', value: entry.failureReason});
+    return rows;
+}
+
+/**
+ * The rendered [start, end] of one interval phase, or null when the phase has
+ * missing, invalid or inverted endpoints. Single source of truth for drawing.
+ */
+function phaseInterval(entry: CompilationTimelineEntry, phase: PhaseId): TimelineInterval | null {
+    if (phase === 'queue-wait') {
+        const queued = validSeconds(entry.queuedSeconds);
+        const start = validSeconds(entry.compileStartSeconds);
+        return queued !== null && start !== null && start >= queued ? {start: queued, end: start} : null;
+    }
+    const start = validSeconds(entry.compileStartSeconds);
+    const emit = validSeconds(entry.methodEmitSeconds);
+    return start !== null && emit !== null && emit >= start ? {start, end: emit} : null;
+}
+
+const zoomPercentFormatter = new Intl.NumberFormat('en-US', {
+    maximumSignificantDigits: 3,
+});
 
 const axisNumberFormatter = new Intl.NumberFormat('en-US', {
     maximumSignificantDigits: 4,
@@ -38,7 +169,7 @@ const axisNumberFormatter = new Intl.NumberFormat('en-US', {
 function formatAxisTick(value: number, tickStep: number, zoom: number): string {
     // Keep one unit across the entire axis. Start in seconds on the initial view
     // and only switch down to milliseconds when zoomed in (or at sub-ms steps).
-    if (tickStep < 1 && (zoom > MIN_ZOOM || tickStep < 0.001)) {
+    if (tickStep < 1 && (zoom > 1 || tickStep < 0.001)) {
         return `${axisNumberFormatter.format(value * 1000)} ms`;
     }
     if (tickStep >= 60) {
@@ -47,160 +178,178 @@ function formatAxisTick(value: number, tickStep: number, zoom: number): string {
     return formatLogSeconds(value);
 }
 
-function niceTicks(start: number, stop: number, count: number): number[] {
-    if (!(stop > start) || count < 1) return [start];
-    const rawStep = (stop - start) / count;
-    const power = Math.floor(Math.log10(rawStep));
-    const fraction = rawStep / 10 ** power;
-    const niceFraction = fraction <= 1.5 ? 1 : fraction <= 3 ? 2 : fraction <= 7 ? 5 : 10;
-    const step = niceFraction * 10 ** power;
-    if (!Number.isFinite(step) || step <= 0) return [start];
-
-    const first = Math.ceil(start / step);
-    const last = Math.floor(stop / step);
-    const result: number[] = [];
-    for (let i = first; i <= last; i += 1) {
-        result.push(Number((i * step).toPrecision(12)));
-    }
-    return result.length > 0 ? result : [start];
+/**
+ * Renders the time axis ticks into the D3-owned axis group: axisBottom builds
+ * the tick lines and labels from the D3-generated visible ticks, and a chained
+ * pass adapts them to the timeline's look (mono 10px muted label with its
+ * baseline above the tick line, border-colored tick line running down to the
+ * axis bottom; the full-width baseline itself stays React-owned, so the D3
+ * domain path is removed). tickSize(15) makes the tick lines span the 15px
+ * between the label band and the axis bottom; offset(0) keeps tick positions
+ * exactly on the scale so markers, grid lines and ticks align to the decimal.
+ */
+function renderTimeAxis(
+    g: SVGGElement,
+    xScale: ScaleLinear<number, number>,
+    visibleTicks: number[],
+    tickStep: number,
+    zoom: number,
+): void {
+    select(g)
+        .call(axisBottom(xScale)
+            .tickValues(visibleTicks)
+            .tickSize(15)
+            .offset(0)
+            .tickFormat(value => formatAxisTick(Math.max(0, +value), tickStep, zoom)))
+        .call(axisSelection => {
+            axisSelection.select('.domain').remove();
+            axisSelection.selectAll<SVGTextElement, unknown>('text')
+                .attr('y', -8)
+                .attr('dy', null)
+                .attr('class', 'fill-muted-foreground font-mono text-[10px]');
+            axisSelection.selectAll<SVGLineElement, unknown>('line')
+                .attr('class', 'stroke-border');
+        });
 }
 
-function attemptKey(entry: CompilationTimelineEntry, index: number): string {
-    return entry.compileId === null ? `attempt-${index}` : entry.compileId;
-}
-
-function readVisiblePlotWidth(viewport: HTMLDivElement | null): number {
-    if (!viewport) return BASE_PLOT_WIDTH;
-    const plotArea = viewport.clientWidth - LABEL_WIDTH;
-    return plotArea > 0 ? plotArea : BASE_PLOT_WIDTH;
+/** Joins the dashed grid lines (one per row per visible tick) into the D3-owned grid group. */
+function renderGridLines(
+    g: SVGGElement,
+    xScale: ScaleLinear<number, number>,
+    rows: TimelineRow[],
+    visibleTicks: number[],
+): void {
+    select(g)
+        .selectAll<SVGLineElement, [number, number]>('line')
+        .data(rows.flatMap((_, index) => visibleTicks.map(tick => [tick, index] as [number, number])),
+            // Keyed by tick time + row so a shifting tick set reuses the matching
+            // lines (object constancy) instead of reassigning them by index.
+            tickAndRow => `${tickAndRow[0]}:${tickAndRow[1]}`)
+        .join('line')
+        .attr('x1', tickAndRow => xScale(tickAndRow[0]))
+        .attr('x2', tickAndRow => xScale(tickAndRow[0]))
+        .attr('y1', tickAndRow => tickAndRow[1] * ROW_HEIGHT)
+        .attr('y2', tickAndRow => (tickAndRow[1] + 1) * ROW_HEIGHT)
+        .attr('class', 'stroke-border/60')
+        .attr('stroke-dasharray', '2 4');
 }
 
 export function MethodTimeline({entries}: MethodTimelineProps) {
-    const allTimes = useMemo(() => entries.flatMap(eventTimes), [entries]);
+    // Chronological row order by queue/start timestamp; attempts without usable timestamps keep log order at the end.
+    const rows = useMemo<TimelineRow[]>(() => {
+        return entries
+            .map((entry, ordinal) => ({entry, ordinal, key: attemptKey(entry, ordinal)}))
+            .sort((a, b) => {
+                const keyA = chronologicalKey(a.entry);
+                const keyB = chronologicalKey(b.entry);
+                if (keyA !== keyB) return keyA - keyB;
+                return a.ordinal - b.ordinal;
+            });
+    }, [entries]);
+
+    const allTimes = useMemo(() => rows.flatMap(row => eventTimes(row.entry)), [rows]);
     const maxEventTime = allTimes.length > 0 ? Math.max(...allTimes) : 0;
     // The time axis always starts at zero. A small right-side margin keeps the last marker visible.
     const timeEnd = Math.max(maxEventTime * 1.02, 0.001);
 
-    const [zoom, setZoom] = useState(MIN_ZOOM);
-    const [scrollLeft, setScrollLeft] = useState(0);
-    const [viewportWidth, setViewportWidth] = useState(BASE_PLOT_WIDTH);
-    const [selectedAttempt, setSelectedAttempt] = useState<string | null>(null);
-    const scrollRef = useRef<HTMLDivElement>(null);
     const plotSvgRef = useRef<SVGSVGElement>(null);
-    const zoomAnchorRef = useRef<ZoomAnchor | null>(null);
+    const hasPlot = rows.length > 0 && allTimes.length > 0;
+    // D3-owned SVG groups: React renders them empty and never reconciles their
+    // children; the effects below hand each group to D3 exclusively.
+    const axisRef = useRef<SVGGElement>(null);
+    const gridRef = useRef<SVGGElement>(null);
+    const {
+        zoom,
+        plotWidth,
+        xScale,
+        scrollLeft,
+        scrollTop,
+        viewportWidth,
+        scrollRef,
+        onViewportScroll,
+        setZoomAround,
+        resetZoom,
+        focusSpan,
+    } = useTimelineViewport({timeEnd, hasPlot, plotSvgRef});
 
-    const plotWidth = BASE_PLOT_WIDTH * zoom;
-    const usablePlotWidth = plotWidth - PLOT_PADDING_LEFT;
-    const x = useCallback(
-        (time: number) => PLOT_PADDING_LEFT + (time / timeEnd) * usablePlotWidth,
-        [timeEnd, usablePlotWidth],
-    );
-    const invertX = useCallback(
-        (px: number) => ((px - PLOT_PADDING_LEFT) / usablePlotWidth) * timeEnd,
-        [timeEnd, usablePlotWidth],
-    );
     const visibleStartPx = Math.max(PLOT_PADDING_LEFT, Math.min(plotWidth, scrollLeft));
     const visibleEndPx = Math.max(visibleStartPx, Math.min(plotWidth, scrollLeft + viewportWidth));
-    const visibleStartTime = Math.max(0, invertX(visibleStartPx));
-    const visibleEndTime = Math.min(timeEnd, invertX(visibleEndPx));
+    const visibleStartTime = Math.max(0, xScale.invert(visibleStartPx));
+    const visibleEndTime = Math.min(timeEnd, xScale.invert(visibleEndPx));
     const tickCount = Math.max(2, Math.round((visibleEndPx - visibleStartPx) / 100));
-    const ticks = useMemo(
-        () => niceTicks(visibleStartTime, visibleEndTime, tickCount),
+    // D3 tick generation over the visible window.
+    const visibleTicks = useMemo(
+        () => (visibleEndTime > visibleStartTime ? ticks(visibleStartTime, visibleEndTime, tickCount) : []),
         [tickCount, visibleEndTime, visibleStartTime],
     );
-    const tickStep = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : Math.max(visibleEndTime - visibleStartTime, 0);
-    const chartHeight = entries.length * ROW_HEIGHT;
+    const tickStep = visibleTicks.length > 1
+        ? Math.abs(visibleTicks[1] - visibleTicks[0])
+        : Math.max(visibleEndTime - visibleStartTime, 0);
+    const chartHeight = rows.length * ROW_HEIGHT;
 
+    // D3 axis: tick lines and labels are rendered by axisBottom into the isolated
+    // axis group, from the D3-generated visible ticks with the preserved formatter.
     useLayoutEffect(() => {
-        const viewport = scrollRef.current;
-        if (!viewport) return;
+        const g = axisRef.current;
+        if (!g) return;
+        renderTimeAxis(g, xScale, visibleTicks, tickStep, zoom);
+    }, [tickStep, visibleTicks, xScale, zoom]);
 
-        const anchor = zoomAnchorRef.current;
-        if (anchor) {
-            viewport.scrollLeft = Math.max(0, x(anchor.time) - anchor.viewportX);
-            zoomAnchorRef.current = null;
-        }
+    // D3 data join for the dashed per-row grid lines.
+    useLayoutEffect(() => {
+        const g = gridRef.current;
+        if (!g) return;
+        renderGridLines(g, xScale, rows, visibleTicks);
+    }, [rows, visibleTicks, xScale]);
 
-        const nextScrollLeft = viewport.scrollLeft;
-        const nextViewportWidth = readVisiblePlotWidth(viewport);
-        setScrollLeft(prev => (prev === nextScrollLeft ? prev : nextScrollLeft));
-        setViewportWidth(prev => (prev === nextViewportWidth ? prev : nextViewportWidth));
-    }, [plotWidth, timeEnd, x]);
+    // Only the event markers are interactive: clicking one (or Enter/Space on a
+    // focused one) centers it and marks it active. Lines (interval bars and
+    // ticks) are hover-tooltip-only, and a click anywhere else in the plot
+    // clears the active marker. The state survives zooming and scrolling.
+    const [activeMarker, setActiveMarker] = useState<ActiveMarker | null>(null);
 
-    function handleScroll() {
-        const viewport = scrollRef.current;
-        if (!viewport) return;
-        setScrollLeft(viewport.scrollLeft);
-        setViewportWidth(readVisiblePlotWidth(viewport));
+    // The card element bounds every tooltip in this component: near a plot edge
+    // the tooltip shifts/flips to stay inside the card instead of spilling past
+    // its borders (the portal would otherwise only avoid the viewport).
+    const [timelineCard, setTimelineCard] = useState<HTMLElement | null>(null);
+    const tooltipClamp: TooltipClampProps = {collisionBoundary: timelineCard ?? undefined, collisionPadding: 8};
+
+    /** Marker activation: marks it active and centers its timestamp in the focused window. */
+    function activateMarker(attemptKey: string, event: TimelineEventId, time: number) {
+        setActiveMarker({attemptKey, event});
+        focusSpan(timeEnd * FOCUS_WINDOW_FRACTION, time);
     }
 
-    const setZoomAround = useCallback((factor: number, clientX?: number) => {
-        const viewport = scrollRef.current;
-        if (!viewport) {
-            setZoom(current => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, current * factor)));
-            return;
-        }
-
-        const bounds = viewport.getBoundingClientRect();
-        const viewportX = clientX === undefined
-            ? Math.max(0, (viewport.clientWidth - LABEL_WIDTH) / 2)
-            : Math.max(0, Math.min(viewport.clientWidth - LABEL_WIDTH, clientX - bounds.left - LABEL_WIDTH));
-        const contentX = viewport.scrollLeft + viewportX;
-        const time = Math.max(0, invertX(contentX));
-
-        zoomAnchorRef.current = {time, viewportX};
-        setZoom(current => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, current * factor)));
-    }, [invertX]);
-
-    function resetZoom() {
-        zoomAnchorRef.current = {time: 0, viewportX: PLOT_PADDING_LEFT};
-        setZoom(MIN_ZOOM);
-        if (scrollRef.current) scrollRef.current.scrollLeft = 0;
+    function handleMarkerKeyDown(attemptKey: string, event: TimelineEventId, time: number) {
+        return (domEvent: ReactKeyboardEvent<SVGElement>) => {
+            if (domEvent.key !== 'Enter' && domEvent.key !== ' ') return;
+            domEvent.preventDefault();
+            activateMarker(attemptKey, event, time);
+        };
     }
 
-    const hasPlot = entries.length > 0 && allTimes.length > 0;
-    useEffect(() => {
-        const svg = plotSvgRef.current;
-        if (!hasPlot || !svg) return;
-
-        function onWheel(event: WheelEvent) {
-            if (!event.ctrlKey && !event.metaKey) return;
-            event.preventDefault();
-            setZoomAround(event.deltaY > 0 ? 0.8 : 1.25, event.clientX);
-        }
-
-        svg.addEventListener('wheel', onWheel, {passive: false});
-        return () => svg.removeEventListener('wheel', onWheel);
-    }, [hasPlot, setZoomAround]);
-
-    if (entries.length === 0) {
+    if (!hasPlot) {
+        const message = rows.length === 0
+            ? 'No compilation attempts were recorded for this method.'
+            : 'No non-negative compilation timestamps are available.';
         return (
             <section aria-label="Method compilation timeline" className="rounded-lg bg-card p-4">
                 <h2 className="font-semibold">Method compilation timeline</h2>
-                <p className="mt-2 text-sm text-muted-foreground">No compilation attempts were recorded for this
-                    method.</p>
-            </section>
-        );
-    }
-
-    if (allTimes.length === 0) {
-        return (
-            <section aria-label="Method compilation timeline" className="rounded-lg bg-card p-4">
-                <h2 className="font-semibold">Method compilation timeline</h2>
-                <p className="mt-2 text-sm text-muted-foreground">No non-negative compilation timestamps are
-                    available.</p>
+                <p className="mt-2 text-sm text-muted-foreground">{message}</p>
             </section>
         );
     }
 
     return (
-        <section aria-label="Method compilation timeline"
+        <section ref={setTimelineCard}
+                 aria-label="Method compilation timeline"
                  className="rounded-[14px] border border-border bg-card p-5 text-card-foreground">
             <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h2 className="font-semibold">Method compilation timeline</h2>
                     <p className="mt-1 text-xs text-muted-foreground">
-                        One row per compilation attempt (<code>compile_id</code>). Time starts at 0 seconds.
+                        One row per compilation attempt (<code>compile_id</code>), ordered by queue time. Time starts
+                        at 0 seconds.
                     </p>
                 </div>
                 <div className="flex items-center gap-1">
@@ -223,6 +372,12 @@ export function MethodTimeline({entries}: MethodTimelineProps) {
                     >
                         <ZoomOut className="size-4"/>
                     </button>
+                    <span
+                        className="inline-flex h-8 min-w-14 items-center justify-center rounded-md border border-border px-2 font-mono text-xs text-muted-foreground"
+                        title="Zoom level"
+                    >
+                        {zoomPercentFormatter.format(zoom * 100)}%
+                    </span>
                     <button
                         type="button"
                         onClick={resetZoom}
@@ -237,166 +392,326 @@ export function MethodTimeline({entries}: MethodTimelineProps) {
 
             <TimelineLegend/>
 
-            <ScrollAreaPrimitive.Root
-                data-slot="scroll-area"
-                className="relative rounded-md border border-border/70 **:data-[slot=scroll-area-viewport]:max-h-136"
-            >
-                <ScrollAreaPrimitive.Viewport
-                    ref={scrollRef}
-                    onScroll={handleScroll}
-                    data-slot="scroll-area-viewport"
-                    className="size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1"
-                >
-                    <div className="grid"
-                         style={{
-                             gridTemplateColumns: `${LABEL_WIDTH}px ${plotWidth}px`,
-                             width: LABEL_WIDTH + plotWidth
-                         }}>
-                        <div
-                            className="sticky top-0 left-0 z-40 flex h-10.5 items-center border-b border-r border-border bg-muted/95 px-3 text-xs font-medium text-muted-foreground backdrop-blur">
-                            Compile attempt
-                        </div>
-                        <div className="sticky top-0 z-30 h-10.5 border-b border-border bg-card">
-                            <svg width={plotWidth} height={AXIS_HEIGHT} role="img" aria-label="Elapsed log time axis">
-                                {ticks.map(tick => (
-                                    <g key={tick}>
-                                        <line x1={x(tick)} x2={x(tick)} y1="27" y2={AXIS_HEIGHT}
-                                              className="stroke-border"/>
-                                        <text x={x(tick)} y="19" textAnchor="middle"
-                                              className="fill-muted-foreground font-mono text-[10px]">
-                                            {formatAxisTick(Math.max(0, tick), tickStep, zoom)}
-                                        </text>
-                                    </g>
-                                ))}
-                                <line x1="0" x2={plotWidth} y1={AXIS_HEIGHT - 1} y2={AXIS_HEIGHT - 1}
-                                      className="stroke-border"/>
-                            </svg>
-                        </div>
-
-                        <div className="sticky left-0 z-20 bg-card">
-                            {entries.map((entry, index) => (
-                                <AttemptTimelineLabel
-                                    key={attemptKey(entry, index)}
-                                    entry={entry}
-                                    index={index}
-                                    selected={selectedAttempt === attemptKey(entry, index)}
-                                    onClick={() => setSelectedAttempt(attemptKey(entry, index))}
-                                />
+            {/* The label region sits left of the scroll area, so the timeline starts
+                at its right border and never slides underneath it; the label column
+                follows the plot's vertical scroll to keep the rows aligned. */}
+            <div className="flex rounded-md border border-border/70"
+                 onClick={() => setActiveMarker(null)}>
+                {/* max-h-136 caps this column at the same height as the timeline viewport below. */}
+                <div className="flex max-h-136 shrink-0 flex-col bg-card" style={{width: LABEL_WIDTH}}>
+                    <div
+                        className="flex h-10.5 shrink-0 items-center border-b border-r border-border bg-muted px-3 text-xs font-medium text-muted-foreground">
+                        Compile attempt
+                    </div>
+                    <div className="min-h-0 flex-1 overflow-hidden">
+                        <div style={{transform: `translateY(${-scrollTop}px)`}}>
+                            {rows.map(row => (
+                                <AttemptTimelineLabel key={row.key} row={row}/>
                             ))}
                         </div>
-
-                        <div className="relative">
-                            <svg
-                                ref={plotSvgRef}
-                                width={plotWidth}
-                                height={chartHeight}
-                                role="group"
-                                aria-label="Compilation events by attempt"
-                                className="cursor-default"
-                            >
-                                {entries.map((entry, index) => {
-                                    const rowTop = index * ROW_HEIGHT;
-                                    const centerY = rowTop + ROW_HEIGHT / 2;
-                                    const key = attemptKey(entry, index);
-                                    const failed = entry.failed && entry.methodEmitSeconds === null;
-
-                                    return (
-                                        <g
-                                            key={key}
-                                            onClick={() => setSelectedAttempt(key)}
-                                            className="cursor-pointer"
-                                        >
-                                            {selectedAttempt === key && (
-                                                <rect x="0" y={rowTop} width={plotWidth} height={ROW_HEIGHT}
-                                                      className="fill-primary/5"/>
-                                            )}
-                                            {ticks.map(tick => (
-                                                <line key={tick} x1={x(tick)} x2={x(tick)} y1={rowTop}
-                                                      y2={rowTop + ROW_HEIGHT} className="stroke-border/60"
-                                                      strokeDasharray="2 4"/>
-                                            ))}
-                                            <line x1="0" x2={plotWidth} y1={rowTop + ROW_HEIGHT}
-                                                  y2={rowTop + ROW_HEIGHT} className="stroke-border/70"/>
-
-                                            {entry.queuedSeconds !== null && entry.compileStartSeconds !== null &&
-                                                entry.queuedSeconds >= 0 && entry.compileStartSeconds >= entry.queuedSeconds && (
-                                                    <rect
-                                                        x={x(entry.queuedSeconds)}
-                                                        y={centerY - 2}
-                                                        width={Math.max(1, x(entry.compileStartSeconds) - x(entry.queuedSeconds))}
-                                                        height="4"
-                                                        rx="2"
-                                                        fill={entry.failed ? 'rgba(240, 85, 61, 0.42)' : 'rgba(227, 179, 65, 0.40)'}
-                                                    />
-                                                )}
-                                            {entry.compileStartSeconds !== null && entry.methodEmitSeconds !== null &&
-                                                entry.compileStartSeconds >= 0 && entry.methodEmitSeconds >= entry.compileStartSeconds && (
-                                                    <rect
-                                                        x={x(entry.compileStartSeconds)}
-                                                        y={centerY - 2}
-                                                        width={Math.max(1, x(entry.methodEmitSeconds) - x(entry.compileStartSeconds))}
-                                                        height="4"
-                                                        rx="2"
-                                                        fill={failed ? 'rgba(240, 85, 61, 0.42)' : 'rgba(76, 141, 255, 0.42)'}
-                                                    />
-                                                )}
-                                            {entry.queuedSeconds !== null && entry.queuedSeconds >= 0 && (
-                                                <circle cx={x(entry.queuedSeconds)} cy={centerY} r="4.5"
-                                                        className="fill-[#e3b341] stroke-card" strokeWidth="2">
-                                                    <title>{`Queued at ${formatLogSeconds(entry.queuedSeconds)}`}</title>
-                                                </circle>
-                                            )}
-                                            {entry.compileStartSeconds !== null && entry.compileStartSeconds >= 0 && (
-                                                <rect
-                                                    x={x(entry.compileStartSeconds) - 4.5}
-                                                    y={centerY - 4.5}
-                                                    width="9"
-                                                    height="9"
-                                                    rx="1"
-                                                    transform={`rotate(45 ${x(entry.compileStartSeconds)} ${centerY})`}
-                                                    className={failed
-                                                        ? 'fill-[#f0553d] stroke-card'
-                                                        : 'fill-[#4c8dff] stroke-card'}
-                                                    strokeWidth="1.5"
-                                                >
-                                                    <title>{failed
-                                                        ? `Compilation failed; task start at ${formatLogSeconds(entry.compileStartSeconds)}`
-                                                        : `Task started at ${formatLogSeconds(entry.compileStartSeconds)}`}</title>
-                                                </rect>
-                                            )}
-                                            {entry.methodEmitSeconds !== null && entry.methodEmitSeconds >= 0 && (
-                                                <circle cx={x(entry.methodEmitSeconds)} cy={centerY} r="4.5"
-                                                        className="fill-[#3fb950] stroke-card" strokeWidth="2">
-                                                    <title>{`nmethod installed at ${formatLogSeconds(entry.methodEmitSeconds)}`}</title>
-                                                </circle>
-                                            )}
-                                        </g>
-                                    );
-                                })}
-
-                            </svg>
-                        </div>
                     </div>
-                </ScrollAreaPrimitive.Viewport>
-                <ScrollBar/>
-                <ScrollBar orientation="horizontal"/>
-                <ScrollAreaPrimitive.Corner/>
-            </ScrollAreaPrimitive.Root>
+                </div>
+
+                <ScrollAreaPrimitive.Root
+                    data-slot="scroll-area"
+                    className="relative min-w-0 flex-1 **:data-[slot=scroll-area-viewport]:max-h-136"
+                >
+                    <ScrollAreaPrimitive.Viewport
+                        ref={scrollRef}
+                        onScroll={onViewportScroll}
+                        data-slot="scroll-area-viewport"
+                        className="size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1"
+                    >
+                        <div style={{width: plotWidth}}>
+                            <div className="sticky top-0 z-30 h-10.5 border-b border-border bg-card">
+                                <svg width={plotWidth} height={AXIS_HEIGHT} role="img"
+                                     aria-label="Elapsed log time axis">
+                                    {/* D3 axisBottom renders the tick lines and labels into this group;
+                                        the effect positions it 27px down so tick lines span 27..42. */}
+                                    <g ref={axisRef} transform="translate(0, 27)"/>
+                                    <line x1="0" x2={plotWidth} y1={AXIS_HEIGHT - 1} y2={AXIS_HEIGHT - 1}
+                                          className="stroke-border"/>
+                                </svg>
+                            </div>
+
+                            <div className="relative">
+                                <svg
+                                    ref={plotSvgRef}
+                                    width={plotWidth}
+                                    height={chartHeight}
+                                    role="group"
+                                    aria-label="Compilation events by attempt"
+                                    className="cursor-default"
+                                >
+                                    {/* D3 joins the dashed grid lines for every row and visible
+                                        tick into this group; row structure below stays React. */}
+                                    <g ref={gridRef}/>
+
+                                    {rows.map((row, index) => {
+                                        const entry = row.entry;
+                                        const rowTop = index * ROW_HEIGHT;
+                                        const centerY = rowTop + ROW_HEIGHT / 2;
+                                        const queued = validSeconds(entry.queuedSeconds);
+                                        const start = validSeconds(entry.compileStartSeconds);
+                                        const emit = validSeconds(entry.methodEmitSeconds);
+                                        const display = attemptDisplay(entry, row.ordinal);
+                                        const isMarkerActive = (event: TimelineEventId) =>
+                                            activeMarker !== null
+                                            && activeMarker.attemptKey === row.key
+                                            && activeMarker.event === event;
+
+                                        return (
+                                            <g key={row.key}>
+                                                <line x1="0" x2={plotWidth} y1={rowTop + ROW_HEIGHT}
+                                                      y2={rowTop + ROW_HEIGHT} className="stroke-border/70"/>
+                                                {(['queue-wait', 'execution'] as const).map(phase => {
+                                                    const interval = phaseInterval(entry, phase);
+                                                    return interval === null ? null : (
+                                                        <IntervalPhase
+                                                            key={phase}
+                                                            entry={entry}
+                                                            phase={phase}
+                                                            interval={interval}
+                                                            centerY={centerY}
+                                                            x={xScale}
+                                                            clamp={tooltipClamp}
+                                                        />
+                                                    );
+                                                })}
+
+                                                {queued !== null && isMarkerActive('queued') && (
+                                                    <circle
+                                                        data-active-dot="queued"
+                                                        cx={xScale(queued)}
+                                                        cy={centerY}
+                                                        r="8"
+                                                        fill="none"
+                                                        strokeWidth={1.5}
+                                                        pointerEvents="none"
+                                                        className="stroke-ring"
+                                                    />
+                                                )}
+                                                {queued !== null && (
+                                                    <Tooltip>
+                                                        <TooltipTrigger
+                                                            render={<circle
+                                                                data-event="queued"
+                                                                cx={xScale(queued)}
+                                                                cy={centerY}
+                                                                r="5"
+                                                                tabIndex={0}
+                                                                role="button"
+                                                                aria-pressed={isMarkerActive('queued')}
+                                                                aria-label={`Queued, ${display} at ${formatLogSeconds(queued)}`}
+                                                                onClick={domEvent => {
+                                                                    domEvent.stopPropagation();
+                                                                    activateMarker(row.key, 'queued', queued);
+                                                                }}
+                                                                onKeyDown={handleMarkerKeyDown(row.key, 'queued', queued)}
+                                                                className="fill-warning stroke-card cursor-pointer"
+                                                                strokeWidth="2"
+                                                            />}/>
+                                                        <TimelineTooltipContent {...tooltipClamp}
+                                                                                className="flex-col items-start gap-1">
+                                                            <TooltipBody title="Queued"
+                                                                         rows={eventTooltipRows(entry, display, queued,
+                                                                             entry.iicount === null ? null : {
+                                                                                 label: 'iicount',
+                                                                                 value: formatCount(entry.iicount),
+                                                                             })}/>
+                                                        </TimelineTooltipContent>
+                                                    </Tooltip>
+                                                )}
+                                                {start !== null && isMarkerActive('task-start') && (
+                                                    <rect
+                                                        data-active-dot="task-start"
+                                                        x={xScale(start) - 8}
+                                                        y={centerY - 8}
+                                                        width="16"
+                                                        height="16"
+                                                        rx="2"
+                                                        transform={`rotate(45 ${xScale(start)} ${centerY})`}
+                                                        fill="none"
+                                                        strokeWidth={1.5}
+                                                        pointerEvents="none"
+                                                        className="stroke-ring"
+                                                    />
+                                                )}
+                                                {start !== null && (
+                                                    <Tooltip>
+                                                        <TooltipTrigger
+                                                            render={<rect
+                                                                data-event="task-start"
+                                                                x={xScale(start) - 5}
+                                                                y={centerY - 5}
+                                                                width="10"
+                                                                height="10"
+                                                                rx="1.5"
+                                                                transform={`rotate(45 ${xScale(start)} ${centerY})`}
+                                                                tabIndex={0}
+                                                                role="button"
+                                                                aria-pressed={isMarkerActive('task-start')}
+                                                                aria-label={`Task started, ${display} at ${formatLogSeconds(start)}`}
+                                                                onClick={domEvent => {
+                                                                    domEvent.stopPropagation();
+                                                                    activateMarker(row.key, 'task-start', start);
+                                                                }}
+                                                                onKeyDown={handleMarkerKeyDown(row.key, 'task-start', start)}
+                                                                className="fill-chart-1 stroke-card cursor-pointer"
+                                                                strokeWidth="1.5"
+                                                            />}/>
+                                                        <TimelineTooltipContent {...tooltipClamp}
+                                                                                className="flex-col items-start gap-1">
+                                                            <TooltipBody title="Task started"
+                                                                         rows={eventTooltipRows(entry, display, start,
+                                                                             entry.iicount === null ? null : {
+                                                                                 label: 'iicount',
+                                                                                 value: formatCount(entry.iicount),
+                                                                             })}/>
+                                                        </TimelineTooltipContent>
+                                                    </Tooltip>
+                                                )}
+                                                {emit !== null && isMarkerActive('emit') && (
+                                                    <circle
+                                                        data-active-dot="emit"
+                                                        cx={xScale(emit)}
+                                                        cy={centerY}
+                                                        r="8"
+                                                        fill="none"
+                                                        strokeWidth={1.5}
+                                                        pointerEvents="none"
+                                                        className="stroke-ring"
+                                                    />
+                                                )}
+                                                {emit !== null && (
+                                                    <Tooltip>
+                                                        <TooltipTrigger
+                                                            render={<circle
+                                                                data-event="emit"
+                                                                cx={xScale(emit)}
+                                                                cy={centerY}
+                                                                r="5"
+                                                                tabIndex={0}
+                                                                role="button"
+                                                                aria-pressed={isMarkerActive('emit')}
+                                                                aria-label={`nmethod installed, ${display} at ${formatLogSeconds(emit)}`}
+                                                                onClick={domEvent => {
+                                                                    domEvent.stopPropagation();
+                                                                    activateMarker(row.key, 'emit', emit);
+                                                                }}
+                                                                onKeyDown={handleMarkerKeyDown(row.key, 'emit', emit)}
+                                                                className="fill-success stroke-card cursor-pointer"
+                                                                strokeWidth="2"
+                                                            />}/>
+                                                        <TimelineTooltipContent {...tooltipClamp}
+                                                                                className="flex-col items-start gap-1">
+                                                            <TooltipBody title="nmethod installed"
+                                                                         rows={eventTooltipRows(entry, display, emit,
+                                                                             entry.nativeSize === null ? null : {
+                                                                                 label: 'Native size',
+                                                                                 value: formatBytes(entry.nativeSize),
+                                                                             })}/>
+                                                        </TimelineTooltipContent>
+                                                    </Tooltip>
+                                                )}
+                                            </g>
+                                        );
+                                    })}
+
+                                </svg>
+                            </div>
+                        </div>
+                    </ScrollAreaPrimitive.Viewport>
+                    <ScrollBar/>
+                    <ScrollBar orientation="horizontal"/>
+                    <ScrollAreaPrimitive.Corner/>
+                </ScrollAreaPrimitive.Root>
+            </div>
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>Elapsed time since start of log</span>
-                <span>Ctrl/⌘ + wheel to zoom · Use the horizontal scrollbar to inspect the full timeline</span>
+                <span>Ctrl/⌘ + wheel to zoom · Hover a marker or phase for details · Click a marker to center
+                    it · Click anywhere else to clear the active marker</span>
             </div>
         </section>
     );
 }
 
+type IntervalPhaseProps = {
+    entry: CompilationTimelineEntry;
+    phase: PhaseId;
+    interval: TimelineInterval;
+    centerY: number;
+    x: ScaleLinear<number, number>;
+    /** Collision props that keep the tooltip inside the timeline card. */
+    clamp: TooltipClampProps;
+};
+
+/**
+ * One interval phase (queue wait or execution) of one attempt row: the visible
+ * geometry (true-width bar, or a compact tick when subpixel) plus an invisible
+ * hover target for the tooltip. Lines are deliberately NOT interactive — no
+ * click, no keyboard, no selection; only the event markers are.
+ */
+function IntervalPhase({entry, phase, interval, centerY, x, clamp}: IntervalPhaseProps) {
+    const startX = x(interval.start);
+    const endX = x(interval.end);
+    // >= 0: phaseInterval guarantees interval.end >= interval.start and x is monotonic.
+    const trueWidth = endX - startX;
+    const centerX = (startX + endX) / 2;
+    const compact = trueWidth < MIN_READABLE_BAR_PX;
+    const barClass = phase === 'queue-wait' ? 'fill-warning/45' : 'fill-chart-1/45';
+    const compactClass = phase === 'queue-wait' ? 'fill-warning' : 'fill-chart-1';
+    const hitWidth = Math.max(trueWidth, INTERVAL_HIT_MIN_WIDTH_PX);
+
+    return (
+        <>
+            {compact ? (
+                <rect
+                    data-phase={phase}
+                    data-short-interval="true"
+                    x={centerX - SHORT_TICK_WIDTH_PX / 2}
+                    y={centerY - SHORT_TICK_HEIGHT_PX / 2}
+                    width={SHORT_TICK_WIDTH_PX}
+                    height={SHORT_TICK_HEIGHT_PX}
+                    rx={1}
+                    className={compactClass}
+                />
+            ) : (
+                <rect
+                    data-phase={phase}
+                    x={startX}
+                    y={centerY - 3}
+                    width={trueWidth}
+                    height="6"
+                    rx="3"
+                    className={barClass}
+                />
+            )}
+            <Tooltip>
+                <TooltipTrigger
+                    render={<rect
+                        data-interval-hit={phase}
+                        x={centerX - hitWidth / 2}
+                        y={centerY - INTERVAL_HIT_HEIGHT_PX / 2}
+                        width={hitWidth}
+                        height={INTERVAL_HIT_HEIGHT_PX}
+                        className="fill-transparent"
+                    />}/>
+                <TimelineTooltipContent {...clamp} className="flex-col items-start gap-1">
+                    <TooltipBody title={PHASE_TITLES[phase]}
+                                 rows={intervalTooltipRows(entry, interval.start, interval.end)}/>
+                </TimelineTooltipContent>
+            </Tooltip>
+        </>
+    );
+}
+
 function TimelineLegend() {
     const items = [
-        {label: 'Queued', className: 'size-2.5 rounded-full bg-[#e3b341]'},
-        {label: 'Task start', className: 'size-2.5 rotate-45 rounded-[1px] bg-[#4c8dff]'},
-        {label: 'nmethod installed', className: 'size-2.5 rounded-full bg-[#3fb950]'},
-        {label: 'Failed', className: 'size-2.5 rounded-full bg-[#f0553d]'},
+        {label: 'Queued', className: 'size-2.5 rounded-full bg-warning'},
+        {label: 'Task start', className: 'size-2.5 rotate-45 rounded-[1px] bg-chart-1'},
+        {label: 'nmethod installed', className: 'size-2.5 rounded-full bg-success'},
     ];
 
     return (
@@ -412,61 +727,52 @@ function TimelineLegend() {
             ))}
             <span aria-hidden="true" className="w-px self-stretch bg-border"/>
             <span className="inline-flex items-center gap-2">
-                <i aria-hidden="true" className="h-1 w-4.5 rounded-sm bg-[#e3b341]/45"/>
+                <i aria-hidden="true" className="h-1 w-4.5 rounded-sm bg-warning/45"/>
                 Queue wait
             </span>
             <span className="inline-flex items-center gap-2">
-                <i aria-hidden="true" className="h-1 w-4.5 rounded-sm bg-[#4c8dff]/50"/>
+                <i aria-hidden="true" className="h-1 w-4.5 rounded-sm bg-chart-1/45"/>
                 Compilation execution
             </span>
         </div>
     );
 }
 
-function AttemptTimelineLabel({
-                                  entry,
-                                  index,
-                                  selected,
-                                  onClick,
-                              }: {
-    entry: CompilationTimelineEntry;
-    index: number;
-    selected: boolean;
-    onClick: () => void;
-}) {
+function AttemptTimelineLabel({row}: { row: TimelineRow }) {
+    const entry = row.entry;
     const compiler = entry.compiler ? classificationBadge(entry.compiler, null) : null;
     const level = entry.level ? levelBadge(entry.level) : null;
     const kind = entry.compilationKind ? kindBadge(entry.compilationKind, entry.compiler) : null;
     const currentOutcome = outcome(entry);
+    // A STALE_TASK compiler already renders the "Stale" badge; only show the flag badge otherwise.
+    const showStaleBadge = entry.stale && entry.compiler !== 'STALE_TASK';
 
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            className={`flex h-14 w-full flex-col justify-center overflow-hidden border-b border-r border-border px-3 text-left hover:bg-muted/60 ${selected ? 'bg-primary/5' : 'bg-card'}`}
+        <div
+            data-attempt={row.key}
+            className="flex h-11 w-full flex-col justify-center overflow-hidden border-b border-r border-border px-3"
         >
             <span className="flex flex-wrap items-center gap-1.5">
-                <span className="font-mono text-xs font-medium">
-                    {entry.compileId === null ? `Attempt ${index + 1}` : `#${entry.compileId}`}
-                </span>
+                <span className="font-mono text-xs font-medium">{attemptDisplay(entry, row.ordinal)}</span>
                 {compiler && <Badge variant="ghost" className={compiler.className}>{compiler.label}</Badge>}
                 {level && <Badge variant="ghost" className={level.className}>{level.label}</Badge>}
-                {entry.stale && <Badge variant="ghost" className="bg-warning/10 text-warning">Stale</Badge>}
+                {showStaleBadge && <Badge variant="ghost" className="bg-warning/10 text-warning">Stale</Badge>}
             </span>
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span>{kind?.label ?? 'Unknown kind'}</span>
-                <span className={`inline-flex items-center gap-1.5 ${currentOutcome === 'Failed'
-                    ? 'text-[#f0553d]'
-                    : currentOutcome === 'Installed' ? 'text-[#3fb950]' : ''}`}>
+                <span className={cn('inline-flex items-center gap-1.5', currentOutcome === 'Failed'
+                    ? 'text-destructive'
+                    : currentOutcome === 'Installed' ? 'text-success' : '')}>
                     {currentOutcome !== 'Unknown' && (
                         <i
                             aria-hidden="true"
-                            className={`size-1.5 rounded-full ${currentOutcome === 'Failed' ? 'bg-[#f0553d]' : 'bg-[#3fb950]'}`}
+                            className={cn('size-1.5 rounded-full',
+                                currentOutcome === 'Failed' ? 'bg-destructive' : 'bg-success')}
                         />
                     )}
                     {currentOutcome}
                 </span>
             </span>
-        </button>
+        </div>
     );
 }
