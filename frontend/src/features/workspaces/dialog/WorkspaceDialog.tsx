@@ -27,6 +27,28 @@ const NAME_MAX_LENGTH = 128;
 const DESC_MAX_LENGTH = 1024;
 const NAME_INPUT_ID = 'ws-name-input';
 
+type FieldValidation = { field: 'name' | 'description' | null; message: string | null };
+
+function validateWorkspaceForm(name: string, description: string): FieldValidation {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+        return {field: 'name', message: 'Validation Error: Workspace name is required before continuing.'};
+    }
+    if (name.length > NAME_MAX_LENGTH) {
+        return {
+            field: 'name',
+            message: `Validation Error: Workspace name must be ${NAME_MAX_LENGTH} characters or fewer.`
+        };
+    }
+    if (description.trim().length > DESC_MAX_LENGTH) {
+        return {
+            field: 'description',
+            message: `Validation Error: Description must be ${DESC_MAX_LENGTH} characters or fewer.`
+        };
+    }
+    return {field: null, message: null};
+}
+
 export default function WorkspaceDialog({
                                             open,
                                             workspace,
@@ -47,43 +69,30 @@ export default function WorkspaceDialog({
     const [description, setDescription] = useState(workspace?.description ?? '');
     const [showValidationErrors, setShowValidationErrors] = useState(false);
 
+    const validation = validateWorkspaceForm(name, description);
+
     const handleNameChange = (next: string) => {
         setName(next);
         setSubmitError(null);
     };
 
     const handleSubmit = () => {
-        const trimmedName = name.trim();
-        const trimmedDescription = description.trim();
-        const invalidName = !trimmedName || name.length > NAME_MAX_LENGTH;
-        const invalidDescription = trimmedDescription.length > DESC_MAX_LENGTH;
-
         setShowValidationErrors(true);
-        if (invalidName || invalidDescription) {
+
+        if (validation.field) {
             setSubmitError(null);
             return;
         }
 
-        setShowValidationErrors(false);
         setSubmitError(null);
-
         void submit(() => onSubmit(workspace?.id ?? null, {
-            name: trimmedName,
-            description: trimmedDescription,
+            name: name.trim(),
+            description: description.trim(),
         }));
     };
 
-    const hasNameError = showValidationErrors && (
-        name.trim().length === 0 || name.length > NAME_MAX_LENGTH
-    );
-    const hasDescriptionError = showValidationErrors && description.trim().length > DESC_MAX_LENGTH;
-    const validationError = hasNameError
-        ? name.trim().length === 0
-            ? 'Validation Error: Workspace name is required before continuing.'
-            : `Validation Error: Workspace name must be ${NAME_MAX_LENGTH} characters or fewer.`
-        : hasDescriptionError
-            ? `Validation Error: Description must be ${DESC_MAX_LENGTH} characters or fewer.`
-            : null;
+    const hasNameError = showValidationErrors && validation.field === 'name';
+    const hasDescriptionError = showValidationErrors && validation.field === 'description';
 
     return (
         <FormDialog
@@ -92,7 +101,7 @@ export default function WorkspaceDialog({
             title={creating ? 'Create New Workspace' : 'Edit Workspace'}
             onSubmit={handleSubmit}
             submitting={submitting}
-            error={validationError ?? submitError}
+            error={showValidationErrors ? validation.message : submitError}
             submitLabel={creating ? 'Create Workspace' : 'Save Changes'}
             pendingLabel={creating ? 'Creating Workspace...' : 'Saving...'}
         >

@@ -27,7 +27,6 @@ type WorkspaceListProps = {
 export default function WorkspaceTable({workspaces, refreshing = false}: WorkspaceListProps) {
     const workspaceDialog = useItemDialog<WorkspaceSummary>();
     const deleteDialog = useItemDialog<WorkspaceSummary>();
-    const openEdit = (workspace: WorkspaceSummary) => workspaceDialog.open(workspace);
 
     const {filterQuery, setFilterQuery, visibleItems} = useFilter(
         workspaces, (workspace: WorkspaceSummary) => joinSearchParts(workspace.name, workspace.description)
@@ -99,7 +98,7 @@ export default function WorkspaceTable({workspaces, refreshing = false}: Workspa
                                 <WorkspaceTableRow
                                     key={workspace.id}
                                     workspace={workspace}
-                                    onEdit={openEdit}
+                                    onEdit={workspaceDialog.open}
                                     onDelete={deleteDialog.open}
                                 />
                             ))}

@@ -1,3 +1,4 @@
+import {memo} from 'react';
 import {Folder, Pencil, Trash2} from 'lucide-react';
 import {Button} from '@/components/ui/button.tsx';
 import {TableCell, TableRow} from '@/components/ui/table.tsx';
@@ -12,7 +13,7 @@ type WorkspaceRowProps = {
     onDelete: (workspace: WorkspaceSummary) => void;
 };
 
-export function WorkspaceTableRow({workspace, onEdit, onDelete}: WorkspaceRowProps) {
+export const WorkspaceTableRow = memo(function WorkspaceTableRow({workspace, onEdit, onDelete}: WorkspaceRowProps) {
     const handleRowClick = useTableRowNavigation(sessionPath(workspace.id));
 
     return (
@@ -60,4 +61,4 @@ export function WorkspaceTableRow({workspace, onEdit, onDelete}: WorkspaceRowPro
             </TableCell>
         </TableRow>
     );
-}
+});
