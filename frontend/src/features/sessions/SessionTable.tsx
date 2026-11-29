@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import {useSessionActions} from '@/features/sessions/hooks/useSessionActions.ts';
 import {ChartNoAxesCombined, FilterX, Plus} from 'lucide-react';
 import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty.tsx';
@@ -11,11 +12,11 @@ import {
     dataTableClassName,
     dataTableHeaderClassName
 } from '@/components/common/table/table-styles.ts';
-import CreateSessionDialog from './dialog/CreateSessionDialog.tsx';
+import CreateSessionDialog, {type CreateSessionValues} from './dialog/CreateSessionDialog.tsx';
 import DeleteSessionDialog from './dialog/DeleteSessionDialog.tsx';
 import SessionTableRow from './SessionTableRow.tsx';
-import {useDisclosure} from '@/hooks/useDisclosure.ts';
-import {useItemDialog} from '@/hooks/useItemDialog.ts';
+import {type DeleteResult} from '@/components/common/dialog/DeleteDialog.tsx';
+import {createItemDialogStore, type ItemDialogStore} from '@/hooks/createItemDialogStore.ts';
 import {useFilter} from '@/hooks/useFilter.ts';
 import type {SessionSummary} from '@/lib/api/types.ts';
 
@@ -26,8 +27,8 @@ type SessionTableProps = {
 };
 
 export default function SessionTable({workspaceId, sessions, refreshing = false}: SessionTableProps) {
-    const createDialog = useDisclosure();
-    const deleteDialog = useItemDialog<SessionSummary>();
+    const [createDialogStore] = useState(() => createItemDialogStore<SessionSummary>());
+    const [deleteDialogStore] = useState(() => createItemDialogStore<SessionSummary>());
 
     const {filterQuery, setFilterQuery, visibleItems} = useFilter(sessions, (session: SessionSummary) => session.name);
     const {createSession, deleteSession} = useSessionActions({workspaceId});
@@ -47,7 +48,7 @@ export default function SessionTable({workspaceId, sessions, refreshing = false}
                     countItems={showTable ? countSessions : 0}
                     refreshing={refreshing}
                     action={
-                        <Button onClick={createDialog.open}>
+                        <Button onClick={() => createDialogStore.open()}>
                             <Plus data-icon="inline-start"/> New Session
                         </Button>
                     }
@@ -92,7 +93,7 @@ export default function SessionTable({workspaceId, sessions, refreshing = false}
                                     key={session.id}
                                     session={session}
                                     workspaceId={workspaceId}
-                                    onDelete={deleteDialog.open}
+                                    onDelete={deleteDialogStore.open}
                                 />
                             ))}
                         </TableBody>
@@ -100,18 +101,34 @@ export default function SessionTable({workspaceId, sessions, refreshing = false}
                 )}
             </TableCard>
 
-            <CreateSessionDialog
-                open={createDialog.isOpen}
-                onOpenChange={createDialog.setOpen}
-                onSubmit={createSession}
-            />
-
-            <DeleteSessionDialog
-                open={deleteDialog.isOpen}
-                session={deleteDialog.item}
-                onOpenChange={deleteDialog.setOpen}
-                onConfirm={deleteSession}
-            />
+            <CreateSessionDialogHost store={createDialogStore} onSubmit={createSession}/>
+            <DeleteSessionDialogHost store={deleteDialogStore} onConfirm={deleteSession}/>
         </>
+    );
+}
+
+type CreateSessionDialogHostProps = {
+    store: ItemDialogStore<SessionSummary>;
+    onSubmit: (values: CreateSessionValues) => void | Promise<void>;
+};
+
+function CreateSessionDialogHost({store, onSubmit}: CreateSessionDialogHostProps) {
+    const {open} = store.useDialogState();
+
+    return (
+        <CreateSessionDialog open={open} onOpenChange={store.setOpen} onSubmit={onSubmit}/>
+    );
+}
+
+type DeleteSessionDialogHostProps = {
+    store: ItemDialogStore<SessionSummary>;
+    onConfirm: (session: SessionSummary) => Promise<DeleteResult>;
+};
+
+function DeleteSessionDialogHost({store, onConfirm}: DeleteSessionDialogHostProps) {
+    const {open, item} = store.useDialogState();
+
+    return (
+        <DeleteSessionDialog open={open} session={item} onOpenChange={store.setOpen} onConfirm={onConfirm}/>
     );
 }

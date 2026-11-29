@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useCallback, useState} from 'react';
 import {Folder} from 'lucide-react';
 import {useDialogSubmit} from '@/hooks/useDialogSubmit.ts';
 import {formatApiRequestError} from '@/lib/api/errors.ts';
@@ -71,10 +71,10 @@ export default function WorkspaceDialog({
 
     const validation = validateWorkspaceForm(name, description);
 
-    const handleNameChange = (next: string) => {
+    const handleNameChange = useCallback((next: string) => {
         setName(next);
         setSubmitError(null);
-    };
+    }, [setName, setSubmitError]);
 
     const handleSubmit = () => {
         setShowValidationErrors(true);
@@ -101,7 +101,7 @@ export default function WorkspaceDialog({
             title={creating ? 'Create New Workspace' : 'Edit Workspace'}
             onSubmit={handleSubmit}
             submitting={submitting}
-            error={showValidationErrors ? validation.message : submitError}
+            error={showValidationErrors ? (validation.message ?? submitError) : submitError}
             submitLabel={creating ? 'Create Workspace' : 'Save Changes'}
             pendingLabel={creating ? 'Creating Workspace...' : 'Saving...'}
         >
