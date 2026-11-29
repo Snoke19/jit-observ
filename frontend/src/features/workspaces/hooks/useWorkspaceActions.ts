@@ -6,9 +6,10 @@ import type {DeleteResult} from '@/components/common/dialog/DeleteDialog.tsx';
 import type {WorkspaceRequest, WorkspaceSummary} from '@/lib/api/types.ts';
 
 function toWorkspaceRequest(values: WorkspaceFormValues): WorkspaceRequest {
+    const trimmedDescription = values.description.trim();
     return {
         name: values.name,
-        description: values.description.trim() ? values.description : null,
+        description: trimmedDescription || null,
     };
 }
 

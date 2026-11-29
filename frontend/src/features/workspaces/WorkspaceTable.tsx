@@ -11,12 +11,13 @@ import {
     dataTableHeaderClassName
 } from '@/components/common/table/table-styles.ts';
 import {useWorkspaceActions} from './hooks/useWorkspaceActions.ts';
-import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty.tsx';
+import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty.tsx';
 import {Table, TableBody, TableHead, TableHeader, TableRow} from '@/components/ui/table.tsx';
 import {WorkspaceTableRow} from '@/features/workspaces/WorkspaceTableRow.tsx';
 import {useItemDialog} from '@/hooks/useItemDialog.ts';
 import {joinSearchParts, useFilter} from '@/hooks/useFilter.ts';
 import type {WorkspaceSummary} from '@/lib/api/types.ts';
+import {cn} from "cn";
 
 type WorkspaceListProps = {
     workspaces: WorkspaceSummary[];
@@ -59,6 +60,10 @@ export default function WorkspaceTable({workspaces, refreshing = false}: Workspa
                                 <FolderIcon/>
                             </EmptyMedia>
                             <EmptyTitle>No workspaces yet</EmptyTitle>
+                            <EmptyDescription>
+                                Workspaces group related diagnostic sessions and analysis reports.
+                                Create your first one to get started.
+                            </EmptyDescription>
                         </EmptyHeader>
                     </Empty>
                 )}
@@ -86,7 +91,10 @@ export default function WorkspaceTable({workspaces, refreshing = false}: Workspa
                                 <TableHead className="w-1/12 text-right">Actions</TableHead>
                             </TableRow>
                         </TableHeader>
-                        <TableBody className={dataTableBodyClassName}>
+                        <TableBody className={cn(
+                            dataTableBodyClassName,
+                            refreshing && 'opacity-60 transition-opacity pointer-events-none'
+                        )}>
                             {visibleItems.map((workspace: WorkspaceSummary) => (
                                 <WorkspaceTableRow
                                     key={workspace.id}
@@ -101,6 +109,7 @@ export default function WorkspaceTable({workspaces, refreshing = false}: Workspa
             </TableCard>
 
             <WorkspaceDialog
+                key={`${workspaceDialog.isOpen}:${workspaceDialog.item?.id ?? 'new'}`}
                 open={workspaceDialog.isOpen}
                 workspace={workspaceDialog.item}
                 onOpenChange={workspaceDialog.setOpen}

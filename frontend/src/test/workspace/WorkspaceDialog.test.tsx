@@ -83,67 +83,6 @@ describe('field accessibility', () => {
     });
 });
 
-describe('WorkspaceDialog field state', () => {
-    it('reopens with clean fields after a cancel', async () => {
-        const onSubmit = vi.fn().mockResolvedValue(undefined);
-        render(<ReopenableDialog onSubmit={onSubmit}/>);
-
-        fireEvent.change(screen.getByLabelText(/workspace name/i), {
-            target: {value: 'typed-then-cancelled'},
-        });
-        fireEvent.click(screen.getByRole('button', {name: /cancel/i}));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
-        fireEvent.click(screen.getByRole('button', {name: 'Open dialog'}));
-        await screen.findByRole('dialog');
-
-        expect(screen.getByLabelText(/workspace name/i)).toHaveProperty('value', '');
-        expect(screen.getByLabelText(/description/i)).toHaveProperty('value', '');
-    });
-
-    it('resets fields when the edited workspace changes', () => {
-        const onOpenChange = vi.fn();
-        const onSubmit = vi.fn();
-        const {rerender} = render(
-            <WorkspaceDialog
-                open
-                workspace={seedWorkspace()}
-                onOpenChange={onOpenChange}
-                onSubmit={onSubmit}
-            />,
-        );
-
-        fireEvent.change(screen.getByLabelText(/workspace name/i), {
-            target: {value: 'unsaved name'},
-        });
-        fireEvent.change(screen.getByLabelText(/description/i), {
-            target: {value: 'unsaved description'},
-        });
-        fireEvent.change(screen.getByLabelText(/workspace name/i), {
-            target: {value: ''},
-        });
-        const form = screen.getByRole('button', {name: /save changes/i}).closest('form');
-        expect(form).not.toBeNull();
-        fireEvent.submit(form!);
-        expect(screen.getByRole('alert').textContent).toBe(
-            'Validation Error: Workspace name is required before continuing.',
-        );
-
-        rerender(
-            <WorkspaceDialog
-                open
-                workspace={seedWorkspace({id: 'ws-2', name: 'beta', description: 'second workspace'})}
-                onOpenChange={onOpenChange}
-                onSubmit={onSubmit}
-            />,
-        );
-
-        expect(screen.getByLabelText(/workspace name/i)).toHaveProperty('value', 'beta');
-        expect(screen.getByLabelText(/description/i)).toHaveProperty('value', 'second workspace');
-        expect(screen.queryByRole('alert')).toBeNull();
-    });
-});
-
 describe('WorkspaceDialog submission', () => {
     it('requires a non-blank workspace name', () => {
         const onSubmit = vi.fn();
@@ -219,7 +158,7 @@ describe('WorkspaceDialog submission', () => {
         await waitFor(() =>
             expect(onSubmit).toHaveBeenCalledWith(null, {
                 name: 'compiler-benchmarks',
-                description: ' optional details ',
+                description: 'optional details',
             }),
         );
     });

@@ -44,17 +44,17 @@ afterEach(() => {
 });
 
 describe('workspace row', () => {
-    it('renders the workspace name as a semantic link to its session list', () => {
+    it('renders the workspace name as plain text, not a link', () => {
         renderRow();
 
-        const link = screen.getByRole('link', {name: 'alpha'});
-        expect(link.getAttribute('href')).toBe('/workspaces/ws-1/sessions');
+        expect(screen.getByText('alpha')).not.toBeNull();
+        expect(screen.queryByRole('link', {name: 'alpha'})).toBeNull();
     });
 
-    it('activating the name link navigates to the workspace session list', async () => {
+    it('activating the name cell navigates to the workspace session list', async () => {
         renderRow();
 
-        fireEvent.click(screen.getByRole('link', {name: 'alpha'}));
+        fireEvent.click(screen.getByText('alpha'));
         expect(await screen.findByText('workspace sessions')).not.toBeNull();
     });
 
@@ -63,14 +63,6 @@ describe('workspace row', () => {
 
         fireEvent.click(screen.getByText('first workspace'));
         expect(await screen.findByText('workspace sessions')).not.toBeNull();
-    });
-
-    it('keyboard users can activate row navigation through the name link', () => {
-        renderRow();
-
-        const link = screen.getByRole('link', {name: 'alpha'});
-        link.focus();
-        expect(document.activeElement).toBe(link);
     });
 
     it('does not navigate when the click ends a text selection', async () => {

@@ -1,4 +1,3 @@
-import {Link} from 'react-router';
 import {Folder, Pencil, Trash2} from 'lucide-react';
 import {Button} from '@/components/ui/button.tsx';
 import {TableCell, TableRow} from '@/components/ui/table.tsx';
@@ -14,17 +13,14 @@ type WorkspaceRowProps = {
 };
 
 export function WorkspaceTableRow({workspace, onEdit, onDelete}: WorkspaceRowProps) {
+    const handleRowClick = useTableRowNavigation(sessionPath(workspace.id));
 
     return (
-        <TableRow onClick={useTableRowNavigation(sessionPath(workspace.id))}
-                  className="cursor-pointer transition-colors">
+        <TableRow onClick={handleRowClick} className="cursor-pointer transition-colors">
             <TableCell className="font-mono text-xs font-semibold text-foreground">
                 <div className="flex min-w-0 items-center gap-1">
                     <Folder size={18} className="shrink-0 text-primary"/>
-                    <Link to={sessionPath(workspace.id)}
-                          className="break-all underline-offset-2 hover:underline">
-                        {workspace.name}
-                    </Link>
+                    <span className="break-all">{workspace.name}</span>
                 </div>
             </TableCell>
             <TableCell className="text-xs text-muted-foreground">
@@ -43,7 +39,10 @@ export function WorkspaceTableRow({workspace, onEdit, onDelete}: WorkspaceRowPro
                             title="Edit Workspace"
                             aria-label="Edit Workspace"
                             className="hover:bg-warning/10 hover:text-warning"
-                            onClick={() => onEdit(workspace)}>
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onEdit(workspace);
+                            }}>
                         <Pencil/>
                     </Button>
                     <Button size="icon"
@@ -51,7 +50,10 @@ export function WorkspaceTableRow({workspace, onEdit, onDelete}: WorkspaceRowPro
                             title="Delete Workspace"
                             aria-label="Delete Workspace"
                             className="hover:bg-destructive/10 hover:text-destructive"
-                            onClick={() => onDelete(workspace)}>
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onDelete(workspace);
+                            }}>
                         <Trash2/>
                     </Button>
                 </div>
