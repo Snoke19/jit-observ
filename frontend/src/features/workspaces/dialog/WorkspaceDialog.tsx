@@ -1,11 +1,9 @@
-import {useState} from 'react';
-import {Folder} from 'lucide-react';
+import {useCallback, useRef, useState} from 'react';
 import {useDialogSubmit} from '@/hooks/useDialogSubmit.ts';
 import {formatApiRequestError} from '@/lib/api/errors.ts';
 import {FormDialog} from "@/components/common/dialog/FormDialog.tsx";
-import {TextField} from "@/components/common/fields/TextField.tsx";
 import {FieldGroup} from "@/components/ui/field.tsx";
-import {TextAreaField} from "@/components/common/fields/TextAreaField.tsx";
+import {WorkspaceDescriptionField, WorkspaceNameField} from "./WorkspaceDialogFields.tsx";
 import type {WorkspaceSummary} from "@/lib/api/types.ts";
 
 export type WorkspaceFormValues = {
@@ -25,7 +23,28 @@ type WorkspaceDialogProps = {
 
 const NAME_MAX_LENGTH = 128;
 const DESC_MAX_LENGTH = 1024;
-const NAME_INPUT_ID = 'ws-name-input';
+
+type FieldValidation = { field: 'name' | 'description' | null; message: string | null };
+
+function validateWorkspaceForm(name: string, description: string): FieldValidation {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+        return {field: 'name', message: 'Validation Error: Workspace name is required before continuing.'};
+    }
+    if (name.length > NAME_MAX_LENGTH) {
+        return {
+            field: 'name',
+            message: `Validation Error: Workspace name must be ${NAME_MAX_LENGTH} characters or fewer.`
+        };
+    }
+    if (description.trim().length > DESC_MAX_LENGTH) {
+        return {
+            field: 'description',
+            message: `Validation Error: Description must be ${DESC_MAX_LENGTH} characters or fewer.`
+        };
+    }
+    return {field: null, message: null};
+}
 
 export default function WorkspaceDialog({
                                             open,
@@ -33,63 +52,59 @@ export default function WorkspaceDialog({
                                             onOpenChange,
                                             onSubmit,
                                         }: WorkspaceDialogProps) {
+
     const creating = workspace === null;
 
-    const {submitting, submitError, setSubmitError, handleOpenChange, submit} =
-        useDialogSubmit({
-            open,
-            onOpenChange,
-            formatError: (err) =>
-                formatApiRequestError(creating ? 'Failed to create workspace' : 'Failed to update workspace', err)
-        });
+    const {submitting, submitError, setSubmitError, handleOpenChange, submit} = useDialogSubmit({
+        open,
+        onOpenChange,
+        formatError: (err) =>
+            formatApiRequestError(creating ? 'Failed to create workspace' : 'Failed to update workspace', err)
+    });
 
-    const [name, setName] = useState(workspace?.name ?? '');
-    const [description, setDescription] = useState(workspace?.description ?? '');
     const [showValidationErrors, setShowValidationErrors] = useState(false);
+    const [validation, setValidation] = useState<FieldValidation>({field: null, message: null});
+    const valuesRef = useRef({
+        name: workspace?.name ?? '',
+        description: workspace?.description ?? '',
+    });
 
-    const target = `${open}:${workspace?.id ?? 'new'}`;
-    const [seededTarget, setSeededTarget] = useState(target);
-
-    if (seededTarget !== target) {
-        setSeededTarget(target);
-        setName(workspace?.name ?? '');
-        setDescription(workspace?.description ?? '');
-        setShowValidationErrors(false);
+    const handleNameChange = useCallback((name: string) => {
+        valuesRef.current.name = name;
         setSubmitError(null);
-    }
+        if (showValidationErrors) {
+            setValidation(validateWorkspaceForm(name, valuesRef.current.description));
+        }
+    }, [setSubmitError, showValidationErrors]);
 
-    const handleNameChange = (next: string) => {
-        setName(next);
+    const handleDescriptionChange = useCallback((description: string) => {
+        valuesRef.current.description = description;
         setSubmitError(null);
-    };
+        if (showValidationErrors) {
+            setValidation(validateWorkspaceForm(valuesRef.current.name, description));
+        }
+    }, [setSubmitError, showValidationErrors]);
 
     const handleSubmit = () => {
-        const trimmedName = name.trim();
-        const invalidName = !trimmedName || name.length > NAME_MAX_LENGTH;
-        const invalidDescription = description.length > DESC_MAX_LENGTH;
-
         setShowValidationErrors(true);
-        if (invalidName || invalidDescription) {
+
+        const result = validateWorkspaceForm(valuesRef.current.name, valuesRef.current.description);
+        setValidation(result);
+
+        if (result.field) {
             setSubmitError(null);
             return;
         }
 
-        setShowValidationErrors(false);
         setSubmitError(null);
-        void submit(() => onSubmit(workspace?.id ?? null, {name: trimmedName, description}));
+        void submit(() => onSubmit(workspace?.id ?? null, {
+            name: valuesRef.current.name.trim(),
+            description: valuesRef.current.description.trim(),
+        }));
     };
 
-    const hasNameError = showValidationErrors && (
-        name.trim().length === 0 || name.length > NAME_MAX_LENGTH
-    );
-    const hasDescriptionError = showValidationErrors && description.length > DESC_MAX_LENGTH;
-    const validationError = hasNameError
-        ? name.trim().length === 0
-            ? 'Validation Error: Workspace name is required before continuing.'
-            : `Validation Error: Workspace name must be ${NAME_MAX_LENGTH} characters or fewer.`
-        : hasDescriptionError
-            ? `Validation Error: Description must be ${DESC_MAX_LENGTH} characters or fewer.`
-            : null;
+    const hasNameError = showValidationErrors && validation.field === 'name';
+    const hasDescriptionError = showValidationErrors && validation.field === 'description';
 
     return (
         <FormDialog
@@ -98,32 +113,24 @@ export default function WorkspaceDialog({
             title={creating ? 'Create New Workspace' : 'Edit Workspace'}
             onSubmit={handleSubmit}
             submitting={submitting}
-            error={validationError ?? submitError}
+            error={showValidationErrors ? (validation.message ?? submitError) : submitError}
             submitLabel={creating ? 'Create Workspace' : 'Save Changes'}
-            pendingLabel={creating ? 'Creating Workspace...' : 'Saving…'}
+            pendingLabel={creating ? 'Creating Workspace...' : 'Saving...'}
         >
             <FieldGroup>
-                <TextField
-                    id={NAME_INPUT_ID}
-                    label="WORKSPACE NAME"
-                    value={name}
-                    onChange={handleNameChange}
+                <WorkspaceNameField
+                    initialValue={workspace?.name ?? ''}
                     maxLength={NAME_MAX_LENGTH}
-                    required={true}
+                    disabled={submitting}
                     hasError={hasNameError}
-                    icon={Folder}
-                    placeholder="e.g., compiler-benchmarks-jdk21"
-                    disabled={submitting}
+                    onChange={handleNameChange}
                 />
-                <TextAreaField
-                    id="ws-desc-input"
-                    label="DESCRIPTION"
-                    value={description}
-                    onChange={setDescription}
+                <WorkspaceDescriptionField
+                    initialValue={workspace?.description ?? ''}
                     maxLength={DESC_MAX_LENGTH}
-                    hasError={hasDescriptionError}
-                    placeholder="Provide optional metadata, hypothesis, or hotspot flags…"
                     disabled={submitting}
+                    hasError={hasDescriptionError}
+                    onChange={handleDescriptionChange}
                 />
             </FieldGroup>
         </FormDialog>

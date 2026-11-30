@@ -48,7 +48,7 @@ export default function DeleteWorkspaceDialog({
             onOpenChange={onOpenChange}
             onConfirm={onConfirm}
             actionLabel="Delete Workspace"
-            pendingLabel="Deleting Workspace…"
+            pendingLabel="Deleting Workspace..."
         />
     );
 }

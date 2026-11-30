@@ -248,8 +248,8 @@ function requestsFor(path: string): number {
 }
 
 function openWorkspace(index: number) {
-    // Workspace navigation is a semantic link on the row's workspace name.
-    fireEvent.click(screen.getAllByRole('link', {name: /alpha|beta/})[index]);
+    // Workspace navigation is the row's click affordance; the name is plain text.
+    fireEvent.click(screen.getAllByText(/^(alpha|beta)$/)[index]);
 }
 
 function clickBreadcrumb() {
@@ -416,7 +416,7 @@ describe('routes', () => {
         clickBreadcrumb();
 
         await waitFor(() => expect(currentPath()).toBe('/workspaces'));
-        expect(await screen.findByRole('link', {name: 'alpha'})).not.toBeNull();
+        expect(await screen.findByText('alpha')).not.toBeNull();
     });
 
     it('supports browser-style back and forward navigation', async () => {
@@ -427,7 +427,7 @@ describe('routes', () => {
 
         fireEvent.click(screen.getByRole('button', {name: 'history back'}));
         await waitFor(() => expect(currentPath()).toBe('/workspaces'));
-        expect(await screen.findByRole('link', {name: 'alpha'})).not.toBeNull();
+        expect(await screen.findByText('alpha')).not.toBeNull();
 
         fireEvent.click(screen.getByRole('button', {name: 'history forward'}));
         expect(await screen.findByText('session-one')).not.toBeNull();
@@ -648,10 +648,10 @@ describe('routes', () => {
             within(createDialog).getByRole('button', {name: /Create Workspace/i}),
         );
         await waitFor(() =>
-            expect(screen.getAllByRole('link', {name: /alpha|beta/})).toHaveLength(2),
+            expect(screen.getAllByRole('row', {name: /alpha|beta/})).toHaveLength(2),
         );
 
-        fireEvent.click(screen.getAllByRole('link', {name: /alpha|beta/})[0]);
+        fireEvent.click(screen.getAllByRole('row', {name: /alpha|beta/})[0]);
 
         // Entering the recreated workspace loads a fresh session list; the
         // deleted workspace's list never reappears.
@@ -1320,7 +1320,7 @@ describe('browser history', () => {
 
         act(() => window.history.back());
         await waitFor(() => expect(window.location.pathname).toBe('/workspaces'));
-        expect(await screen.findByRole('link', {name: 'alpha'})).not.toBeNull();
+        expect(await screen.findByText('alpha')).not.toBeNull();
 
         act(() => window.history.forward());
         expect(await screen.findByText('session-one')).not.toBeNull();
