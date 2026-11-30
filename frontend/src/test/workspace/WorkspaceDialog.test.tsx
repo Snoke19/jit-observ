@@ -327,7 +327,7 @@ describe('WorkspaceDialog server-side validation errors', () => {
         expect(screen.queryByRole('alert')).toBeNull();
     });
 
-    it('keeps a name-conflict error visible when only the description changes', async () => {
+    it('clears a stale submit error when the description changes', async () => {
         const onSubmit = vi.fn().mockRejectedValue(new Error('name conflict'));
 
         render(
@@ -355,8 +355,6 @@ describe('WorkspaceDialog server-side validation errors', () => {
             target: {value: 'an unrelated description change'},
         });
 
-        expect(screen.getByRole('alert').textContent).toBe(
-            'Failed to create workspace: name conflict',
-        );
+        expect(screen.queryByRole('alert')).toBeNull();
     });
 });

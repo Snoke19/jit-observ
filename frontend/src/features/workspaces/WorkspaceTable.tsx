@@ -12,7 +12,7 @@ type WorkspaceListProps = {
     refreshing?: boolean;
 };
 
-type WorkspaceDialogSaveProps = {
+type WorkspaceDialogHostProps = {
     store: ItemDialogStore<WorkspaceSummary>;
     onSubmit: (id: string | null, values: WorkspaceFormValues) => void | Promise<void>;
 };
@@ -39,13 +39,13 @@ export default function WorkspaceTable({workspaces, refreshing = false}: Workspa
                 onDelete={deleteDialogStore.open}
             />
 
-            <WorkspaceDialogSave store={workspaceDialogStore} onSubmit={saveWorkspace}/>
+            <WorkspaceDialogHost store={workspaceDialogStore} onSubmit={saveWorkspace}/>
             <DeleteDialogHost store={deleteDialogStore} onConfirm={deleteWorkspace}/>
         </>
     );
 }
 
-function WorkspaceDialogSave({store, onSubmit}: WorkspaceDialogSaveProps) {
+function WorkspaceDialogHost({store, onSubmit}: WorkspaceDialogHostProps) {
     const {open, item} = store.useDialogState();
 
     return (
