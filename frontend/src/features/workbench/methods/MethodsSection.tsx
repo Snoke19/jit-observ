@@ -49,33 +49,31 @@ export default function MethodsSection() {
     const hasActiveFilters = packageTokens.length > 0 || query.trim() !== '';
 
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-4">
             <MethodsStats report={data.report}/>
-            <TableCard className="w-full">
-                <div className="min-w-0">
-                    <div className="flex items-center bg-muted/50 px-3 py-3">
-                        <MethodsFilterInput
-                            appliedQuery={query}
-                            onApplyQuery={setQuery}
-                            packages={packages}
-                            packagesLoading={packagesState.kind === 'loading' || packagesState.kind === 'disabled'}
-                            selected={packageTokens}
-                            onSelect={addPackageToken}
-                            onRemove={removePackageToken}
-                            onClear={clearFilters}
-                            countVisible={data.report.methods.length}
-                        />
-                    </div>
-                    {data.report.methods.length === 0 ? (
-                        <div role="status" className="p-6 text-center text-sm text-muted-foreground">
-                            {data.report.compilationCount === 0 && !hasActiveFilters
-                                ? 'No compilation attempts were recorded for this session.'
-                                : 'No methods match the current search and filters.'}
-                        </div>
-                    ) : (
-                        <MethodsTable methods={sortedMethods} sort={sort} onSortToggle={toggleSort}/>
-                    )}
+            <TableCard className="flex min-h-0 min-w-0 w-full flex-1 flex-col">
+                <div className="flex items-center bg-muted/50 px-3 py-3">
+                    <MethodsFilterInput
+                        appliedQuery={query}
+                        onApplyQuery={setQuery}
+                        packages={packages}
+                        packagesLoading={packagesState.kind === 'loading' || packagesState.kind === 'disabled'}
+                        selected={packageTokens}
+                        onSelect={addPackageToken}
+                        onRemove={removePackageToken}
+                        onClear={clearFilters}
+                        countVisible={data.report.methods.length}
+                    />
                 </div>
+                {data.report.methods.length === 0 ? (
+                    <div role="status" className="p-6 text-center text-sm text-muted-foreground">
+                        {data.report.compilationCount === 0 && !hasActiveFilters
+                            ? 'No compilation attempts were recorded for this session.'
+                            : 'No methods match the current search and filters.'}
+                    </div>
+                ) : (
+                    <MethodsTable methods={sortedMethods} sort={sort} onSortToggle={toggleSort}/>
+                )}
             </TableCard>
         </div>
     );

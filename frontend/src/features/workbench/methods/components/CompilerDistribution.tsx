@@ -14,7 +14,7 @@ type CompilerSegmentProps = {
 
 function getHoverExpandRem(segmentCount: number): number {
     const t = Math.min(1, Math.max(0, (segmentCount - 5) / 25));
-    return 1 + t * 5;
+    return 3 + t * 10;
 }
 
 export function CompilerDistribution({compilerCounts}: CompilerDistributionProps) {
@@ -23,7 +23,7 @@ export function CompilerDistribution({compilerCounts}: CompilerDistributionProps
     const hoverExpandRem = getHoverExpandRem(compilerCountsTotal);
 
     return (
-        <div className="flex h-8 items-center gap-2">
+        <div className="flex h-8 min-w-44 items-center gap-2">
             <span className="font-mono text-xs tabular-nums text-muted-foreground">
                 {compilerCountsTotal} →
             </span>

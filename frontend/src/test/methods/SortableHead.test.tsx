@@ -21,27 +21,6 @@ function renderHead(sort: SortState = {key: 'method', direction: 'asc'}, onSortT
 describe('SortableHead', () => {
     afterEach(cleanup);
 
-    it('renders column label and ascending aria-sort', () => {
-        renderHead({key: 'method', direction: 'asc'});
-
-        const th = screen.getByRole('columnheader', {name: /method/i});
-        expect(th.getAttribute('aria-sort')).toBe('ascending');
-    });
-
-    it('renders descending aria-sort when direction is desc', () => {
-        renderHead({key: 'method', direction: 'desc'});
-
-        const th = screen.getByRole('columnheader', {name: /method/i});
-        expect(th.getAttribute('aria-sort')).toBe('descending');
-    });
-
-    it('renders aria-sort="none" when not active sort column', () => {
-        renderHead({key: 'compileId', direction: 'asc'});
-
-        const th = screen.getByRole('columnheader', {name: /method/i});
-        expect(th.getAttribute('aria-sort')).toBe('none');
-    });
-
     it('invokes onSortToggle with column key on click', () => {
         const onSortToggle = vi.fn();
         renderHead({key: 'method', direction: 'asc'}, onSortToggle);

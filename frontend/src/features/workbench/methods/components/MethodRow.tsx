@@ -16,8 +16,8 @@ type MeasurementCellProps = {
 
 function MeasurementCell({value, format}: MeasurementCellProps) {
     return (
-        <TableCell className="px-3 py-2.5">
-            <div className="font-mono text-xs tabular-nums text-muted-foreground"
+        <TableCell>
+            <div className="truncate font-mono text-xs tabular-nums text-muted-foreground"
                  title={value !== null ? String(value) : undefined}>
                 {format(value)}
             </div>
@@ -34,29 +34,29 @@ export function MethodRow({method}: MethodRowProps) {
 
     return (
         <TableRow data-id={dataId}>
-            <TableCell className="px-3 py-2.5">{compileId ?? 'N/A'}</TableCell>
+            <TableCell className="truncate" title={compileId ?? undefined}>{compileId ?? 'N/A'}</TableCell>
             <MethodNameCell returnTypeName={method.returnTypeName}
                             paramTypeNames={method.paramTypeNames}
                             methodName={methodName}
                             signature={signature}
                             kind={lastCompilationKind}
                             compiler={lastCompiler}/>
-            <TableCell className="px-3 py-2.5">
+            <TableCell>
                 {compilerBadge === null ? 'N/A' : (
                     <Badge variant="ghost" title={compilerBadge.title} className={compilerBadge.className}>
                         {compilerBadge.label}
                     </Badge>
                 )}
             </TableCell>
-            <TableCell className="px-3 py-2.5">
+            <TableCell>
                 <Badge variant="ghost" title={levelPill.title} className={levelPill.className}>
                     {levelPill.label}
                 </Badge>
             </TableCell>
-            <TableCell className="px-3 py-2.5 font-mono text-xs tabular-nums text-muted-foreground">
+            <TableCell className="truncate font-mono text-xs tabular-nums text-muted-foreground">
                 {iicount === null ? 'N/A' : formatCount(iicount)}
             </TableCell>
-            <TableCell className="px-3 py-2.5">
+            <TableCell>
                 <CompilerDistribution compilerCounts={method.compilerCounts}/>
             </TableCell>
             <MeasurementCell value={method.nativeSize} format={formatBytes}/>

@@ -55,16 +55,18 @@ describe('MethodsStats', () => {
         expect(container.innerHTML).not.toContain('bg-chart-');
     });
 
-    it('sizes classification chips independently and wraps them naturally', () => {
-        render(<MethodsStats report={report()}/>);
+    it('wraps the primary stats on narrow screens and lets wrapped chips grow the section', () => {
+        const {container} = render(<MethodsStats report={report()}/>);
 
-        const classifications = screen.getByLabelText('Compilation classifications');
-        expect(classifications.className).toContain('flex');
-        expect(classifications.className).toContain('flex-wrap');
+        const section = container.querySelector('section');
+        expect(section?.className).not.toContain('overflow-hidden');
+        expect(section?.className).not.toContain('lg:h-');
 
-        const c1Chip = screen.getByText(/ C1$/).closest('div');
-        expect(c1Chip?.className).toContain('w-fit');
-        expect(c1Chip?.className).toContain('shrink-0');
+        const stats = screen.getByText('Compiled methods').closest('div')?.parentElement;
+        expect(stats?.className).toContain('grid-cols-2');
+        expect(stats?.className).toContain('sm:grid-cols-4');
+        expect(stats?.className).toContain('lg:grid-cols-2');
+        expect(stats?.className).toContain('xl:grid-cols-4');
     });
 
     it('marks failed compilations destructive only when they exist', () => {

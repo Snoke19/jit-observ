@@ -33,52 +33,56 @@ export function MethodNameCell({
                                    compiler
                                }: MethodNameCellProps) {
     const sigTitle = signature ? `${signature}.${methodName}` : methodName;
+    const methodTitle = `${returnTypeName !== null ? `${returnTypeName} ` : ''}${methodName}(${(paramTypeNames ?? []).join(', ')})`;
     const kindPill = kind !== null ? kindBadge(kind, compiler) : null;
     const classParts = signature ? splitClassName(signature) : null;
 
     return (
-        <TableCell className="max-w-md px-3 py-2.5">
-            <div className="flex min-w-0 items-baseline gap-2">
-                <span className="min-w-0 wrap-anywhere whitespace-normal font-mono text-xs leading-snug">
-                    {returnTypeName !== null && (
-                        <>
-                            <span className={methodSignatureClass('type')}>{returnTypeName}</span>
-                            {' '}
-                        </>
+        <TableCell className="min-w-80 px-3 py-2">
+            <div className="min-w-74">
+                <div className="flex min-w-0 items-baseline gap-2">
+                    <span className="min-w-0 wrap-anywhere whitespace-normal font-mono text-xs leading-snug"
+                          title={methodTitle}>
+                        {returnTypeName !== null && (
+                            <>
+                                <span className={methodSignatureClass('type')}>{returnTypeName}</span>
+                                {' '}
+                            </>
+                        )}
+                        <span className={methodSignatureClass('method')}>{methodName}</span>
+                        <span className={methodSignatureClass('punctuation')}>{'('}</span>
+                        {(paramTypeNames ?? []).map((paramType, index) => (
+                            <Fragment key={`${index}-${paramType}`}>
+                                {index > 0 && <span className={methodSignatureClass('punctuation')}>{', '}</span>}
+                                <span className={methodSignatureClass('type')}>{paramType}</span>
+                            </Fragment>
+                        ))}
+                        <span className={methodSignatureClass('punctuation')}>{')'}</span>
+                    </span>
+                    {kindPill !== null && (
+                        <Badge variant="ghost"
+                               className={`shrink-0 font-mono text-[10px] ${kindPill.className}`}
+                               title={`Last compilation kind: ${kindPill.title}`}>
+                            {kindPill.label}
+                        </Badge>
                     )}
-                    <span className={methodSignatureClass('method')}>{methodName}</span>
-                    <span className={methodSignatureClass('punctuation')}>{'('}</span>
-                    {(paramTypeNames ?? []).map((paramType, index) => (
-                        <Fragment key={`${index}-${paramType}`}>
-                            {index > 0 && <span className={methodSignatureClass('punctuation')}>{', '}</span>}
-                            <span className={methodSignatureClass('type')}>{paramType}</span>
-                        </Fragment>
-                    ))}
-                    <span className={methodSignatureClass('punctuation')}>{')'}</span>
-                </span>
-                {kindPill !== null && (
-                    <Badge variant="ghost"
-                           className={`shrink-0 font-mono text-[10px] ${kindPill.className}`}
-                           title={`Last compilation kind: ${kindPill.title}`}>
-                        {kindPill.label}
-                    </Badge>
+                </div>
+
+                {signature && (
+                    <p className="mt-1 wrap-anywhere whitespace-normal font-mono text-xs leading-snug"
+                       title={sigTitle}>
+                        <span className={methodSignatureClass('punctuation')}>└─ </span>
+                        {classParts ? (
+                            <>
+                                <span className={methodSignatureClass('package')}>{classParts.packageName}</span>
+                                <span className={methodSignatureClass('class')}>{classParts.simpleName}</span>
+                            </>
+                        ) : (
+                            <span className={methodSignatureClass('package')}>{signature}</span>
+                        )}
+                    </p>
                 )}
             </div>
-
-            {signature && (
-                <p className="mt-1 wrap-anywhere whitespace-normal font-mono text-xs leading-snug"
-                   title={sigTitle}>
-                    <span className={methodSignatureClass('punctuation')}>└─ </span>
-                    {classParts ? (
-                        <>
-                            <span className={methodSignatureClass('package')}>{classParts.packageName}</span>
-                            <span className={methodSignatureClass('class')}>{classParts.simpleName}</span>
-                        </>
-                    ) : (
-                        <span className={methodSignatureClass('package')}>{signature}</span>
-                    )}
-                </p>
-            )}
         </TableCell>
     );
 }
