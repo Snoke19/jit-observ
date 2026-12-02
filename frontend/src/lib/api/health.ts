@@ -7,12 +7,13 @@ import {type Health, HealthSchema} from './types';
  * so both statuses resolve to the same shape.
  */
 export async function getHealth(signal?: AbortSignal): Promise<Health> {
-    let response: Response;
-    try {
-        response = await fetch(`${API_BASE_URL}/api/health`, {signal});
-    } catch (error) {
+    const response = await fetch(`${API_BASE_URL}/api/health`, {signal}).catch(error => {
         signal?.throwIfAborted();
         throw new ApiError('INTERNAL_ERROR', error instanceof Error ? error.message : 'Network request failed', 0);
+    });
+
+    if (!response.ok && response.status !== 503) {
+        throw new ApiError('INTERNAL_ERROR', `Request failed with status ${response.status}`, response.status);
     }
 
     let payload: unknown;

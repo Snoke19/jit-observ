@@ -86,6 +86,15 @@ it('resolves the Health body of a degraded 503 probe', async () => {
     await expect(getHealth()).resolves.toEqual({status: 'DOWN', database: 'UP', storage: 'DOWN'});
 });
 
+it('rejects unexpected Health HTTP errors before reading the body', async () => {
+    const response = new Response('Bad Gateway', {status: 502});
+    const readBody = vi.spyOn(response, 'json');
+    vi.stubGlobal('fetch', async () => response);
+
+    await expect(getHealth()).rejects.toMatchObject({code: 'INTERNAL_ERROR', status: 502});
+    expect(readBody).not.toHaveBeenCalled();
+});
+
 it('maps a non-spec error body to INTERNAL_ERROR with the HTTP status', async () => {
     vi.stubGlobal('fetch', async () => new Response('<html lang="en">Bad Gateway</html>', {status: 502}));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {

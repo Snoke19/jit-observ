@@ -21,6 +21,7 @@ export function CompilerDistribution({compilerCounts}: CompilerDistributionProps
     const compilerCountsTotal = compilerCounts.length;
     const showLabels = compilerCountsTotal <= 5;
     const hoverExpandRem = getHoverExpandRem(compilerCountsTotal);
+    const occurrences = new Map<string, number>();
 
     return (
         <div className="flex h-8 min-w-44 items-center gap-2">
@@ -38,13 +39,18 @@ export function CompilerDistribution({compilerCounts}: CompilerDistributionProps
                     hover:-left-(--hover-expand) hover:-right-(--hover-expand)"
                     style={{'--hover-expand': `${hoverExpandRem}rem`} as CSSProperties}
                 >
-                    {compilerCounts.map((entry, index) => (
-                        <CompilerSegment
-                            key={`${index}-${entry.compiler}-${entry.compilationKind}`}
-                            entry={entry}
-                            showLabel={showLabels}
-                        />
-                    ))}
+                    {compilerCounts.map(entry => {
+                        const identity = JSON.stringify([entry.compiler, entry.compilationKind]);
+                        const occurrence = occurrences.get(identity) ?? 0;
+                        occurrences.set(identity, occurrence + 1);
+                        return (
+                            <CompilerSegment
+                                key={`${identity}-${occurrence}`}
+                                entry={entry}
+                                showLabel={showLabels}
+                            />
+                        );
+                    })}
                 </div>
             </div>
         </div>
