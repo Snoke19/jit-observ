@@ -153,11 +153,11 @@ export function ClassLocationsExplorer({title, locations, applicationPackage}: C
                     </div>
                     <ScrollArea className="rounded-b-lg bg-muted/60 **:data-[slot=scroll-area-viewport]:max-h-80">
                         <ul className="flex flex-col gap-0.5 p-1.5 pt-0.5 font-mono text-xs text-muted-foreground">
-                            {filteredLocations.map((location, index) => {
+                            {filteredLocations.map(location => {
                                 const {name, folder} = parseClassLocationPath(location);
                                 const kind = getClassLocationKind(location, applicationPackage);
                                 return (
-                                    <li key={`${index}-${location}`}
+                                    <li key={location}
                                         className="rounded-md px-2 py-1 leading-relaxed break-all hover:bg-accent">
                                         <span className="flex items-start justify-between gap-2">
                                             <span className="min-w-0">

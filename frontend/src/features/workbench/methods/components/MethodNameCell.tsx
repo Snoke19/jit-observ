@@ -36,6 +36,7 @@ export function MethodNameCell({
     const methodTitle = `${returnTypeName !== null ? `${returnTypeName} ` : ''}${methodName}(${(paramTypeNames ?? []).join(', ')})`;
     const kindPill = kind !== null ? kindBadge(kind, compiler) : null;
     const classParts = signature ? splitClassName(signature) : null;
+    const parameterOccurrences = new Map<string, number>();
 
     return (
         <TableCell className="min-w-80 px-3 py-2">
@@ -51,12 +52,16 @@ export function MethodNameCell({
                         )}
                         <span className={methodSignatureClass('method')}>{methodName}</span>
                         <span className={methodSignatureClass('punctuation')}>{'('}</span>
-                        {(paramTypeNames ?? []).map((paramType, index) => (
-                            <Fragment key={`${index}-${paramType}`}>
-                                {index > 0 && <span className={methodSignatureClass('punctuation')}>{', '}</span>}
-                                <span className={methodSignatureClass('type')}>{paramType}</span>
-                            </Fragment>
-                        ))}
+                        {(paramTypeNames ?? []).map((paramType, index) => {
+                            const occurrence = parameterOccurrences.get(paramType) ?? 0;
+                            parameterOccurrences.set(paramType, occurrence + 1);
+                            return (
+                                <Fragment key={JSON.stringify([paramType, occurrence])}>
+                                    {index > 0 && <span className={methodSignatureClass('punctuation')}>{', '}</span>}
+                                    <span className={methodSignatureClass('type')}>{paramType}</span>
+                                </Fragment>
+                            );
+                        })}
                         <span className={methodSignatureClass('punctuation')}>{')'}</span>
                     </span>
                     {kindPill !== null && (
