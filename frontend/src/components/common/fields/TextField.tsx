@@ -1,9 +1,10 @@
+import {memo} from 'react';
 import type {LucideIcon} from 'lucide-react';
 import {cn} from 'cn';
 import {Field, FieldLabel} from '@/components/ui/field.tsx';
 import {InputGroup, InputGroupAddon, InputGroupInput, InputGroupText} from '@/components/ui/input-group.tsx';
 
-type TextFieldProps = {
+export type TextFieldProps = {
     id: string;
     label: string;
     value: string;
@@ -16,7 +17,7 @@ type TextFieldProps = {
     disabled?: boolean;
 };
 
-export function TextField({
+export const TextField = memo(function TextField({
                               id,
                               label,
                               value,
@@ -59,4 +60,4 @@ export function TextField({
             </InputGroup>
         </Field>
     );
-}
+});

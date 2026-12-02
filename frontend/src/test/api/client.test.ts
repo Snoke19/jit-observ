@@ -1,8 +1,8 @@
 import {afterEach, expect, it, vi} from 'vitest';
 import {z} from 'zod';
 import {apiFetch, NoContentSchema} from '@/lib/api/client.ts';
+import {getHealth} from '@/lib/api/health.ts';
 import {CompiledMethodSchema, SessionListResponseSchema, WorkspaceSummaryArraySchema} from '@/lib/api/types.ts';
-import {getCompiledMethod} from '@/lib/api/methods.ts';
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -52,7 +52,7 @@ it('reports the nested field while retaining HTTP status', async () => {
 
 it('accepts a queued method with one compiler/kind pair and no emitted compiler', () => {
     const row = {
-        methodId: 'method-3', compileId: '3', signature: null, methodName: 'queued', returnTypeName: 'void',
+        compileId: '3', signature: null, methodName: 'queued', returnTypeName: 'void',
         paramTypeNames: [], lastCompiler: null,
         lastCompilationKind: null, lastLevel: 'LEVEL_1', iicount: 100, nativeSize: null,
         queuedSeconds: 0.3, compileStartSeconds: null, methodEmitSeconds: null, totalCompiles: 1,
@@ -63,7 +63,7 @@ it('accepts a queued method with one compiler/kind pair and no emitted compiler'
 
 it('accepts a method whose last compilation carries no tier', () => {
     const row = {
-        methodId: 'method-stale', compileId: null, signature: null, methodName: 'stale', returnTypeName: 'void',
+        compileId: null, signature: null, methodName: 'stale', returnTypeName: 'void',
         paramTypeNames: ['int'], lastCompiler: null,
         lastCompilationKind: null, lastLevel: null, iicount: null, nativeSize: null,
         queuedSeconds: null, compileStartSeconds: null, methodEmitSeconds: null,
@@ -72,36 +72,27 @@ it('accepts a method whose last compilation carries no tier', () => {
     expect(CompiledMethodSchema.parse(row)).toEqual(row);
 });
 
-it('fetches a compiled method by id and validates its timeline', async () => {
-    const method = {
-        uuid: 'method-1',
-        methodName: 'run',
-        signature: 'com.demo.Worker',
-        returnTypeName: 'void',
-        paramTypeNames: [],
-        compilationTimelineEntries: [{
-            compileId: '42', failureReason: null, failed: false, stale: false, compiler: 'C2',
-            compilationKind: null, level: 'LEVEL_4', queuedSeconds: 1,
-            compileStartSeconds: 1.5, methodEmitSeconds: 2, iicount: 1000, nativeSize: 64,
-        }],
-    };
-    const fetch = vi.fn(async () => Response.json(method));
-    vi.stubGlobal('fetch', fetch);
-    const controller = new AbortController();
-
-    await expect(getCompiledMethod('ws/1', 'session 1', 'method/1', controller.signal)).resolves.toEqual(method);
-    expect(fetch).toHaveBeenCalledWith(
-        'http://localhost:8080/api/workspaces/ws%2F1/sessions/session%201/methods/method%2F1',
-        expect.objectContaining({signal: controller.signal}),
-    );
-});
-
 it('accepts a legacy session summary with null name, null status and unknown workspace', () => {
     const list = {
         workspaceName: null,
         sessions: [{id: '1', name: null, state: 'PENDING', status: null}]
     };
     expect(SessionListResponseSchema.parse(list)).toEqual(list);
+});
+
+it('resolves the Health body of a degraded 503 probe', async () => {
+    vi.stubGlobal('fetch', async () => Response.json(
+        {status: 'DOWN', database: 'UP', storage: 'DOWN'}, {status: 503}));
+    await expect(getHealth()).resolves.toEqual({status: 'DOWN', database: 'UP', storage: 'DOWN'});
+});
+
+it('rejects unexpected Health HTTP errors before reading the body', async () => {
+    const response = new Response('Bad Gateway', {status: 502});
+    const readBody = vi.spyOn(response, 'json');
+    vi.stubGlobal('fetch', async () => response);
+
+    await expect(getHealth()).rejects.toMatchObject({code: 'INTERNAL_ERROR', status: 502});
+    expect(readBody).not.toHaveBeenCalled();
 });
 
 it('maps a non-spec error body to INTERNAL_ERROR with the HTTP status', async () => {

@@ -14,9 +14,6 @@ type PackageOptionsResult = {
 };
 
 export function usePackageOptions(workspaceId: string, sessionId: string, enabled: boolean): PackageOptionsState {
-    // shortcut: retry after a package-endpoint error relies on the error boundary re-mounting
-    // this component (which resets hook state and fires a new fetch). If the recovery strategy
-    // ever switches to an in-place reset without re-mount, add an explicit retry counter to the key.
     const key = enabled ? `${workspaceId}\u0000${sessionId}` : null;
     const [result, setResult] = useState<PackageOptionsResult | null>(null);
 

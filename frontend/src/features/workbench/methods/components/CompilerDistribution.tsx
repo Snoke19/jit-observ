@@ -14,16 +14,17 @@ type CompilerSegmentProps = {
 
 function getHoverExpandRem(segmentCount: number): number {
     const t = Math.min(1, Math.max(0, (segmentCount - 5) / 25));
-    return 1 + t * 5;
+    return 3 + t * 10;
 }
 
 export function CompilerDistribution({compilerCounts}: CompilerDistributionProps) {
     const compilerCountsTotal = compilerCounts.length;
     const showLabels = compilerCountsTotal <= 5;
     const hoverExpandRem = getHoverExpandRem(compilerCountsTotal);
+    const occurrences = new Map<string, number>();
 
     return (
-        <div className="flex h-8 items-center gap-2">
+        <div className="flex h-8 min-w-44 items-center gap-2">
             <span className="font-mono text-xs tabular-nums text-muted-foreground">
                 {compilerCountsTotal} →
             </span>
@@ -38,13 +39,18 @@ export function CompilerDistribution({compilerCounts}: CompilerDistributionProps
                     hover:-left-(--hover-expand) hover:-right-(--hover-expand)"
                     style={{'--hover-expand': `${hoverExpandRem}rem`} as CSSProperties}
                 >
-                    {compilerCounts.map((entry, index) => (
-                        <CompilerSegment
-                            key={`${index}-${entry.compiler}-${entry.compilationKind}`}
-                            entry={entry}
-                            showLabel={showLabels}
-                        />
-                    ))}
+                    {compilerCounts.map(entry => {
+                        const identity = JSON.stringify([entry.compiler, entry.compilationKind]);
+                        const occurrence = occurrences.get(identity) ?? 0;
+                        occurrences.set(identity, occurrence + 1);
+                        return (
+                            <CompilerSegment
+                                key={`${identity}-${occurrence}`}
+                                entry={entry}
+                                showLabel={showLabels}
+                            />
+                        );
+                    })}
                 </div>
             </div>
         </div>

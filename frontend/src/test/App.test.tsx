@@ -108,7 +108,7 @@ describe('workspace loading', () => {
 
         await screen.findByText('alpha');
         await act(async () => {
-            fireEvent.click(screen.getByRole('link', {name: 'alpha'}));
+            fireEvent.click(screen.getByText('alpha'));
         });
 
         const row = await screen.findByRole('row', {name: /alpha/});

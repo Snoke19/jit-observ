@@ -1,8 +1,9 @@
+import {memo} from 'react';
 import {cn} from 'cn';
 import {Field, FieldLabel} from '@/components/ui/field.tsx';
 import {InputGroup, InputGroupAddon, InputGroupText, InputGroupTextarea} from '@/components/ui/input-group.tsx';
 
-type TextAreaFieldProps = {
+export type TextAreaFieldProps = {
     id: string;
     label: string;
     value: string;
@@ -13,7 +14,7 @@ type TextAreaFieldProps = {
     disabled: boolean;
 };
 
-export function TextAreaField({
+export const TextAreaField = memo(function TextAreaField({
                                   id,
                                   label,
                                   value,
@@ -51,4 +52,4 @@ export function TextAreaField({
             </InputGroup>
         </Field>
     );
-}
+});

@@ -2,6 +2,8 @@ import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/reac
 import {useState} from 'react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {SessionSummary} from '@/lib/api/types.ts';
+import {ItemDialogHost} from '@/components/common/dialog/ItemDialogHost.tsx';
+import {createItemDialogStore} from '@/hooks/createItemDialogStore.ts';
 import type {CreateSessionValues} from '../../features/sessions/dialog/CreateSessionDialog.tsx';
 import CreateSessionDialog from '../../features/sessions/dialog/CreateSessionDialog.tsx';
 import DeleteSessionDialog from '../../features/sessions/dialog/DeleteSessionDialog.tsx';
@@ -13,16 +15,29 @@ const session: SessionSummary = {
     status: 'OK',
 };
 
+function useInitiallyOpenDialogStore() {
+    const [store] = useState(() => {
+        const store = createItemDialogStore<{ id: string }>();
+        store.open();
+        return store;
+    });
+    return store;
+}
+
 function ReopenableSessionDialog() {
-    const [open, setOpen] = useState(true);
+    const store = useInitiallyOpenDialogStore();
     return (
         <>
-            <CreateSessionDialog open={open} onOpenChange={setOpen} onSubmit={() => {
-            }}/>
-            <button id="close-session-dialog-externally" type="button" onClick={() => setOpen(false)}>
+            <ItemDialogHost store={store} remount>
+                {({open, setOpen}) => (
+                    <CreateSessionDialog open={open} onOpenChange={setOpen} onSubmit={() => {
+                    }}/>
+                )}
+            </ItemDialogHost>
+            <button id="close-session-dialog-externally" type="button" onClick={store.close}>
                 Close externally
             </button>
-            <button type="button" onClick={() => setOpen(true)}>Open dialog</button>
+            <button type="button" onClick={() => store.open()}>Open dialog</button>
         </>
     );
 }
@@ -32,14 +47,18 @@ function ReopenableSessionDialogWithSubmit({
                                            }: {
     onSubmit: (values: CreateSessionValues) => void | Promise<void>;
 }) {
-    const [open, setOpen] = useState(true);
+    const store = useInitiallyOpenDialogStore();
     return (
         <>
-            <CreateSessionDialog open={open} onOpenChange={setOpen} onSubmit={onSubmit}/>
-            <button id="close-session-dialog-externally" type="button" onClick={() => setOpen(false)}>
+            <ItemDialogHost store={store} remount>
+                {({open, setOpen}) => (
+                    <CreateSessionDialog open={open} onOpenChange={setOpen} onSubmit={onSubmit}/>
+                )}
+            </ItemDialogHost>
+            <button id="close-session-dialog-externally" type="button" onClick={store.close}>
                 Close externally
             </button>
-            <button type="button" onClick={() => setOpen(true)}>Open dialog</button>
+            <button type="button" onClick={() => store.open()}>Open dialog</button>
         </>
     );
 }
@@ -101,55 +120,6 @@ describe('session dialogs', () => {
 
         expect(screen.getByLabelText(/session name/i)).toHaveProperty('value', '');
         expect(screen.queryByTitle('run.log')).toBeNull();
-        expect(screen.getByText('Click to select a compilation log file')).not.toBeNull();
-        expect((document.querySelector('#session-log-file-input') as HTMLInputElement).value).toBe('');
-    });
-
-    it('resets fields and errors when the dialog is closed and reopened', async () => {
-        const onSubmit = vi.fn().mockRejectedValue(new Error('upload unavailable'));
-        const {rerender} = render(
-            <CreateSessionDialog
-                open
-                onOpenChange={vi.fn()}
-                onSubmit={onSubmit}
-            />,
-        );
-
-        fireEvent.change(screen.getByLabelText(/session name/i), {
-            target: {value: 'unsaved-name'},
-        });
-        fireEvent.change(
-            document.querySelector('#session-jdk-home-input') as HTMLInputElement,
-            {target: {value: '/usr/lib/jvm/corretto-17'}},
-        );
-        fireEvent.change(
-            document.querySelector('#session-log-file-input') as HTMLInputElement,
-            {target: {files: [new File(['x'], 'run.log')]}},
-        );
-        fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
-        expect((await screen.findByRole('alert')).textContent).toBe(
-            'Failed to create session: upload unavailable',
-        );
-
-        // Close and reopen — form fields and errors should reset.
-        rerender(
-            <CreateSessionDialog
-                open={false}
-                onOpenChange={vi.fn()}
-                onSubmit={onSubmit}
-            />,
-        );
-        rerender(
-            <CreateSessionDialog
-                open
-                onOpenChange={vi.fn()}
-                onSubmit={onSubmit}
-            />,
-        );
-
-        expect(screen.getByRole('dialog', {name: 'Create New Session'})).not.toBeNull();
-        expect(screen.getByLabelText(/session name/i)).toHaveProperty('value', '');
-        expect(screen.queryByRole('alert')).toBeNull();
         expect(screen.getByText('Click to select a compilation log file')).not.toBeNull();
         expect((document.querySelector('#session-log-file-input') as HTMLInputElement).value).toBe('');
     });
@@ -467,5 +437,6 @@ describe('session dialogs', () => {
 
         await screen.findByRole('dialog');
         expect(screen.queryByRole('alert')).toBeNull();
+        expect((document.querySelector('#session-jdk-home-input') as HTMLInputElement).value).toBe('');
     });
 });

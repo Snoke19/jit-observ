@@ -14,9 +14,10 @@ type SessionTableRowProps = {
 };
 
 export default function SessionTableRow({workspaceId, session, onDelete}: SessionTableRowProps) {
+    const handleRowClick = useTableRowNavigation(sessionPath(workspaceId, session.id));
 
     return (
-        <TableRow onClick={useTableRowNavigation(sessionPath(workspaceId, session.id))}
+        <TableRow onClick={handleRowClick}
                   className="cursor-pointer transition-colors">
             <TableCell className="font-mono text-xs font-semibold text-foreground">
                 <div className="flex min-w-0 items-center gap-1">
