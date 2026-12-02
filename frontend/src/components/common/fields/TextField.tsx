@@ -4,7 +4,7 @@ import {cn} from 'cn';
 import {Field, FieldLabel} from '@/components/ui/field.tsx';
 import {InputGroup, InputGroupAddon, InputGroupInput, InputGroupText} from '@/components/ui/input-group.tsx';
 
-type TextFieldProps = {
+export type TextFieldProps = {
     id: string;
     label: string;
     value: string;

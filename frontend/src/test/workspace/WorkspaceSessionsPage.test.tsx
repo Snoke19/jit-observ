@@ -121,6 +121,7 @@ describe('session writes', () => {
 
         await screen.findByText('No sessions yet');
         fireEvent.click(screen.getByRole('button', {name: 'New Session'}));
+        await screen.findByRole('dialog', {name: 'Create New Session'});
         fireEvent.change(screen.getByLabelText(/session name/i), {
             target: {value: 'broken-session'},
         });
@@ -161,6 +162,7 @@ describe('session writes', () => {
 
         await screen.findByText('No sessions yet');
         fireEvent.click(screen.getByRole('button', {name: 'New Session'}));
+        await screen.findByRole('dialog', {name: 'Create New Session'});
         fireEvent.change(screen.getByLabelText(/session name/i), {
             target: {value: 'fresh-run'},
         });
@@ -233,6 +235,7 @@ describe('session writes', () => {
 
         await screen.findByText('No sessions yet');
         fireEvent.click(screen.getByRole('button', {name: 'New Session'}));
+        await screen.findByRole('dialog', {name: 'Create New Session'});
         fireEvent.change(screen.getByLabelText(/session name/i), {
             target: {value: 'bad-run'},
         });
@@ -273,6 +276,7 @@ describe('session writes', () => {
 
         await screen.findByText('No sessions yet');
         fireEvent.click(screen.getByRole('button', {name: 'New Session'}));
+        await screen.findByRole('dialog', {name: 'Create New Session'});
         fireEvent.change(screen.getByLabelText(/session name/i), {
             target: {value: 'fresh-run'},
         });
@@ -321,7 +325,7 @@ describe('session writes', () => {
         fireEvent.click(
             screen.getByRole('button', {name: 'Delete session session-one'}),
         );
-        fireEvent.click(screen.getByRole('button', {name: 'Delete Session'}));
+        fireEvent.click(await screen.findByRole('button', {name: 'Delete Session'}));
 
         // The delete revalidates: the refetched list is empty.
         listState = {sessions: []};
@@ -339,7 +343,7 @@ describe('session writes', () => {
         );
         // The server no longer returns the deleted session.
         listState = {sessions: [{...seedSession(), id: 'sess-2', name: 'session-two'}]};
-        fireEvent.click(screen.getByRole('button', {name: 'Delete Session'}));
+        fireEvent.click(await screen.findByRole('button', {name: 'Delete Session'}));
 
         expect(await screen.findByText('Session deleted')).not.toBeNull();
         // The revalidated list keeps the surviving row and drops the deleted one.
@@ -360,7 +364,7 @@ describe('session writes', () => {
         fireEvent.click(
             screen.getByRole('button', {name: 'Delete session session-one'}),
         );
-        fireEvent.click(screen.getByRole('button', {name: 'Delete Session'}));
+        fireEvent.click(await screen.findByRole('button', {name: 'Delete Session'}));
 
         const alert = await screen.findByRole('alert');
         expect(alert.textContent).toContain('Failed to delete session');

@@ -40,10 +40,7 @@ export const WorkspaceTableRow = memo(function WorkspaceTableRow({workspace, onE
                             title="Edit Workspace"
                             aria-label="Edit Workspace"
                             className="hover:bg-warning/10 hover:text-warning"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onEdit(workspace);
-                            }}>
+                            onClick={() => onEdit(workspace)}>
                         <Pencil/>
                     </Button>
                     <Button size="icon"
@@ -51,10 +48,7 @@ export const WorkspaceTableRow = memo(function WorkspaceTableRow({workspace, onE
                             title="Delete Workspace"
                             aria-label="Delete Workspace"
                             className="hover:bg-destructive/10 hover:text-destructive"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onDelete(workspace);
-                            }}>
+                            onClick={() => onDelete(workspace)}>
                         <Trash2/>
                     </Button>
                 </div>
