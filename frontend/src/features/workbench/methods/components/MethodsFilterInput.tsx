@@ -4,8 +4,8 @@ import {Search, X} from 'lucide-react';
 import {Badge} from '@/components/ui/badge.tsx';
 import {InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput} from '@/components/ui/input-group.tsx';
 import type {PackageOption} from '@/lib/api/types.ts';
-import {useDebouncedApply} from '../hooks/useDebouncedApply.ts';
-import {useListHighlight} from '../hooks/useListHighlight.ts';
+import {useDebouncedApply} from '@/hooks/useDebouncedApply.ts';
+import {useListHighlight} from '@/hooks/useListHighlight.ts';
 import {PackageSuggestionsPopover} from './PackageSuggestionsPopover.tsx';
 
 const MAX_VISIBLE_SUGGESTIONS = 50;

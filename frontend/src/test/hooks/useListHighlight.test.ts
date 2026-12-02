@@ -1,6 +1,6 @@
 import {act, renderHook} from '@testing-library/react';
 import {describe, expect, it} from 'vitest';
-import {useListHighlight} from '@/features/workbench/methods/hooks/useListHighlight.ts';
+import {useListHighlight} from '@/hooks/useListHighlight.ts';
 
 type Item = { id: string; label: string };
 

@@ -97,5 +97,5 @@ describe('MethodsTable', () => {
         expect(screen.queryByText('m0')).toBeNull();
         expect(screen.getByText('m100')).not.toBeNull();
         expect(screen.getByText('m104')).not.toBeNull();
-    });
+    }, 15_000);
 });

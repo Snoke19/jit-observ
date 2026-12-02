@@ -1,6 +1,6 @@
 import {act, renderHook} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {useDebouncedApply} from '@/features/workbench/methods/hooks/useDebouncedApply.ts';
+import {useDebouncedApply} from '@/hooks/useDebouncedApply.ts';
 
 describe('useDebouncedApply', () => {
     beforeEach(() => {
