@@ -880,7 +880,7 @@ paths:
               examples:
                 basic:
                   value:
-                    uuid: 44444444-4444-4444-4444-444444444444
+                    id: 44444444-4444-4444-4444-444444444444
                     methodName: compute
                     signature: com.example.Foo
                     returnTypeName: java.lang.String

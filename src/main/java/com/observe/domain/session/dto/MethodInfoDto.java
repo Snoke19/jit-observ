@@ -13,7 +13,7 @@ import java.util.List;
 @AllArgsConstructor
 public class MethodInfoDto {
 
-    private String uuid;
+    private String id;
     private String methodName;
     private String signature;
     private String returnTypeName;

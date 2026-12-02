@@ -14,7 +14,7 @@ public interface MethodInfoMapper {
 
     MethodInfoMapper INSTANCE = Mappers.getMapper(MethodInfoMapper.class);
 
-    @Mapping(target = "uuid", expression = "java(info.getMethodId() == null ? null : info.getMethodId().toString())")
+    @Mapping(target = "id", expression = "java(info.getMethodId() == null ? null : info.getMethodId().toString())")
     @Mapping(target = "methodName", source = "memberName")
     @Mapping(target = "signature", source = "classSignature")
     @Mapping(target = "returnTypeName", source = "returnTypeName")
