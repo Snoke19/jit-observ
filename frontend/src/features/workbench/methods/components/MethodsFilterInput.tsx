@@ -25,7 +25,8 @@ type MethodsFilterInputProps = {
 
 function getMatchingPackages(packages: readonly PackageOption[], draft: string, selected: readonly string[]) {
     const needle = draft.trim().toLowerCase();
-    return packages.filter(o => !selected.includes(o.name) && (needle === '' || o.name.toLowerCase().includes(needle)));
+    const selectedSet = new Set(selected);
+    return packages.filter(o => !selectedSet.has(o.name) && (needle === '' || o.name.toLowerCase().includes(needle)));
 }
 
 export function MethodsFilterInput({
@@ -165,7 +166,6 @@ export function MethodsFilterInput({
                     placeholder="Search or filter by package..."
                     autoComplete="off"
                     spellCheck={false}
-                    role="combobox"
                     className="h-6 min-w-32 px-1 font-mono text-xs text-foreground placeholder:font-sans placeholder:text-muted-foreground"
                 />
                 {(draft !== '' || selected.length > 0) && (

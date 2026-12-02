@@ -92,6 +92,9 @@ describe('PackageSuggestionsPopover', () => {
         const secondOption = document.getElementById('pkg-listbox-option-1')!;
         const thirdOption = document.getElementById('pkg-listbox-option-2')!;
 
+        expect(screen.getByRole('listbox')).not.toBeNull();
+        expect(screen.getByRole('option', {name: /java\.util/}).getAttribute('aria-selected')).toBe('true');
+        expect(screen.getByRole('option', {name: /java\.lang/}).getAttribute('aria-selected')).toBe('false');
         expect(firstOption.className.split(' ')).not.toContain('bg-accent');
         expect(secondOption.className.split(' ')).toContain('bg-accent');
         expect(secondOption.className.split(' ')).toContain('text-accent-foreground');

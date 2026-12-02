@@ -54,6 +54,7 @@ export function PackageSuggestionsPopover({
                                      tabIndex={-1}
                                      id={`${listBoxId}-option-${index}`}
                                      role="option"
+                                     aria-selected={isHighlighted}
                                      onMouseDown={event => event.preventDefault()}
                                      onClick={() => onSelect(option.name)}
                                      className={cn(
