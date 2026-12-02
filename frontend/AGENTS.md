@@ -115,12 +115,15 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
 - `components/common/dialog/` is the shared dialog kit (`FormDialog` and `DeleteDialog`); file-upload
   inputs are in `components/common/file/`. `FormDialog` composes stock shadcn `DialogContent`/
   `DialogHeader`/`DialogFooter`/`DialogClose` with a built-in error alert and submit/cancel footer. Fields
-  in `components/common/fields/` (`TextField`, `TextAreaField`) wrap stock `Field`/`FieldLabel` from
+  in `components/common/fields/` (`TextField`, `TextAreaField`, and the `FormTextField`/`FormTextAreaField`
+  variants that hold their own draft value) wrap stock `Field`/`FieldLabel` from
   `ui/field.tsx` and `InputGroup` from `ui/input-group.tsx` (not from `fields/`). Pair dialogs with
   `useDialogSubmit` (in-flight guard, error state, and explicit `keep-open` outcomes for domain-level
-  failures). Build new dialogs from these, not from `ui/dialog.tsx` directly. List screens share the
-  `list-status.ts` state machine + `ListStatus`, and each data list is one borderless `TableCard` block (toolbar +
-  status + table) with shared `table-styles.ts` classes in `components/common/`; hooks return
+  failures); a validated form uses `useValidatedForm` and is rendered through
+  `ItemDialogHost store={...} remount` — the remount is what resets values and validation, so a form
+  dialog mounted without it reopens stale. Build new dialogs from these, not from `ui/dialog.tsx` directly.
+  Each data list is one `DataTableCard` (borderless `TableCard` + filter toolbar + empty/no-results state +
+  table) with shared `table-styles.ts` classes in `components/common/`; hooks return
   state, never JSX. `StatusPanel` is the reusable error/empty-result panel.
 
 ## Conventions and gotchas

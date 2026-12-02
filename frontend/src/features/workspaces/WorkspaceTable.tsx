@@ -1,10 +1,10 @@
 import {useCallback, useState} from 'react';
 import DeleteWorkspaceDialog from './dialog/DeleteWorkspaceDialog.tsx';
-import WorkspaceDialog, {type WorkspaceFormValues} from './dialog/WorkspaceDialog.tsx';
+import WorkspaceDialog from './dialog/WorkspaceDialog.tsx';
 import {WorkspaceDataTable} from './WorkspaceDataTable.tsx';
 import {useWorkspaceActions} from './hooks/useWorkspaceActions.ts';
-import type {DeleteResult} from '@/components/common/dialog/DeleteDialog.tsx';
-import {createItemDialogStore, type ItemDialogStore} from '@/hooks/createItemDialogStore.ts';
+import {ItemDialogHost} from '@/components/common/dialog/ItemDialogHost.tsx';
+import {createItemDialogStore} from '@/hooks/createItemDialogStore.ts';
 import type {WorkspaceSummary} from '@/lib/api/types.ts';
 
 type WorkspaceListProps = {
@@ -12,22 +12,12 @@ type WorkspaceListProps = {
     refreshing?: boolean;
 };
 
-type WorkspaceDialogHostProps = {
-    store: ItemDialogStore<WorkspaceSummary>;
-    onSubmit: (id: string | null, values: WorkspaceFormValues) => void | Promise<void>;
-};
-
-type DeleteDialogHostProps = {
-    store: ItemDialogStore<WorkspaceSummary>;
-    onConfirm: (workspace: WorkspaceSummary) => Promise<DeleteResult>;
-};
-
 export default function WorkspaceTable({workspaces, refreshing = false}: WorkspaceListProps) {
-    const [workspaceDialogStore] = useState(() => createItemDialogStore<WorkspaceSummary>());
-    const [deleteDialogStore] = useState(() => createItemDialogStore<WorkspaceSummary>());
+    const [formStore] = useState(() => createItemDialogStore<WorkspaceSummary>());
+    const [deleteStore] = useState(() => createItemDialogStore<WorkspaceSummary>());
 
     const {saveWorkspace, deleteWorkspace} = useWorkspaceActions();
-    const openCreateDialog = useCallback(() => workspaceDialogStore.open(), [workspaceDialogStore]);
+    const openCreateDialog = useCallback(() => formStore.open(), [formStore]);
 
     return (
         <>
@@ -35,39 +25,30 @@ export default function WorkspaceTable({workspaces, refreshing = false}: Workspa
                 workspaces={workspaces}
                 refreshing={refreshing}
                 onCreate={openCreateDialog}
-                onEdit={workspaceDialogStore.open}
-                onDelete={deleteDialogStore.open}
+                onEdit={formStore.open}
+                onDelete={deleteStore.open}
             />
 
-            <WorkspaceDialogHost store={workspaceDialogStore} onSubmit={saveWorkspace}/>
-            <DeleteDialogHost store={deleteDialogStore} onConfirm={deleteWorkspace}/>
+            <ItemDialogHost store={formStore} remount>
+                {({open, item, setOpen}) => (
+                    <WorkspaceDialog
+                        open={open}
+                        workspace={item}
+                        onOpenChange={setOpen}
+                        onSubmit={saveWorkspace}
+                    />
+                )}
+            </ItemDialogHost>
+            <ItemDialogHost store={deleteStore}>
+                {({open, item, setOpen}) => (
+                    <DeleteWorkspaceDialog
+                        open={open}
+                        workspace={item}
+                        onOpenChange={setOpen}
+                        onConfirm={deleteWorkspace}
+                    />
+                )}
+            </ItemDialogHost>
         </>
-    );
-}
-
-function WorkspaceDialogHost({store, onSubmit}: WorkspaceDialogHostProps) {
-    const {open, item} = store.useDialogState();
-
-    return (
-        <WorkspaceDialog
-            key={`${open}:${item?.id ?? 'new'}`}
-            open={open}
-            workspace={item}
-            onOpenChange={store.setOpen}
-            onSubmit={onSubmit}
-        />
-    );
-}
-
-function DeleteDialogHost({store, onConfirm}: DeleteDialogHostProps) {
-    const {open, item} = store.useDialogState();
-
-    return (
-        <DeleteWorkspaceDialog
-            open={open}
-            workspace={item}
-            onOpenChange={store.setOpen}
-            onConfirm={onConfirm}
-        />
     );
 }

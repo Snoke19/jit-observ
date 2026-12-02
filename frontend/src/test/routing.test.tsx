@@ -1185,6 +1185,7 @@ describe('routes', () => {
         await screen.findByText('session-one');
 
         fireEvent.click(screen.getByRole('button', {name: 'New Session'}));
+        await screen.findByRole('dialog', {name: 'Create New Session'});
         fireEvent.change(screen.getByLabelText(/session name/i), {
             target: {value: 'fresh-run'},
         });
