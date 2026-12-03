@@ -147,6 +147,7 @@ describe('MethodTimeline compilation intervals', () => {
 
         expect(container.querySelectorAll('[data-phase="queue-wait"]')).toHaveLength(1);
         expect(container.querySelectorAll('[data-phase="execution"]')).toHaveLength(2);
+        expect(container.querySelector('[aria-label="Compilation reversed, timestamp details"]')).not.toBeNull();
     });
 
     it('renders only the known queue interval for an incomplete failed compilation', () => {
@@ -170,23 +171,49 @@ describe('MethodTimeline compilation intervals', () => {
             failed: true,
             failureReason: 'compiler error',
         };
+        const startOnly = makeEntry('start-only', null, 2, null);
         const {container} = render(
-            <MethodTimeline entries={[incomplete, makeEntry('later', 0, 2, 2)]}/>,
+            <MethodTimeline entries={[incomplete, startOnly, makeEntry('later', 0, 2, 2)]}/>,
         );
         const failedRow = container.querySelector('[data-outcome="failed"]')!;
 
         expect(failedRow.querySelector('[data-phase]')).toBeNull();
-        expect(failedRow.querySelector('[data-tooltip-phase="event-marker"]')).not.toBeNull();
+        expect(failedRow.querySelector('[aria-label="Compilation failed, failed, timestamp details"]')).not.toBeNull();
+        expect(container.querySelector('[aria-label="Compilation start-only, timestamp details"]')).not.toBeNull();
+    });
+
+    it('prefers compile start, then queue, then emission for marker-only attempts', () => {
+        setContainerSize();
+        const {container} = render(
+            <MethodTimeline entries={[
+                makeEntry('start-only', null, 2, null),
+                makeEntry('start-over-queue', 3, 2, null),
+                makeEntry('queue-over-emission', 3, null, 5),
+            ]}/>,
+        );
+        const markerCenter = (compileId: string) => {
+            const marker = container.querySelector<HTMLButtonElement>(
+                `[aria-label="Compilation ${compileId}, timestamp details"]`,
+            )!;
+            return Number.parseFloat(marker.style.left) + Number.parseFloat(marker.style.width) / 2;
+        };
+
+        expect(markerCenter('start-over-queue')).toBeCloseTo(markerCenter('start-only'), 5);
+        expect(markerCenter('queue-over-emission')).toBeGreaterThan(markerCenter('start-over-queue'));
     });
 
     it('keeps attempts without usable timestamps in the list without creating timeline hit areas', () => {
         setContainerSize();
         const {container} = render(
-            <MethodTimeline entries={[makeEntry('unknown-time', null, null, null)]}/>,
+            <MethodTimeline entries={[
+                makeEntry('unknown-time', null, null, null),
+                makeEntry('invalid-time', -1, Number.NaN, Number.POSITIVE_INFINITY),
+            ]}/>,
         );
 
-        expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(1);
+        expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(2);
         expect(container.querySelector('[data-phase]')).toBeNull();
         expect(container.querySelector('[data-tooltip-phase]')).toBeNull();
+        expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
     });
 });

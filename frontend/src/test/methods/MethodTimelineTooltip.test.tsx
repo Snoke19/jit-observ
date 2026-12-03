@@ -91,14 +91,29 @@ it('makes emission-only attempts keyboard-inspectable at their actual timestamp'
         iicount: null,
         nativeSize: null,
     };
+    const scaleReference: CompilationTimelineEntry = {
+        ...entry,
+        compileId: 'reference',
+        queuedSeconds: 3,
+        compileStartSeconds: 5,
+        methodEmitSeconds: null,
+    };
     const {container} = render(
         <TooltipProvider delay={0}>
-            <MethodTimeline entries={[entry]}/>
+            <MethodTimeline entries={[entry, scaleReference]}/>
         </TooltipProvider>,
     );
 
-    expect(container.querySelectorAll('[data-phase]')).toHaveLength(0);
     const target = screen.getByRole('button', {name: 'Compilation 43, timestamp details'});
+    const markerRow = target.closest<HTMLElement>('[data-outcome]')!;
+    expect(markerRow.querySelectorAll('[data-phase]')).toHaveLength(0);
+
+    const queueInterval = container.querySelector<HTMLElement>('[data-phase="queue-wait"]')!;
+    const hitAreaCenter = Number.parseFloat(target.style.left) + Number.parseFloat(target.style.width) / 2;
+    const renderedTimestampPosition = Number.parseFloat(queueInterval.style.left)
+        + Number.parseFloat(queueInterval.style.width);
+    expect(hitAreaCenter).toBeCloseTo(renderedTimestampPosition + 0.5, 1);
+
     fireEvent.focus(target);
 
     const popup = await screen.findByText(/Compilation: 43/);
