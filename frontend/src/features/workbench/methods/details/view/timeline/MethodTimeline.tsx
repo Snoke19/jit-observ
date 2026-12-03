@@ -590,7 +590,9 @@ type CompilationBarsProps = {
 function CompilationBars({entry, scale, maxPx}: CompilationBarsProps) {
     const queueWait = computeInterval(entry.queuedSeconds, entry.compileStartSeconds, scale, maxPx);
     const execution = computeInterval(entry.compileStartSeconds, entry.methodEmitSeconds, scale, maxPx);
-    const markerTime = validSeconds(entry.compileStartSeconds) ?? validSeconds(entry.queuedSeconds);
+    const markerTime = validSeconds(entry.compileStartSeconds)
+        ?? validSeconds(entry.queuedSeconds)
+        ?? validSeconds(entry.methodEmitSeconds);
     const markerPx = markerTime === null ? null : scale(markerTime);
     const markerVisible = markerPx !== null && Number.isFinite(markerPx) && markerPx >= 0 && markerPx < maxPx;
 

@@ -68,3 +68,40 @@ it('shows actual compilation metadata and durations from the short-interval hove
     expect(tooltip.textContent).toContain('Stale compilation');
     expect(container.querySelector('[data-outcome="stale"]')).not.toBeNull();
 });
+
+it('makes emission-only attempts keyboard-inspectable at their actual timestamp', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+        configurable: true,
+        get() {
+            return this.classList.contains('overflow-auto') ? 1000 : 0;
+        },
+    });
+    const entry: CompilationTimelineEntry = {
+        compileId: '43',
+        failureReason: null,
+        failed: false,
+        stale: false,
+        emitted: true,
+        compiler: 'C2',
+        compilationKind: null,
+        level: 'LEVEL_4',
+        queuedSeconds: null,
+        compileStartSeconds: null,
+        methodEmitSeconds: 5,
+        iicount: null,
+        nativeSize: null,
+    };
+    const {container} = render(
+        <TooltipProvider delay={0}>
+            <MethodTimeline entries={[entry]}/>
+        </TooltipProvider>,
+    );
+
+    expect(container.querySelectorAll('[data-phase]')).toHaveLength(0);
+    const target = screen.getByRole('button', {name: 'Compilation 43, timestamp details'});
+    fireEvent.focus(target);
+
+    const popup = await screen.findByText(/Compilation: 43/);
+    expect(popup.closest<HTMLElement>('[data-slot="tooltip-content"]')?.textContent)
+        .toContain('Method emit: 5 s');
+});

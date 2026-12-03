@@ -178,4 +178,15 @@ describe('MethodTimeline compilation intervals', () => {
         expect(failedRow.querySelector('[data-phase]')).toBeNull();
         expect(failedRow.querySelector('[data-tooltip-phase="event-marker"]')).not.toBeNull();
     });
+
+    it('keeps attempts without usable timestamps in the list without creating timeline hit areas', () => {
+        setContainerSize();
+        const {container} = render(
+            <MethodTimeline entries={[makeEntry('unknown-time', null, null, null)]}/>,
+        );
+
+        expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(1);
+        expect(container.querySelector('[data-phase]')).toBeNull();
+        expect(container.querySelector('[data-tooltip-phase]')).toBeNull();
+    });
 });
