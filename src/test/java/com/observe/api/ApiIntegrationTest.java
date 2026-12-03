@@ -789,6 +789,19 @@ class ApiIntegrationTest {
         assertThat(unfiltered.get("levelsCount").get("LEVEL_4").asLong()).isEqualTo(3L);
 
         JsonNode compute = unfiltered.get("methods").get(0);
+        HttpResponse<String> detailResponse = get(methodsPath + "/" + compute.get("methodId").asText());
+        assertThat(detailResponse.statusCode()).isEqualTo(200);
+        JsonNode detail = jsonBody(detailResponse);
+        assertThat(detail.get("id").asText()).isEqualTo(compute.get("methodId").asText());
+        assertThat(detail.get("compilationTimelineEntries").get(0).get("emitted").asBoolean()).isTrue();
+
+        HttpResponse<String> missingMethodResponse = get(methodsPath + "/" + UUID.randomUUID());
+        assertThat(missingMethodResponse.statusCode()).isEqualTo(404);
+        JsonNode missingMethodBody = jsonBody(missingMethodResponse);
+        assertThat(missingMethodBody.get("code").asText()).isEqualTo("METHOD_NOT_FOUND");
+        assertThat(missingMethodBody.get("message").asText()).isEqualTo("Method not found");
+        assertThat(missingMethodBody.size()).isEqualTo(2);
+
         assertThat(compute.get("signature").asText()).isEqualTo("com.demo.service.Alpha");
         assertThat(compute.get("methodName").asText()).isEqualTo("compute");
         assertThat(compute.get("returnTypeName").asText()).isEqualTo("List");

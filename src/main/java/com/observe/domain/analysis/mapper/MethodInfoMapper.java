@@ -26,6 +26,7 @@ public interface MethodInfoMapper {
     @Mapping(target = "failureReason", source = "failureReason")
     @Mapping(target = "failed", source = "failed")
     @Mapping(target = "stale", source = "stale")
+    @Mapping(target = "emitted", source = "emitted")
     @Mapping(target = "compiler", source = "compiler")
     @Mapping(target = "compilationKind", source = "compilationKind")
     @Mapping(target = "level", source = "level")

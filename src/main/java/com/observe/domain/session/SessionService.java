@@ -141,7 +141,7 @@ public class SessionService {
         CompiledMethodInfo info = compiledMethodsInfo.getMethods().stream()
             .filter(data -> methodId.equals(data.getMethodId()))
             .findFirst()
-            .orElseThrow(() -> new NoSuchElementException("Method not found: " + methodId));
+            .orElseThrow(() -> new MethodNotFoundException(methodId.toString()));
 
         return MethodInfoMapper.INSTANCE.toDto(info);
     }

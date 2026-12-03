@@ -15,6 +15,7 @@ export function attemptTooltip(entry: CompilationTimelineEntry): string | undefi
     const emit = validSeconds(entry.methodEmitSeconds);
     const lines = [
         `Compilation: ${entry.compileId ?? 'unknown'}`,
+        `Native method emitted: ${entry.emitted ? 'yes' : 'no'}`,
         ...(entry.compiler ? [`Compiler: ${entry.compiler}`] : []),
         ...(entry.level ? [`Compilation level: ${entry.level}`] : []),
         ...(entry.compilationKind ? [`Compilation kind: ${entry.compilationKind}`] : []),

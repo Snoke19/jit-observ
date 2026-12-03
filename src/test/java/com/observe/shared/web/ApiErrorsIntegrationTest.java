@@ -19,6 +19,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.sql.SQLException;
+import java.util.NoSuchElementException;
 import java.util.concurrent.CompletionException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,58 +48,12 @@ class ApiErrorsIntegrationTest {
         }
     }
 
-    @Test
-    void specializedHandlersProduceTheirExpectedHttpErrors() throws Exception {
-        assertError("workspace", 404, ApiErrorCode.WORKSPACE_NOT_FOUND);
-        assertError("workspace-conflict", 409, ApiErrorCode.WORKSPACE_NAME_CONFLICT);
-        assertError("session", 404, ApiErrorCode.SESSION_NOT_FOUND);
-        assertError("invalid-log", 422, ApiErrorCode.INVALID_LOG);
-        assertError("storage", 500, ApiErrorCode.STORAGE_ERROR);
-        assertError("persistence-access", 500, ApiErrorCode.STORAGE_ERROR);
-        assertError("persistence-constraint", 500, ApiErrorCode.STORAGE_ERROR);
-        assertError("transaction", 500, ApiErrorCode.STORAGE_ERROR);
-        assertError("invalid-request", 400, ApiErrorCode.INVALID_REQUEST);
-        assertError("upload", 400, ApiErrorCode.INVALID_REQUEST);
-        assertError("report-missing", 404, ApiErrorCode.REPORT_READ_FAILED);
-        assertError("report-read", 422, ApiErrorCode.REPORT_READ_FAILED);
-        assertError("multipart", 400, ApiErrorCode.INVALID_REQUEST);
-        assertError("multipart-size", 413, ApiErrorCode.PAYLOAD_TOO_LARGE);
-        assertError("generic", 500, ApiErrorCode.INTERNAL_ERROR);
-    }
-
-    @Test
-    void invalidLogResponseDoesNotExposeParserDetails() throws Exception {
-        JsonNode body = response("invalid-log");
-
-        assertThat(body.get("code").asText()).isEqualTo(ApiErrorCode.INVALID_LOG.name());
-        assertThat(body.get("message").asText()).isEqualTo("Invalid log file");
-        assertThat(body.toString()).doesNotContain("ParserFactory", "parser detail", "C:\\private\\logs");
-    }
-
-    private static void assertError(String kind, int status, ApiErrorCode code) throws Exception {
-        HttpResponse<String> response = get(kind);
-
-        assertThat(response.statusCode()).isEqualTo(status);
-        JsonNode body = JSON.readTree(response.body());
-        assertThat(body.get("code").asText()).isEqualTo(code.name());
-        assertThat(body.get("message").asText()).isNotBlank();
-        assertThat(body.size()).isEqualTo(2);
-    }
-
-    private static JsonNode response(String kind) throws Exception {
-        return JSON.readTree(get(kind).body());
-    }
-
-    private static HttpResponse<String> get(String kind) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/errors/" + kind)).GET().build();
-        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-    }
-
     private static void throwMappedException(String kind) throws Exception {
         switch (kind) {
             case "workspace" -> throw new WorkspaceMissingException("workspace-id");
             case "workspace-conflict" -> throw new WorkspaceConflictException("workspace conflict");
             case "session" -> throw new SessionNotFoundException("session-id");
+            case "method" -> throw new MethodNotFoundException("method-id");
             case "invalid-log" -> throw new InvalidLogFileException(
                 "session-id", "ParserFactory parser detail at C:\\private\\logs\\upload.log");
             case "storage" -> throw new StorageFailedException("session-id");
@@ -118,7 +73,57 @@ class ApiErrorsIntegrationTest {
                 new HttpException.RuntimeException(400, "bad multipart",
                     new CompletionException(new IllegalStateException("max length exceeded: 104857600"))));
             case "generic" -> throw new Exception("internal error");
+            case "no-such-element" -> throw new NoSuchElementException("unrelated lookup");
             default -> throw new IllegalArgumentException("unknown test exception");
         }
+    }
+
+    private static void assertError(String kind, int status, ApiErrorCode code) throws Exception {
+        HttpResponse<String> response = get(kind);
+
+        assertThat(response.statusCode()).isEqualTo(status);
+        JsonNode body = JSON.readTree(response.body());
+        assertThat(body.get("code").asText()).isEqualTo(code.name());
+        assertThat(body.get("message").asText()).isNotBlank();
+        assertThat(body.size()).isEqualTo(2);
+    }
+
+    private static JsonNode response() throws Exception {
+        return JSON.readTree(get("invalid-log").body());
+    }
+
+    private static HttpResponse<String> get(String kind) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/errors/" + kind)).GET().build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void invalidLogResponseDoesNotExposeParserDetails() throws Exception {
+        JsonNode body = response();
+
+        assertThat(body.get("code").asText()).isEqualTo(ApiErrorCode.INVALID_LOG.name());
+        assertThat(body.get("message").asText()).isEqualTo("Invalid log file");
+        assertThat(body.toString()).doesNotContain("ParserFactory", "parser detail", "C:\\private\\logs");
+    }
+
+    @Test
+    void specializedHandlersProduceTheirExpectedHttpErrors() throws Exception {
+        assertError("workspace", 404, ApiErrorCode.WORKSPACE_NOT_FOUND);
+        assertError("workspace-conflict", 409, ApiErrorCode.WORKSPACE_NAME_CONFLICT);
+        assertError("session", 404, ApiErrorCode.SESSION_NOT_FOUND);
+        assertError("method", 404, ApiErrorCode.METHOD_NOT_FOUND);
+        assertError("invalid-log", 422, ApiErrorCode.INVALID_LOG);
+        assertError("storage", 500, ApiErrorCode.STORAGE_ERROR);
+        assertError("persistence-access", 500, ApiErrorCode.STORAGE_ERROR);
+        assertError("persistence-constraint", 500, ApiErrorCode.STORAGE_ERROR);
+        assertError("transaction", 500, ApiErrorCode.STORAGE_ERROR);
+        assertError("invalid-request", 400, ApiErrorCode.INVALID_REQUEST);
+        assertError("upload", 400, ApiErrorCode.INVALID_REQUEST);
+        assertError("report-missing", 404, ApiErrorCode.REPORT_READ_FAILED);
+        assertError("report-read", 422, ApiErrorCode.REPORT_READ_FAILED);
+        assertError("multipart", 400, ApiErrorCode.INVALID_REQUEST);
+        assertError("multipart-size", 413, ApiErrorCode.PAYLOAD_TOO_LARGE);
+        assertError("generic", 500, ApiErrorCode.INTERNAL_ERROR);
+        assertError("no-such-element", 500, ApiErrorCode.INTERNAL_ERROR);
     }
 }

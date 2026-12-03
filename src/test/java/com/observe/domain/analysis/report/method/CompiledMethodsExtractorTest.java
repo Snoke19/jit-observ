@@ -679,6 +679,9 @@ class CompiledMethodsExtractorTest {
         assertThat(entry.getQueuedSeconds()).isNull();
         assertThat(entry.getStartSeconds()).isNull();
         assertThat(entry.getEmitSeconds()).isNull();
+        assertThat(entry.isEmitted()).isTrue();
+        assertThat(com.observe.domain.analysis.mapper.MethodInfoMapper.INSTANCE.toTimelineEntryDto(entry).isEmitted())
+            .isTrue();
     }
 
     @Test

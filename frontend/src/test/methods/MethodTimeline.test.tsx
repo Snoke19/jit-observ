@@ -12,6 +12,7 @@ function makeEntry(overrides: Partial<CompilationTimelineEntry> = {}): Compilati
         failureReason: null,
         failed: false,
         stale: false,
+        emitted: true,
         compiler: 'C2',
         compilationKind: null,
         level: 'LEVEL_4',

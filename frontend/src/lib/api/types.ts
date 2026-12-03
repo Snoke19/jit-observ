@@ -20,7 +20,7 @@ export type SessionState = z.infer<typeof SessionStateSchema>;
 export const SessionStatusSchema = z.enum(["OK", "WARN", "ERROR"]);
 export type SessionStatus = z.infer<typeof SessionStatusSchema>;
 
-export const ErrorCodeSchema = z.enum(["WORKSPACE_NOT_FOUND", "SESSION_NOT_FOUND", "SESSION_NOT_PENDING", "INVALID_REQUEST", "PAYLOAD_TOO_LARGE", "INVALID_LOG", "REPORT_READ_FAILED", "STORAGE_ERROR", "WORKSPACE_NAME_CONFLICT", "INTERNAL_ERROR"]);
+export const ErrorCodeSchema = z.enum(["WORKSPACE_NOT_FOUND", "SESSION_NOT_FOUND", "SESSION_NOT_PENDING", "METHOD_NOT_FOUND", "INVALID_REQUEST", "PAYLOAD_TOO_LARGE", "INVALID_LOG", "REPORT_READ_FAILED", "STORAGE_ERROR", "WORKSPACE_NAME_CONFLICT", "INTERNAL_ERROR"]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
 export const WorkspaceSummarySchema = z.object({
@@ -155,6 +155,7 @@ export const CompilationTimelineEntrySchema = z.object({
     failureReason: text.nullable(),
     failed: flag,
     stale: flag,
+    emitted: flag,
     compiler: CompilerSchema.nullable(),
     compilationKind: CompilationKindSchema.nullable(),
     level: LevelSchema.nullable(),

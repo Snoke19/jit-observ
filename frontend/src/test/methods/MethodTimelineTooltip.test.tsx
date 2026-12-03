@@ -27,6 +27,7 @@ it('shows actual compilation metadata and durations from the short-interval hove
         failureReason: 'unsupported layout',
         failed: true,
         stale: true,
+        emitted: true,
         compiler: 'C2',
         compilationKind: 'OSR',
         level: 'LEVEL_4',
@@ -52,6 +53,7 @@ it('shows actual compilation metadata and durations from the short-interval hove
     expect(tooltip.textContent).toContain('Compiler: C2');
     expect(tooltip.textContent).toContain('Compilation level: LEVEL_4');
     expect(tooltip.textContent).toContain('Compilation kind: OSR');
+    expect(tooltip.textContent).toContain('Native method emitted: yes');
     expect(tooltip.textContent).toContain('Queued at: 1 s');
     expect(tooltip.textContent).toContain('Compile start: 1.001 s');
     expect(tooltip.textContent).toContain('Queue wait: 1 ms');

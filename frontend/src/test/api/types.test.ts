@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {CompiledMethodsReportSchema} from '@/lib/api/types.ts';
+import {CompilationTimelineEntrySchema, CompiledMethodsReportSchema} from '@/lib/api/types.ts';
 
 describe('CompiledMethodsReportSchema', () => {
     it('accepts sparse enum-keyed compilation counts', () => {
@@ -65,5 +65,28 @@ describe('CompiledMethodsReportSchema', () => {
         });
 
         expect(result.success).toBe(true);
+    });
+});
+
+describe('CompilationTimelineEntrySchema', () => {
+    const base = {
+        compileId: '1',
+        failureReason: null,
+        failed: false,
+        stale: false,
+        compiler: null,
+        compilationKind: null,
+        level: null,
+        queuedSeconds: null,
+        compileStartSeconds: null,
+        methodEmitSeconds: null,
+        iicount: null,
+        nativeSize: null,
+    };
+
+    it('requires explicit emission state independently of the emission timestamp', () => {
+        expect(CompilationTimelineEntrySchema.safeParse({...base, emitted: true}).success).toBe(true);
+        expect(CompilationTimelineEntrySchema.safeParse({...base, emitted: false}).success).toBe(true);
+        expect(CompilationTimelineEntrySchema.safeParse(base).success).toBe(false);
     });
 });

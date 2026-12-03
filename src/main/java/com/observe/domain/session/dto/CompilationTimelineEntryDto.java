@@ -18,6 +18,7 @@ public class CompilationTimelineEntryDto {
     private String failureReason;
     private boolean failed;
     private boolean stale;
+    private boolean emitted;
 
     private Compiler compiler;
     private CompilationKind compilationKind;

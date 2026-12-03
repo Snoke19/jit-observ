@@ -869,7 +869,7 @@ paths:
         log order. Lookup is scoped to the owning workspace, and workspace,
         session and method ids are matched case-insensitively. A malformed id
         answers 400 INVALID_REQUEST. If no method has the supplied valid UUID,
-        the current implementation answers 500 INTERNAL_ERROR.
+        the response is 404 METHOD_NOT_FOUND.
       responses:
         '200':
           description: The method and its compilation timeline.
@@ -890,6 +890,7 @@ paths:
                         failureReason: null
                         failed: false
                         stale: false
+                        emitted: true
                         compiler: C2
                         compilationKind: OSR
                         level: LEVEL_4
@@ -904,7 +905,8 @@ paths:
           description: >
             SESSION_NOT_FOUND when the session does not exist or belongs to
             another workspace; REPORT_READ_FAILED when the session has no
-            readable compiled-methods report.
+            readable compiled-methods report; METHOD_NOT_FOUND when no method
+            has the supplied valid UUID.
           content:
             application/json:
               schema:
@@ -914,6 +916,8 @@ paths:
                   value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
                 reportMissing:
                   value: { code: REPORT_READ_FAILED, message: 'Report not found' }
+                methodNotFound:
+                  value: { code: METHOD_NOT_FOUND, message: 'Method not found' }
         '422':
           description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
           content:
@@ -1696,6 +1700,9 @@ components:
         stale:
           type: boolean
           description: True when the failure reason is exactly `stale task`.
+        emitted:
+          type: boolean
+          description: True when the compilation contains an nmethod record, independent of timestamp availability.
         compiler:
           allOf:
             - $ref: '#/components/schemas/Compiler'
@@ -1733,6 +1740,7 @@ components:
         - failureReason
         - failed
         - stale
+        - emitted
         - compiler
         - compilationKind
         - level
@@ -1802,6 +1810,7 @@ components:
         - INVALID_REQUEST
         - PAYLOAD_TOO_LARGE
         - INVALID_LOG
+        - METHOD_NOT_FOUND
         - REPORT_READ_FAILED
         - STORAGE_ERROR
         - WORKSPACE_NAME_CONFLICT
@@ -1809,6 +1818,7 @@ components:
       x-enum-descriptions:
         WORKSPACE_NOT_FOUND: No workspace with that id.
         SESSION_NOT_FOUND: No session with that id in that workspace.
+        METHOD_NOT_FOUND: No method with that id in the session's compiled-methods report.
         SESSION_NOT_PENDING: Reserved for compatibility; the upload claim flow was removed, so this code is not currently emitted.
         INVALID_REQUEST: Blank or over-long workspace name/description or session name, malformed path id, malformed JSON, malformed multipart body or missing boundary, missing required multipart field, `log` filename over 255 characters or containing control characters, or an unknown `logFormat` key.
         PAYLOAD_TOO_LARGE: Multipart file or request exceeds the configured size limit.
