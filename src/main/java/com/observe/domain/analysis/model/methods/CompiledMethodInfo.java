@@ -3,7 +3,10 @@ package com.observe.domain.analysis.model.methods;
 import com.observe.domain.session.dto.MethodDto;
 import lombok.*;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Data
@@ -40,11 +43,6 @@ public class CompiledMethodInfo {
         }
     }
 
-    private static double latestObservedSeconds(CompilationEntry entry) {
-        Double timestamp = entry.getLastEventAtSeconds();
-        return timestamp == null ? Double.NEGATIVE_INFINITY : timestamp;
-    }
-
     private static Double stamp(CompilationEntry.TagData tag) {
         return tag == null ? null : tag.getStampSeconds();
     }
@@ -62,12 +60,11 @@ public class CompiledMethodInfo {
     public CompilationEntry lastCompilation() {
         if (compilations == null || compilations.isEmpty()) return null;
 
-        return compilations.stream()
-            .filter(Objects::nonNull)
-            .max(Comparator
-                .comparingDouble(CompiledMethodInfo::latestObservedSeconds)
-                .thenComparingInt(compilations::indexOf))
-            .orElse(null);
+        for (int i = compilations.size() - 1; i >= 0; i--) {
+            CompilationEntry entry = compilations.get(i);
+            if (entry != null) return entry;
+        }
+        return null;
     }
 
     public CompilationKind getLastCompilationKind() {

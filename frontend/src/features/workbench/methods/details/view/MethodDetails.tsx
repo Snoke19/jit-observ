@@ -93,7 +93,9 @@ function AttemptsTable({entries}: { entries: CompilationTimelineEntry[] }) {
                     </thead>
                     <tbody>
                     {entries.map((entry, index) => {
-                        const compiler = entry.compiler ? classificationBadge(entry.compiler, null) : null;
+                        const compiler = entry.compiler && !(entry.stale && entry.compiler === 'STALE_TASK')
+                            ? classificationBadge(entry.compiler, null)
+                            : null;
                         const kind = entry.compilationKind ? kindBadge(entry.compilationKind, entry.compiler) : null;
                         const level = entry.level ? levelBadge(entry.level) : null;
                         const currentOutcome = outcome(entry);
@@ -120,12 +122,16 @@ function AttemptsTable({entries}: { entries: CompilationTimelineEntry[] }) {
                                 <td className="px-2 py-2 text-right font-mono">{entry.nativeSize === null ? '—' : formatBytes(entry.nativeSize)}</td>
                                 <td className="px-2 py-2">
                                     <span className={`inline-flex items-center gap-1.5 ${currentOutcome === 'Failed'
-                                        ? 'text-[#f0553d]'
-                                        : currentOutcome === 'Installed' ? 'text-[#3fb950]' : 'text-muted-foreground'}`}>
+                                        ? 'text-destructive'
+                                        : currentOutcome === 'Installed' ? 'text-success'
+                                            : currentOutcome === 'Stale' ? 'text-compiler-stale' : 'text-muted-foreground'}`}>
                                         {currentOutcome !== 'Unknown' && (
                                             <i
                                                 aria-hidden="true"
-                                                className={`size-1.5 rounded-full ${currentOutcome === 'Failed' ? 'bg-[#f0553d]' : 'bg-[#3fb950]'}`}
+                                                className={`size-1.5 rounded-full ${currentOutcome === 'Failed'
+                                                    ? 'bg-destructive'
+                                                    : currentOutcome === 'Installed' ? 'bg-success'
+                                                        : 'bg-compiler-stale'}`}
                                             />
                                         )}
                                         {currentOutcome}

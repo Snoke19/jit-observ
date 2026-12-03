@@ -1644,10 +1644,10 @@ components:
       description: >
         A compiled method and all of its compilation attempts, in log order.
       properties:
-        uuid:
+        id:
           type: string
           format: uuid
-          description: Method UUID used to retrieve this method; necessarily present on a successful lookup by UUID.
+          description: Method UUID used to retrieve this method; necessarily present on a successful lookup by ID.
         methodName:
           type: string
           description: Member name (no class, parameter or return types).
@@ -1673,7 +1673,7 @@ components:
           items:
             $ref: '#/components/schemas/CompilationTimelineEntry'
       required:
-        - uuid
+        - id
         - methodName
         - signature
         - returnTypeName

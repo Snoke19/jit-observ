@@ -24,7 +24,11 @@ describe('compilation outcome', () => {
         expect(outcome({...entry, emitted: false})).toBe('Unknown');
     });
 
-    it('keeps failure ahead of emission while stale remains a separate flag', () => {
-        expect(outcome({...entry, failed: true, stale: true, emitted: true})).toBe('Failed');
+    it('gives stale its specific outcome when it coexists with failure', () => {
+        expect(outcome({...entry, failed: true, stale: true})).toBe('Stale');
+    });
+
+    it('keeps a non-stale failure ahead of emission', () => {
+        expect(outcome({...entry, failed: true, emitted: true})).toBe('Failed');
     });
 });

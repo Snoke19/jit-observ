@@ -792,8 +792,16 @@ class ApiIntegrationTest {
         HttpResponse<String> detailResponse = get(methodsPath + "/" + compute.get("methodId").asText());
         assertThat(detailResponse.statusCode()).isEqualTo(200);
         JsonNode detail = jsonBody(detailResponse);
+        assertThat(detail.size()).isEqualTo(6);
+        assertThat(detail.has("uuid")).isFalse();
+        assertThat(detail.has("id")).isTrue();
         assertThat(detail.get("id").asText()).isEqualTo(compute.get("methodId").asText());
-        assertThat(detail.get("compilationTimelineEntries").get(0).get("emitted").asBoolean()).isTrue();
+        assertThat(UUID.fromString(detail.get("id").asText()).toString()).isEqualTo(compute.get("methodId").asText());
+        JsonNode timelineEntry = detail.get("compilationTimelineEntries").get(0);
+        assertThat(timelineEntry.size()).isEqualTo(13);
+        assertThat(timelineEntry.get("emitted").asBoolean()).isTrue();
+        assertThat(timelineEntry.get("failureReason").isNull()).isTrue();
+        assertThat(timelineEntry.get("compilationKind").isNull()).isTrue();
 
         HttpResponse<String> missingMethodResponse = get(methodsPath + "/" + UUID.randomUUID());
         assertThat(missingMethodResponse.statusCode()).isEqualTo(404);
@@ -844,6 +852,28 @@ class ApiIntegrationTest {
 
         assertThat(jsonBody(packages)).isEqualTo(json.readTree(
             "{\"com\":3,\"com.demo\":2,\"com.demo.service\":2,\"com.demo.service.impl\":1,\"com.other\":1}"));
+
+        CompiledMethodInfo nullableMethod = CompiledMethodInfo.builder()
+            .methodId(UUID.randomUUID())
+            .memberName("metadataOnly")
+            .build();
+        nullableMethod.addCompilation(CompilationEntry.builder().compileId("nullable").build());
+        CompiledMethodsInfo nullableReport = CompiledMethodsInfo.of(List.of(nullableMethod));
+        json.writeValue(reportPath(sessionId).toFile(),
+            AnalysisReport.builder().compiledMethodsInfo(nullableReport).build());
+
+        JsonNode nullableSummary = jsonBody(get(methodsPath)).get("methods").get(0);
+        HttpResponse<String> nullableDetailResponse = get(methodsPath + "/" + nullableSummary.get("methodId").asText());
+        assertThat(nullableDetailResponse.statusCode()).isEqualTo(200);
+        JsonNode nullableDetail = jsonBody(nullableDetailResponse);
+        assertThat(nullableDetail.size()).isEqualTo(6);
+        assertThat(nullableDetail.get("signature").isNull()).isTrue();
+        assertThat(nullableDetail.get("returnTypeName").isNull()).isTrue();
+        assertThat(nullableDetail.get("paramTypeNames").isNull()).isTrue();
+        JsonNode nullableTimelineEntry = nullableDetail.get("compilationTimelineEntries").get(0);
+        assertThat(nullableTimelineEntry.size()).isEqualTo(13);
+        assertThat(nullableTimelineEntry.get("compiler").isNull()).isTrue();
+        assertThat(nullableTimelineEntry.get("methodEmitSeconds").isNull()).isTrue();
     }
 
     @Test

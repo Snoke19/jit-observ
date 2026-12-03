@@ -594,8 +594,8 @@ function CompilationBars({entry, scale, maxPx}: CompilationBarsProps) {
 
     if (!queueWait && !execution && !markerVisible) return null;
 
-    const executionClass = entry.failed ? 'bg-destructive/70'
-        : entry.stale ? 'bg-muted-foreground/45' : 'bg-chart-1';
+    const executionClass = entry.stale ? 'bg-muted-foreground/45'
+        : entry.failed ? 'bg-destructive/70' : 'bg-chart-1';
     const tooltip = attemptTooltip(entry);
     const description = `Compilation ${entry.compileId ?? 'attempt'}${entry.failed ? ', failed' : ''}`
         + `${entry.stale ? ', stale' : ''}`;
@@ -603,7 +603,7 @@ function CompilationBars({entry, scale, maxPx}: CompilationBarsProps) {
     return (
         <div
             className="pointer-events-none absolute inset-0"
-            data-outcome={entry.failed ? 'failed' : entry.stale ? 'stale' : 'normal'}
+            data-outcome={entry.stale ? 'stale' : entry.failed ? 'failed' : 'normal'}
         >
             {queueWait && (
                 <div

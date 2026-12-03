@@ -320,14 +320,16 @@ describe('MethodTimeline', () => {
         const {container} = render(
             <MethodTimeline
                 entries={[makeEntry({
-                    compileId: '5', stale: true, compiler: 'STALE_TASK', compilationKind: null,
-                    queuedSeconds: 5, compileStartSeconds: null, methodEmitSeconds: null
+                    compileId: '5', stale: true, failed: true, emitted: false,
+                    compiler: 'STALE_TASK', compilationKind: null,
+                    queuedSeconds: 5, compileStartSeconds: 6, methodEmitSeconds: null
                 })]}
             />,
         );
 
-        const label = container.querySelector('[data-attempt="5"]')!;
-        expect(label.textContent.match(/Stale/g)?.length).toBe(1);
+        expect(screen.getByText('Stale').textContent).toBe('Stale');
+        expect(screen.queryByText('Failed')).toBeNull();
+        expect(container.querySelector('[data-outcome="stale"]')).not.toBeNull();
     });
 
     describe('horizontal coordinate system', () => {

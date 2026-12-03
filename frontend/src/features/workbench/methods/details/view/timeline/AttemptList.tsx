@@ -33,7 +33,9 @@ type AttemptRowProps = {
 };
 
 function AttemptRow({entry}: AttemptRowProps) {
-    const compiler = entry.compiler ? classificationBadge(entry.compiler, null) : null;
+    const compiler = entry.compiler && !(entry.stale && entry.compiler === 'STALE_TASK')
+        ? classificationBadge(entry.compiler, null)
+        : null;
     const level = entry.level ? levelBadge(entry.level) : null;
     const kind = entry.compilationKind ? kindBadge(entry.compilationKind, entry.compiler) : null;
     const currentOutcome = outcome(entry);
@@ -55,9 +57,11 @@ function AttemptRow({entry}: AttemptRowProps) {
                 </span>
                 <div className="flex items-center justify-end gap-1">
                     <i className={cn('size-1.5 rounded-full', currentOutcome === 'Failed' ?
-                        'bg-destructive' : currentOutcome === 'Installed' ? 'bg-success' : 'bg-muted-foreground')}/>
+                        'bg-destructive' : currentOutcome === 'Installed' ? 'bg-success'
+                            : currentOutcome === 'Stale' ? 'bg-compiler-stale' : 'bg-muted-foreground')}/>
                     <span className={cn('text-xs', currentOutcome === 'Failed' ?
-                        'text-destructive' : currentOutcome === 'Installed' ? 'text-success' : 'text-muted-foreground')}>
+                        'text-destructive' : currentOutcome === 'Installed' ? 'text-success'
+                            : currentOutcome === 'Stale' ? 'text-compiler-stale' : 'text-muted-foreground')}>
                         {currentOutcome}
                     </span>
                 </div>

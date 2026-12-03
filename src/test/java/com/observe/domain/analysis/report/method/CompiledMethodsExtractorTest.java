@@ -568,6 +568,37 @@ class CompiledMethodsExtractorTest {
     }
 
     @Test
+    void test_parallel_compilations_keep_log_order_when_completion_timestamps_differ() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        Tag firstDone = tag("task_done", "success='1' stamp='0.200'");
+        store(loop,
+            tag("task_queued", "compile_id='51' stamp='0.100'"),
+            task("compile_id='51' method='" + Probe.class.getName() + " loop ()V' stamp='0.110'", firstDone),
+            firstDone,
+            tag("nmethod", "compile_id='51' compiler='c2' stamp='0.190'"));
+
+        Tag lastDone = tag("task_done", "success='1' stamp='0.170'");
+        store(loop,
+            tag("task_queued", "compile_id='52' stamp='0.120'"),
+            task("compile_id='52' method='" + Probe.class.getName() + " loop ()V' stamp='0.130'", lastDone),
+            lastDone,
+            tag("nmethod", "compile_id='52' compiler='c1' stamp='0.160'"));
+
+        CompiledMethodInfo method = extract(model).getMethods().get(0);
+
+        assertThat(method.getCompilations()).extracting(CompilationEntry::getCompileId)
+            .containsExactly("51", "52");
+        assertThat(method.lastCompilation()).isSameAs(method.getCompilations().get(1));
+        assertThat(method.getLastCompileId()).isEqualTo("52");
+        assertThat(method.getLastCompiler()).isEqualTo(Compiler.C1);
+        assertThat(method.getLastQueuedSeconds()).isEqualTo(0.120);
+        assertThat(method.getLastCompileStartSeconds()).isEqualTo(0.130);
+        assertThat(method.getLastCompileEmitSeconds()).isEqualTo(0.160);
+    }
+
+    @Test
     void test_compile_kind_attribute_maps_to_all_supported_kinds() {
         JITDataModel model = new JITDataModel();
         IMetaMember loop = member(model, Probe.class);
