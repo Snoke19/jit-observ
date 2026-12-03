@@ -8,6 +8,7 @@ import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
 import {levelBadge} from '@/lib/level-colors.ts';
 import {cn} from 'cn';
 import {outcome} from "@/features/workbench/methods/details/compilationOutcome.ts";
+import {computeInterval, validSeconds} from './intervalGeometry.ts';
 
 type MethodTimelineProps = {
     entries: CompilationTimelineEntry[];
@@ -18,6 +19,7 @@ const ROW_HEIGHT = 'h-10';
 const ROW_HEIGHT_PX = 40; // keep in sync with ROW_HEIGHT
 const RULER_HEIGHT = 'h-8';
 const RULER_HEIGHT_PX = 32; // keep in sync with RULER_HEIGHT
+const BAR_HEIGHT = 'h-1.5';
 
 /**
  * All the tunable "feel" knobs for the timeline's horizontal scale, in one
@@ -36,9 +38,9 @@ const TIMELINE_SCALE = {
     /** Multiplier applied per +/- click. */
     zoomStepFactor: 1.5,
     /** D3 picks a "nice" tick count near this target; it won't be exact. */
-    targetPixelsPerTick: 90,
+    targetPixelsPerTick: 80,
     minTickCount: 2,
-    maxTickCount: 40,
+    maxTickCount: 200,
 };
 
 function attemptKey(entry: CompilationTimelineEntry, index: number): string {
@@ -49,10 +51,6 @@ type Attempt = {
     key: string;
     entry: CompilationTimelineEntry;
 };
-
-function validSeconds(value: number | null): number | null {
-    return value !== null && Number.isFinite(value) && value >= 0 ? value : null;
-}
 
 function computeDomainMax(entries: CompilationTimelineEntry[]): number {
     let max = 0;
@@ -260,7 +258,9 @@ function TimelineTrack({attempts, onScroll, zoom}: TimelineTrackProps) {
         Math.max(TIMELINE_SCALE.minTickCount, Math.round(contentWidth / TIMELINE_SCALE.targetPixelsPerTick)),
     );
     const ticks = useMemo(() => scale.ticks(tickCount), [scale, tickCount]);
-    const step = ticks.length > 1 ? ticks[1] - ticks[0] : scale.domain()[1];
+    const step = ticks.length > 1
+        ? ticks[1] - ticks[0]
+        : scale.domain()[1];
     const formatTick = useMemo(() => createTickFormatter(step), [step]);
 
     return (
@@ -269,8 +269,8 @@ function TimelineTrack({attempts, onScroll, zoom}: TimelineTrackProps) {
                 <TimeRuler ticks={ticks} scale={scale} formatTick={formatTick}/>
                 <div className="relative" style={{height: contentHeight}}>
                     <GridLines ticks={ticks} scale={scale}/>
-                    {attempts.map(({key}) => (
-                        <div key={key} className={cn('border-b border-border/70 last:border-0', ROW_HEIGHT)}/>
+                    {attempts.map(({key, entry}) => (
+                        <TimelineRow key={key} entry={entry} scale={scale} maxPx={contentWidth}/>
                     ))}
                 </div>
             </div>
@@ -330,6 +330,52 @@ function GridLines({ticks, scale}: GridLinesProps) {
                     style={{left: scale(tick)}}
                 />
             ))}
+        </div>
+    );
+}
+
+type TimelineRowProps = {
+    entry: CompilationTimelineEntry;
+    scale: ScaleLinear<number, number>;
+    maxPx: number;
+};
+
+function TimelineRow({entry, scale, maxPx}: TimelineRowProps) {
+    return (
+        <div className={cn('relative overflow-hidden border-b border-border/70 last:border-0', ROW_HEIGHT)}>
+            <CompilationBars entry={entry} scale={scale} maxPx={maxPx}/>
+        </div>
+    );
+}
+
+type CompilationBarsProps = {
+    entry: CompilationTimelineEntry;
+    scale: ScaleLinear<number, number>;
+    maxPx: number;
+};
+
+function CompilationBars({entry, scale, maxPx}: CompilationBarsProps) {
+    const queueWait = computeInterval(entry.queuedSeconds, entry.compileStartSeconds, scale, maxPx);
+    const execution = computeInterval(entry.compileStartSeconds, entry.methodEmitSeconds, scale, maxPx);
+
+    if (!queueWait && !execution) return null;
+
+    return (
+        <div className="pointer-events-none absolute inset-0">
+            {queueWait && (
+                <div
+                    data-phase="queue-wait"
+                    className={cn('absolute top-1/2 -translate-y-1/2 rounded-sm bg-warning/45', BAR_HEIGHT)}
+                    style={{left: queueWait.startPx, width: queueWait.widthPx}}
+                />
+            )}
+            {execution && (
+                <div
+                    data-phase="execution"
+                    className={cn('absolute top-1/2 -translate-y-1/2 rounded-sm bg-chart-1', BAR_HEIGHT)}
+                    style={{left: execution.startPx, width: execution.widthPx}}
+                />
+            )}
         </div>
     );
 }
