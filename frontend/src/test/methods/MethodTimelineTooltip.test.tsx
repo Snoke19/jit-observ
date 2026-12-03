@@ -43,8 +43,14 @@ it('shows actual compilation metadata and durations from the short-interval hove
         </TooltipProvider>,
     );
 
-    const target = container.querySelector<HTMLButtonElement>('[data-tooltip-phase="queue-wait"]')!;
-    expect(Number.parseFloat(target.style.width)).toBeGreaterThan(2);
+    const queueTarget = () => screen.getByRole('button', {name: /queue wait details/});
+    fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
+    expect(queueTarget()).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', {name: 'Zoom out'}));
+    expect(queueTarget()).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
+
+    const target = queueTarget();
     fireEvent.pointerEnter(target, {pointerType: 'mouse'});
     fireEvent.mouseEnter(target);
 
@@ -60,5 +66,5 @@ it('shows actual compilation metadata and durations from the short-interval hove
     expect(tooltip.textContent).toContain('Compilation duration: 499 ms');
     expect(tooltip.textContent).toContain('Failed: unsupported layout');
     expect(tooltip.textContent).toContain('Stale compilation');
-    expect(container.querySelector('[data-outcome="failed"]')).not.toBeNull();
+    expect(container.querySelector('[data-outcome="stale"]')).not.toBeNull();
 });

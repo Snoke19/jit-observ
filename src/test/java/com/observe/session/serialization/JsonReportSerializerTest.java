@@ -294,26 +294,21 @@ class JsonReportSerializerTest {
         }
 
         @Test
-        void test_missing_method_ids_are_generated_and_unique() throws IOException {
-            String json = """
-                {
-                  "compiledMethodsInfo": {
-                    "methods": [
-                      { "methodId": null },
-                      { "classSignature": "com.observe.probe.Events" }
-                    ]
-                  }
-                }
-                """;
+        void test_generated_method_id_survives_new_report_round_trip() throws IOException {
+            CompiledMethodInfo method = CompiledMethodInfo.builder()
+                .classSignature("com.observe.probe.Events")
+                .memberName("compiled")
+                .returnTypeName("int")
+                .paramTypeNames(new String[]{"int"})
+                .build();
+            UUID methodId = method.getMethodId();
+            CompiledMethodsInfo methods = CompiledMethodsInfo.of(List.of(method));
 
-            AnalysisReport restored = serializer.read(
-                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))
-            );
+            CompiledMethodInfo restored = roundTrip(
+                AnalysisReport.builder().compiledMethodsInfo(methods).build()
+            ).getCompiledMethodsInfo().getMethods().get(0);
 
-            assertThat(restored.getCompiledMethodsInfo().getMethods())
-                .extracting(CompiledMethodInfo::getMethodId)
-                .first()
-                .isNull();
+            assertThat(restored.getMethodId()).isEqualTo(methodId);
         }
 
         @Test

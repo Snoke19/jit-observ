@@ -63,7 +63,7 @@ function contentWidth(viewport: HTMLDivElement): number {
 }
 
 describe('MethodTimeline zoom', () => {
-    it('zooms only on touchpad-style pinch events and anchors to the pointer', () => {
+    it('zooms only on touchpad-style pinch events and restores the displayed scale on zoom out', () => {
         Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
             configurable: true,
             get() {
@@ -90,8 +90,6 @@ describe('MethodTimeline zoom', () => {
             get: () => contentWidth(viewport),
         });
 
-        const timeAt = (x: number) => ((viewport.scrollLeft + x) / contentWidth(viewport)) * 10;
-
         const plainWheel = new WheelEvent('wheel', {deltaY: -100, clientX: 400, bubbles: true, cancelable: true});
         viewport.dispatchEvent(plainWheel);
         expect(contentWidth(viewport)).toBe(500);
@@ -104,15 +102,79 @@ describe('MethodTimeline zoom', () => {
             bubbles: true,
             cancelable: true,
         });
-        viewport.dispatchEvent(pinch);
+        act(() => {
+            viewport.dispatchEvent(pinch);
+        });
         expect(pinch.defaultPrevented).toBe(true);
-        expect(timeAt(300)).toBeCloseTo(6, 5);
+        const zoomLevel = () => Number.parseFloat(
+            screen.getByRole('button', {name: 'Reset zoom to 100%'}).textContent ?? '',
+        );
+        expect(zoomLevel()).toBeGreaterThan(100);
 
         fireEvent.wheel(viewport, {deltaY: 100, clientX: 400, ctrlKey: true});
-        expect(timeAt(300)).toBeCloseTo(6, 5);
+        expect(zoomLevel()).toBe(100);
 
         expect(screen.getByRole('button', {name: 'Zoom in'})).toHaveProperty('disabled', false);
         expect(screen.getByRole('button', {name: 'Zoom out'})).toHaveProperty('disabled', true);
+    });
+
+    it('keeps an interval under the pointer through repeated zooms at different scroll positions', () => {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+            configurable: true,
+            get() {
+                return this.classList.contains('overflow-auto') ? 500 : 0;
+            },
+        });
+        const {container} = render(<MethodTimeline entries={[makeEntry()]}/>);
+        const viewport = container.querySelector<HTMLDivElement>('.overflow-auto')!;
+        Object.defineProperty(viewport, 'getBoundingClientRect', {
+            value: () => ({
+                left: 100,
+                right: 600,
+                top: 0,
+                bottom: 400,
+                width: 500,
+                height: 400,
+                x: 100,
+                y: 0,
+                toJSON: () => ({}),
+            }),
+        });
+        Object.defineProperty(viewport, 'scrollWidth', {
+            configurable: true,
+            get: () => contentWidth(viewport),
+        });
+
+        fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
+        const executionTarget = container.querySelector<HTMLButtonElement>(
+            'button[data-tooltip-phase="execution"]',
+        )!;
+        const targetCenter = () => {
+            const left = Number.parseFloat(executionTarget.style.left);
+            const width = Number.parseFloat(executionTarget.style.width);
+            return left + width / 2 - viewport.scrollLeft;
+        };
+        const maxScroll = viewport.scrollWidth - viewport.clientWidth;
+        const contentCenter = targetCenter() + viewport.scrollLeft;
+        const minCursorX = Math.max(0, contentCenter - maxScroll);
+        const maxCursorX = Math.min(viewport.clientWidth, contentCenter);
+        const cursorPositions = [
+            minCursorX + 20,
+            (minCursorX + maxCursorX) / 2,
+            maxCursorX - 20,
+        ];
+
+        for (const cursorX of cursorPositions) {
+            viewport.scrollLeft = contentCenter - cursorX;
+            fireEvent.scroll(viewport);
+            expect(targetCenter()).toBeCloseTo(cursorX, 0);
+
+            fireEvent.wheel(viewport, {deltaY: -100, clientX: 100 + cursorX, ctrlKey: true});
+            expect(targetCenter()).toBeCloseTo(cursorX, 0);
+            fireEvent.wheel(viewport, {deltaY: 100, clientX: 100 + cursorX, ctrlKey: true});
+            expect(targetCenter()).toBeCloseTo(cursorX, 0);
+        }
     });
 
     it('clamps wheel zoom to the existing limits', () => {
@@ -129,11 +191,13 @@ describe('MethodTimeline zoom', () => {
             fireEvent.wheel(viewport, {deltaY: -200, clientX: 250, ctrlKey: true});
         }
         expect(contentWidth(viewport)).toBe(2_048_000);
+        expect(screen.getByRole('button', {name: 'Zoom in'})).toHaveProperty('disabled', true);
 
         for (let i = 0; i < 20; i += 1) {
             fireEvent.wheel(viewport, {deltaY: 200, clientX: 250, ctrlKey: true});
         }
         expect(contentWidth(viewport)).toBe(500);
+        expect(screen.getByRole('button', {name: 'Reset zoom to 100%'}).textContent).toBe('100%');
     });
 
     it('clamps the displayed zoom when a resize would exceed the content width limit', () => {

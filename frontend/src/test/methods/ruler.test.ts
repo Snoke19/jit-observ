@@ -97,6 +97,14 @@ describe('ruler tick generation', () => {
         expect(formatTick(model.majors[model.majors.length - 1])).not.toMatch(/NaN|Infinity/);
     });
 
+    it.each([
+        [0.001, 0.001, '1 ms'],
+        [1, 1, '1 s'],
+        [60, 60, '1 min'],
+    ])('formats %s-second tick steps with the matching time unit', (step, value, expected) => {
+        expect(createTickFormatter(step)(value)).toBe(expected);
+    });
+
     it('aligns edge labels and leaves adequate space between visible major labels', () => {
         const scale = scaleLinear().domain([0, 200]).range([0, 200]);
         const labels = layoutMajorTickLabels([0, 100, 200], scale, () => '10.0 s', 0, 200);

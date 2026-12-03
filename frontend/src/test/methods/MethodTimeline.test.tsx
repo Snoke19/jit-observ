@@ -30,7 +30,7 @@ function plotArea(): SVGSVGElement {
 }
 
 function viewport(): HTMLDivElement {
-    return document.querySelector('[data-slot="scroll-area-viewport"]') as HTMLDivElement;
+    return screen.getByRole('region', {name: 'Compilation timeline track'}) as HTMLDivElement;
 }
 
 /**
@@ -1119,12 +1119,10 @@ describe('MethodTimeline', () => {
         it('keeps the attempt labels outside the scroll viewport so the timeline never slides under them', () => {
             render(<MethodTimeline entries={[makeEntry()]}/>);
 
-            expect(viewport().querySelector('[data-attempt]')).toBeNull();
-            // label row -> translate wrapper -> scroll-clipped area -> the label column itself
-            const labelColumn = document.querySelector('[data-attempt="101"]')!.parentElement!.parentElement!.parentElement!;
-            expect(viewport().contains(labelColumn)).toBe(false);
-            // the label column and the scroll area share one bordered block
-            expect(labelColumn.parentElement!.contains(viewport())).toBe(true);
+            const track = viewport();
+            const label = screen.getByText('#101');
+            expect(track.contains(label)).toBe(false);
+            expect(track.previousElementSibling?.contains(label)).toBe(true);
         });
 
         it('follows the plot vertical scroll so rows stay aligned', () => {
@@ -1139,8 +1137,8 @@ describe('MethodTimeline', () => {
             viewport().scrollTop = 88;
             fireEvent.scroll(viewport());
 
-            const stack = document.querySelector('[data-attempt="100"]')!.parentElement!;
-            expect(stack.style.transform).toBe('translateY(-88px)');
+            const list = screen.getByText('#100').parentElement!.parentElement!.parentElement!;
+            expect(list.style.transform).toBe('translateY(-88px)');
         });
     });
 });

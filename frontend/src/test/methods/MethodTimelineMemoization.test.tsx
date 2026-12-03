@@ -59,6 +59,9 @@ describe('MethodTimeline memoization and tick formatting', () => {
         rerender(<MethodTimeline entries={[makeEntry(0, 2, 5)]}/>);
         expect(rulerLabels().some(label => label?.endsWith(' s'))).toBe(true);
         expect(rulerLabels().some(label => label?.endsWith(' ms'))).toBe(false);
+
+        rerender(<MethodTimeline entries={[makeEntry(0, 300, 600)]}/>);
+        expect(rulerLabels().some(label => label?.endsWith(' min'))).toBe(true);
     });
 
     it.each([
