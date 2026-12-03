@@ -1,4 +1,7 @@
-import {useState} from 'react';
+import type {RefObject, UIEvent} from 'react';
+import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import type {ScaleLinear} from 'd3';
+import {format, scaleLinear} from 'd3';
 import {Badge} from '@/components/ui/badge.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
@@ -12,23 +15,142 @@ type MethodTimelineProps = {
 
 const COLUMNS = 'grid-cols-[40px_75px_52px_1fr]';
 const ROW_HEIGHT = 'h-10';
+const ROW_HEIGHT_PX = 40; // keep in sync with ROW_HEIGHT
+const RULER_HEIGHT = 'h-8';
+const RULER_HEIGHT_PX = 32; // keep in sync with RULER_HEIGHT
+
+/**
+ * All the tunable "feel" knobs for the timeline's horizontal scale, in one
+ * place. Adjust freely — nothing elsewhere in the file hardcodes these.
+ */
+const TIMELINE_SCALE = {
+    /** Zoom is a multiplier on the track's natural (100%) width. */
+    minZoom: 1,
+    maxZoom: 8,
+    /** Multiplier applied per +/- click. */
+    zoomStepFactor: 1.5,
+    /** D3 picks a "nice" tick count near this target; it won't be exact. */
+    targetPixelsPerTick: 90,
+    minTickCount: 2,
+    maxTickCount: 40,
+};
 
 function attemptKey(entry: CompilationTimelineEntry, index: number): string {
     return entry.compileId === null ? `attempt-${index}` : entry.compileId;
 }
 
+type Attempt = {
+    key: string;
+    entry: CompilationTimelineEntry;
+};
+
+function validSeconds(value: number | null): number | null {
+    return value !== null && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function computeDomainMax(entries: CompilationTimelineEntry[]): number {
+    let max = 0;
+    for (const entry of entries) {
+        for (const value of [entry.queuedSeconds, entry.compileStartSeconds, entry.methodEmitSeconds]) {
+            const time = validSeconds(value);
+            if (time !== null && time > max) max = time;
+        }
+    }
+    return max;
+}
+
+function clampZoom(zoom: number): number {
+    return Math.min(TIMELINE_SCALE.maxZoom, Math.max(TIMELINE_SCALE.minZoom, zoom));
+}
+
+function createTickFormatter(stepSeconds: number): (value: number) => string {
+    const safeStep = stepSeconds > 0 ? stepSeconds : 1;
+    const inMs = safeStep < 1;
+    const scaledStep = inMs ? safeStep * 1000 : safeStep;
+    const decimals = (scaledStep.toString().split('.')[1] ?? '').length;
+    const fmt = format(`,.${decimals}~f`);
+    return (value: number) => `${fmt(inMs ? value * 1000 : value)} ${inMs ? 'ms' : 's'}`;
+}
+
+function useContainerSize<T extends HTMLElement>(): [RefObject<T | null>, { width: number; height: number }] {
+    const ref = useRef<T>(null);
+    const [size, setSize] = useState({width: 0, height: 0});
+
+    useLayoutEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+
+        setSize({width: el.clientWidth, height: el.clientHeight});
+        if (typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(([entry]) => {
+            if (entry) {
+                setSize({width: entry.contentRect.width, height: entry.contentRect.height});
+            }
+        });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
+
+    return [ref, size];
+}
+
 export default function MethodTimeline({entries}: MethodTimelineProps) {
-    const [scrollTop, setScrollTop] = useState(0);
+    const attempts = useMemo<Attempt[]>(
+        () => entries.map((entry, index) => ({
+            key: attemptKey(entry, index),
+            entry,
+        })),
+        [entries],
+    );
+
+    const [zoom, setZoom] = useState(1);
+    const handleZoomIn = useCallback(
+        () => setZoom(z => clampZoom(z * TIMELINE_SCALE.zoomStepFactor)),
+        [],
+    );
+    const handleZoomOut = useCallback(
+        () => setZoom(z => clampZoom(z / TIMELINE_SCALE.zoomStepFactor)),
+        [],
+    );
+
+    const listRef = useRef<HTMLDivElement>(null);
+    const handleTrackScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
+        if (listRef.current) {
+            listRef.current.style.transform = `translateY(${-event.currentTarget.scrollTop}px)`;
+        }
+    }, []);
 
     return (
         <section className="rounded-[14px] border border-border bg-card p-5 text-card-foreground">
-            <h2 className="font-semibold">Method compilation timeline</h2>
+            <div className="flex items-center justify-between">
+                <h2 className="font-semibold">Method compilation timeline</h2>
+                <div className="flex items-center gap-1">
+                    <button
+                        type="button"
+                        onClick={handleZoomOut}
+                        disabled={zoom <= TIMELINE_SCALE.minZoom}
+                        aria-label="Zoom out"
+                        className="flex size-6 items-center justify-center rounded border border-border text-xs text-muted-foreground hover:bg-muted disabled:opacity-40"
+                    >
+                        −
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleZoomIn}
+                        disabled={zoom >= TIMELINE_SCALE.maxZoom}
+                        aria-label="Zoom in"
+                        className="flex size-6 items-center justify-center rounded border border-border text-xs text-muted-foreground hover:bg-muted disabled:opacity-40"
+                    >
+                        +
+                    </button>
+                </div>
+            </div>
 
             <div className="mt-3 flex max-h-96 overflow-hidden rounded-[10px] border border-border">
-                {entries.length === 0 ? <EmptyState/> : (
+                {attempts.length === 0 ? <EmptyState/> : (
                     <>
-                        <TimeLineTable entries={entries} scrollTop={scrollTop}/>
-                        <TableCompilations setScrollTop={setScrollTop} entries={entries}/>
+                        <AttemptList attempts={attempts} listRef={listRef}/>
+                        <TimelineTrack attempts={attempts} onScroll={handleTrackScroll} zoom={zoom}/>
                     </>
                 )}
             </div>
@@ -36,40 +158,36 @@ export default function MethodTimeline({entries}: MethodTimelineProps) {
     );
 }
 
-type TimeLineTableProps = {
-    entries: CompilationTimelineEntry[];
-    scrollTop: number;
+type AttemptListProps = {
+    attempts: Attempt[];
+    listRef: RefObject<HTMLDivElement | null>;
 };
 
-function TimeLineTable({entries, scrollTop}: TimeLineTableProps) {
+function AttemptList({attempts, listRef}: AttemptListProps) {
     return (
         <div className="flex w-70 shrink-0 flex-col overflow-hidden border-r border-border">
-            <TimeLineColumns/>
-            <div style={{transform: `translateY(${-scrollTop}px)`}}>
-                {entries.map((entry, index) => {
-                    return <TimeLineRow entry={entry} index={index}/>
-                })}
+            <AttemptListHeader/>
+            <div className="min-h-0 flex-1 overflow-hidden">
+                <div ref={listRef}>
+                    {attempts.map(({key, entry}) => <AttemptRow key={key} entry={entry}/>)}
+                </div>
             </div>
         </div>
-    )
+    );
 }
 
-type TimeLineRowProps = {
+type AttemptRowProps = {
     entry: CompilationTimelineEntry;
-    index: number;
 };
 
-function TimeLineRow({entry, index}: TimeLineRowProps) {
-    const key = attemptKey(entry, index);
+function AttemptRow({entry}: AttemptRowProps) {
     const compiler = entry.compiler ? classificationBadge(entry.compiler, null) : null;
     const level = entry.level ? levelBadge(entry.level) : null;
     const kind = entry.compilationKind ? kindBadge(entry.compilationKind, entry.compiler) : null;
     const currentOutcome = outcome(entry);
 
     return (
-        <div key={key}
-             data-attempt={key}
-             className={cn('border-b border-border/70 last:border-0', ROW_HEIGHT)}>
+        <div className={cn('border-b border-border/70 last:border-0', ROW_HEIGHT)}>
             <div className={cn('grid h-full items-center gap-1 overflow-hidden px-3', COLUMNS)}>
                 <span className="truncate font-mono text-xs font-semibold">
                     {entry.compileId === null ? '—' : `#${entry.compileId}`}
@@ -96,35 +214,116 @@ function TimeLineRow({entry, index}: TimeLineRowProps) {
     );
 }
 
-type TableCompilationsProps = {
-    entries: CompilationTimelineEntry[];
-    setScrollTop: (scrollTop: number) => void;
+type TimelineTrackProps = {
+    attempts: Attempt[];
+    onScroll: (event: UIEvent<HTMLDivElement>) => void;
+    zoom: number;
 };
 
-function TableCompilations({setScrollTop, entries}: TableCompilationsProps) {
+function TimelineTrack({attempts, onScroll, zoom}: TimelineTrackProps) {
+    const [containerRef, containerSize] = useContainerSize<HTMLDivElement>();
+
+    const domainMax = useMemo(
+        () => computeDomainMax(attempts.map(({entry}) => entry)),
+        [attempts],
+    );
+    const effectiveDomainMax = domainMax > 0 ? domainMax + Math.max(domainMax * 0.02, 0.001) : 1;
+
+    const baseWidth = containerSize.width > 0 ? containerSize.width : 1;
+    // Zoom is clamped to >= 1, so the track is never narrower than the pane;
+    // zooming in only grows it and the extra width scrolls. Floored to whole
+    // pixels so a fractional width can never trigger a phantom scrollbar.
+    const contentWidth = Math.floor(Math.max(baseWidth, baseWidth * zoom));
+
+    const rowsHeight = attempts.length * ROW_HEIGHT_PX;
+    // Same idea vertically: a handful of rows shouldn't leave the right
+    // pane shorter than the visible, bordered area on the left.
+    const availableRowsHeight = Math.max(0, containerSize.height - RULER_HEIGHT_PX);
+    const contentHeight = Math.max(rowsHeight, availableRowsHeight);
+
+    // Keep a small margin after the final timestamp; scale.ticks() still
+    // chooses round tick values independently of the domain.
+    const scale = useMemo<ScaleLinear<number, number>>(
+        () => scaleLinear().domain([0, effectiveDomainMax]).range([0, contentWidth]),
+        [effectiveDomainMax, contentWidth],
+    );
+
+    const tickCount = Math.min(
+        TIMELINE_SCALE.maxTickCount,
+        Math.max(TIMELINE_SCALE.minTickCount, Math.round(contentWidth / TIMELINE_SCALE.targetPixelsPerTick)),
+    );
+    const ticks = useMemo(() => scale.ticks(tickCount), [scale, tickCount]);
+    const tickStep = ticks.length > 1 ? ticks[1] - ticks[0] : scale.domain()[1];
+    const formatTick = useMemo(() => createTickFormatter(tickStep), [tickStep]);
+
     return (
-        <div className="min-w-0 flex-1 overflow-auto"
-             onScroll={event => setScrollTop(event.currentTarget.scrollTop)}>
-            <div className="min-w-full">
-                <div className="sticky top-0 z-10 h-8 border-b border-border bg-muted"/>
-                {entries.map((entry, index) => (
-                    <TableCompilationsEntry
-                        key={attemptKey(entry, index)}
-                        attemptKey={attemptKey(entry, index)}
-                    />
-                ))}
+        <div ref={containerRef} className="min-w-0 flex-1 overflow-auto" onScroll={onScroll}>
+            <div style={{width: contentWidth}}>
+                <TimeRuler ticks={ticks} scale={scale} formatTick={formatTick}/>
+                <div className="relative" style={{height: contentHeight}}>
+                    <GridLines ticks={ticks} scale={scale}/>
+                    {attempts.map(({key}) => (
+                        <div key={key} className={cn('border-b border-border/70 last:border-0', ROW_HEIGHT)}/>
+                    ))}
+                </div>
             </div>
         </div>
-    )
+    );
 }
 
-type TableCompilationsEntryProps = {
-    attemptKey: string;
+type TimeRulerProps = {
+    ticks: number[];
+    scale: ScaleLinear<number, number>;
+    formatTick: (value: number) => string;
 };
 
-function TableCompilationsEntry({attemptKey}: TableCompilationsEntryProps) {
+function TimeRuler({ticks, scale, formatTick}: TimeRulerProps) {
     return (
-        <div data-attempt={attemptKey} className={cn('border-b border-border/70 last:border-0', ROW_HEIGHT)}/>
+        <div className={cn('sticky top-0 z-10 border-b border-border bg-muted', RULER_HEIGHT)}>
+            <div className="relative h-full overflow-hidden">
+                {ticks.map((tick, index) => {
+                    const shift = index === 0 ? ''
+                        : index === ticks.length - 1 ? '-translate-x-full'
+                            : '-translate-x-1/2';
+                    return (
+                        <div
+                            key={tick}
+                            className="absolute top-0 flex h-full items-center"
+                            style={{left: scale(tick)}}
+                        >
+                            <span
+                                className={cn(
+                                    shift,
+                                    'whitespace-nowrap px-1 text-[10px]',
+                                    tick === 0 ? 'font-semibold text-foreground' : 'text-muted-foreground',
+                                )}
+                            >
+                                {formatTick(tick)}
+                            </span>
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+type GridLinesProps = {
+    ticks: number[];
+    scale: ScaleLinear<number, number>;
+};
+
+function GridLines({ticks, scale}: GridLinesProps) {
+    return (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            {ticks.map(tick => (
+                <div
+                    key={tick}
+                    className={cn('absolute inset-y-0 w-px', tick === 0 ? 'bg-border' : 'bg-border/40')}
+                    style={{left: scale(tick)}}
+                />
+            ))}
+        </div>
     );
 }
 
@@ -134,10 +333,10 @@ function EmptyState() {
             className="flex min-h-32 w-full items-center justify-center px-3 py-4 text-center text-xs text-muted-foreground">
             No compilation attempts were recorded.
         </div>
-    )
+    );
 }
 
-function TimeLineColumns() {
+function AttemptListHeader() {
     return (
         <div className="flex h-8 shrink-0 border-b border-border bg-muted px-3">
             <div
@@ -148,5 +347,5 @@ function TimeLineColumns() {
                 <span className="text-right">Outcome</span>
             </div>
         </div>
-    )
+    );
 }
