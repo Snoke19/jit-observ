@@ -1,7 +1,7 @@
 import type {RefObject, UIEvent} from 'react';
 import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {ScaleLinear} from 'd3';
-import {format, scaleLinear} from 'd3';
+import {format, precisionFixed, scaleLinear, tickStep} from 'd3';
 import {Badge} from '@/components/ui/badge.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
@@ -24,7 +24,13 @@ const RULER_HEIGHT_PX = 32; // keep in sync with RULER_HEIGHT
  * place. Adjust freely — nothing elsewhere in the file hardcodes these.
  */
 const TIMELINE_SCALE = {
-    /** Zoom is a multiplier on the track's natural (100%) width. */
+    /**
+     * Zoom is a multiplier on the track's natural (100%) width. Kept >= 1:
+     * every other calculation in this file (e.g. TimelineTrack's
+     * contentWidth) assumes zoom can only grow the track past the pane's
+     * width, never shrink it below. If you ever need to allow zooming out
+     * past 100%, re-add an explicit floor at the contentWidth calculation.
+     */
     minZoom: 1,
     maxZoom: 8,
     /** Multiplier applied per +/- click. */
@@ -67,7 +73,10 @@ function createTickFormatter(stepSeconds: number): (value: number) => string {
     const safeStep = stepSeconds > 0 ? stepSeconds : 1;
     const inMs = safeStep < 1;
     const scaledStep = inMs ? safeStep * 1000 : safeStep;
-    const decimals = (scaledStep.toString().split('.')[1] ?? '').length;
+    // precisionFixed derives the fixed-decimal digits needed for this step
+    // from D3's own exponent math, so a step like 10 arriving as
+    // 9.999999999999998 after the ms conversion is handled correctly.
+    const decimals = precisionFixed(scaledStep);
     const fmt = format(`,.${decimals}~f`);
     return (value: number) => `${fmt(inMs ? value * 1000 : value)} ${inMs ? 'ms' : 's'}`;
 }
@@ -103,7 +112,7 @@ export default function MethodTimeline({entries}: MethodTimelineProps) {
         [entries],
     );
 
-    const [zoom, setZoom] = useState(1);
+    const [zoom, setZoom] = useState(TIMELINE_SCALE.minZoom);
     const handleZoomIn = useCallback(
         () => setZoom(z => clampZoom(z * TIMELINE_SCALE.zoomStepFactor)),
         [],
@@ -227,13 +236,13 @@ function TimelineTrack({attempts, onScroll, zoom}: TimelineTrackProps) {
         () => computeDomainMax(attempts.map(({entry}) => entry)),
         [attempts],
     );
-    const effectiveDomainMax = domainMax > 0 ? domainMax + Math.max(domainMax * 0.02, 0.001) : 1;
+    const effectiveDomainMax = domainMax > 0 ? domainMax : 1;
 
     const baseWidth = containerSize.width > 0 ? containerSize.width : 1;
-    // Zoom is clamped to >= 1, so the track is never narrower than the pane;
-    // zooming in only grows it and the extra width scrolls. Floored to whole
-    // pixels so a fractional width can never trigger a phantom scrollbar.
-    const contentWidth = Math.floor(Math.max(baseWidth, baseWidth * zoom));
+    // zoom is clamped to >= TIMELINE_SCALE.minZoom (1) wherever it's set, so
+    // this can only grow the track past the pane's width, never shrink it
+    // below — no extra floor needed here.
+    const contentWidth = Math.floor(baseWidth * zoom);
 
     const rowsHeight = attempts.length * ROW_HEIGHT_PX;
     // Same idea vertically: a handful of rows shouldn't leave the right
@@ -241,10 +250,12 @@ function TimelineTrack({attempts, onScroll, zoom}: TimelineTrackProps) {
     const availableRowsHeight = Math.max(0, containerSize.height - RULER_HEIGHT_PX);
     const contentHeight = Math.max(rowsHeight, availableRowsHeight);
 
-    // Keep a small margin after the final timestamp; scale.ticks() still
-    // chooses round tick values independently of the domain.
+    // .nice() rounds the domain's upper bound to match where .ticks() will
+    // actually land, so the final tick and the final compile event agree.
+    // Note: this does not guarantee right-edge margin — if domainMax is
+    // already a round number, the last event sits flush at the edge.
     const scale = useMemo<ScaleLinear<number, number>>(
-        () => scaleLinear().domain([0, effectiveDomainMax]).range([0, contentWidth]),
+        () => scaleLinear().domain([0, effectiveDomainMax]).nice().range([0, contentWidth]),
         [effectiveDomainMax, contentWidth],
     );
 
@@ -253,8 +264,9 @@ function TimelineTrack({attempts, onScroll, zoom}: TimelineTrackProps) {
         Math.max(TIMELINE_SCALE.minTickCount, Math.round(contentWidth / TIMELINE_SCALE.targetPixelsPerTick)),
     );
     const ticks = useMemo(() => scale.ticks(tickCount), [scale, tickCount]);
-    const tickStep = ticks.length > 1 ? ticks[1] - ticks[0] : scale.domain()[1];
-    const formatTick = useMemo(() => createTickFormatter(tickStep), [tickStep]);
+    const [domainStart, domainEnd] = scale.domain();
+    const step = tickStep(domainStart, domainEnd, tickCount);
+    const formatTick = useMemo(() => createTickFormatter(step), [step]);
 
     return (
         <div ref={containerRef} className="min-w-0 flex-1 overflow-auto" onScroll={onScroll}>
@@ -338,7 +350,7 @@ function EmptyState() {
 
 function AttemptListHeader() {
     return (
-        <div className="flex h-8 shrink-0 border-b border-border bg-muted px-3">
+        <div className={cn('flex shrink-0 border-b border-border bg-muted px-3', RULER_HEIGHT)}>
             <div
                 className={cn('grid w-full items-center gap-1 text-xs uppercase tracking-wider text-muted-foreground', COLUMNS)}>
                 <span>ID</span>
