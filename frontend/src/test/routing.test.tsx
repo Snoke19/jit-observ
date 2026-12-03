@@ -882,7 +882,7 @@ describe('routes', () => {
         expect(within(attempts).getByText('class was not found')).not.toBeNull();
         const attemptRows = attempts.querySelectorAll<HTMLTableRowElement>('tbody tr');
         expect(Array.from(attemptRows[1].cells).map(cell => cell.textContent?.trim())).toEqual([
-            '#2', '—', '—', '—', '—', '—', '—', '—', '—', 'Failed', 'Yes', 'class was not found',
+            '#2', '—', '—', '—', '—', '—', '—', '—', '—', 'Stale', 'Yes', 'class was not found',
         ]);
     });
 

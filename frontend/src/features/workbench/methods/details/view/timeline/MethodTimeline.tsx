@@ -10,7 +10,6 @@ import type {Attempt} from './types.ts';
 import {AttemptList} from './AttemptList.tsx';
 import {ROW_HEIGHT, ROW_HEIGHT_PX, RULER_HEIGHT, RULER_HEIGHT_PX} from './const.ts';
 import {EmptyState} from './EmptyState.tsx';
-import {AttemptMarkers} from './AttemptMarkers.tsx';
 import {
     computeRulerTicks,
     createMinorTickFormatter,
@@ -437,7 +436,6 @@ function TimelineTrack({attempts, onScroll, viewportRef, scaleRef, zoom, onViewp
                     {attempts.map(({key, entry}) => (
                         <TimelineRow key={key} entry={entry} scale={scale} maxPx={contentWidth}/>
                     ))}
-                    <AttemptMarkers attempts={attempts} scale={scale}/>
                 </div>
             </div>
         </div>
@@ -483,7 +481,11 @@ function TimeRuler({
     );
 
     return (
-        <div className={cn('sticky top-0 z-10 border-b border-border bg-muted', RULER_HEIGHT)}>
+        <div
+            role="group"
+            aria-label="Elapsed log time ruler"
+            className={cn('sticky top-0 z-10 border-b border-border bg-muted', RULER_HEIGHT)}
+        >
             <div className="relative h-full overflow-hidden">
                 {model.minors.map(({value, mid}) => (
                     Number.isFinite(scale(value)) && (

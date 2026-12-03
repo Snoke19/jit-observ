@@ -20,7 +20,7 @@ export function AttemptList({attempts, listRef}: AttemptListProps) {
         <div className="flex w-70 shrink-0 flex-col overflow-hidden border-r border-border">
             <AttemptListHeader/>
             <div className="min-h-0 flex-1 overflow-hidden">
-                <div ref={listRef}>
+                <div ref={listRef} role="list" aria-label="Compilation attempts">
                     {attempts.map(({key, entry}) => <AttemptRow key={key} entry={entry}/>)}
                 </div>
             </div>
@@ -41,7 +41,7 @@ function AttemptRow({entry}: AttemptRowProps) {
     const currentOutcome = outcome(entry);
 
     return (
-        <div className={cn('border-b border-border/70 last:border-0', ROW_HEIGHT)}>
+        <div role="listitem" className={cn('border-b border-border/70 last:border-0', ROW_HEIGHT)}>
             <div className={cn('grid h-full items-center gap-1 overflow-hidden px-3', COLUMNS)}>
                 <span className="truncate font-mono text-xs font-semibold">
                     {entry.compileId === null ? '—' : `#${entry.compileId}`}

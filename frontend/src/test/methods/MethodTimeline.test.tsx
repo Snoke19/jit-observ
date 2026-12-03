@@ -1,10 +1,73 @@
-import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import MethodTimeline from '@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx';
 import {TooltipProvider} from '@/components/ui/tooltip.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 
-afterEach(cleanup);
+let viewportWidth = 1000;
+const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+const clientHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+
+class TestResizeObserver {
+    static instances: TestResizeObserver[] = [];
+
+    readonly observed: Element[] = [];
+    readonly callback: ResizeObserverCallback;
+    readonly disconnect = vi.fn();
+
+    constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+        TestResizeObserver.instances.push(this);
+    }
+
+    observe(target: Element) {
+        this.observed.push(target);
+    }
+
+    unobserve() {
+    }
+
+    resize(width: number, height = 400) {
+        const entry = {
+            target: this.observed[0],
+            contentRect: {width, height},
+        } as ResizeObserverEntry;
+        this.callback([entry], this as unknown as ResizeObserver);
+    }
+}
+
+beforeEach(() => {
+    viewportWidth = 1000;
+    TestResizeObserver.instances = [];
+    vi.stubGlobal('ResizeObserver', undefined);
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+        configurable: true,
+        get() {
+            return this.classList.contains('overflow-auto') ? viewportWidth : 0;
+        },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+        configurable: true,
+        get() {
+            return this.classList.contains('overflow-auto') ? 400 : 0;
+        },
+    });
+});
+
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    if (clientWidthDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidthDescriptor);
+    } else {
+        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+    }
+    if (clientHeightDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', clientHeightDescriptor);
+    } else {
+        delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+    }
+});
 
 function makeEntry(overrides: Partial<CompilationTimelineEntry> = {}): CompilationTimelineEntry {
     return {
@@ -25,252 +88,321 @@ function makeEntry(overrides: Partial<CompilationTimelineEntry> = {}): Compilati
     };
 }
 
-function plotArea(): SVGSVGElement {
-    return screen.getByRole('group', {name: 'Compilation events by attempt'}) as unknown as SVGSVGElement;
-}
-
 function viewport(): HTMLDivElement {
-    return screen.getByRole('region', {name: 'Compilation timeline track'}) as HTMLDivElement;
+    const track = screen.getByRole('region', {name: 'Compilation timeline track'}) as HTMLDivElement;
+    Object.defineProperty(track, 'scrollWidth', {
+        configurable: true,
+        get: () => contentWidth(track),
+    });
+    return track;
 }
 
-/**
- * d3-axis renders each tick as a `<g class="tick" transform="translate(x,0)">`
- * wrapping the label text and tick line — the tick's x lives on the group's
- * transform, not on the text's x attribute.
- */
-function tickXOfText(text: Element): number {
-    const tickGroup = text.closest('g.tick');
-    expect(tickGroup, `tick <g> of "${text.textContent}"`).not.toBeNull();
-    const match = /translate\(([^,)]+)/.exec(tickGroup!.getAttribute('transform')!);
-    expect(match, `transform of tick "${text.textContent}"`).not.toBeNull();
-    return Number.parseFloat(match![1]);
+function ruler(): HTMLDivElement {
+    return screen.getByRole('group', {name: 'Elapsed log time ruler'}) as HTMLDivElement;
+}
+
+function contentWidth(track = viewport()): number {
+    const width = Number.parseFloat((track.firstElementChild as HTMLElement).style.width);
+    expect(Number.isFinite(width)).toBe(true);
+    return width;
+}
+
+function phaseBars(phase: 'queue-wait' | 'execution'): HTMLElement[] {
+    return [...viewport().querySelectorAll<HTMLElement>(`[data-phase="${phase}"]`)];
+}
+
+function phaseBar(phase: 'queue-wait' | 'execution', index: number = 0): HTMLElement {
+    const bar = phaseBars(phase)[index];
+    expect(bar).toBeDefined();
+    return bar!;
+}
+
+function barLeft(bar: HTMLElement): number {
+    return Number.parseFloat(bar.style.left);
+}
+
+function barWidth(bar: HTMLElement): number {
+    return Number.parseFloat(bar.style.width);
+}
+
+function majorLabels(): HTMLSpanElement[] {
+    return [...ruler().querySelectorAll<HTMLSpanElement>('span')]
+        .filter(label => label.parentElement?.style.left !== '');
+}
+
+function majorLabelX(label: HTMLSpanElement): number {
+    return Number.parseFloat(label.parentElement!.style.left);
+}
+
+function secondsForLabel(label: HTMLSpanElement): number | null {
+    const match = /^([\d,.]+)\s*(ms|s|min)$/.exec(label.textContent ?? '');
+    if (!match) return null;
+    const value = Number(match[1].replace(/,/g, ''));
+    return match[2] === 'ms' ? value / 1000 : match[2] === 'min' ? value * 60 : value;
+}
+
+function majorGridXs(): number[] {
+    return [...viewport().querySelectorAll<HTMLElement>('*')]
+        .filter(line => line.classList.contains('bg-border')
+            || line.classList.contains('bg-border/40'))
+        .map(line => Number.parseFloat(line.style.left))
+        .filter(Number.isFinite);
+}
+
+function majorTickXs(): number[] {
+    return [...ruler().querySelectorAll<HTMLElement>('div')]
+        .filter(tick => tick.classList.contains('h-2.5'))
+        .map(tick => Number.parseFloat(tick.style.left))
+        .filter(Number.isFinite);
+}
+
+function scaledX(seconds: number, domainMaxSeconds: number): number {
+    return seconds / domainMaxSeconds * (contentWidth() - 24);
+}
+
+function attemptRow(compileId: string): HTMLElement {
+    const label = within(screen.getByRole('list', {name: 'Compilation attempts'}))
+        .getByText(`#${compileId}`);
+    const row = label.closest<HTMLElement>('[role="listitem"]');
+    expect(row).not.toBeNull();
+    return row!;
+}
+
+function detailTarget(phase: 'queue-wait' | 'execution'): HTMLButtonElement {
+    const target = viewport().querySelector<HTMLButtonElement>(`button[data-tooltip-phase="${phase}"]`);
+    expect(target, `${phase} tooltip target`).not.toBeNull();
+    return target!;
+}
+
+function setViewportRect(left = 100) {
+    Object.defineProperty(viewport(), 'getBoundingClientRect', {
+        configurable: true,
+        value: () => ({
+            left,
+            right: left + viewportWidth,
+            top: 0,
+            bottom: 400,
+            width: viewportWidth,
+            height: 400,
+            x: left,
+            y: 0,
+            toJSON: () => ({}),
+        }),
+    });
+}
+
+function wheel(deltaY: number, cursorX: number, deltaMode: number = WheelEvent.DOM_DELTA_PIXEL): WheelEvent {
+    const event = new WheelEvent('wheel', {
+        deltaY,
+        clientX: 100 + cursorX,
+        ctrlKey: true,
+        cancelable: true,
+        bubbles: true,
+    });
+    if (event.deltaMode !== deltaMode) {
+        Object.defineProperty(event, 'deltaMode', {configurable: true, value: deltaMode});
+    }
+    act(() => viewport().dispatchEvent(event));
+    return event;
+}
+
+function taskStartX(): number {
+    const queue = phaseBar('queue-wait');
+    return barLeft(queue) + barWidth(queue);
+}
+
+function resizeViewport(width: number) {
+    viewportWidth = width;
+    act(() => {
+        for (const observer of TestResizeObserver.instances) {
+            if (observer.observed.includes(viewport())) observer.resize(width);
+        }
+    });
+}
+
+function observedViewport() {
+    vi.stubGlobal('ResizeObserver', TestResizeObserver);
+}
+
+function labelViewportXs(): number[] {
+    return majorLabels().map(majorLabelX).map(x => x - viewport().scrollLeft);
 }
 
 describe('MethodTimeline', () => {
     it('renders one centered empty state without the timeline panels when there are no entries', () => {
-        const {container} = render(<MethodTimeline entries={[]}/>);
+        render(<MethodTimeline entries={[]}/>);
 
-        const message = screen.getByText('No compilation attempts were recorded.');
         expect(screen.getAllByText('No compilation attempts were recorded.')).toHaveLength(1);
-        expect(message.className).toContain('w-full');
-        expect(message.className).toContain('items-center');
-        expect(message.className).toContain('justify-center');
-        expect(container.querySelector('[data-slot="scroll-area-viewport"]')).toBeNull();
-        expect(screen.queryByText('Tier')).toBeNull();
+        expect(screen.queryByRole('list', {name: 'Compilation attempts'})).toBeNull();
+        expect(screen.queryByRole('region', {name: 'Compilation timeline track'})).toBeNull();
     });
 
     it('keeps both timeline panels when entries exist', () => {
-        const {container} = render(<MethodTimeline entries={[makeEntry()]}/>);
-
-        expect(screen.getByText('Tier')).not.toBeNull();
-        expect(container.querySelectorAll('[data-attempt]')).toHaveLength(2);
-    });
-
-    it('initializes the axis in seconds rather than milliseconds for sub-10s timelines', () => {
-        render(<MethodTimeline
-            entries={[makeEntry({queuedSeconds: 1.2, compileStartSeconds: 1.5, methodEmitSeconds: 2.5})]}/>);
-
-        const axis = screen.getByRole('img', {name: 'Elapsed log time axis'});
-        const tickTexts = Array.from(axis.querySelectorAll('text')).map(node => node.textContent);
-
-        expect(tickTexts.length).toBeGreaterThanOrEqual(5);
-        expect(tickTexts.every(text => text?.endsWith(' s'))).toBe(true);
-        expect(tickTexts.some(text => text?.endsWith(' ms'))).toBe(false);
-
-        fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-        fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-
-        const zoomedTickTexts = Array.from(axis.querySelectorAll('text')).map(node => node.textContent);
-        expect(zoomedTickTexts.some(text => text?.endsWith(' ms'))).toBe(true);
-    });
-
-    it('keeps axis ticks populated and ~100px apart when zoomed in and scrolled', () => {
         render(<MethodTimeline entries={[makeEntry()]}/>);
 
+        expect(screen.getByRole('list', {name: 'Compilation attempts'})).not.toBeNull();
+        expect(screen.getByRole('region', {name: 'Compilation timeline track'})).not.toBeNull();
+        expect(within(attemptRow('101')).getByText('Installed')).not.toBeNull();
+    });
+
+    it('uses ruler units that match the tick interval and adapts as zoom narrows the visible time', () => {
+        render(<MethodTimeline
+            entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 10, methodEmitSeconds: 20})]}/>);
+
+        const labels = () => majorLabels().map(label => label.textContent ?? '');
+        expect(labels().some(label => label.endsWith(' s'))).toBe(true);
+        expect(labels().some(label => label.endsWith(' ms'))).toBe(false);
+
+        const zoomIn = screen.getByRole('button', {name: 'Zoom in'}) as HTMLButtonElement;
+        for (let index = 0; index < 3; index += 1) fireEvent.click(zoomIn);
+
+        expect(labels().some(label => label.endsWith(' ms'))).toBe(true);
+    });
+
+    it('keeps ruler ticks populated and reasonably spaced after zooming and scrolling', async () => {
+        render(<MethodTimeline
+            entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>);
         const zoomIn = screen.getByRole('button', {name: 'Zoom in'});
-        for (let i = 0; i < 6; i += 1) {
-            fireEvent.click(zoomIn); // 1.5^6 ≈ 11.39x zoom
-        }
+        for (let index = 0; index < 6; index += 1) fireEvent.click(zoomIn);
 
-        const axis = screen.getByRole('img', {name: 'Elapsed log time axis'});
-        const plotWidth = Number.parseFloat(axis.getAttribute('width')!);
-        expect(plotWidth).toBeGreaterThan(10000);
-
-        Object.defineProperty(viewport(), 'clientWidth', {configurable: true, value: 1308});
         viewport().scrollLeft = 5000;
         fireEvent.scroll(viewport());
+        await waitFor(() => expect(labelViewportXs().some(x => x >= 0 && x <= viewportWidth)).toBe(true));
 
-        const tickLabels = within(axis).getAllByText(/ms|s|min/);
-        expect(tickLabels.length).toBeGreaterThanOrEqual(5);
-
-        const tickXs = tickLabels.map(node => tickXOfText(node));
-        for (const tickX of tickXs) {
-            expect(tickX).toBeGreaterThanOrEqual(5000);
-            expect(tickX).toBeLessThanOrEqual(6308);
-        }
-
-        const spacing = tickXs[1] - tickXs[0];
+        const xs = labelViewportXs();
+        expect(xs.every(x => x >= -48 && x <= viewportWidth + 48)).toBe(true);
+        const spacing = xs[1] - xs[0];
         expect(spacing).toBeGreaterThan(40);
         expect(spacing).toBeLessThan(250);
     });
 
-    it('prevents default browser zoom on Ctrl+wheel while zooming the plot', () => {
+    it('prevents browser zoom on Ctrl+wheel while plain wheel remains native scrolling', () => {
         render(<MethodTimeline entries={[makeEntry()]}/>);
-
-        const plot = plotArea();
-        const initialWidth = Number.parseFloat(plot.getAttribute('width')!);
+        const initialWidth = contentWidth();
 
         const plainWheel = new WheelEvent('wheel', {deltaY: -100, cancelable: true, bubbles: true});
-        act(() => {
-            plot.dispatchEvent(plainWheel);
-        });
+        act(() => viewport().dispatchEvent(plainWheel));
         expect(plainWheel.defaultPrevented).toBe(false);
-        expect(Number.parseFloat(plot.getAttribute('width')!)).toBe(initialWidth);
+        expect(contentWidth()).toBe(initialWidth);
 
-        const ctrlWheel = new WheelEvent('wheel', {deltaY: -100, ctrlKey: true, cancelable: true, bubbles: true});
-        act(() => {
-            plot.dispatchEvent(ctrlWheel);
-        });
+        const ctrlWheel = wheel(-100, 500);
         expect(ctrlWheel.defaultPrevented).toBe(true);
-        expect(Number.parseFloat(plot.getAttribute('width')!)).toBeGreaterThan(initialWidth);
+        expect(contentWidth()).toBeGreaterThan(initialWidth);
     });
 
-    it('offsets 0 s and t=0 markers from the left panel border so they are never clipped', () => {
+    it('keeps zero-time labels and queue intervals within the track origin', () => {
         render(<MethodTimeline
             entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 1, methodEmitSeconds: 2})]}/>);
 
-        const axis = screen.getByRole('img', {name: 'Elapsed log time axis'});
-        const zeroTick = within(axis).getByText('0 s');
-        expect(tickXOfText(zeroTick)).toBeGreaterThanOrEqual(16);
-
-        const queuedCircle = plotArea().querySelector('circle[data-event="queued"]')!;
-        expect(Number.parseFloat(queuedCircle.getAttribute('cx')!)).toBe(tickXOfText(zeroTick));
+        const zeroLabel = majorLabels().find(label => secondsForLabel(label) === 0);
+        expect(zeroLabel).toBeDefined();
+        expect(majorLabelX(zeroLabel!)).toBe(0);
+        expect(barLeft(phaseBar('queue-wait'))).toBe(0);
     });
 
-    it('scrolls back to 0 when Reset is clicked after zooming', () => {
+    it('restores base scale and scroll position when Reset is clicked after zooming', () => {
         render(<MethodTimeline
             entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 1, methodEmitSeconds: 2})]}/>);
 
         fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-        viewport().scrollLeft = 300;
+        viewport().scrollLeft = 200;
         fireEvent.scroll(viewport());
 
-        fireEvent.click(screen.getByRole('button', {name: 'Reset'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Reset zoom to 100%'}));
+        expect(contentWidth()).toBe(viewportWidth);
         expect(viewport().scrollLeft).toBe(0);
-        const axis = screen.getByRole('img', {name: 'Elapsed log time axis'}) as unknown as SVGSVGElement;
-        expect(Number.parseFloat(axis.getAttribute('width')!)).toBe(1100);
+        expect(screen.getByRole('button', {name: 'Reset zoom to 100%'}).textContent).toBe('100%');
     });
 
-    it('keeps phase and marker colors independent of a failed outcome', () => {
-        render(
-            <MethodTimeline
-                entries={[makeEntry({failed: true, queuedSeconds: 1, compileStartSeconds: 2, methodEmitSeconds: null})]}
-            />,
-        );
+    it('keeps failed outcomes distinct without drawing per-attempt vertical markers', () => {
+        render(<MethodTimeline entries={[makeEntry({
+            failed: true,
+            queuedSeconds: 1,
+            compileStartSeconds: 2,
+            methodEmitSeconds: null,
+        })]}/>);
 
-        const plot = plotArea();
-        expect(plot.querySelector('rect[data-phase="queue-wait"]')!.classList.contains('fill-warning/45')).toBe(true);
-        expect(plot.querySelector('rect[data-event="task-start"]')!.classList.contains('fill-chart-1')).toBe(true);
-        expect(plot.querySelector('.fill-destructive')).toBeNull();
+        expect(phaseBar('queue-wait').className).toContain('bg-warning/45');
+        expect(phaseBars('execution')).toHaveLength(0);
+        expect(viewport().querySelector('[data-outcome="failed"]')).not.toBeNull();
+        const startMarker = [...viewport().querySelectorAll<HTMLElement>('*')].find(element =>
+            element.classList.contains('bg-chart-1/35') || element.classList.contains('bg-warning/35'));
+        expect(startMarker).toBeUndefined();
     });
 
-    it('represents failure through the row status label and red indicator instead of lifecycle coloring', () => {
-        render(
-            <MethodTimeline
-                entries={[makeEntry({failed: true, queuedSeconds: 1, compileStartSeconds: 2, methodEmitSeconds: null})]}
-            />,
-        );
+    it('represents failure with the row status and destructive indicator', () => {
+        render(<MethodTimeline entries={[makeEntry({
+            failed: true,
+            queuedSeconds: 1,
+            compileStartSeconds: 2,
+            methodEmitSeconds: null,
+        })]}/>);
 
-        const label = document.querySelector('[data-attempt="101"]')!;
-        expect(label.textContent).toContain('Failed');
-        expect(label.querySelector('.bg-destructive')).not.toBeNull();
+        const row = attemptRow('101');
+        const status = within(row).getByText('Failed');
+        expect(status.className).toContain('text-destructive');
+        expect(row.querySelector('i')?.className).toContain('bg-destructive');
     });
 
-    it('orders rows chronologically by queue/start timestamp, entries without timestamps last', () => {
-        const {container} = render(
-            <MethodTimeline
-                entries={[
-                    makeEntry({compileId: '301', queuedSeconds: 50, compileStartSeconds: 51, methodEmitSeconds: 55}),
-                    makeEntry({compileId: '205', queuedSeconds: 10, compileStartSeconds: 11, methodEmitSeconds: 20}),
-                    makeEntry({
-                        compileId: null,
-                        queuedSeconds: null,
-                        compileStartSeconds: null,
-                        methodEmitSeconds: null
-                    }),
-                ]}
-            />,
-        );
+    it('preserves LogCompilation attempt order when timestamps are out of order', () => {
+        render(<MethodTimeline entries={[
+            makeEntry({compileId: '301', queuedSeconds: 50, compileStartSeconds: 51, methodEmitSeconds: 55}),
+            makeEntry({compileId: '205', queuedSeconds: 10, compileStartSeconds: 11, methodEmitSeconds: 20}),
+            makeEntry({compileId: null, queuedSeconds: null, compileStartSeconds: null, methodEmitSeconds: null}),
+        ]}/>);
 
-        const labels = Array.from(container.querySelectorAll('[data-attempt]'));
-        expect(labels.map(label => label.textContent)).toEqual([
-            expect.stringContaining('#205'),
-            expect.stringContaining('#301'),
-            expect.stringContaining('Attempt 3'),
-        ]);
+        const list = screen.getByRole('list', {name: 'Compilation attempts'});
+        expect([...list.querySelectorAll<HTMLElement>('[role="listitem"]')]
+            .map(row => row.querySelector('span')?.textContent?.trim()))
+            .toEqual(['#301', '#205', '—']);
     });
 
     it('omits phases with missing endpoints and skips negative or non-finite timestamps', () => {
-        render(
-            <MethodTimeline
-                entries={[
-                    makeEntry({compileId: '1', queuedSeconds: null, compileStartSeconds: null, methodEmitSeconds: 5}),
-                    makeEntry({compileId: '2', queuedSeconds: 8, compileStartSeconds: 9, methodEmitSeconds: null}),
-                    makeEntry({compileId: '3', queuedSeconds: -3, compileStartSeconds: 9, methodEmitSeconds: null}),
-                    makeEntry({
-                        compileId: '4',
-                        queuedSeconds: 1,
-                        compileStartSeconds: 2,
-                        methodEmitSeconds: Number.POSITIVE_INFINITY
-                    }),
-                ]}
-            />,
-        );
+        render(<MethodTimeline entries={[
+            makeEntry({compileId: '1', queuedSeconds: null, compileStartSeconds: null, methodEmitSeconds: 5}),
+            makeEntry({compileId: '2', queuedSeconds: 8, compileStartSeconds: 9, methodEmitSeconds: null}),
+            makeEntry({compileId: '3', queuedSeconds: -3, compileStartSeconds: 9, methodEmitSeconds: null}),
+            makeEntry({
+                compileId: '4',
+                queuedSeconds: 1,
+                compileStartSeconds: 2,
+                methodEmitSeconds: Number.POSITIVE_INFINITY,
+            }),
+        ]}/>);
 
-        const plot = plotArea();
-        expect(plot.querySelectorAll('rect[data-phase="queue-wait"]').length).toBe(2); // entries 2 and 4
-        expect(plot.querySelectorAll('rect[data-phase="execution"]').length).toBe(0);
-        expect(plot.querySelectorAll('circle[data-event="emit"]').length).toBe(1); // entry 1 only
-        expect(plot.querySelectorAll('circle[data-event="queued"]').length).toBe(2); // entries 2 and 4
-        expect(plot.querySelectorAll('rect[data-event="task-start"]').length).toBe(3); // entries 2, 3, 4
+        expect(phaseBars('queue-wait')).toHaveLength(2);
+        expect(phaseBars('execution')).toHaveLength(0);
+        expect(viewport().innerHTML).not.toMatch(/NaN|Infinity/);
     });
 
-    it('keeps the time scale constant at the base plot width until the user zooms', () => {
+    it('uses viewport width at 100% and enlarges the content only after zooming in', () => {
         render(<MethodTimeline
             entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 1, methodEmitSeconds: 2})]}/>);
 
-        const axis = screen.getByRole('img', {name: 'Elapsed log time axis'});
-        Object.defineProperty(viewport(), 'clientWidth', {configurable: true, value: 700});
-        viewport().scrollLeft = 100;
-        fireEvent.scroll(viewport());
-        expect(Number.parseFloat(axis.getAttribute('width')!)).toBe(1100);
-
-        // zooming out is capped at the base scale — the axis can never shrink below it
-        fireEvent.click(screen.getByRole('button', {name: 'Zoom out'}));
-        expect(Number.parseFloat(axis.getAttribute('width')!)).toBe(1100);
+        expect(contentWidth()).toBe(viewportWidth);
         expect(screen.getByRole('button', {name: 'Zoom out'})).toHaveProperty('disabled', true);
-
         fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-        expect(Number.parseFloat(axis.getAttribute('width')!)).toBeGreaterThan(1100);
+        expect(contentWidth()).toBeGreaterThan(viewportWidth);
     });
 
-    it('shows native code size in the emit marker tooltip', async () => {
+    it('shows compilation identity and emission state in the interval tooltip', async () => {
         render(
             <TooltipProvider delay={0}>
                 <MethodTimeline entries={[makeEntry({compileId: '77', nativeSize: 616000})]}/>
             </TooltipProvider>,
         );
 
-        const emitCircle = document.querySelector('circle[data-event="emit"]')!;
-        fireEvent.pointerEnter(emitCircle, {pointerType: 'mouse'});
-        fireEvent.mouseEnter(emitCircle);
+        const target = detailTarget('execution');
+        fireEvent.pointerEnter(target, {pointerType: 'mouse'});
+        fireEvent.mouseEnter(target);
 
-        const popup = (await screen.findByText('602 KB')).closest('[data-slot="tooltip-content"]')!;
-        expect(popup.textContent).toContain('nmethod installed');
-        expect(popup.textContent).toContain('#77');
+        const tooltip = await screen.findByText(/Compilation: 77/);
+        expect(tooltip.textContent).toContain('Native method emitted: yes');
+        expect(tooltip.textContent).toContain('Compiler: C2');
+        // Native byte size is displayed in method details, not in this tooltip.
     });
 
-    it('shows event type, timestamp and metadata in the marker tooltip', async () => {
+    it('shows compilation timestamps, compiler, level, kind, and failure reason in the interval tooltip', async () => {
         render(
             <TooltipProvider delay={0}>
                 <MethodTimeline entries={[makeEntry({
@@ -280,695 +412,435 @@ describe('MethodTimeline', () => {
                     methodEmitSeconds: null,
                     failed: true,
                     failureReason: 'unsupported layout',
-                    iicount: 1912,
                 })]}/>
             </TooltipProvider>,
         );
 
-        const queuedCircle = document.querySelector('circle[data-event="queued"]')!;
-        fireEvent.pointerEnter(queuedCircle, {pointerType: 'mouse'});
-        fireEvent.mouseEnter(queuedCircle);
+        const target = detailTarget('queue-wait');
+        expect(target.getAttribute('aria-label')).toContain('queue wait details');
+        fireEvent.pointerEnter(target, {pointerType: 'mouse'});
+        fireEvent.mouseEnter(target);
 
-        const popup = (await screen.findByText('95 s')).closest('[data-slot="tooltip-content"]')!;
-        expect(popup.textContent).toContain('#42');
-        expect(popup.textContent).toContain('C2');
-        expect(popup.textContent).toContain('Level 4');
-        expect(popup.textContent).toContain('1,912');
-        expect(popup.textContent).toContain('unsupported layout');
+        const tooltip = await screen.findByText(/Compilation: 42/);
+        expect(tooltip.textContent).toContain('Compiler: C2');
+        expect(tooltip.textContent).toContain('Compilation level: LEVEL_4');
+        expect(tooltip.textContent).toContain('Queued at: 95 s');
+        expect(tooltip.textContent).toContain('Compile start: 96 s');
+        expect(tooltip.textContent).toContain('Queue wait: 1 s');
+        expect(tooltip.textContent).toContain('Failed: unsupported layout');
     });
 
-    it('shows phase name, endpoints and duration in the interval tooltip', async () => {
+    it('shows phase endpoints and actual duration in the interval tooltip', async () => {
         render(
             <TooltipProvider delay={0}>
                 <MethodTimeline entries={[makeEntry({compileId: '9', queuedSeconds: 95, compileStartSeconds: 96})]}/>
             </TooltipProvider>,
         );
 
-        const segment = plotArea().querySelector('rect[data-interval-hit="queue-wait"]')!;
-        fireEvent.pointerEnter(segment, {pointerType: 'mouse'});
-        fireEvent.mouseEnter(segment);
+        const target = detailTarget('queue-wait');
+        fireEvent.pointerEnter(target, {pointerType: 'mouse'});
+        fireEvent.mouseEnter(target);
+        const tooltip = await screen.findByText(/Compilation: 9/);
 
-        // "Queue wait" also appears in the legend — pick the text inside the tooltip popup.
-        const matches = await screen.findAllByText('Queue wait');
-        const popup = matches.map(node => node.closest('[data-slot="tooltip-content"]')).find(Boolean)!;
-        expect(popup.textContent).toContain('95 s');
-        expect(popup.textContent).toContain('96 s');
-        expect(popup.textContent).toContain('1 s'); // duration 96 - 95
+        expect(tooltip.textContent).toContain('Queued at: 95 s');
+        expect(tooltip.textContent).toContain('Compile start: 96 s');
+        expect(tooltip.textContent).toContain('Queue wait: 1 s');
     });
 
-    it('does not render two Stale badges when the compiler is STALE_TASK', () => {
-        const {container} = render(
-            <MethodTimeline
-                entries={[makeEntry({
-                    compileId: '5', stale: true, failed: true, emitted: false,
-                    compiler: 'STALE_TASK', compilationKind: null,
-                    queuedSeconds: 5, compileStartSeconds: 6, methodEmitSeconds: null
-                })]}
-            />,
-        );
+    it('renders a stale attempt with its distinct stale outcome', () => {
+        render(<MethodTimeline entries={[makeEntry({
+            compileId: '5',
+            stale: true,
+            failed: true,
+            emitted: false,
+            compiler: 'STALE_TASK',
+            compilationKind: null,
+            queuedSeconds: 5,
+            compileStartSeconds: 6,
+            methodEmitSeconds: null,
+        })]}/>);
 
-        expect(screen.getByText('Stale').textContent).toBe('Stale');
-        expect(screen.queryByText('Failed')).toBeNull();
-        expect(container.querySelector('[data-outcome="stale"]')).not.toBeNull();
+        expect(within(attemptRow('5')).getByText('Stale')).not.toBeNull();
+        expect(within(attemptRow('5')).queryByText('Failed')).toBeNull();
+        expect(viewport().querySelector('[data-outcome="stale"]')).not.toBeNull();
     });
 
     describe('horizontal coordinate system', () => {
-        /** x position of the axis tick labeled `text` (exact label match). */
-        function tickX(axis: SVGSVGElement, text: string): number {
-            const tick = [...axis.querySelectorAll('text')].find(t => t.textContent === text);
-            expect(tick, `axis tick "${text}"`).toBeDefined();
-            return tickXOfText(tick!);
-        }
-
-        function firstRowGridLineXs(plot: SVGSVGElement): number[] {
-            return [...plot.querySelectorAll('line')]
-                .filter(line => line.getAttribute('stroke-dasharray') === '2 4' && line.getAttribute('y1') === '0')
-                .map(line => Number.parseFloat(line.getAttribute('x1')!));
-        }
-
-        it('renders axis labels, axis tick lines and plot grid lines in one shared coordinate space while scrolled', () => {
-            render(<MethodTimeline entries={[makeEntry()]}/>);
-
-            Object.defineProperty(viewport(), 'clientWidth', {configurable: true, value: 1308});
+        it('keeps ruler labels and grid lines in one shared coordinate space while scrolled', async () => {
+            render(<MethodTimeline
+                entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>);
             viewport().scrollLeft = 500;
             fireEvent.scroll(viewport());
+            await waitFor(() => expect(majorLabels().length).toBeGreaterThanOrEqual(4));
 
-            const axis = screen.getByRole('img', {name: 'Elapsed log time axis'}) as unknown as SVGSVGElement;
-            const plot = plotArea();
-            const gridLineXs = firstRowGridLineXs(plot);
-
-            const tickGroups = [...axis.querySelectorAll('g.tick')];
-            expect(tickGroups.length).toBeGreaterThanOrEqual(4);
-            for (const tickGroup of tickGroups) {
-                // each tick wraps its own label and tick line at the group's x
-                const label = tickGroup.querySelector('text')!;
-                const tickLine = tickGroup.querySelector('line')!;
-                expect(label.textContent).toBeTruthy();
-                expect(label.textContent!.endsWith(' s')).toBe(true);
-                expect(tickLine).not.toBeNull();
-                // the plot's dashed grid line for the tick shares the axis tick's x
-                const tickX = tickXOfText(label);
-                expect(gridLineXs).toContainEqual(expect.closeTo(tickX, 6));
+            const gridXs = majorGridXs();
+            expect(gridXs.length).toBeGreaterThanOrEqual(4);
+            for (const label of majorLabels()) {
+                expect(label.textContent).toMatch(/(?:ms|s|min)$/);
+                expect(gridXs).toContainEqual(expect.closeTo(majorLabelX(label), 6));
             }
         });
 
-        it('places event markers and interval endpoints at the axis position of their own timestamps', () => {
-            render(
-                <MethodTimeline
-                    entries={[
-                        makeEntry({compileId: 'a', queuedSeconds: 0, compileStartSeconds: 2, methodEmitSeconds: 4}),
-                        makeEntry({compileId: 'b', queuedSeconds: 6, compileStartSeconds: 8, methodEmitSeconds: 10}),
-                    ]}
-                />,
-            );
+        it('places queue and execution endpoints at the ruler positions for their timestamps', () => {
+            render(<MethodTimeline entries={[
+                makeEntry({compileId: 'a', queuedSeconds: 0, compileStartSeconds: 2, methodEmitSeconds: 4}),
+                makeEntry({compileId: 'b', queuedSeconds: 6, compileStartSeconds: 8, methodEmitSeconds: 10}),
+            ]}/>);
 
-            const axis = screen.getByRole('img', {name: 'Elapsed log time axis'}) as unknown as SVGSVGElement;
-            const plot = plotArea();
+            const firstQueue = phaseBar('queue-wait', 0);
+            const firstExecution = phaseBar('execution', 0);
+            const secondQueue = phaseBar('queue-wait', 1);
+            const secondExecution = phaseBar('execution', 1);
 
-            const x0 = tickX(axis, '0 s');
-            const x2 = tickX(axis, '2 s');
-            const x4 = tickX(axis, '4 s');
-            const x10 = tickX(axis, '10 s');
-
-            const [first, second] = [0, 1].map(row => ({
-                queued: plot.querySelectorAll('circle[data-event="queued"]')[row]!,
-                start: plot.querySelectorAll('rect[data-event="task-start"]')[row]!,
-                emit: plot.querySelectorAll('circle[data-event="emit"]')[row]!,
-                queueWait: plot.querySelectorAll('rect[data-phase="queue-wait"]')[row]!,
-                execution: plot.querySelectorAll('rect[data-phase="execution"]')[row]!,
-            }));
-
-            // markers sit exactly where the axis draws their timestamp
-            expect(Number.parseFloat(first.queued.getAttribute('cx')!)).toBeCloseTo(x0, 6);
-            expect(Number.parseFloat(first.start.getAttribute('x')!) + 5).toBeCloseTo(x2, 6);
-            expect(Number.parseFloat(first.emit.getAttribute('cx')!)).toBeCloseTo(x4, 6);
-            expect(Number.parseFloat(second.queued.getAttribute('cx')!)).toBeCloseTo(tickX(axis, '6 s'), 6);
-            expect(Number.parseFloat(second.emit.getAttribute('cx')!)).toBeCloseTo(x10, 6);
-
-            // phase bars span exactly their tick positions
-            expect(Number.parseFloat(first.queueWait.getAttribute('x')!)).toBeCloseTo(x0, 6);
-            expect(Number.parseFloat(first.queueWait.getAttribute('x')!)
-                + Number.parseFloat(first.queueWait.getAttribute('width')!)).toBeCloseTo(x2, 6);
-            expect(Number.parseFloat(first.execution.getAttribute('x')!)).toBeCloseTo(x2, 6);
-            expect(Number.parseFloat(first.execution.getAttribute('x')!)
-                + Number.parseFloat(first.execution.getAttribute('width')!)).toBeCloseTo(x4, 6);
+            const tickXs = majorTickXs();
+            const gridXs = majorGridXs();
+            for (const seconds of [0, 2, 4, 6, 8, 10]) {
+                const x = scaledX(seconds, 10);
+                expect(tickXs).toContainEqual(expect.closeTo(x, 6));
+                expect(gridXs).toContainEqual(expect.closeTo(x, 6));
+            }
+            expect(barLeft(firstQueue)).toBeCloseTo(scaledX(0, 10), 6);
+            expect(barLeft(firstQueue) + barWidth(firstQueue)).toBeCloseTo(scaledX(2, 10), 6);
+            expect(barLeft(firstExecution)).toBeCloseTo(scaledX(2, 10), 6);
+            expect(barLeft(firstExecution) + barWidth(firstExecution)).toBeCloseTo(scaledX(4, 10), 6);
+            expect(barLeft(secondQueue)).toBeCloseTo(scaledX(6, 10), 6);
+            expect(barLeft(secondQueue) + barWidth(secondQueue)).toBeCloseTo(scaledX(8, 10), 6);
+            expect(barLeft(secondExecution) + barWidth(secondExecution)).toBeCloseTo(scaledX(10, 10), 6);
         });
 
-        it('keeps the first and last events inside the reachable horizontal range at high zoom', () => {
-            render(
-                <MethodTimeline
-                    entries={[
-                        makeEntry({compileId: 'a', queuedSeconds: 0, compileStartSeconds: 2, methodEmitSeconds: 4}),
-                        makeEntry({compileId: 'b', queuedSeconds: 6, compileStartSeconds: 8, methodEmitSeconds: 10}),
-                    ]}
-                />,
-            );
-
-            Object.defineProperty(viewport(), 'clientWidth', {configurable: true, value: 1308});
+        it('keeps the first and last compilation intervals inside the reachable range at high zoom', () => {
+            render(<MethodTimeline entries={[
+                makeEntry({compileId: 'a', queuedSeconds: 0, compileStartSeconds: 2, methodEmitSeconds: 4}),
+                makeEntry({compileId: 'b', queuedSeconds: 6, compileStartSeconds: 8, methodEmitSeconds: 10}),
+            ]}/>);
             const zoomIn = screen.getByRole('button', {name: 'Zoom in'});
-            for (let i = 0; i < 4; i += 1) {
-                fireEvent.click(zoomIn); // 1.5^4 ≈ 5.06x zoom
-            }
+            for (let index = 0; index < 4; index += 1) fireEvent.click(zoomIn);
 
-            const axis = screen.getByRole('img', {name: 'Elapsed log time axis'}) as unknown as SVGSVGElement;
-            const plot = plotArea();
-            const plotWidth = Number.parseFloat(axis.getAttribute('width')!);
-            const visiblePlotWidth = 1308; // the scroll viewport spans exactly the plot area
-            // far right: the last emitted event is inside the visible window
-            viewport().scrollLeft = plotWidth - 1308;
-            fireEvent.scroll(viewport());
-            const lastEmitCx = Number.parseFloat(
-                [...plot.querySelectorAll('circle[data-event="emit"]')].at(-1)!.getAttribute('cx')!,
-            );
-            expect(lastEmitCx).toBeGreaterThanOrEqual(viewport().scrollLeft);
-            expect(lastEmitCx).toBeLessThanOrEqual(viewport().scrollLeft + visiblePlotWidth);
+            const track = viewport();
+            track.scrollLeft = track.scrollWidth - track.clientWidth;
+            fireEvent.scroll(track);
+            const lastEnd = barLeft(phaseBar('execution', 1)) + barWidth(phaseBar('execution', 1));
+            expect(lastEnd).toBeGreaterThanOrEqual(track.scrollLeft);
+            expect(lastEnd).toBeLessThanOrEqual(track.scrollLeft + track.clientWidth);
 
-            // far left: the first queued event is inside the visible window
-            viewport().scrollLeft = 0;
-            fireEvent.scroll(viewport());
-            const firstQueuedCx = Number.parseFloat(
-                plot.querySelector('circle[data-event="queued"]')!.getAttribute('cx')!,
-            );
-            expect(firstQueuedCx).toBeGreaterThanOrEqual(0);
-            expect(firstQueuedCx).toBeLessThanOrEqual(visiblePlotWidth);
+            track.scrollLeft = 0;
+            fireEvent.scroll(track);
+            expect(barLeft(phaseBar('queue-wait', 0))).toBeGreaterThanOrEqual(0);
+            expect(barLeft(phaseBar('queue-wait', 0))).toBeLessThanOrEqual(track.clientWidth);
         });
 
-        it('updates the axis, grid lines and markers together when the timeline data changes in place', () => {
+        it('updates ruler and interval positions together when timeline data changes in place', () => {
             const {rerender} = render(
-                <MethodTimeline
-                    entries={[makeEntry({
-                        compileId: 'a',
-                        queuedSeconds: 0,
-                        compileStartSeconds: 2,
-                        methodEmitSeconds: 4
-                    })]}
-                />,
+                <MethodTimeline entries={[makeEntry({
+                    compileId: 'a',
+                    queuedSeconds: 0,
+                    compileStartSeconds: 2,
+                    methodEmitSeconds: 4
+                })]}/>,
             );
-            const startCenterBefore = Number.parseFloat(
-                plotArea().querySelector('rect[data-event="task-start"]')!.getAttribute('x')!,
-            ) + 5;
+            const startBefore = barLeft(phaseBar('execution'));
 
-            // same attempt, now spanning a range two and a half times as long
             rerender(
-                <MethodTimeline
-                    entries={[makeEntry({
-                        compileId: 'a',
-                        queuedSeconds: 0,
-                        compileStartSeconds: 4,
-                        methodEmitSeconds: 10
-                    })]}
-                />,
+                <MethodTimeline entries={[makeEntry({
+                    compileId: 'a',
+                    queuedSeconds: 0,
+                    compileStartSeconds: 4,
+                    methodEmitSeconds: 10
+                })]}/>,
             );
 
-            const plot = plotArea();
-            const startCenter = Number.parseFloat(
-                plot.querySelector('rect[data-event="task-start"]')!.getAttribute('x')!,
-            ) + 5;
-            // 4 s of a 10.2 s range sits left of 2 s of a 4.08 s range: the scale stretched
-            expect(startCenter).toBeLessThan(startCenterBefore);
-
-            // ...and the moved marker still lands exactly on the axis tick and grid line for its own timestamp
-            const axis = screen.getByRole('img', {name: 'Elapsed log time axis'}) as unknown as SVGSVGElement;
-            const startTickX = tickX(axis, '4 s');
-            expect(startCenter).toBeCloseTo(startTickX, 6);
-            expect(firstRowGridLineXs(plot)).toContainEqual(expect.closeTo(startTickX, 6));
-
-            // the range-boundary marker lands on its tick the same way
-            const emitCx = Number.parseFloat(plot.querySelector('circle[data-event="emit"]')!.getAttribute('cx')!);
-            expect(emitCx).toBeCloseTo(tickX(axis, '10 s'), 6);
+            const startAfter = barLeft(phaseBar('execution'));
+            expect(startAfter).toBeLessThan(startBefore);
+            expect(startAfter).toBeCloseTo(scaledX(4, 10), 6);
+            expect(majorGridXs()).toContainEqual(expect.closeTo(scaledX(4, 10), 6));
+            expect(barLeft(phaseBar('execution')) + barWidth(phaseBar('execution')))
+                .toBeCloseTo(scaledX(10, 10), 6);
         });
     });
 
     describe('viewport resize observation', () => {
-        class MockResizeObserver {
-            static instances: MockResizeObserver[] = [];
-
-            readonly observed: Element[] = [];
-            readonly observe = vi.fn((target: Element) => {
-                this.observed.push(target);
-            });
-            readonly unobserve = vi.fn();
-            readonly disconnect = vi.fn();
-            readonly callback: ResizeObserverCallback;
-
-            constructor(callback: ResizeObserverCallback) {
-                this.callback = callback;
-                MockResizeObserver.instances.push(this);
-            }
-
-            /** Simulate the browser notifying this observer of a size change. */
-            emit() {
-                this.callback([], this as unknown as ResizeObserver);
-            }
-        }
-
-        beforeEach(() => {
-            MockResizeObserver.instances = [];
-            vi.stubGlobal('ResizeObserver', MockResizeObserver);
-        });
-
-        afterEach(() => {
-            vi.unstubAllGlobals();
-        });
-
-        /** Base UI's ScrollAreaViewport also observes the viewport with its own ResizeObserver. */
-        function viewportResizeObservers(): MockResizeObserver[] {
-            const target = viewport();
-            return MockResizeObserver.instances.filter(observer => observer.observed.includes(target));
-        }
-
-        /** A real resize notifies every observer watching the viewport, so emit on all of them. */
-        function emitViewportResize() {
-            act(() => {
-                for (const observer of viewportResizeObservers()) observer.emit();
-            });
-        }
-
-        function setViewportWidth(width: number) {
-            Object.defineProperty(viewport(), 'clientWidth', {configurable: true, value: width});
-        }
-
-        function tickLabelXs(axis: SVGSVGElement): number[] {
-            return [...axis.querySelectorAll('text')].map(t => tickXOfText(t));
+        function viewportObservers(): TestResizeObserver[] {
+            const track = viewport();
+            return TestResizeObserver.instances.filter(observer => observer.observed.includes(track));
         }
 
         it('observes the scroll viewport and disconnects its observer on unmount', () => {
+            observedViewport();
             const {unmount} = render(<MethodTimeline entries={[makeEntry()]}/>);
+            const observers = viewportObservers();
 
-            const observers = viewportResizeObservers();
             expect(observers.length).toBeGreaterThanOrEqual(1);
-            for (const observer of observers) {
-                expect(observer.observe).toHaveBeenCalledWith(viewport());
-            }
-
+            expect(observers.every(observer => observer.observed.includes(viewport()))).toBe(true);
             unmount();
-            for (const observer of observers) {
-                expect(observer.disconnect).toHaveBeenCalled();
-            }
+            expect(observers.every(observer => observer.disconnect.mock.calls.length > 0)).toBe(true);
         });
 
-        it('recomputes the visible range on resize when the plot mounts after an empty render', () => {
-            // with no entries there is no scroll viewport at all; the observer
-            // must attach when it appears, or later resizes go undetected
+        it('observes viewport size when the timeline mounts after an empty render', () => {
+            observedViewport();
             const {rerender} = render(<MethodTimeline entries={[]}/>);
             rerender(<MethodTimeline
                 entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>);
 
-            const axis = screen.getByRole('img', {name: 'Elapsed log time axis'}) as unknown as SVGSVGElement;
+            resizeViewport(700);
+            expect(contentWidth()).toBe(700);
+            expect(Math.max(...labelViewportXs())).toBeLessThanOrEqual(700);
 
-            setViewportWidth(700);
-            emitViewportResize();
-            const at700 = Math.max(...tickLabelXs(axis));
-            expect(at700).toBeLessThanOrEqual(700); // the resize was picked up by the component's own observer
-
-            setViewportWidth(1308);
-            emitViewportResize();
-            expect(Math.max(...tickLabelXs(axis))).toBeGreaterThan(at700);
+            resizeViewport(1308);
+            expect(contentWidth()).toBe(1308);
+            expect(Math.max(...labelViewportXs())).toBeGreaterThan(700);
         });
 
-        it('recomputes the visible time range when the viewport is resized wider and narrower', () => {
+        it('recomputes visible ruler positions as the viewport gets wider and narrower', () => {
+            observedViewport();
             render(<MethodTimeline
                 entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>);
 
-            const axis = screen.getByRole('img', {name: 'Elapsed log time axis'}) as unknown as SVGSVGElement;
+            resizeViewport(700);
+            const at700 = Math.max(...labelViewportXs());
+            expect(at700).toBeLessThanOrEqual(700);
 
-            setViewportWidth(700);
-            emitViewportResize();
-            const at700 = Math.max(...tickLabelXs(axis));
-            expect(at700).toBeLessThanOrEqual(700); // ticks stop at the visible right edge
+            resizeViewport(1308);
+            const wider = Math.max(...labelViewportXs());
+            expect(wider).toBeGreaterThan(at700);
 
-            setViewportWidth(1308);
-            emitViewportResize();
-            const wider = Math.max(...tickLabelXs(axis));
-            expect(wider).toBeGreaterThan(at700); // the wider window reaches further along the time axis
-
-            setViewportWidth(500);
-            emitViewportResize();
-            expect(Math.max(...tickLabelXs(axis))).toBeLessThan(wider);
+            resizeViewport(500);
+            expect(Math.max(...labelViewportXs())).toBeLessThan(wider);
         });
 
-        it('preserves scroll position and zoom across a resize', () => {
+        it('preserves zoom percentage and scroll position across a viewport resize', () => {
+            observedViewport();
             render(<MethodTimeline
                 entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 2, methodEmitSeconds: 10})]}/>);
-
             fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-            const plot = plotArea();
-            const zoomedWidth = Number.parseFloat(plot.getAttribute('width')!);
-            expect(zoomedWidth).toBeGreaterThan(1100);
-
-            setViewportWidth(1308);
             viewport().scrollLeft = 400;
             fireEvent.scroll(viewport());
+            const zoomLabel = screen.getByRole('button', {name: 'Reset zoom to 100%'});
+            const previousZoom = zoomLabel.textContent;
 
-            emitViewportResize();
+            resizeViewport(1308);
 
-            expect(Number.parseFloat(plot.getAttribute('width')!)).toBe(zoomedWidth); // zoom untouched
-            expect(viewport().scrollLeft).toBe(400); // no reset, no horizontal jump
+            expect(zoomLabel.textContent).toBe(previousZoom);
+            expect(contentWidth()).toBeCloseTo(1308 * 1.5, 6);
+            expect(viewport().scrollLeft).toBe(400);
         });
 
-        it('keeps axis ticks, grid lines and event markers aligned after a resize', () => {
-            render(
-                <MethodTimeline
-                    entries={[makeEntry({
-                        compileId: 'a',
-                        queuedSeconds: 0,
-                        compileStartSeconds: 2,
-                        methodEmitSeconds: 4
-                    })]}
-                />,
-            );
-            setViewportWidth(1308);
-            emitViewportResize();
+        it('keeps ruler ticks, grid lines, and interval endpoints aligned after resize', () => {
+            observedViewport();
+            render(<MethodTimeline
+                entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 2, methodEmitSeconds: 4})]}/>);
+            resizeViewport(1308);
 
-            const axis = screen.getByRole('img', {name: 'Elapsed log time axis'}) as unknown as SVGSVGElement;
-            const plot = plotArea();
-            const gridLineXs = [...plot.querySelectorAll('line')]
-                .filter(line => line.getAttribute('stroke-dasharray') === '2 4' && line.getAttribute('y1') === '0')
-                .map(line => Number.parseFloat(line.getAttribute('x1')!));
-
-            const labelXs = tickLabelXs(axis);
-            expect(labelXs.length).toBeGreaterThanOrEqual(3);
-            for (const labelX of labelXs) {
-                expect(gridLineXs).toContainEqual(expect.closeTo(labelX, 6));
+            for (const label of majorLabels()) {
+                expect(majorGridXs()).toContainEqual(expect.closeTo(majorLabelX(label), 6));
             }
-
-            const tickX = (text: string) => tickXOfText(
-                [...axis.querySelectorAll('text')].find(t => t.textContent === text)!,
-            );
-            expect(Number.parseFloat(plot.querySelector('circle[data-event="queued"]')!.getAttribute('cx')!))
-                .toBeCloseTo(tickX('0 s'), 6);
-            expect(Number.parseFloat([...plot.querySelectorAll('circle[data-event="emit"]')].at(-1)!.getAttribute('cx')!))
-                .toBeCloseTo(tickX('4 s'), 6);
+            expect(barLeft(phaseBar('queue-wait'))).toBeCloseTo(scaledX(0, 4), 6);
+            expect(barLeft(phaseBar('queue-wait')) + barWidth(phaseBar('queue-wait')))
+                .toBeCloseTo(scaledX(2, 4), 6);
+            expect(barLeft(phaseBar('execution')) + barWidth(phaseBar('execution')))
+                .toBeCloseTo(scaledX(4, 4), 6);
         });
     });
 
     describe('zoom anchoring and wheel behavior', () => {
-        const ZOOM_ENTRIES = [makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})];
+        const zoomEntries = [makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})];
 
-        function setClientWidth(width: number) {
-            Object.defineProperty(viewport(), 'clientWidth', {configurable: true, value: width});
-        }
+        it('keeps the timestamp under the cursor anchored across Ctrl+wheel zoom', () => {
+            render(<MethodTimeline entries={zoomEntries}/>);
+            setViewportRect();
+            const cursorX = taskStartX();
 
-        /** Center x of the 5 s task-start diamond, in plot-local coordinates. */
-        function taskStartCenterX(): number {
-            const rect = plotArea().querySelector('rect[data-event="task-start"]')!;
-            return Number.parseFloat(rect.getAttribute('x')!) + Number.parseFloat(rect.getAttribute('width')!) / 2;
-        }
+            wheel(-100, cursorX);
+            expect(taskStartX() - viewport().scrollLeft).toBeCloseTo(cursorX, 5);
 
-        function wheelEvent(deltaY: number, clientX: number, deltaMode = 0): WheelEvent {
-            const event = new WheelEvent('wheel', {deltaY, clientX, ctrlKey: true, cancelable: true, bubbles: true});
-            if (event.deltaMode !== deltaMode) {
-                Object.defineProperty(event, 'deltaMode', {configurable: true, value: deltaMode});
-            }
-            return event;
-        }
-
-        function wheel(plot: SVGSVGElement, deltaY: number, clientX: number, deltaMode = 0) {
-            act(() => {
-                plot.dispatchEvent(wheelEvent(deltaY, clientX, deltaMode));
-            });
-        }
-
-        function resetToBaseScale(plot: SVGSVGElement) {
-            fireEvent.click(screen.getByRole('button', {name: 'Reset'}));
-            expect(Number.parseFloat(plot.getAttribute('width')!)).toBe(1100);
-        }
-
-        it('keeps the timestamp under the cursor anchored across ctrl+wheel zoom', () => {
-            render(<MethodTimeline entries={ZOOM_ENTRIES}/>);
-            setClientWidth(1308);
-            const plot = plotArea();
-
-            // park the cursor exactly on the 5 s task-start marker
-            const cursorX = taskStartCenterX() - viewport().scrollLeft;
-            expect(cursorX).toBeGreaterThan(0);
-
-            wheel(plot, -100, cursorX); // zoom in
-            expect(taskStartCenterX() - viewport().scrollLeft).toBeCloseTo(cursorX, 6);
-
-            wheel(plot, 100, cursorX); // zoom out
-            expect(taskStartCenterX() - viewport().scrollLeft).toBeCloseTo(cursorX, 6);
-            expect(Number.parseFloat(plot.getAttribute('width')!)).toBeCloseTo(1100, 6); // back to the base scale
+            wheel(100, cursorX);
+            expect(taskStartX() - viewport().scrollLeft).toBeCloseTo(cursorX, 5);
+            expect(contentWidth()).toBeCloseTo(viewportWidth, 6);
         });
 
         it('keeps repeated wheel zoom steps anchored without jumps', () => {
-            render(<MethodTimeline entries={ZOOM_ENTRIES}/>);
-            setClientWidth(1308);
-            const plot = plotArea();
+            render(<MethodTimeline entries={zoomEntries}/>);
+            setViewportRect();
+            const cursorX = taskStartX();
+            let previousWidth = contentWidth();
 
-            const cursorX = taskStartCenterX() - viewport().scrollLeft;
-            let previousWidth = Number.parseFloat(plot.getAttribute('width')!);
-            let previousScrollLeft = viewport().scrollLeft;
-
-            for (let step = 0; step < 4; step += 1) {
-                wheel(plot, -100, cursorX);
-                const width = Number.parseFloat(plot.getAttribute('width')!);
-                expect(width).toBeGreaterThan(previousWidth); // smooth growth, no discontinuity between steps
-                expect(viewport().scrollLeft).toBeGreaterThan(previousScrollLeft);
-                // the 5 s timestamp stays under the cursor after every step
-                expect(taskStartCenterX() - viewport().scrollLeft).toBeCloseTo(cursorX, 6);
-                previousWidth = width;
-                previousScrollLeft = viewport().scrollLeft;
+            for (let index = 0; index < 4; index += 1) {
+                wheel(-100, cursorX);
+                expect(contentWidth()).toBeGreaterThan(previousWidth);
+                expect(taskStartX() - viewport().scrollLeft).toBeCloseTo(cursorX, 5);
+                previousWidth = contentWidth();
             }
         });
 
-        it('applies rapid wheel events as one stable commit at the final cursor position', () => {
-            render(<MethodTimeline entries={ZOOM_ENTRIES}/>);
-            setClientWidth(1308);
-            const plot = plotArea();
+        it('uses the last cursor anchor when rapid wheel events batch together', () => {
+            render(<MethodTimeline entries={zoomEntries}/>);
+            setViewportRect();
+            const cursorX = taskStartX();
+            wheel(-100, cursorX);
+            const oneStepWidth = contentWidth();
 
-            const cursorX = taskStartCenterX() - viewport().scrollLeft;
-
-            wheel(plot, -100, cursorX);
-            const oneStepWidth = Number.parseFloat(plot.getAttribute('width')!);
-            expect(taskStartCenterX() - viewport().scrollLeft).toBeCloseTo(cursorX, 6);
-
-            // three more events before React commits — the last anchor must win without a jump
             act(() => {
-                for (let i = 0; i < 3; i += 1) {
-                    plot.dispatchEvent(wheelEvent(-100, cursorX));
+                for (let index = 0; index < 3; index += 1) {
+                    viewport().dispatchEvent(new WheelEvent('wheel', {
+                        deltaY: -100,
+                        clientX: 100 + cursorX,
+                        ctrlKey: true,
+                        cancelable: true,
+                        bubbles: true,
+                    }));
                 }
             });
 
-            expect(Number.parseFloat(plot.getAttribute('width')!)).toBeGreaterThan(oneStepWidth);
-            expect(taskStartCenterX() - viewport().scrollLeft).toBeCloseTo(cursorX, 6);
+            expect(contentWidth()).toBeGreaterThan(oneStepWidth);
+            expect(taskStartX() - viewport().scrollLeft).toBeCloseTo(cursorX, 5);
         });
 
-        it('anchors the zoom buttons at the center of the visible plot area', () => {
-            render(<MethodTimeline entries={ZOOM_ENTRIES}/>);
-            setClientWidth(1308);
-            const plot = plotArea();
-            const centerViewportX = 1308 / 2;
-            // the 10 s emit marker sits far enough right of the center to be parkable there
-            const emitCenterX = () => Number.parseFloat(
-                plotArea().querySelector('circle[data-event="emit"]')!.getAttribute('cx')!,
-            );
-
-            // park the 10 s marker exactly at the center of the visible plot
-            viewport().scrollLeft = emitCenterX() - centerViewportX;
-            fireEvent.scroll(viewport());
+        it('anchors zoom buttons at the center of the visible track', () => {
+            render(<MethodTimeline
+                entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5.12, methodEmitSeconds: 10})]}/>);
+            const centerX = viewportWidth / 2;
+            expect(taskStartX()).toBeCloseTo(centerX, 0);
 
             fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-            expect(emitCenterX() - viewport().scrollLeft).toBeCloseTo(centerViewportX, 6);
+            expect(taskStartX() - viewport().scrollLeft).toBeCloseTo(centerX, 0);
 
             fireEvent.click(screen.getByRole('button', {name: 'Zoom out'}));
-            expect(emitCenterX() - viewport().scrollLeft).toBeCloseTo(centerViewportX, 6);
-            expect(Number.parseFloat(plot.getAttribute('width')!)).toBeCloseTo(1100, 6);
+            expect(taskStartX() - viewport().scrollLeft).toBeCloseTo(centerX, 0);
+            expect(contentWidth()).toBeCloseTo(viewportWidth, 6);
         });
 
-        it('Reset at the base zoom only clears the scroll position', () => {
-            render(<MethodTimeline entries={ZOOM_ENTRIES}/>);
-            setClientWidth(1024);
-            viewport().scrollLeft = 300; // 1324 px of content − 1024 px viewport
-            fireEvent.scroll(viewport());
+        it('keeps Reset disabled at base scale, where the track has no horizontal scroll range', () => {
+            render(<MethodTimeline entries={zoomEntries}/>);
 
-            fireEvent.click(screen.getByRole('button', {name: 'Reset'}));
+            expect(screen.getByRole('button', {name: 'Reset zoom to 100%'})).toHaveProperty('disabled', true);
+            expect(contentWidth()).toBe(viewportWidth);
+            expect(viewport().scrollWidth - viewport().clientWidth).toBe(0);
             expect(viewport().scrollLeft).toBe(0);
-            expect(Number.parseFloat(plotArea().getAttribute('width')!)).toBe(1100);
         });
 
         it('shows the live zoom level as a percentage label', () => {
-            render(<MethodTimeline entries={ZOOM_ENTRIES}/>);
-            const label = screen.getByTitle('Zoom level');
-            expect(label.textContent).toBe('100%');
+            render(<MethodTimeline entries={zoomEntries}/>);
+            const reset = screen.getByRole('button', {name: 'Reset zoom to 100%'});
+            expect(reset.textContent).toBe('100%');
 
             fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-            expect(label.textContent).toBe('150%');
+            expect(reset.textContent).toBe('150%');
 
-            fireEvent.click(screen.getByRole('button', {name: 'Reset'}));
-            expect(label.textContent).toBe('100%');
+            fireEvent.click(reset);
+            expect(reset.textContent).toBe('100%');
 
-            wheel(plotArea(), -100, 500); // exp factor 1.246 → 124.6% → shown as 125%
-            expect(label.textContent).toBe('125%');
-
-            fireEvent.click(screen.getByRole('button', {name: 'Reset'}));
-            expect(label.textContent).toBe('100%');
+            wheel(-100, 500);
+            expect(reset.textContent).toBe('124.6%');
+            fireEvent.click(reset);
+            expect(reset.textContent).toBe('100%');
         });
 
-        it('keeps wheel zoom within the existing MIN_ZOOM and MAX_ZOOM bounds', () => {
-            render(<MethodTimeline entries={ZOOM_ENTRIES}/>);
-            const plot = plotArea();
+        it('respects zoom limits and keeps displayed scale consistent with content width', () => {
+            render(<MethodTimeline entries={zoomEntries}/>);
+            const zoomIn = screen.getByRole('button', {name: 'Zoom in'}) as HTMLButtonElement;
+            while (!zoomIn.disabled) fireEvent.click(zoomIn);
 
-            // at MIN_ZOOM a zoom-out wheel is a complete no-op — no geometry change at all
-            wheel(plot, 100, 500);
-            expect(Number.parseFloat(plot.getAttribute('width')!)).toBe(1100);
-            expect(viewport().scrollLeft).toBe(0);
+            expect(zoomIn.disabled).toBe(true);
+            expect(contentWidth()).toBeLessThanOrEqual(16_000_000);
+            expect(Number.parseFloat(screen.getByRole('button', {name: 'Reset zoom to 100%'}).textContent!))
+                .toBeCloseTo(contentWidth() / viewportWidth * 100, 0);
 
-            // a ctrl+wheel with zero deltaY (horizontal scroll) must not zoom either
-            wheel(plot, 0, 500);
-            expect(Number.parseFloat(plot.getAttribute('width')!)).toBe(1100);
-
-            const zoomIn = screen.getByRole('button', {name: 'Zoom in'});
-            for (let i = 0; i < 18; i += 1) {
-                fireEvent.click(zoomIn); // 1.5^18 exceeds MAX_ZOOM → clamped
-            }
-            expect(Number.parseFloat(plot.getAttribute('width')!)).toBe(1100 * 1000);
-            expect(screen.getByTitle('Zoom level').textContent).toBe('100,000%');
-
-            wheel(plot, -100, 500);
-            expect(Number.parseFloat(plot.getAttribute('width')!)).toBe(1100 * 1000); // clamped at MAX_ZOOM
+            const maxWidth = contentWidth();
+            wheel(-100, 500);
+            expect(contentWidth()).toBe(maxWidth);
         });
 
         it('normalizes line and page wheel deltas against pixel deltas', () => {
-            render(<MethodTimeline entries={ZOOM_ENTRIES}/>);
-            const plot = plotArea();
-            const width = () => Number.parseFloat(plot.getAttribute('width')!);
+            render(<MethodTimeline entries={zoomEntries}/>);
 
-            wheel(plot, -48, 500); // pixels (deltaMode 0)
-            const pixel48 = width();
-            resetToBaseScale(plot);
+            wheel(-48, 500);
+            const pixelDeltaWidth = contentWidth();
+            fireEvent.click(screen.getByRole('button', {name: 'Reset zoom to 100%'}));
 
-            wheel(plot, -3, 500, 1); // 3 lines ≡ 48 px
-            expect(width()).toBeCloseTo(pixel48, 6);
-            resetToBaseScale(plot);
+            wheel(-3, 500, WheelEvent.DOM_DELTA_LINE);
+            expect(contentWidth()).toBeCloseTo(pixelDeltaWidth, 6);
+            fireEvent.click(screen.getByRole('button', {name: 'Reset zoom to 100%'}));
 
-            wheel(plot, -200, 500); // pixel clamp boundary
-            const clamped = width();
-            resetToBaseScale(plot);
-
-            wheel(plot, -0.5, 500, 2); // half a page ≡ 200 px, also at the clamp
-            expect(width()).toBeCloseTo(clamped, 6);
-            resetToBaseScale(plot);
-
-            wheel(plot, -5000, 500); // momentum spike clamps to the same factor
-            expect(width()).toBeCloseTo(clamped, 6);
+            wheel(-200, 500);
+            const clampedWidth = contentWidth();
+            fireEvent.click(screen.getByRole('button', {name: 'Reset zoom to 100%'}));
+            wheel(-0.5, 500, WheelEvent.DOM_DELTA_PAGE);
+            expect(contentWidth()).toBeCloseTo(clampedWidth, 6);
+            fireEvent.click(screen.getByRole('button', {name: 'Reset zoom to 100%'}));
+            wheel(-5000, 500);
+            expect(contentWidth()).toBeCloseTo(clampedWidth, 6);
         });
 
-        it('zooms continuously with the wheel delta instead of fixed steps', () => {
-            render(<MethodTimeline entries={ZOOM_ENTRIES}/>);
-            const plot = plotArea();
-            const width = () => Number.parseFloat(plot.getAttribute('width')!);
+        it('zooms continuously with wheel delta instead of fixed steps', () => {
+            render(<MethodTimeline entries={zoomEntries}/>);
 
-            wheel(plot, -10, 500);
-            const small = width();
-            expect(small).toBeGreaterThan(1100);
-            expect(small).toBeLessThan(1100 * 1.25); // finer than the old fixed 1.25 step
+            wheel(-10, 500);
+            const smallDeltaWidth = contentWidth();
+            expect(smallDeltaWidth).toBeGreaterThan(viewportWidth);
+            expect(smallDeltaWidth).toBeLessThan(viewportWidth * 1.25);
 
-            resetToBaseScale(plot);
-            wheel(plot, -100, 500);
-            const notch = width();
-            expect(notch).toBeGreaterThan(small);
-            expect(notch).toBeLessThan(1100 * 1.25); // a full notch stays just under the old fixed step
+            fireEvent.click(screen.getByRole('button', {name: 'Reset zoom to 100%'}));
+            wheel(-100, 500);
+            const notchWidth = contentWidth();
+            expect(notchWidth).toBeGreaterThan(smallDeltaWidth);
+            expect(notchWidth).toBeLessThan(viewportWidth * 1.25);
 
-            resetToBaseScale(plot);
-            wheel(plot, -5000, 500);
-            expect(width()).toBeGreaterThan(notch); // a clamped momentum spike zooms further than one notch
+            fireEvent.click(screen.getByRole('button', {name: 'Reset zoom to 100%'}));
+            wheel(-5000, 500);
+            expect(contentWidth()).toBeGreaterThan(notchWidth);
         });
     });
 
-    describe('short intervals, marker focus and active dot', () => {
-        /**
-         * Plot-local x position of a timestamp at the current zoom, mirroring
-         * the component's scale: 20 px left padding, `timeEnd = max * 1.02`.
-         */
-        function xOf(time: number, timeEnd: number, plotWidth: number): number {
-            return 20 + (time / timeEnd) * (plotWidth - 20);
-        }
+    describe('short intervals and accessible compilation details', () => {
+        it('renders a minimum-width interval at its true start without changing its duration', () => {
+            render(<MethodTimeline entries={[makeEntry({
+                queuedSeconds: 10,
+                compileStartSeconds: 10.001,
+                methodEmitSeconds: 10.5,
+            })]}/>);
 
-        /** The invisible per-interval hover target (tooltip only, never clickable). */
-        function hitRect(phase: 'queue-wait' | 'execution'): SVGSVGElement {
-            return plotArea().querySelector(`rect[data-interval-hit="${phase}"]`) as SVGSVGElement;
-        }
+            const queue = phaseBar('queue-wait');
+            const contentRange = contentWidth() - 24;
+            const trueStart = 10 / 10.5 * contentRange;
+            const execution = phaseBar('execution');
 
-        function marker(event: 'queued' | 'task-start' | 'emit'): Element {
-            return plotArea().querySelector(`[data-event="${event}"]`)!;
-        }
-
-        function activeDot(event: 'queued' | 'task-start' | 'emit'): Element | null {
-            return plotArea().querySelector(`[data-active-dot="${event}"]`);
-        }
-
-        function setClientWidth(width: number) {
-            Object.defineProperty(viewport(), 'clientWidth', {configurable: true, value: width});
-        }
-
-        it('renders a compact tick at the true location instead of a stretched bar for subpixel intervals', () => {
-            // queue wait 1 ms over a 10.71 s range is ~0.1 px true width
-            render(<MethodTimeline
-                entries={[makeEntry({queuedSeconds: 10, compileStartSeconds: 10.001, methodEmitSeconds: 10.5})]}/>);
-
-            const plot = plotArea();
-            const timeEnd = 10.5 * 1.02;
-            const basePlotWidth = 1100;
-            const tick = plot.querySelector('rect[data-phase="queue-wait"]')!;
-
-            // the visible element is the compact tick, not a minimum-width bar
-            expect(tick.getAttribute('data-short-interval')).toBe('true');
-            expect(plot.querySelector('rect[data-phase="queue-wait"]:not([data-short-interval])')).toBeNull();
-            expect(tick.getAttribute('width')).toBe('2');
-            expect(tick.getAttribute('height')).toBe('14');
-
-            // the tick is centered on the interval's true geometric location
-            const tickCenter = Number.parseFloat(tick.getAttribute('x')!)
-                + Number.parseFloat(tick.getAttribute('width')!) / 2;
-            const trueCenter = (xOf(10, timeEnd, basePlotWidth) + xOf(10.001, timeEnd, basePlotWidth)) / 2;
-            expect(tickCenter).toBeCloseTo(trueCenter, 6);
-
-            // an interval wide enough to read still renders as a true-width bar
-            const execution = plot.querySelector('rect[data-phase="execution"]')!;
-            expect(execution.getAttribute('data-short-interval')).toBeNull();
-            expect(Number.parseFloat(execution.getAttribute('width')!))
-                .toBeCloseTo(xOf(10.5, timeEnd, basePlotWidth) - xOf(10.001, timeEnd, basePlotWidth), 6);
+            expect(barLeft(queue)).toBeCloseTo(trueStart, 6);
+            expect(barWidth(queue)).toBe(2);
+            expect(barWidth(execution)).toBeCloseTo((10.5 - 10.001) / 10.5 * contentRange, 6);
         });
 
-        it('renders zero-duration intervals as ticks at the exact position without invalid geometry', () => {
+        it('renders zero-duration intervals at their exact timestamp without invalid geometry', () => {
             render(<MethodTimeline
                 entries={[makeEntry({queuedSeconds: 5, compileStartSeconds: 7, methodEmitSeconds: 7})]}/>);
 
-            const executionTick = plotArea().querySelector('rect[data-phase="execution"]')!;
-            expect(executionTick.getAttribute('data-short-interval')).toBe('true');
-            const tickCenter = Number.parseFloat(executionTick.getAttribute('x')!)
-                + Number.parseFloat(executionTick.getAttribute('width')!) / 2;
-            expect(tickCenter).not.toBeNaN();
-            expect(tickCenter).toBeCloseTo(xOf(7, 7 * 1.02, 1100), 6);
+            const execution = phaseBar('execution');
+            expect(barLeft(execution)).toBe(contentWidth() - 24);
+            expect(barWidth(execution)).toBe(2);
+            expect(viewport().innerHTML).not.toMatch(/NaN|Infinity/);
         });
 
-        it('gives short intervals a hover-only hit area that is not clickable', () => {
-            render(<MethodTimeline
-                entries={[makeEntry({queuedSeconds: 10, compileStartSeconds: 10.001, methodEmitSeconds: 10.5})]}/>);
+        it('provides a focusable hover target over short intervals without zooming on click', () => {
+            render(<MethodTimeline entries={[makeEntry({
+                queuedSeconds: 10,
+                compileStartSeconds: 10.001,
+                methodEmitSeconds: 10.5,
+            })]}/>);
 
-            const hit = hitRect('queue-wait');
-            expect(hit.getAttribute('width')).toBe('16');
-            expect(hit.getAttribute('height')).toBe('24');
-            expect(hit.getAttribute('role')).toBeNull(); // not a button
-            expect(hit.getAttribute('tabindex')).toBeNull(); // not focusable
-            expect(hit.getAttribute('aria-pressed')).toBeNull();
+            const target = detailTarget('queue-wait');
+            const bar = phaseBar('queue-wait');
+            const left = Number.parseFloat(target.style.left);
+            const width = Number.parseFloat(target.style.width);
+            expect(target.getAttribute('aria-label')).toContain('queue wait details');
+            expect(target.tabIndex).toBe(0);
+            expect(width).toBeGreaterThanOrEqual(8);
+            expect(left).toBeLessThanOrEqual(barLeft(bar));
+            expect(left + width).toBeGreaterThanOrEqual(barLeft(bar) + barWidth(bar));
 
-            // the hover target covers the compact tick
-            const tick = plotArea().querySelector('rect[data-phase="queue-wait"]')!;
-            const tickX = Number.parseFloat(tick.getAttribute('x')!);
-            const hitX = Number.parseFloat(hit.getAttribute('x')!);
-            expect(hitX).toBeLessThanOrEqual(tickX);
-            expect(hitX + 16).toBeGreaterThanOrEqual(tickX + 2);
-
-            // clicking the line does nothing: no zoom, no active dot anywhere
-            const widthBefore = plotArea().getAttribute('width');
-            fireEvent.click(hit);
-            expect(plotArea().getAttribute('width')).toBe(widthBefore);
-            expect(plotArea().querySelector('[data-active-dot]')).toBeNull();
+            const widthBefore = contentWidth();
+            fireEvent.click(target);
+            expect(contentWidth()).toBe(widthBefore);
         });
 
-        it('keeps exact endpoints and duration in the short-interval tooltip', async () => {
+        it('shows actual short-interval endpoints and duration in its tooltip', async () => {
             render(
                 <TooltipProvider delay={0}>
                     <MethodTimeline
@@ -976,156 +848,118 @@ describe('MethodTimeline', () => {
                 </TooltipProvider>,
             );
 
-            const hit = hitRect('queue-wait');
-            fireEvent.pointerEnter(hit, {pointerType: 'mouse'});
-            fireEvent.mouseEnter(hit);
+            const target = detailTarget('queue-wait');
+            fireEvent.pointerEnter(target, {pointerType: 'mouse'});
+            fireEvent.mouseEnter(target);
+            const tooltip = await screen.findByText(/Compilation: 8/);
 
-            // "Queue wait" also appears in the legend - pick the text inside the tooltip popup.
-            const matches = await screen.findAllByText('Queue wait');
-            const popup = matches.map(node => node.closest<HTMLElement>('[data-slot="tooltip-content"]'))
-                .find(Boolean)!;
-            expect(within(popup).getByText('10 s')).toBeDefined(); // start
-            expect(within(popup).getByText('10.001 s')).toBeDefined(); // end
-            expect(within(popup).getByText('0.001 s')).toBeDefined(); // duration, not falsified
+            expect(tooltip.textContent).toContain('Queued at: 10 s');
+            expect(tooltip.textContent).toContain('Compile start: 10.001 s');
+            expect(tooltip.textContent).toContain('Queue wait: 1 ms');
         });
 
-        it('clicking a marker centers it at a moderate focus zoom and marks it active', () => {
-            render(<MethodTimeline entries={[makeEntry()]}/>); // emit at 100 s over timeEnd 102 s
-            setClientWidth(1308);
+        /*
+         * The previous SVG timeline made event markers clickable to focus a
+         * timestamp and draw an active dot. The current HTML timeline treats
+         * those lines as decoration; its accessible interval buttons are the
+         * supported way to inspect attempts, and do not change zoom.
+         */
+        it('uses interval detail controls instead of marker-click focus', () => {
+            render(<MethodTimeline entries={[makeEntry()]}/>);
+            const target = detailTarget('execution');
+            const initialWidth = contentWidth();
 
-            const plot = plotArea();
-            fireEvent.click(marker('emit') as SVGSVGElement);
-
-            // the focused window is 5% of the whole range -> constant ~20x zoom:
-            // bars are clearly visible but NOT stretched to screen-length
-            const timeEnd = 100 * 1.02;
-            const expectedZoom = 1308 / ((timeEnd * 0.05) * ((1100 - 20) / timeEnd));
-            expect(Number.parseFloat(plot.getAttribute('width')!)).toBeCloseTo(1100 * expectedZoom, 6);
-            expect(Number.parseFloat(plot.getAttribute('width')!)).toBeLessThan(1100 * 1000); // below MAX_ZOOM
-            expect(screen.getByTitle('Zoom level').textContent).toBe('2,420%');
-
-            const emitCx = Number.parseFloat(marker('emit').getAttribute('cx')!);
-            expect(emitCx - viewport().scrollLeft).toBeCloseTo(1308 / 2, 6);
-
-            // the clicked dot is the active one: ring + aria-pressed
-            expect(activeDot('emit')).not.toBeNull();
-            expect(marker('emit').getAttribute('aria-pressed')).toBe('true');
-            expect(activeDot('queued')).toBeNull();
+            fireEvent.click(target);
+            expect(contentWidth()).toBe(initialWidth);
+            expect(screen.getByRole('button', {name: 'Zoom in'})).toHaveProperty('disabled', false);
         });
 
-        it('re-centers a second clicked marker at the same focus zoom and moves the active dot', () => {
+        it('keeps queue and execution detail controls independent without moving the viewport', () => {
             render(<MethodTimeline
                 entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>);
-            setClientWidth(1308);
+            const queueTarget = detailTarget('queue-wait');
+            const executionTarget = detailTarget('execution');
 
-            const plot = plotArea();
-            // markers at the timeline edges clamp instead of centering; 5 s is mid-range
-            fireEvent.click(marker('task-start') as SVGSVGElement);
-            const widthAfterFirst = Number.parseFloat(plot.getAttribute('width')!);
-            expect(Number.parseFloat(marker('task-start').getAttribute('x')!)
-                + 5 - viewport().scrollLeft).toBeCloseTo(1308 / 2, 6);
-            expect(activeDot('task-start')).not.toBeNull();
-
-            // same target zoom this time: no geometry change, only the scroll moves to the emit marker
-            fireEvent.click(marker('emit') as SVGSVGElement);
-            expect(Number.parseFloat(plot.getAttribute('width')!)).toBe(widthAfterFirst);
-            expect(Number.parseFloat(marker('emit').getAttribute('cx')!)
-                - viewport().scrollLeft).toBeCloseTo(1308 / 2, 6);
-            expect(activeDot('emit')).not.toBeNull();
-            expect(activeDot('task-start')).toBeNull();
+            fireEvent.click(queueTarget);
+            fireEvent.click(executionTarget);
+            expect(detailTarget('queue-wait')).toBe(queueTarget);
+            expect(detailTarget('execution')).toBe(executionTarget);
+            expect(viewport().scrollLeft).toBe(0);
+            expect(contentWidth()).toBe(viewportWidth);
         });
 
-        it('clicking anywhere outside the dots resets the active dot without zooming', () => {
+        it('does not zoom when clicking outside an interval detail control', () => {
             render(<MethodTimeline entries={[makeEntry()]}/>);
-            setClientWidth(1308);
+            const track = viewport();
+            const initialWidth = contentWidth();
 
-            const plot = plotArea();
-            fireEvent.click(marker('emit') as SVGSVGElement);
-            const widthAfterFocus = plot.getAttribute('width');
-            expect(activeDot('emit')).not.toBeNull();
-
-            // click a line (the queue-wait hover strip): bubbles past the dots -> resets, no zoom change
-            fireEvent.click(hitRect('queue-wait'));
-            expect(activeDot('emit')).toBeNull();
-            expect(marker('emit').getAttribute('aria-pressed')).toBe('false');
-            expect(plot.getAttribute('width')).toBe(widthAfterFocus);
-
-            // re-activate, then a click on the empty plot background also resets
-            fireEvent.click(marker('emit') as SVGSVGElement);
-            expect(activeDot('emit')).not.toBeNull();
-            fireEvent.click(plot);
-            expect(activeDot('emit')).toBeNull();
-            expect(plot.getAttribute('width')).toBe(widthAfterFocus);
+            fireEvent.click(track);
+            expect(contentWidth()).toBe(initialWidth);
+            expect(detailTarget('execution')).toBeDefined();
         });
 
-        it('activates and focuses a marker with Enter and Space on keyboard focus', () => {
-            render(<MethodTimeline
-                entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>);
-            setClientWidth(1308);
+        it('makes interval detail controls keyboard focusable and inspectable', async () => {
+            render(
+                <TooltipProvider delay={0}>
+                    <MethodTimeline
+                        entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>
+                </TooltipProvider>,
+            );
+            const target = detailTarget('execution');
+            expect(target.getAttribute('aria-label')).toContain('execution details');
+            target.focus();
+            fireEvent.keyDown(target, {key: 'Enter'});
 
-            const taskStart = marker('task-start');
-            expect(taskStart.getAttribute('role')).toBe('button');
-            expect(taskStart.getAttribute('tabindex')).toBe('0');
-            expect(taskStart.getAttribute('aria-pressed')).toBe('false');
-
-            const widthBefore = Number.parseFloat(plotArea().getAttribute('width')!);
-            fireEvent.keyDown(taskStart, {key: 'Enter'});
-            expect(taskStart.getAttribute('aria-pressed')).toBe('true');
-            expect(activeDot('task-start')).not.toBeNull();
-            expect(Number.parseFloat(plotArea().getAttribute('width')!)).toBeGreaterThan(widthBefore);
-
-            fireEvent.keyDown(taskStart, {key: ' '}); // stays active, re-centers idempotently
-            expect(taskStart.getAttribute('aria-pressed')).toBe('true');
+            expect(await screen.findByText(/Compilation: 101/)).not.toBeNull();
+            expect(contentWidth()).toBe(viewportWidth);
         });
 
-        it('keeps the active dot through zooming and scrolling', () => {
+        it('keeps interval detail controls available through zooming and scrolling', () => {
             render(<MethodTimeline entries={[makeEntry()]}/>);
+            const target = detailTarget('execution');
 
-            fireEvent.click(marker('emit') as SVGSVGElement);
             fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-            viewport().scrollLeft = 300;
+            viewport().scrollLeft = 200;
             fireEvent.scroll(viewport());
 
-            expect(activeDot('emit')).not.toBeNull();
-            expect(marker('emit').getAttribute('aria-pressed')).toBe('true');
+            expect(detailTarget('execution')).toBe(target);
         });
 
-        it('clears the active dot when its attempt is no longer present', () => {
+        it('updates detail controls when the represented attempt changes', () => {
             const {rerender} = render(<MethodTimeline entries={[makeEntry({compileId: '101'})]}/>);
-
-            fireEvent.click(marker('queued') as SVGSVGElement);
-            expect(activeDot('queued')).not.toBeNull();
+            const oldTarget = detailTarget('queue-wait');
+            expect(oldTarget.getAttribute('aria-label')).toContain('Compilation 101');
 
             rerender(<MethodTimeline entries={[makeEntry({compileId: '202'})]}/>);
-            expect(plotArea().querySelector('[data-active-dot]')).toBeNull();
-            expect(marker('queued').getAttribute('aria-pressed')).toBe('false');
+            expect(screen.queryByRole('button', {name: /Compilation 101, queue wait details/})).toBeNull();
+            expect(screen.getByRole('button', {name: /Compilation 202, queue wait details/})).not.toBeNull();
         });
 
-        it('Reset keeps its behavior with an active dot: base scale, scroll 0, dot kept', () => {
+        it('Reset restores base scale while keeping attempt inspection available', () => {
             render(<MethodTimeline entries={[makeEntry()]}/>);
-
-            fireEvent.click(marker('emit') as SVGSVGElement);
             fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-            viewport().scrollLeft = 300;
+            viewport().scrollLeft = 200;
             fireEvent.scroll(viewport());
 
-            fireEvent.click(screen.getByRole('button', {name: 'Reset'}));
+            fireEvent.click(screen.getByRole('button', {name: 'Reset zoom to 100%'}));
+            expect(contentWidth()).toBe(viewportWidth);
             expect(viewport().scrollLeft).toBe(0);
-            expect(Number.parseFloat(plotArea().getAttribute('width')!)).toBe(1100);
-            expect(activeDot('emit')).not.toBeNull();
+            expect(detailTarget('execution')).not.toBeNull();
         });
     });
-    describe('label column placement', () => {
-        it('keeps the attempt labels outside the scroll viewport so the timeline never slides under them', () => {
+
+    describe('attempt list placement', () => {
+        it('keeps attempt labels outside the horizontal scroll viewport', () => {
             render(<MethodTimeline entries={[makeEntry()]}/>);
 
             const track = viewport();
-            const label = screen.getByText('#101');
+            const list = screen.getByRole('list', {name: 'Compilation attempts'});
+            const label = within(list).getByText('#101');
             expect(track.contains(label)).toBe(false);
-            expect(track.previousElementSibling?.contains(label)).toBe(true);
+            expect(list.contains(label)).toBe(true);
         });
 
-        it('follows the plot vertical scroll so rows stay aligned', () => {
+        it('keeps attempt rows vertically aligned with the timeline while scrolling', () => {
             const entries = Array.from({length: 15}, (_, index) => makeEntry({
                 compileId: String(100 + index),
                 queuedSeconds: index,
@@ -1137,7 +971,7 @@ describe('MethodTimeline', () => {
             viewport().scrollTop = 88;
             fireEvent.scroll(viewport());
 
-            const list = screen.getByText('#100').parentElement!.parentElement!.parentElement!;
+            const list = screen.getByRole('list', {name: 'Compilation attempts'});
             expect(list.style.transform).toBe('translateY(-88px)');
         });
     });

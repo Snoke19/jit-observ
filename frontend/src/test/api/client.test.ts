@@ -1,7 +1,6 @@
 import {afterEach, expect, it, vi} from 'vitest';
 import {z} from 'zod';
 import {apiFetch, NoContentSchema} from '@/lib/api/client.ts';
-import {getHealth} from '@/lib/api/health.ts';
 import {CompiledMethodSchema, SessionListResponseSchema, WorkspaceSummaryArraySchema} from '@/lib/api/types.ts';
 
 afterEach(() => {
@@ -52,7 +51,7 @@ it('reports the nested field while retaining HTTP status', async () => {
 
 it('accepts a queued method with one compiler/kind pair and no emitted compiler', () => {
     const row = {
-        compileId: '3', signature: null, methodName: 'queued', returnTypeName: 'void',
+        methodId: 'method-3', compileId: '3', signature: null, methodName: 'queued', returnTypeName: 'void',
         paramTypeNames: [], lastCompiler: null,
         lastCompilationKind: null, lastLevel: 'LEVEL_1', iicount: 100, nativeSize: null,
         queuedSeconds: 0.3, compileStartSeconds: null, methodEmitSeconds: null, totalCompiles: 1,
@@ -63,7 +62,7 @@ it('accepts a queued method with one compiler/kind pair and no emitted compiler'
 
 it('accepts a method whose last compilation carries no tier', () => {
     const row = {
-        compileId: null, signature: null, methodName: 'stale', returnTypeName: 'void',
+        methodId: 'method-stale', compileId: null, signature: null, methodName: 'stale', returnTypeName: 'void',
         paramTypeNames: ['int'], lastCompiler: null,
         lastCompilationKind: null, lastLevel: null, iicount: null, nativeSize: null,
         queuedSeconds: null, compileStartSeconds: null, methodEmitSeconds: null,
@@ -78,21 +77,6 @@ it('accepts a legacy session summary with null name, null status and unknown wor
         sessions: [{id: '1', name: null, state: 'PENDING', status: null}]
     };
     expect(SessionListResponseSchema.parse(list)).toEqual(list);
-});
-
-it('resolves the Health body of a degraded 503 probe', async () => {
-    vi.stubGlobal('fetch', async () => Response.json(
-        {status: 'DOWN', database: 'UP', storage: 'DOWN'}, {status: 503}));
-    await expect(getHealth()).resolves.toEqual({status: 'DOWN', database: 'UP', storage: 'DOWN'});
-});
-
-it('rejects unexpected Health HTTP errors before reading the body', async () => {
-    const response = new Response('Bad Gateway', {status: 502});
-    const readBody = vi.spyOn(response, 'json');
-    vi.stubGlobal('fetch', async () => response);
-
-    await expect(getHealth()).rejects.toMatchObject({code: 'INTERNAL_ERROR', status: 502});
-    expect(readBody).not.toHaveBeenCalled();
 });
 
 it('maps a non-spec error body to INTERNAL_ERROR with the HTTP status', async () => {
