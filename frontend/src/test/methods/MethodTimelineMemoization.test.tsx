@@ -1,9 +1,22 @@
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
-import {afterEach, describe, expect, it, vi} from 'vitest';
-import MethodTimeline from '@/features/workbench/methods/details/view/MethodTimeline.tsx';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import MethodTimeline from '@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 
-afterEach(cleanup);
+const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+
+beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {configurable: true, value: 200});
+});
+
+afterEach(() => {
+    cleanup();
+    if (clientWidthDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidthDescriptor);
+    } else {
+        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+    }
+});
 
 function makeEntry(queuedSeconds: number, compileStartSeconds: number, methodEmitSeconds: number): CompilationTimelineEntry {
     return {
@@ -59,9 +72,9 @@ describe('MethodTimeline memoization and tick formatting', () => {
         expect([...container.querySelectorAll('.sticky span')].map(tick => tick.textContent)).toContain(label);
     });
 
-    it('keeps visible space after a very short final timestamp', () => {
+    it('keeps the ruler bounded by a very short final timestamp', () => {
         const {container} = render(<MethodTimeline entries={[makeEntry(0, 0.0001, 0.0001)]}/>);
 
-        expect([...container.querySelectorAll('.sticky span')].map(tick => tick.textContent)).toContain('1 ms');
+        expect([...container.querySelectorAll('.sticky span')].map(tick => tick.textContent)).toContain('0.1 ms');
     });
 });

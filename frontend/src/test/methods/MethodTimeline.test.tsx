@@ -1,6 +1,6 @@
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import MethodTimeline from '@/features/workbench/methods/details/view/MethodTimeline.tsx';
+import MethodTimeline from '@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx';
 import {TooltipProvider} from '@/components/ui/tooltip.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 
@@ -431,10 +431,8 @@ describe('MethodTimeline', () => {
             const plot = plotArea();
             const plotWidth = Number.parseFloat(axis.getAttribute('width')!);
             const visiblePlotWidth = 1308; // the scroll viewport spans exactly the plot area
-            const scrollMax = plotWidth - 1308;
-
             // far right: the last emitted event is inside the visible window
-            viewport().scrollLeft = scrollMax;
+            viewport().scrollLeft = plotWidth - 1308;
             fireEvent.scroll(viewport());
             const lastEmitCx = Number.parseFloat(
                 [...plot.querySelectorAll('circle[data-event="emit"]')].at(-1)!.getAttribute('cx')!,

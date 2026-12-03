@@ -4,7 +4,7 @@ import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
 import {levelBadge} from '@/lib/level-colors.ts';
 import {formatBytes, formatCount, formatLogSeconds} from '@/lib/format.ts';
 import {outcome} from '../compilationOutcome.ts';
-import MethodTimeline from './MethodTimeline.tsx';
+import MethodTimeline from './timeline/MethodTimeline.tsx';
 
 type MethodDetailsProps = {
     method: CompiledMethodInfo;

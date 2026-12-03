@@ -1,8 +1,8 @@
 import {cleanup, render} from '@testing-library/react';
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {scaleLinear} from 'd3';
-import MethodTimeline from '@/features/workbench/methods/details/view/MethodTimeline.tsx';
-import {computeInterval} from '@/features/workbench/methods/details/view/intervalGeometry.ts';
+import MethodTimeline from '@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx';
+import {computeInterval} from '@/features/workbench/methods/details/hooks/intervalGeometry.ts';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 
 const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
@@ -10,6 +10,7 @@ const clientHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.proto
 
 afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
     if (clientWidthDescriptor) {
         Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidthDescriptor);
     } else {
@@ -45,6 +46,7 @@ function makeEntry(
 }
 
 function setContainerSize() {
+    vi.stubGlobal('ResizeObserver', undefined);
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', {configurable: true, value: 1000});
     Object.defineProperty(HTMLElement.prototype, 'clientHeight', {configurable: true, value: 400});
 }
@@ -54,6 +56,7 @@ describe('MethodTimeline compilation intervals', () => {
 
     it.each([
         ['normal', 2, 5, {startPx: 20, widthPx: 30}],
+        ['zero duration at the left edge', 0, 0, {startPx: 0, widthPx: 2}],
         ['zero duration', 5, 5, {startPx: 50, widthPx: 2}],
         ['very short', 5, 5.01, {startPx: 50, widthPx: 2}],
         ['ending beyond boundary', 8, 12, {startPx: 80, widthPx: 20}],
@@ -74,6 +77,15 @@ describe('MethodTimeline compilation intervals', () => {
         expect(computeInterval(start, end, scale, 100)).toBeNull();
     });
 
+    it('clips finite scale coordinates to the track and rejects invalid geometry', () => {
+        const partlyClipped = scaleLinear().domain([0, 10]).range([-50, 150]);
+        expect(computeInterval(2, 4, partlyClipped, 100)).toEqual({startPx: 0, widthPx: 30});
+        expect(computeInterval(2, 4, scale, Number.NaN)).toBeNull();
+
+        const invalidScale = scaleLinear().domain([0, 10]).range([Number.NaN, Number.POSITIVE_INFINITY]);
+        expect(computeInterval(2, 4, invalidScale, 100)).toBeNull();
+    });
+
     it('positions queue and execution bars on their event timestamps', () => {
         setContainerSize();
         const {container} = render(
@@ -82,25 +94,42 @@ describe('MethodTimeline compilation intervals', () => {
 
         const queue = [...container.querySelectorAll<HTMLElement>('[data-phase="queue-wait"]')];
         const execution = [...container.querySelectorAll<HTMLElement>('[data-phase="execution"]')];
+        const unitPx = Number.parseFloat(queue[0].style.left);
 
         expect(queue).toHaveLength(2);
-        expect(queue[0].style.left).toBe('125px');
-        expect(queue[0].style.width).toBe('250px');
+        expect(queue[0].style.width).toBe(`${unitPx * 2}px`);
         expect(execution).toHaveLength(2);
-        expect(execution[0].style.left).toBe('375px');
-        expect(execution[0].style.width).toBe('625px');
+        expect(Number.parseFloat(execution[0].style.left)).toBeCloseTo(unitPx * 3);
+        expect(Number.parseFloat(execution[0].style.width)).toBeCloseTo(unitPx * 5);
         expect(execution[1].style.width).toBe('2px');
         expect(queue[0].className).toContain('bg-warning/45');
         expect(execution[0].className).toContain('bg-chart-1');
     });
 
-    it('omits markers at the boundary when no visible width remains', () => {
+    it('keeps a zero-duration final event inside the track padding', () => {
         setContainerSize();
         const {container} = render(
             <MethodTimeline entries={[makeEntry('end', 8, 8, 8)]}/>,
         );
 
-        expect(container.querySelectorAll('[data-phase]')).toHaveLength(0);
+        const bars = [...container.querySelectorAll<HTMLElement>('[data-phase]')];
+        const trackWidth = Number.parseFloat(container.querySelector('.overflow-auto > div')?.getAttribute('style')
+            ?.match(/width:\s*([\d.]+)px/)?.[1] ?? '0');
+        expect(bars).toHaveLength(2);
+        expect(bars.every(bar => Number.parseFloat(bar.style.left) < trackWidth
+            && Number.parseFloat(bar.style.left) + Number.parseFloat(bar.style.width) <= trackWidth)).toBe(true);
+    });
+
+    it('keeps a single timestamp at zero visible without stretching its time domain', () => {
+        setContainerSize();
+        const {container} = render(
+            <MethodTimeline entries={[makeEntry('zero', 0, 0, 0)]}/>,
+        );
+
+        const bars = [...container.querySelectorAll<HTMLElement>('[data-phase]')];
+        expect(bars).toHaveLength(2);
+        expect(bars.every(bar => bar.style.left === '0px' && bar.style.width === '2px')).toBe(true);
+        expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
     });
 
     it('omits intervals with missing, invalid, or reversed timestamps', () => {
@@ -117,5 +146,35 @@ describe('MethodTimeline compilation intervals', () => {
 
         expect(container.querySelectorAll('[data-phase="queue-wait"]')).toHaveLength(1);
         expect(container.querySelectorAll('[data-phase="execution"]')).toHaveLength(2);
+    });
+
+    it('renders only the known queue interval for an incomplete failed compilation', () => {
+        setContainerSize();
+        const failed = {
+            ...makeEntry('failed', 1, 3, null),
+            failed: true,
+            failureReason: 'compiler error',
+        };
+        const {container} = render(<MethodTimeline entries={[failed]}/>);
+
+        expect(container.querySelectorAll('[data-phase="queue-wait"]')).toHaveLength(1);
+        expect(container.querySelectorAll('[data-phase="execution"]')).toHaveLength(0);
+        expect(container.querySelector('[data-outcome="failed"]')).not.toBeNull();
+    });
+
+    it('keeps marker-only incomplete attempts inspectable without inventing an interval', () => {
+        setContainerSize();
+        const incomplete = {
+            ...makeEntry('failed', 1, null, null),
+            failed: true,
+            failureReason: 'compiler error',
+        };
+        const {container} = render(
+            <MethodTimeline entries={[incomplete, makeEntry('later', 0, 2, 2)]}/>,
+        );
+        const failedRow = container.querySelector('[data-outcome="failed"]')!;
+
+        expect(failedRow.querySelector('[data-phase]')).toBeNull();
+        expect(failedRow.querySelector('[data-tooltip-phase="event-marker"]')).not.toBeNull();
     });
 });
