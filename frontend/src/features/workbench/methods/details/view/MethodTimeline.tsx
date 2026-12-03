@@ -1,7 +1,7 @@
 import type {RefObject, UIEvent} from 'react';
 import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {ScaleLinear} from 'd3';
-import {format, precisionFixed, scaleLinear, tickStep} from 'd3';
+import {format, precisionFixed, scaleLinear} from 'd3';
 import {Badge} from '@/components/ui/badge.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
@@ -250,12 +250,8 @@ function TimelineTrack({attempts, onScroll, zoom}: TimelineTrackProps) {
     const availableRowsHeight = Math.max(0, containerSize.height - RULER_HEIGHT_PX);
     const contentHeight = Math.max(rowsHeight, availableRowsHeight);
 
-    // .nice() rounds the domain's upper bound to match where .ticks() will
-    // actually land, so the final tick and the final compile event agree.
-    // Note: this does not guarantee right-edge margin — if domainMax is
-    // already a round number, the last event sits flush at the edge.
     const scale = useMemo<ScaleLinear<number, number>>(
-        () => scaleLinear().domain([0, effectiveDomainMax]).nice().range([0, contentWidth]),
+        () => scaleLinear().domain([0, effectiveDomainMax]).range([0, contentWidth]),
         [effectiveDomainMax, contentWidth],
     );
 
@@ -264,8 +260,7 @@ function TimelineTrack({attempts, onScroll, zoom}: TimelineTrackProps) {
         Math.max(TIMELINE_SCALE.minTickCount, Math.round(contentWidth / TIMELINE_SCALE.targetPixelsPerTick)),
     );
     const ticks = useMemo(() => scale.ticks(tickCount), [scale, tickCount]);
-    const [domainStart, domainEnd] = scale.domain();
-    const step = tickStep(domainStart, domainEnd, tickCount);
+    const step = ticks.length > 1 ? ticks[1] - ticks[0] : scale.domain()[1];
     const formatTick = useMemo(() => createTickFormatter(step), [step]);
 
     return (
