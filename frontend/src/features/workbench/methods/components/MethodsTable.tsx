@@ -1,4 +1,5 @@
 import {cn} from 'cn';
+import {useLocation} from 'react-router';
 import type {CompiledMethod} from '@/lib/api/types.ts';
 import type {SortKey, SortState} from '../hooks/useMethodsSort.ts';
 import {Table, TableBody, TableHeader, TableRow} from '@/components/ui/table.tsx';
@@ -39,6 +40,7 @@ function methodKey(method: CompiledMethod, index: number): string {
 }
 
 export function MethodsTable({methods, sort, onSortToggle}: MethodsTableProps) {
+    const location = useLocation();
     const {page, pageCount, start, visible, setPage} = usePaginatedList(methods, PAGE_SIZE);
 
     return (
@@ -55,7 +57,11 @@ export function MethodsTable({methods, sort, onSortToggle}: MethodsTableProps) {
                     </TableHeader>
                     <TableBody className={cn(dataTableBodyClassName, '[&_tr]:h-14 [&_td]:h-14')}>
                         {visible.map((method, index) => (
-                            <MethodRow key={methodKey(method, start + index)} method={method}/>
+                            <MethodRow
+                                key={methodKey(method, start + index)}
+                                method={method}
+                                destination={`${location.pathname}/${encodeURIComponent(method.methodId)}${location.search}`}
+                            />
                         ))}
                     </TableBody>
                 </Table>

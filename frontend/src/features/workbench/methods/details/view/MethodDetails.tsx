@@ -3,15 +3,15 @@ import type {CompilationTimelineEntry, CompiledMethodInfo} from '@/lib/api/types
 import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
 import {levelBadge} from '@/lib/level-colors.ts';
 import {formatBytes, formatCount, formatLogSeconds} from '@/lib/format.ts';
-import {outcome} from './compilationOutcome.ts';
-import {MethodTimeline} from './MethodTimeline.tsx';
+import {outcome} from '../compilationOutcome.ts';
+import MethodTimeline from './MethodTimeline.tsx';
 
 type MethodDetailsProps = {
     method: CompiledMethodInfo;
 };
 
 function signature(method: CompiledMethodInfo): string {
-    return `${method.signature ? `${method.signature}.` : ''}${method.methodName}(${(method.paramTypeNames ?? []).join(', ')})`;
+    return `${method.signature ? `${method.signature}.` : ''}${method.methodName}(${method.paramTypeNames?.join(', ') ?? ''})`;
 }
 
 function timestamp(seconds: number | null): string {
@@ -28,11 +28,35 @@ export function MethodDetails({method}: MethodDetailsProps) {
                     <div className="min-w-0">
                         <h1 className="text-xl font-semibold">Method Details</h1>
                         <p className="mt-1 break-all font-mono text-sm text-muted-foreground">{signature(method)}</p>
+                        <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                            <div>
+                                <dt className="text-xs text-muted-foreground">Method name</dt>
+                                <dd className="font-mono">{method.methodName}</dd>
+                            </div>
+                            <div>
+                                <dt className="text-xs text-muted-foreground">Class signature</dt>
+                                <dd className="break-all font-mono">{method.signature ?? '—'}</dd>
+                            </div>
+                            <div>
+                                <dt className="text-xs text-muted-foreground">Return type</dt>
+                                <dd className="font-mono">{method.returnTypeName ?? '—'}</dd>
+                            </div>
+                            <div>
+                                <dt className="text-xs text-muted-foreground">Parameter types</dt>
+                                <dd className="font-mono">
+                                    {method.paramTypeNames === null
+                                        ? '—'
+                                        : method.paramTypeNames.length === 0
+                                            ? 'None'
+                                            : method.paramTypeNames.join(', ')}
+                                </dd>
+                            </div>
+                        </dl>
                     </div>
                 </div>
             </section>
 
-            <MethodTimeline key={method.uuid} entries={entries}/>
+            <MethodTimeline key={method.id} entries={entries}/>
             <AttemptsTable entries={entries}/>
         </div>
     );
@@ -58,11 +82,13 @@ function AttemptsTable({entries}: { entries: CompilationTimelineEntry[] }) {
                         <th scope="col" className="px-2 py-2 font-medium">Kind</th>
                         <th scope="col" className="px-2 py-2 font-medium">Level</th>
                         <th scope="col" className="px-2 py-2 text-right font-medium">Queued</th>
-                        <th scope="col" className="px-2 py-2 text-right font-medium">Task start</th>
-                        <th scope="col" className="px-2 py-2 text-right font-medium">Emitted</th>
+                        <th scope="col" className="px-2 py-2 text-right font-medium">Compilation start</th>
+                        <th scope="col" className="px-2 py-2 text-right font-medium">Method emission</th>
                         <th scope="col" className="px-2 py-2 text-right font-medium">iicount</th>
                         <th scope="col" className="px-2 py-2 text-right font-medium">Native size</th>
                         <th scope="col" className="px-2 py-2 font-medium">Outcome</th>
+                        <th scope="col" className="px-2 py-2 font-medium">Stale status</th>
+                        <th scope="col" className="px-2 py-2 font-medium">Failure reason</th>
                     </tr>
                     </thead>
                     <tbody>
@@ -77,12 +103,15 @@ function AttemptsTable({entries}: { entries: CompilationTimelineEntry[] }) {
                                 className="border-b last:border-0">
                                 <td className="px-2 py-2 font-mono">{entry.compileId === null ? '—' : `#${entry.compileId}`}</td>
                                 <td className="px-2 py-2">
-                                    {compiler &&
-                                        <Badge variant="ghost" className={compiler.className}>{compiler.label}</Badge>}
+                                    {compiler
+                                        ? <Badge variant="ghost" className={compiler.className}>{compiler.label}</Badge>
+                                        : '—'}
                                 </td>
                                 <td className="px-2 py-2">{kind?.label ?? '—'}</td>
                                 <td className="px-2 py-2">
-                                    {level && <Badge variant="ghost" className={level.className}>{level.label}</Badge>}
+                                    {level
+                                        ? <Badge variant="ghost" className={level.className}>{level.label}</Badge>
+                                        : '—'}
                                 </td>
                                 <td className="px-2 py-2 text-right font-mono">{timestamp(entry.queuedSeconds)}</td>
                                 <td className="px-2 py-2 text-right font-mono">{timestamp(entry.compileStartSeconds)}</td>
@@ -101,17 +130,16 @@ function AttemptsTable({entries}: { entries: CompilationTimelineEntry[] }) {
                                         )}
                                         {currentOutcome}
                                     </span>
-                                    {entry.stale && <Badge variant="ghost"
-                                                           className="ml-1.5 bg-warning/10 text-warning">Stale</Badge>}
-                                    {entry.failureReason &&
-                                        <span className="mt-1 block text-destructive">{entry.failureReason}</span>}
+                                </td>
+                                <td className="px-2 py-2">{entry.stale ? 'Yes' : 'No'}</td>
+                                <td className="px-2 py-2 text-destructive">{entry.failureReason ?? '—'}
                                 </td>
                             </tr>
                         );
                     })}
                     {entries.length === 0 && (
                         <tr>
-                            <td colSpan={10} className="px-2 py-4 text-center text-muted-foreground">No compilation
+                            <td colSpan={12} className="px-2 py-4 text-center text-muted-foreground">No compilation
                                 attempts were recorded.
                             </td>
                         </tr>

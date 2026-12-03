@@ -167,7 +167,7 @@ export const CompilationTimelineEntrySchema = z.object({
 export type CompilationTimelineEntry = z.infer<typeof CompilationTimelineEntrySchema>;
 
 export const CompiledMethodInfoSchema = z.object({
-    uuid: text,
+    id: text,
     methodName: text,
     signature: text.nullable(),
     returnTypeName: text.nullable(),

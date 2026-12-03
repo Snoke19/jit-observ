@@ -4,10 +4,11 @@ import {levelBadge} from '@/lib/level-colors.ts';
 import {Badge} from '@/components/ui/badge.tsx';
 import {TableCell, TableRow} from '@/components/ui/table.tsx';
 import {formatBytes, formatCount, formatSeconds} from '@/lib/format.ts';
+import {useTableRowNavigation} from '@/hooks/useTableRowNavigation.ts';
 import {CompilerDistribution} from './CompilerDistribution.tsx';
 import {MethodNameCell} from './MethodNameCell.tsx';
 
-type MethodRowProps = { method: CompiledMethod };
+type MethodRowProps = { method: CompiledMethod; destination: string };
 
 type MeasurementCellProps = {
     value: number | null;
@@ -25,15 +26,16 @@ function MeasurementCell({value, format}: MeasurementCellProps) {
     );
 }
 
-export function MethodRow({method}: MethodRowProps) {
+export function MethodRow({method, destination}: MethodRowProps) {
     const {compileId, methodName, signature, lastCompiler, lastCompilationKind, lastLevel, iicount} = method;
+    const handleRowClick = useTableRowNavigation(destination);
     const name = signature ? `${signature}.${methodName}` : methodName;
     const dataId = compileId ? `${name}#${compileId}` : name;
     const compilerBadge = lastCompiler === null ? null : classificationBadge(lastCompiler, null);
     const levelPill = levelBadge(lastLevel);
 
     return (
-        <TableRow data-id={dataId}>
+        <TableRow data-id={dataId} onClick={handleRowClick} className="cursor-pointer">
             <TableCell className="truncate" title={compileId ?? undefined}>{compileId ?? 'N/A'}</TableCell>
             <MethodNameCell returnTypeName={method.returnTypeName}
                             paramTypeNames={method.paramTypeNames}

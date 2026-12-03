@@ -1,4 +1,5 @@
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
+import {MemoryRouter} from 'react-router';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {MethodsTable} from '@/features/workbench/methods/components/MethodsTable.tsx';
 import {seedMethod} from './seeds.ts';
@@ -25,11 +26,13 @@ describe('MethodsTable', () => {
             seedMethod({compileId: null, methodName: 'beta', signature: null}),
         ];
         const {container} = render(
-            <MethodsTable
-                methods={methods}
-                sort={{key: 'compileId', direction: 'asc'}}
-                onSortToggle={vi.fn()}
-            />,
+            <MemoryRouter initialEntries={['/workspaces/ws-1/sessions/sess-1/methods']}>
+                <MethodsTable
+                    methods={methods}
+                    sort={{key: 'compileId', direction: 'asc'}}
+                    onSortToggle={vi.fn()}
+                />
+            </MemoryRouter>,
         );
 
         for (const label of EXPECTED_HEADERS) {
@@ -46,11 +49,13 @@ describe('MethodsTable', () => {
     it('invokes onSortToggle with the clicked column key', () => {
         const onSortToggle = vi.fn();
         render(
-            <MethodsTable
-                methods={[seedMethod()]}
-                sort={{key: 'compileId', direction: 'asc'}}
-                onSortToggle={onSortToggle}
-            />,
+            <MemoryRouter initialEntries={['/workspaces/ws-1/sessions/sess-1/methods']}>
+                <MethodsTable
+                    methods={[seedMethod()]}
+                    sort={{key: 'compileId', direction: 'asc'}}
+                    onSortToggle={onSortToggle}
+                />
+            </MemoryRouter>,
         );
 
         fireEvent.click(screen.getByText('Native Size'));
@@ -65,11 +70,13 @@ describe('MethodsTable', () => {
             seedMethod({compileId: String(i + 1), methodName: `m${i}`}),
         );
         const {rerender} = render(
-            <MethodsTable
-                methods={exactly100}
-                sort={{key: 'compileId', direction: 'asc'}}
-                onSortToggle={vi.fn()}
-            />,
+            <MemoryRouter initialEntries={['/workspaces/ws-1/sessions/sess-1/methods']}>
+                <MethodsTable
+                    methods={exactly100}
+                    sort={{key: 'compileId', direction: 'asc'}}
+                    onSortToggle={vi.fn()}
+                />
+            </MemoryRouter>,
         );
         expect(screen.queryByText(/Showing /)).toBeNull();
 
@@ -77,11 +84,13 @@ describe('MethodsTable', () => {
             seedMethod({compileId: String(i + 1), methodName: `m${i}`}),
         );
         rerender(
-            <MethodsTable
-                methods={over100}
-                sort={{key: 'compileId', direction: 'asc'}}
-                onSortToggle={vi.fn()}
-            />,
+            <MemoryRouter initialEntries={['/workspaces/ws-1/sessions/sess-1/methods']}>
+                <MethodsTable
+                    methods={over100}
+                    sort={{key: 'compileId', direction: 'asc'}}
+                    onSortToggle={vi.fn()}
+                />
+            </MemoryRouter>,
         );
 
         expect(screen.getByText('Showing 1–100 of 105')).not.toBeNull();

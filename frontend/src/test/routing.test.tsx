@@ -90,15 +90,19 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods/method-1')) {
         return Promise.resolve(jsonResponse({
-            uuid: 'method-1',
+            id: 'method-1',
             methodName: 'run',
             signature: 'example.Foo',
             returnTypeName: 'void',
             paramTypeNames: ['int'],
             compilationTimelineEntries: [{
                 compileId: '1', failureReason: null, failed: false, stale: false, compiler: 'C2',
-                compilationKind: null, level: 'LEVEL_4', queuedSeconds: 1,
-                compileStartSeconds: 1.5, methodEmitSeconds: 2, iicount: null, nativeSize: 1024,
+                compilationKind: 'OSR', level: 'LEVEL_4', queuedSeconds: 1,
+                compileStartSeconds: 1.5, methodEmitSeconds: 2, iicount: 100, nativeSize: 1024,
+            }, {
+                compileId: '2', failureReason: 'class was not found', failed: true, stale: true, compiler: null,
+                compilationKind: null, level: null, queuedSeconds: null,
+                compileStartSeconds: null, methodEmitSeconds: null, iicount: null, nativeSize: null,
             }],
         }));
     }
@@ -788,6 +792,10 @@ describe('routes', () => {
 
         expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
         expect(router.state.location.pathname).toBe('/workspaces/ws-1/sessions/sess-1/methods/method-1');
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods/method-1')).toBe(1);
+        const methodRequest = fetchMock.mock.calls.find(([url]) =>
+            String(url).endsWith('/api/workspaces/ws-1/sessions/sess-1/methods/method-1'));
+        expect((methodRequest?.[1] as RequestInit).signal).toBeInstanceOf(AbortSignal);
         const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
         await within(navigation).findByText('run');
         const crumbs = within(navigation).getAllByRole('listitem');
@@ -827,7 +835,7 @@ describe('routes', () => {
 
         expect(await screen.findByText('Compiled methods')).not.toBeNull();
         expect(router.state.location.pathname + router.state.location.search).toBe(methodsUrl);
-        expect(screen.getByRole('combobox', {name: 'Search and filter by package'})).not.toBeNull();
+        expect((screen.getByPlaceholderText('Search or filter by package...') as HTMLInputElement).value).toBe('run');
     });
 
     it('preserves filters when the methods breadcrumb returns from method details', async () => {
@@ -842,7 +850,7 @@ describe('routes', () => {
         fireEvent.click(crumb);
 
         expect(await screen.findByText('Compiled methods')).not.toBeNull();
-        expect(screen.getByRole('combobox', {name: 'Search and filter by package'})).not.toBeNull();
+        expect(screen.getByText('example')).not.toBeNull();
         expect(router.state.location.pathname + router.state.location.search).toBe(methodsUrl);
     });
 
@@ -852,8 +860,66 @@ describe('routes', () => {
 
         expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
         expect(currentPath()).toBe(methodUrl);
-        // The detail header names the loaded method (signature + params).
         expect(await screen.findByText('example.Foo.run(int)')).not.toBeNull();
+        expect(screen.getByText('Method name').nextElementSibling?.textContent).toBe('run');
+        expect(screen.getByText('Class signature').nextElementSibling?.textContent).toBe('example.Foo');
+        expect(screen.getByText('Return type').nextElementSibling?.textContent).toBe('void');
+        expect(screen.getByText('Parameter types').nextElementSibling?.textContent).toBe('int');
+
+        const attempts = screen.getByRole('region', {name: 'Compilation attempts'});
+        for (const column of [
+            'Compile ID', 'Compiler', 'Kind', 'Level', 'Queued', 'Compilation start',
+            'Method emission', 'Outcome', 'Stale status', 'Failure reason', 'iicount', 'Native size',
+        ]) {
+            expect(within(attempts).getByText(column)).not.toBeNull();
+        }
+        expect(within(attempts).getByText('OSR')).not.toBeNull();
+        expect(within(attempts).getByText('class was not found')).not.toBeNull();
+        const attemptRows = attempts.querySelectorAll<HTMLTableRowElement>('tbody tr');
+        expect(Array.from(attemptRows[1].cells).map(cell => cell.textContent?.trim())).toEqual([
+            '#2', '—', '—', '—', '—', '—', '—', '—', '—', 'Failed', 'Yes', 'class was not found',
+        ]);
+    });
+
+    it('renders unavailable placeholders for missing optional method and attempt fields', async () => {
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).endsWith('/methods/method-1')) {
+                return Promise.resolve(jsonResponse({
+                    id: 'method-1',
+                    methodName: 'run',
+                    signature: null,
+                    returnTypeName: null,
+                    paramTypeNames: null,
+                    compilationTimelineEntries: [{
+                        compileId: null,
+                        failureReason: null,
+                        failed: false,
+                        stale: false,
+                        compiler: null,
+                        compilationKind: null,
+                        level: null,
+                        queuedSeconds: null,
+                        compileStartSeconds: null,
+                        methodEmitSeconds: null,
+                        iicount: null,
+                        nativeSize: null,
+                    }],
+                }));
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/ws-1/sessions/sess-1/methods/method-1');
+
+        expect(await screen.findByText('Method Details')).not.toBeNull();
+        for (const label of ['Class signature', 'Return type', 'Parameter types']) {
+            expect(screen.getByText(label).nextElementSibling?.textContent).toBe('—');
+        }
+        const attempt = screen.getByRole('region', {name: 'Compilation attempts'})
+            .querySelector<HTMLTableRowElement>('tbody tr');
+        expect(Array.from(attempt!.cells).map(cell => cell.textContent?.trim())).toEqual([
+            '—', '—', '—', '—', '—', '—', '—', '—', '—', 'Unknown', 'No', '—',
+        ]);
     });
 
     it('drops the session crumb when the report is unavailable', async () => {

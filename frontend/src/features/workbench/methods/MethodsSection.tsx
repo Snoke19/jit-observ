@@ -1,4 +1,12 @@
-import {useLoaderData, useLocation, useNavigation, useParams, useRevalidator, useSearchParams} from 'react-router';
+import {
+    useLoaderData,
+    useLocation,
+    useNavigation,
+    useOutlet,
+    useParams,
+    useRevalidator,
+    useSearchParams
+} from 'react-router';
 import ReportUnavailableNotice from '@/features/workbench/ReportUnavailableNotice.tsx';
 import {methodsLoader} from './methodsLoader.ts';
 import {useMethodsFilterParams} from './hooks/useMethodsFilterParams.ts';
@@ -7,7 +15,7 @@ import {MethodsView} from './components/MethodsView.tsx';
 
 export default function MethodsSection() {
     const data = useLoaderData<typeof methodsLoader>();
-    const {workspaceId, sessionId} = useParams();
+    const {workspaceId, sessionId, methodId} = useParams();
     if (!workspaceId || !sessionId) {
         throw new Error('MethodsSection rendered outside its route: workspaceId and sessionId are required');
     }
@@ -16,6 +24,7 @@ export default function MethodsSection() {
     const [, setSearchParams] = useSearchParams();
     const location = useLocation();
     const navigation = useNavigation();
+    const outlet = useOutlet();
 
     const search = navigation.location?.search ?? location.search;
     const {
@@ -27,7 +36,9 @@ export default function MethodsSection() {
         clearAll: clearFilters,
     } = useMethodsFilterParams({search, setSearchParams});
 
-    const packagesState = usePackageOptions(workspaceId, sessionId, data.kind === 'report');
+    const packagesState = usePackageOptions(workspaceId, sessionId, data.kind === 'report' && !methodId);
+
+    if (outlet) return outlet;
 
     if (data.kind === 'unavailable') {
         return (

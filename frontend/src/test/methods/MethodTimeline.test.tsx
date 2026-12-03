@@ -1,6 +1,6 @@
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {MethodTimeline} from '@/features/workbench/methods/details/MethodTimeline.tsx';
+import MethodTimeline from '@/features/workbench/methods/details/view/MethodTimeline.tsx';
 import {TooltipProvider} from '@/components/ui/tooltip.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 
@@ -46,6 +46,25 @@ function tickXOfText(text: Element): number {
 }
 
 describe('MethodTimeline', () => {
+    it('renders one centered empty state without the timeline panels when there are no entries', () => {
+        const {container} = render(<MethodTimeline entries={[]}/>);
+
+        const message = screen.getByText('No compilation attempts were recorded.');
+        expect(screen.getAllByText('No compilation attempts were recorded.')).toHaveLength(1);
+        expect(message.className).toContain('w-full');
+        expect(message.className).toContain('items-center');
+        expect(message.className).toContain('justify-center');
+        expect(container.querySelector('[data-slot="scroll-area-viewport"]')).toBeNull();
+        expect(screen.queryByText('Tier')).toBeNull();
+    });
+
+    it('keeps both timeline panels when entries exist', () => {
+        const {container} = render(<MethodTimeline entries={[makeEntry()]}/>);
+
+        expect(screen.getByText('Tier')).not.toBeNull();
+        expect(container.querySelectorAll('[data-attempt]')).toHaveLength(2);
+    });
+
     it('initializes the axis in seconds rather than milliseconds for sub-10s timelines', () => {
         render(<MethodTimeline
             entries={[makeEntry({queuedSeconds: 1.2, compileStartSeconds: 1.5, methodEmitSeconds: 2.5})]}/>);
