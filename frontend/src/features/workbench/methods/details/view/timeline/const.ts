@@ -1,7 +1,6 @@
-// Vertical geometry of the timeline. The *_PX values drive layout math;
-// the class strings drive rendering. Keep each pair in sync
-// (h-10 = 40px, h-8 = 32px at the default 16px root font size).
+// Vertical geometry of the timeline, in CSS pixels. These drive both the
+// layout math and the rendered heights (via inline styles), so there is no
+// px/rem pair to keep in sync: a larger root font size can no longer desync
+// the row math from the rendered rows.
 export const ROW_HEIGHT_PX = 40;
-export const ROW_HEIGHT = 'h-10';
 export const RULER_HEIGHT_PX = 32;
-export const RULER_HEIGHT = 'h-8';

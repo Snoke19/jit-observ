@@ -1,0 +1,70 @@
+import {memo} from 'react';
+import type {ScaleLinear} from 'd3';
+import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
+import {cn} from 'cn';
+import {ROW_HEIGHT_PX} from '@/features/workbench/methods/details/view/timeline/const.ts';
+import {computeInterval, computeMarkerPosition, validSeconds,} from '../../hooks/intervalGeometry';
+
+const BAR_HEIGHT = 'h-1.5';
+
+type TimelineRowProps = {
+    compilation: CompilationTimelineEntry;
+    timeScale: ScaleLinear<number, number>;
+    timelineWidthPx: number;
+};
+
+export const TimelineRow = memo(
+    function TimelineRow({compilation, timeScale, timelineWidthPx}: TimelineRowProps) {
+
+        const queueWait = computeInterval(compilation.queuedSeconds, compilation.compileStartSeconds, timeScale, timelineWidthPx);
+        const execution = computeInterval(compilation.compileStartSeconds, compilation.methodEmitSeconds, timeScale, timelineWidthPx);
+
+        const fallbackTimestamp =
+            validSeconds(compilation.queuedSeconds) ??
+            validSeconds(compilation.compileStartSeconds) ??
+            validSeconds(compilation.methodEmitSeconds);
+
+        const markerPx = computeMarkerPosition(fallbackTimestamp, timeScale, timelineWidthPx);
+
+        const outcomeClass = compilation.stale
+            ? 'bg-muted-foreground/45'
+            : compilation.failed
+                ? 'bg-destructive/70'
+                : 'bg-chart-1';
+
+        return (
+            <div
+                className="relative overflow-hidden border-b border-border/70 transition-colors last:border-0 hover:bg-muted/30"
+                style={{height: ROW_HEIGHT_PX}}
+                data-outcome={compilation.stale ? 'stale' : compilation.failed ? 'failed' : 'normal'}
+            >
+                {queueWait && (
+                    <div
+                        data-phase="queue-wait"
+                        className={cn('absolute top-1/2 -translate-y-1/2 rounded-sm bg-warning/45', BAR_HEIGHT,)}
+                        style={{
+                            left: queueWait.startPx,
+                            width: queueWait.widthPx,
+                        }}
+                    />
+                )}
+
+                {execution && (
+                    <div data-phase="execution"
+                         className={cn('absolute top-1/2 -translate-y-1/2 rounded-sm', outcomeClass, BAR_HEIGHT,)}
+                         style={{
+                             left: execution.startPx,
+                             width: execution.widthPx,
+                         }}
+                    />
+                )}
+
+                {!queueWait && !execution && markerPx !== null && (
+                    <div data-phase="marker"
+                         className={cn('absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full', outcomeClass)}
+                         style={{left: markerPx}}
+                    />
+                )}
+            </div>
+        );
+    });

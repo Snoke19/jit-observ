@@ -1,77 +1,58 @@
 import type {RefObject} from 'react';
-import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {ScaleLinear} from 'd3';
 import {scaleLinear} from 'd3';
 import {cn} from 'cn';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
-import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip.tsx';
-import {computeDomainMax, computeInterval, maxZoomForWidth, validSeconds} from '../../hooks/intervalGeometry.ts';
+import {computeDomainMax, maxZoomForWidth} from '../../hooks/intervalGeometry.ts';
 import type {Attempt} from './types.ts';
 import {AttemptList} from './AttemptList.tsx';
-import {ROW_HEIGHT, ROW_HEIGHT_PX, RULER_HEIGHT, RULER_HEIGHT_PX} from './const.ts';
+import {ROW_HEIGHT_PX, RULER_HEIGHT_PX} from './const.ts';
 import {EmptyState} from './EmptyState.tsx';
 import {
     computeRulerTicks,
     createMinorTickFormatter,
     createTickFormatter,
-    layoutMajorTickLabels,
     type RulerTickModel,
+    type TimeUnit,
 } from './ruler.ts';
-import {attemptTooltip} from './attemptTooltip.ts';
+import {TimelineRow} from "@/features/workbench/methods/details/view/timeline/TimelineRow.tsx";
+import {TimelineGridLines} from "@/features/workbench/methods/details/view/timeline/TimelineGridLines.tsx";
+import {TimeRuler} from "@/features/workbench/methods/details/view/timeline/TimeRuler.tsx";
 
 type MethodTimelineProps = {
     entries: CompilationTimelineEntry[];
 };
 
-const BAR_HEIGHT = 'h-1.5';
 const WHEEL_ZOOM_SENSITIVITY = 0.0022;
 const WHEEL_LINE_PIXELS = 16;
 const WHEEL_PAGE_PIXELS = 400;
 const WHEEL_MAX_DELTA = 200;
-// Browsers cap element widths (Chrome ~33.5M px, Firefox ~17.9M, Safari ~16.7M);
-// past that the layout silently breaks, so the track width is hard-capped.
 const MAX_CONTENT_WIDTH_PX = 16_000_000;
-// Extra ticks generated on each side of the viewport so labels don't pop in
-// during fast scrolls (tick state updates one frame behind the scroll).
 const TICK_PAD_PX = 48;
-// Gradation: minor ruler marks get their own numeric labels once wide enough,
-// and extend into the chart as faint grid lines once comfortably readable.
-const MINOR_LABEL_SPACING_PX = 48;
+const TICK_PAD_VIEWPORT_FRACTION = 0.15;
+const MINOR_LABEL_SPACING_PX = 24;
 const MIN_GRID_MINOR_SPACING_PX = 12;
-// Don't print a minor label within this distance of a major label.
-const MINOR_LABEL_MAJOR_GAP_PX = 30;
+const PLOT_PADDING_RIGHT_PX = 24;
+const HOVER_HIDE_DELAY_MS = 60;
 const ZOOM_BUTTON_CLASS = 'flex h-6 items-center justify-center rounded-md border border-border '
     + 'bg-background text-sm leading-none text-muted-foreground transition-colors select-none '
     + 'hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 '
     + 'focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40';
 
-/**
- * All the tunable "feel" knobs for the timeline's horizontal scale, in one
- * place. Adjust freely — nothing elsewhere in the file hardcodes these.
- */
 const TIMELINE_SCALE = {
-    /**
-     * Zoom is a multiplier on the track's natural (100%) width. Kept >= 1:
-     * contentWidth assumes zoom only grows the track. The absolute ceiling
-     * is MAX_CONTENT_WIDTH_PX, enforced via maxZoomForWidth at every zoom
-     * write so the readout always matches the rendered scale.
-     */
     minZoom: 1,
     maxZoom: 4096,
-    /** Multiplier applied per +/- click. */
     zoomStepFactor: 1.5,
-    /** D3 picks a "nice" tick count near this target; it won't be exact. */
     targetPixelsPerTick: 80,
-    /** Tick budget is per *viewport*, not per track — small on purpose. */
     minTickCount: 2,
     maxTickCount: 40,
 };
 
 function attemptKey(entry: CompilationTimelineEntry, index: number): string {
-    return entry.compileId === null ? `attempt-${index}` : entry.compileId;
+    return entry.compileId !== null ? String(entry.compileId) : `attempt-${index}`;
 }
 
-/** Normalizes a wheel event's deltas to pixels regardless of deltaMode. */
 function wheelDeltaPixels(event: WheelEvent): { x: number; y: number } {
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL_LINE_PIXELS
         : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? WHEEL_PAGE_PIXELS : 1;
@@ -84,15 +65,12 @@ function wheelZoomFactor(event: WheelEvent): number {
     return Math.exp(-delta * WHEEL_ZOOM_SENSITIVITY);
 }
 
-function nearMajorLabel(x: number, intervals: { leftPx: number; rightPx: number }[]): boolean {
-    let low = 0;
-    let high = intervals.length;
-    while (low < high) {
-        const middle = (low + high) >>> 1;
-        if (intervals[middle].rightPx + MINOR_LABEL_MAJOR_GAP_PX < x) low = middle + 1;
-        else high = middle;
-    }
-    return low < intervals.length && intervals[low].leftPx - MINOR_LABEL_MAJOR_GAP_PX <= x;
+function formatCrosshairTime(value: number, unit: TimeUnit): string {
+    if (!Number.isFinite(value)) return '—';
+    const scaledValue = value * unit.factor;
+    if (!Number.isFinite(scaledValue)) return `${value.toExponential(2)} s`;
+    const decimals = unit.suffix === 'ms' ? 1 : unit.suffix === 's' ? 3 : 2;
+    return `${scaledValue.toFixed(decimals)} ${unit.suffix}`;
 }
 
 function useContainerSize<T extends HTMLElement>(): [RefObject<T | null>, { width: number; height: number }] {
@@ -102,17 +80,12 @@ function useContainerSize<T extends HTMLElement>(): [RefObject<T | null>, { widt
     useLayoutEffect(() => {
         const el = ref.current;
         if (!el) return;
-
-        // Bail out on identical sizes: ResizeObserver fires once immediately
-        // after observe(), which would otherwise duplicate the initial set.
         const update = (width: number, height: number) => {
             setSize(prev => (prev.width === width && prev.height === height ? prev : {width, height}));
         };
         update(el.clientWidth, el.clientHeight);
         if (typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(([entry]) => {
-            if (entry) update(entry.contentRect.width, entry.contentRect.height);
-        });
+        const observer = new ResizeObserver(() => update(el.clientWidth, el.clientHeight));
         observer.observe(el);
         return () => observer.disconnect();
     }, []);
@@ -131,18 +104,19 @@ export default function MethodTimeline({entries}: MethodTimelineProps) {
 
     const [zoom, setZoom] = useState(TIMELINE_SCALE.minZoom);
     const [viewportWidth, setViewportWidth] = useState(0);
+    const [hoverEntry, setHoverEntry] = useState<CompilationTimelineEntry | null>(null);
     const zoomRef = useRef(TIMELINE_SCALE.minZoom);
     const frameRef = useRef<HTMLDivElement>(null);
     const viewportRef = useRef<HTMLDivElement>(null);
     const scaleRef = useRef<ScaleLinear<number, number> | null>(null);
     const zoomAnchorRef = useRef<{ time: number; viewportX: number } | null>(null);
     const listRef = useRef<HTMLDivElement>(null);
+    const pointerRef = useRef<{ x: number; y: number }>({x: 0, y: 0});
+    const popoverRef = useRef<HTMLDivElement>(null);
+    const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const handleZoom = useCallback((factor: number, clientX?: number) => {
         const viewport = viewportRef.current;
-        // Clamp against the browser-safe width too, so zoom can never grow
-        // past the actually rendered scale (contentWidth caps at
-        // MAX_CONTENT_WIDTH_PX and the readout prints zoom * 100).
         const maxZoom = maxZoomForWidth(
             viewport ? viewport.clientWidth : 0,
             TIMELINE_SCALE.maxZoom,
@@ -191,24 +165,64 @@ export default function MethodTimeline({entries}: MethodTimelineProps) {
         }
     }, []);
 
-    // React registers wheel listeners as passive, so preventDefault() needs a
-    // native non-passive listener. Attached to the whole frame (not just the
-    // track) so Ctrl+wheel over the attempt list zooms the timeline instead of
-    // the browser page, and plain wheel over the non-scrollable list scrolls
-    // the track — via real scrolls, so onScroll stays the single sync path.
+    const placePopover = useCallback(() => {
+        const el = popoverRef.current;
+        if (!el) return;
+        const {x, y} = pointerRef.current;
+        const pad = 14;
+        const {width, height} = el.getBoundingClientRect();
+        let left = x + pad;
+        let top = y + pad;
+        if (left + width > window.innerWidth - 8) left = x - width - pad;
+        if (top + height > window.innerHeight - 8) top = y - height - pad;
+        el.style.left = `${Math.max(8, left)}px`;
+        el.style.top = `${Math.max(8, top)}px`;
+    }, []);
+
+    const handleHover = useCallback((entry: CompilationTimelineEntry | null, x: number, y: number) => {
+        pointerRef.current = {x, y};
+        if (entry !== null) {
+            if (hoverTimeoutRef.current !== null) {
+                clearTimeout(hoverTimeoutRef.current);
+                hoverTimeoutRef.current = null;
+            }
+            setHoverEntry(prev => (prev === entry ? prev : entry));
+        } else {
+            if (hoverTimeoutRef.current === null) {
+                hoverTimeoutRef.current = setTimeout(() => {
+                    setHoverEntry(null);
+                    hoverTimeoutRef.current = null;
+                }, HOVER_HIDE_DELAY_MS);
+            }
+        }
+        placePopover();
+    }, [placePopover]);
+
+    useLayoutEffect(() => {
+        if (hoverEntry) placePopover();
+    }, [hoverEntry, placePopover]);
+
+    useEffect(() => {
+        if (attempts.length === 0) setHoverEntry(null);
+    }, [attempts.length]);
+
+    useEffect(() => () => {
+        if (hoverTimeoutRef.current !== null) clearTimeout(hoverTimeoutRef.current);
+    }, []);
+
     useEffect(() => {
         const frame = frameRef.current;
         if (!frame) return;
 
         const handleWheel = (event: WheelEvent) => {
+            const viewport = viewportRef.current;
+            if (!viewport) return;
             if (event.ctrlKey || event.metaKey) {
                 event.preventDefault();
                 handleZoom(wheelZoomFactor(event), event.clientX);
                 return;
             }
-            const viewport = viewportRef.current;
-            if (!viewport) return;
-            if (event.target instanceof Node && viewport.contains(event.target)) return; // native scrolling
+            if (event.target instanceof Node && viewport.contains(event.target)) return;
 
             const {x, y} = wheelDeltaPixels(event);
             if (x === 0 && y === 0) return;
@@ -224,9 +238,6 @@ export default function MethodTimeline({entries}: MethodTimelineProps) {
         return () => frame.removeEventListener('wheel', handleWheel);
     }, [handleZoom]);
 
-    // Layout effect (not passive) so the corrected scroll position lands
-    // before paint — no visible jump. Child layout effects run first, so
-    // scaleRef already holds the scale for the new zoom here.
     useLayoutEffect(() => {
         const anchor = zoomAnchorRef.current;
         const viewport = viewportRef.current;
@@ -240,8 +251,6 @@ export default function MethodTimeline({entries}: MethodTimelineProps) {
         zoomAnchorRef.current = null;
     }, [zoom]);
 
-    // Align the list on mount and whenever the row set changes (e.g. a
-    // browser-restored scrollTop that never produced a scroll event).
     useLayoutEffect(() => {
         syncListPosition();
     }, [attempts, syncListPosition]);
@@ -293,7 +302,11 @@ export default function MethodTimeline({entries}: MethodTimelineProps) {
             <div ref={frameRef} className="mt-3 flex max-h-96 overflow-hidden rounded-[10px] border border-border">
                 {attempts.length === 0 ? <EmptyState/> : (
                     <>
-                        <AttemptList attempts={attempts} listRef={listRef}/>
+                        <AttemptList
+                            attempts={attempts}
+                            listRef={listRef}
+                            onHover={handleHover}
+                        />
                         <TimelineTrack
                             attempts={attempts}
                             onScroll={syncListPosition}
@@ -301,6 +314,7 @@ export default function MethodTimeline({entries}: MethodTimelineProps) {
                             scaleRef={scaleRef}
                             zoom={zoom}
                             onViewportWidthChange={setViewportWidth}
+                            onHover={handleHover}
                         />
                     </>
                 )}
@@ -316,17 +330,25 @@ type TimelineTrackProps = {
     scaleRef: RefObject<ScaleLinear<number, number> | null>;
     zoom: number;
     onViewportWidthChange: (width: number) => void;
+    onHover: (entry: CompilationTimelineEntry | null, x: number, y: number) => void;
 };
 
-function TimelineTrack({attempts, onScroll, viewportRef, scaleRef, zoom, onViewportWidthChange}: TimelineTrackProps) {
-    const PLOT_PADDING_RIGHT_PX = 24;
-
+function TimelineTrack({
+                           attempts,
+                           onScroll,
+                           viewportRef,
+                           scaleRef,
+                           zoom,
+                           onViewportWidthChange,
+                           onHover,
+                       }: TimelineTrackProps) {
     const [containerRef, containerSize] = useContainerSize<HTMLDivElement>();
     const [scrollLeft, setScrollLeft] = useState(0);
+    const [crosshair, setCrosshair] = useState<{ x: number; time: number } | null>(null);
     const scrollRafRef = useRef<number | null>(null);
+    const crosshairRafRef = useRef<number | null>(null);
+    const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
 
-    // Stable merged ref: an inline callback would be detached/reattached on
-    // every render.
     const setElement = useCallback((element: HTMLDivElement | null) => {
         containerRef.current = element;
         viewportRef.current = element;
@@ -336,8 +358,6 @@ function TimelineTrack({attempts, onScroll, viewportRef, scaleRef, zoom, onViewp
         onViewportWidthChange(containerSize.width);
     }, [containerSize.width, onViewportWidthChange]);
 
-    // List sync stays imperative (every event); ruler tick state updates at
-    // most once per frame so fast scrolling doesn't queue up re-renders.
     const handleScroll = useCallback(() => {
         onScroll();
         if (scrollRafRef.current !== null) return;
@@ -348,8 +368,41 @@ function TimelineTrack({attempts, onScroll, viewportRef, scaleRef, zoom, onViewp
         });
     }, [onScroll, viewportRef]);
 
+    const handlePointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+        lastPointerRef.current = {x: event.clientX, y: event.clientY};
+        if (crosshairRafRef.current !== null) return;
+        crosshairRafRef.current = requestAnimationFrame(() => {
+            crosshairRafRef.current = null;
+            const viewport = viewportRef.current;
+            const pointer = lastPointerRef.current;
+            const currentScale = scaleRef.current;
+            if (!viewport || !pointer || !currentScale) return;
+            const rect = viewport.getBoundingClientRect();
+            const contentX = pointer.x - rect.left + viewport.scrollLeft;
+            const viewportY = pointer.y - rect.top;
+            let entry: CompilationTimelineEntry | null = null;
+            if (viewportY >= RULER_HEIGHT_PX) {
+                const rowIndex = Math.floor((viewportY + viewport.scrollTop - RULER_HEIGHT_PX) / ROW_HEIGHT_PX);
+                if (rowIndex >= 0 && rowIndex < attempts.length) entry = attempts[rowIndex].entry;
+            }
+            setCrosshair({x: contentX, time: currentScale.invert(contentX)});
+            onHover(entry, pointer.x, pointer.y);
+        });
+    }, [attempts, onHover, scaleRef, viewportRef]);
+
+    const handlePointerLeave = useCallback(() => {
+        if (crosshairRafRef.current !== null) {
+            cancelAnimationFrame(crosshairRafRef.current);
+            crosshairRafRef.current = null;
+        }
+        lastPointerRef.current = null;
+        setCrosshair(null);
+        onHover(null, 0, 0);
+    }, [onHover]);
+
     useEffect(() => () => {
         if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+        if (crosshairRafRef.current !== null) cancelAnimationFrame(crosshairRafRef.current);
     }, []);
 
     const effectiveDomainMax = useMemo(
@@ -358,14 +411,9 @@ function TimelineTrack({attempts, onScroll, viewportRef, scaleRef, zoom, onViewp
     );
 
     const baseWidth = containerSize.width > 0 ? containerSize.width : 1;
-    // zoom is clamped to >= TIMELINE_SCALE.minZoom (1) wherever it's set and to
-    // maxZoomForWidth() at every write, so this only grows the track; the hard
-    // cap here is the final safety net for post-zoom window resizes.
     const contentWidth = Math.min(MAX_CONTENT_WIDTH_PX, Math.floor(baseWidth * zoom));
 
     const rowsHeight = attempts.length * ROW_HEIGHT_PX;
-    // Same idea vertically: a handful of rows shouldn't leave the right
-    // pane shorter than the visible, bordered area on the left.
     const availableRowsHeight = Math.max(0, containerSize.height - RULER_HEIGHT_PX);
     const contentHeight = Math.max(rowsHeight, availableRowsHeight);
 
@@ -376,33 +424,36 @@ function TimelineTrack({attempts, onScroll, viewportRef, scaleRef, zoom, onViewp
                 : [0, 0]),
         [effectiveDomainMax, contentWidth],
     );
+
     useLayoutEffect(() => {
         scaleRef.current = scale;
     }, [scale, scaleRef]);
 
-    // Major ticks for the *visible window* only, so their pixel spacing stays
-    // proportional (~targetPixelsPerTick) at every zoom level, plus a ruler
-    // gradation of minor/mid marks between them. Both adapt continuously as
-    // you zoom: 5 s majors -> 500 ms -> 50 ms -> 5 ms ... with tenths,
-    // quarters or fifths in between, exactly like a measuring instrument.
+    const tickPadPx = Math.max(TICK_PAD_PX, Math.round(containerSize.width * TICK_PAD_VIEWPORT_FRACTION));
+
     const rulerTicks = useMemo<RulerTickModel>(
         () => computeRulerTicks(
             scale,
             {scrollLeft, viewportWidth: containerSize.width, contentWidth},
-            TICK_PAD_PX,
+            tickPadPx,
             {
                 targetPixelsPerTick: TIMELINE_SCALE.targetPixelsPerTick,
                 minTickCount: TIMELINE_SCALE.minTickCount,
                 maxTickCount: TIMELINE_SCALE.maxTickCount,
             },
         ),
-        [scale, scrollLeft, containerSize.width, contentWidth],
+        [scale, scrollLeft, containerSize.width, contentWidth, tickPadPx],
     );
 
-    const formatTick = useMemo(() => createTickFormatter(rulerTicks.step), [rulerTicks.step]);
+    // Both formatters take rulerTicks.unit (the zoom-driven ms/s/min choice),
+    // not something re-derived from step/minorStep -- see computeRulerTicks.
+    const formatTick = useMemo(
+        () => createTickFormatter(rulerTicks.step, rulerTicks.unit),
+        [rulerTicks.step, rulerTicks.unit],
+    );
     const formatMinorTick = useMemo(
-        () => createMinorTickFormatter(rulerTicks.minorStep, rulerTicks.step),
-        [rulerTicks.minorStep, rulerTicks.step],
+        () => createMinorTickFormatter(rulerTicks.minorStep, rulerTicks.unit),
+        [rulerTicks.minorStep, rulerTicks.unit],
     );
     const labelMinors = rulerTicks.minorSpacingPx >= MINOR_LABEL_SPACING_PX;
     const gridMinorTicks = useMemo(
@@ -412,6 +463,12 @@ function TimelineTrack({attempts, onScroll, viewportRef, scaleRef, zoom, onViewp
         [rulerTicks],
     );
 
+    // Same unit as the ruler ticks above, so the hover readout never
+    // disagrees with the ruler it's hovering over.
+    const crosshairModel = crosshair
+        ? {x: crosshair.x, label: formatCrosshairTime(crosshair.time, rulerTicks.unit)}
+        : null;
+
     return (
         <div ref={setElement}
              role="region"
@@ -420,6 +477,8 @@ function TimelineTrack({attempts, onScroll, viewportRef, scaleRef, zoom, onViewp
              className="min-w-0 flex-1 overflow-auto overscroll-contain focus-visible:outline-none focus-visible:ring-2
              focus-visible:ring-inset focus-visible:ring-ring"
              onScroll={handleScroll}
+             onPointerMove={handlePointerMove}
+             onPointerLeave={handlePointerLeave}
         >
             <div style={{width: contentWidth}}>
                 <TimeRuler
@@ -430,258 +489,19 @@ function TimelineTrack({attempts, onScroll, viewportRef, scaleRef, zoom, onViewp
                     labelMinors={labelMinors}
                     scrollLeft={scrollLeft}
                     viewportWidth={containerSize.width || contentWidth}
+                    crosshair={crosshairModel}
                 />
                 <div className="relative" style={{height: contentHeight}}>
-                    <GridLines ticks={rulerTicks.majors} minorTicks={gridMinorTicks} scale={scale}/>
+                    <TimelineGridLines majorTicks={rulerTicks.majors} minorTicks={gridMinorTicks} timeScale={scale}/>
                     {attempts.map(({key, entry}) => (
-                        <TimelineRow key={key} entry={entry} scale={scale} maxPx={contentWidth}/>
+                        <TimelineRow key={key} compilation={entry} timeScale={scale} timelineWidthPx={contentWidth}/>
                     ))}
+                    {crosshair && (
+                        <div className="pointer-events-none absolute inset-y-0 z-10 w-px bg-foreground/40"
+                             style={{left: crosshair.x}}/>
+                    )}
                 </div>
             </div>
         </div>
-    );
-}
-
-type TimeRulerProps = {
-    model: RulerTickModel;
-    scale: ScaleLinear<number, number>;
-    formatTick: (value: number) => string;
-    formatMinorTick: (value: number) => string;
-    labelMinors: boolean;
-    scrollLeft: number;
-    viewportWidth: number;
-};
-
-function TimeRuler({
-                       model,
-                       scale,
-                       formatTick,
-                       formatMinorTick,
-                       labelMinors,
-                       scrollLeft,
-                       viewportWidth,
-                   }: TimeRulerProps) {
-    const majorLabels = useMemo(
-        () => layoutMajorTickLabels(model.majors, scale, formatTick, scrollLeft, viewportWidth),
-        [model.majors, scale, formatTick, scrollLeft, viewportWidth],
-    );
-    const majorLabelIntervals = useMemo(
-        () => majorLabels.map(({leftPx, widthPx, align}) => {
-            const left = align === 'left' ? leftPx : align === 'right' ? leftPx - widthPx : leftPx - widthPx / 2;
-            return {leftPx: left, rightPx: left + widthPx};
-        }).sort((a, b) => a.leftPx - b.leftPx),
-        [majorLabels],
-    );
-    const minorLabels = useMemo(
-        () => labelMinors ? model.minors.filter(({value}) => {
-            const x = scale(value);
-            return Number.isFinite(x) && !nearMajorLabel(x, majorLabelIntervals);
-        }) : [],
-        [labelMinors, model.minors, scale, majorLabelIntervals],
-    );
-
-    return (
-        <div
-            role="group"
-            aria-label="Elapsed log time ruler"
-            className={cn('sticky top-0 z-10 border-b border-border bg-muted', RULER_HEIGHT)}
-        >
-            <div className="relative h-full overflow-hidden">
-                {model.minors.map(({value, mid}) => (
-                    Number.isFinite(scale(value)) && (
-                        <div
-                            key={value}
-                            className={cn(
-                                'absolute bottom-0 w-px',
-                                mid ? 'h-2 bg-muted-foreground/45' : 'h-1.25 bg-muted-foreground/25',
-                            )}
-                            style={{left: scale(value)}}
-                        />
-                    )
-                ))}
-                {model.majors.map(tick => (
-                    Number.isFinite(scale(tick)) && (
-                        <div key={tick} className="absolute bottom-0 h-2.5 w-px bg-muted-foreground/60"
-                             style={{left: scale(tick)}}/>
-                    )
-                ))}
-                {minorLabels.map(({value}) => {
-                    const x = scale(value);
-                    return (
-                        <span key={`minor-label-${value}`}
-                              className="absolute top-1 -translate-x-1/2 whitespace-nowrap text-[9px] tabular-nums text-muted-foreground/70 select-none"
-                              style={{left: x}}
-                        >
-                            {formatMinorTick(value)}
-                        </span>
-                    );
-                })}
-                {majorLabels.map(({value, leftPx, align}) => (
-                    <div key={value} className="absolute top-1" style={{left: leftPx}}>
-                            <span className={cn(
-                                align === 'left' ? '' : align === 'right' ? '-translate-x-full' : '-translate-x-1/2',
-                                'block whitespace-nowrap px-1 text-[10px] tabular-nums select-none',
-                                value === 0 ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground',
-                            )}>
-                                {formatTick(value)}
-                            </span>
-                    </div>
-                ))}
-            </div>
-        </div>
-    );
-}
-
-type GridLinesProps = {
-    ticks: number[];
-    minorTicks: number[];
-    scale: ScaleLinear<number, number>;
-};
-
-function GridLines({ticks, minorTicks, scale}: GridLinesProps) {
-    return (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            {minorTicks.map(value => (
-                Number.isFinite(scale(value)) && (
-                    <div
-                        key={`minor-${value}`}
-                        className="absolute inset-y-0 w-px bg-border/15"
-                        style={{left: scale(value)}}
-                    />
-                )
-            ))}
-            {ticks.map(tick => (
-                Number.isFinite(scale(tick)) && (
-                    <div
-                        key={tick}
-                        className={cn('absolute inset-y-0 w-px', tick === 0 ? 'bg-border' : 'bg-border/40')}
-                        style={{left: scale(tick)}}
-                    />
-                )
-            ))}
-        </div>
-    );
-}
-
-type TimelineRowProps = {
-    entry: CompilationTimelineEntry;
-    scale: ScaleLinear<number, number>;
-    maxPx: number;
-};
-
-const TimelineRow = memo(function TimelineRow({entry, scale, maxPx}: TimelineRowProps) {
-    return (
-        <div className={cn(
-            'relative overflow-hidden border-b border-border/70 transition-colors last:border-0 hover:bg-muted/30',
-            ROW_HEIGHT,
-        )}
-        >
-            <CompilationBars entry={entry} scale={scale} maxPx={maxPx}/>
-        </div>
-    );
-});
-
-type CompilationBarsProps = {
-    entry: CompilationTimelineEntry;
-    scale: ScaleLinear<number, number>;
-    maxPx: number;
-};
-
-function CompilationBars({entry, scale, maxPx}: CompilationBarsProps) {
-    const queueWait = computeInterval(entry.queuedSeconds, entry.compileStartSeconds, scale, maxPx);
-    const execution = computeInterval(entry.compileStartSeconds, entry.methodEmitSeconds, scale, maxPx);
-    const markerTime = validSeconds(entry.compileStartSeconds)
-        ?? validSeconds(entry.queuedSeconds)
-        ?? validSeconds(entry.methodEmitSeconds);
-    const markerPx = markerTime === null ? null : scale(markerTime);
-    const markerVisible = markerPx !== null && Number.isFinite(markerPx) && markerPx >= 0 && markerPx < maxPx;
-
-    if (!queueWait && !execution && !markerVisible) return null;
-
-    const executionClass = entry.stale ? 'bg-muted-foreground/45'
-        : entry.failed ? 'bg-destructive/70' : 'bg-chart-1';
-    const tooltip = attemptTooltip(entry);
-    const description = `Compilation ${entry.compileId ?? 'attempt'}${entry.failed ? ', failed' : ''}`
-        + `${entry.stale ? ', stale' : ''}`;
-
-    return (
-        <div
-            className="pointer-events-none absolute inset-0"
-            data-outcome={entry.stale ? 'stale' : entry.failed ? 'failed' : 'normal'}
-        >
-            {queueWait && (
-                <div
-                    data-phase="queue-wait"
-                    className={cn('absolute top-1/2 -translate-y-1/2 rounded-sm bg-warning/45', BAR_HEIGHT)}
-                    style={{left: queueWait.startPx, width: queueWait.widthPx}}
-                />
-            )}
-            {execution && (
-                <div
-                    data-phase="execution"
-                    className={cn('absolute top-1/2 -translate-y-1/2 rounded-sm', executionClass, BAR_HEIGHT)}
-                    style={{left: execution.startPx, width: execution.widthPx}}
-                />
-            )}
-            {tooltip && queueWait && (
-                <IntervalTooltipTarget
-                    interval={queueWait}
-                    maxPx={maxPx}
-                    phase="queue-wait"
-                    description={`${description}, queue wait details`}
-                    tooltip={tooltip}
-                />
-            )}
-            {tooltip && execution && (
-                <IntervalTooltipTarget
-                    interval={execution}
-                    maxPx={maxPx}
-                    phase="execution"
-                    description={`${description}, execution details`}
-                    tooltip={tooltip}
-                />
-            )}
-            {tooltip && !queueWait && !execution && markerVisible && markerPx !== null && (
-                <IntervalTooltipTarget
-                    interval={{startPx: markerPx, widthPx: 1}}
-                    maxPx={maxPx}
-                    phase="event-marker"
-                    description={`${description}, timestamp details`}
-                    tooltip={tooltip}
-                />
-            )}
-        </div>
-    );
-}
-
-function IntervalTooltipTarget({
-                                   interval,
-                                   maxPx,
-                                   phase,
-                                   description,
-                                   tooltip,
-                               }: {
-    interval: { startPx: number; widthPx: number };
-    maxPx: number;
-    phase: string;
-    description: string;
-    tooltip: string;
-}) {
-    const width = Math.min(maxPx, Math.max(8, interval.widthPx));
-    const left = Math.max(0, Math.min(maxPx - width, interval.startPx + (interval.widthPx - width) / 2));
-    return (
-        <Tooltip>
-            <TooltipTrigger
-                render={<button
-                    type="button"
-                    aria-label={description}
-                    data-tooltip-phase={phase}
-                    className="pointer-events-auto absolute top-1/2 z-10 h-4 -translate-y-1/2 cursor-help rounded-sm
-                    bg-transparent focus-visible:outline focus-visible:outline-ring"
-                    style={{left, width}}
-                />}
-            />
-            <TooltipContent className="whitespace-pre-line">{tooltip}</TooltipContent>
-        </Tooltip>
     );
 }

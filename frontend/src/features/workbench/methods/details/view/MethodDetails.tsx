@@ -28,30 +28,6 @@ export function MethodDetails({method}: MethodDetailsProps) {
                     <div className="min-w-0">
                         <h1 className="text-xl font-semibold">Method Details</h1>
                         <p className="mt-1 break-all font-mono text-sm text-muted-foreground">{signature(method)}</p>
-                        <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-                            <div>
-                                <dt className="text-xs text-muted-foreground">Method name</dt>
-                                <dd className="font-mono">{method.methodName}</dd>
-                            </div>
-                            <div>
-                                <dt className="text-xs text-muted-foreground">Class signature</dt>
-                                <dd className="break-all font-mono">{method.signature ?? '—'}</dd>
-                            </div>
-                            <div>
-                                <dt className="text-xs text-muted-foreground">Return type</dt>
-                                <dd className="font-mono">{method.returnTypeName ?? '—'}</dd>
-                            </div>
-                            <div>
-                                <dt className="text-xs text-muted-foreground">Parameter types</dt>
-                                <dd className="font-mono">
-                                    {method.paramTypeNames === null
-                                        ? '—'
-                                        : method.paramTypeNames.length === 0
-                                            ? 'None'
-                                            : method.paramTypeNames.join(', ')}
-                                </dd>
-                            </div>
-                        </dl>
                     </div>
                 </div>
             </section>

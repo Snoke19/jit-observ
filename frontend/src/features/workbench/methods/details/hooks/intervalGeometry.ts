@@ -8,6 +8,20 @@ export type BarInterval = {
     widthPx: number;
 };
 
+export function computeMarkerPosition(timestamp: number | null,
+                                      scale: ScaleLinear<number, number>,
+                                      maxPx: number): number | null {
+    const seconds = validSeconds(timestamp);
+
+    if (seconds === null || !Number.isFinite(maxPx) || maxPx <= 0) {
+        return null;
+    }
+
+    const x = scale(seconds);
+
+    return Number.isFinite(x) && x >= 0 && x < maxPx ? x : null;
+}
+
 export function validSeconds(value: number | null): number | null {
     return value !== null && Number.isFinite(value) && value >= 0 ? value : null;
 }
