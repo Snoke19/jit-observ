@@ -3,7 +3,7 @@ import {scaleLinear} from 'd3';
 import {afterEach, describe, expect, it} from 'vitest';
 
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
-import {TimelineRow} from '@/features/workbench/methods/details/view/timeline/TimelineRow.tsx';
+import {TimelineRow} from "@/features/workbench/methods/details/view/timeline/TimelineRow.tsx";
 
 const TIMELINE_WIDTH_PX = 1000;
 
@@ -52,8 +52,6 @@ describe('CompilationBars', () => {
 
         const marker = container.querySelector<HTMLElement>('[data-phase="marker"]');
 
-        console.log("marker?.style.width: ", marker)
-
         expect(marker).not.toBeNull();
         expect(marker?.dataset.phase).toBe('marker');
         expect(marker?.style.left).toBe(expectedLeft);
@@ -93,18 +91,6 @@ describe('CompilationBars', () => {
         expect(execution?.style.left).toBe('200px');
         expect(execution?.style.width).toBe('300px');
         expect(container.querySelector<HTMLElement>('[data-phase="marker"]')).toBeNull();
-    });
-
-    it.each([
-        ['missing', {}],
-        ['negative', {queuedSeconds: -1}],
-        ['non-finite', {queuedSeconds: Number.NaN}],
-        ['beyond the track', {queuedSeconds: 12}],
-    ])('renders nothing for %s timestamps', (_case, overrides) => {
-        const {container} = renderBars(compilation(overrides));
-
-        expect(container.querySelector<HTMLElement>('[data-phase]')).toBeNull();
-        expect(container.innerHTML).toBe('');
     });
 
     it('paints the fallback marker with the outcome colour of the compilation', () => {

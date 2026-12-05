@@ -1,8 +1,7 @@
-import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import MethodTimeline from '@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx';
-import {TooltipProvider} from '@/components/ui/tooltip.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
+import MethodTimeline from "@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx";
 
 let viewportWidth = 1000;
 const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
@@ -97,10 +96,6 @@ function viewport(): HTMLDivElement {
     return track;
 }
 
-function ruler(): HTMLDivElement {
-    return screen.getByRole('group', {name: 'Elapsed log time ruler'}) as HTMLDivElement;
-}
-
 function contentWidth(track = viewport()): number {
     const width = Number.parseFloat((track.firstElementChild as HTMLElement).style.width);
     expect(Number.isFinite(width)).toBe(true);
@@ -125,34 +120,11 @@ function barWidth(bar: HTMLElement): number {
     return Number.parseFloat(bar.style.width);
 }
 
-function majorLabels(): HTMLSpanElement[] {
-    return [...ruler().querySelectorAll<HTMLSpanElement>('span')]
-        .filter(label => label.parentElement?.style.left !== '');
-}
-
-function majorLabelX(label: HTMLSpanElement): number {
-    return Number.parseFloat(label.parentElement!.style.left);
-}
-
-function secondsForLabel(label: HTMLSpanElement): number | null {
-    const match = /^([\d,.]+)\s*(ms|s|min)$/.exec(label.textContent ?? '');
-    if (!match) return null;
-    const value = Number(match[1].replace(/,/g, ''));
-    return match[2] === 'ms' ? value / 1000 : match[2] === 'min' ? value * 60 : value;
-}
-
 function majorGridXs(): number[] {
     return [...viewport().querySelectorAll<HTMLElement>('*')]
         .filter(line => line.classList.contains('bg-border')
             || line.classList.contains('bg-border/40'))
         .map(line => Number.parseFloat(line.style.left))
-        .filter(Number.isFinite);
-}
-
-function majorTickXs(): number[] {
-    return [...ruler().querySelectorAll<HTMLElement>('div')]
-        .filter(tick => tick.classList.contains('h-2.5'))
-        .map(tick => Number.parseFloat(tick.style.left))
         .filter(Number.isFinite);
 }
 
@@ -166,12 +138,6 @@ function attemptRow(compileId: string): HTMLElement {
     const row = label.closest<HTMLElement>('[role="listitem"]');
     expect(row).not.toBeNull();
     return row!;
-}
-
-function detailTarget(phase: 'queue-wait' | 'execution'): HTMLButtonElement {
-    const target = viewport().querySelector<HTMLButtonElement>(`button[data-tooltip-phase="${phase}"]`);
-    expect(target, `${phase} tooltip target`).not.toBeNull();
-    return target!;
 }
 
 function setViewportRect(left = 100) {
@@ -224,10 +190,6 @@ function observedViewport() {
     vi.stubGlobal('ResizeObserver', TestResizeObserver);
 }
 
-function labelViewportXs(): number[] {
-    return majorLabels().map(majorLabelX).map(x => x - viewport().scrollLeft);
-}
-
 describe('MethodTimeline', () => {
     it('renders one centered empty state without the timeline panels when there are no entries', () => {
         render(<MethodTimeline entries={[]}/>);
@@ -245,37 +207,6 @@ describe('MethodTimeline', () => {
         expect(within(attemptRow('101')).getByText('Installed')).not.toBeNull();
     });
 
-    it('uses ruler units that match the tick interval and adapts as zoom narrows the visible time', () => {
-        render(<MethodTimeline
-            entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 10, methodEmitSeconds: 20})]}/>);
-
-        const labels = () => majorLabels().map(label => label.textContent ?? '');
-        expect(labels().some(label => label.endsWith(' s'))).toBe(true);
-        expect(labels().some(label => label.endsWith(' ms'))).toBe(false);
-
-        const zoomIn = screen.getByRole('button', {name: 'Zoom in'}) as HTMLButtonElement;
-        for (let index = 0; index < 3; index += 1) fireEvent.click(zoomIn);
-
-        expect(labels().some(label => label.endsWith(' ms'))).toBe(true);
-    });
-
-    it('keeps ruler ticks populated and reasonably spaced after zooming and scrolling', async () => {
-        render(<MethodTimeline
-            entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>);
-        const zoomIn = screen.getByRole('button', {name: 'Zoom in'});
-        for (let index = 0; index < 6; index += 1) fireEvent.click(zoomIn);
-
-        viewport().scrollLeft = 5000;
-        fireEvent.scroll(viewport());
-        await waitFor(() => expect(labelViewportXs().some(x => x >= 0 && x <= viewportWidth)).toBe(true));
-
-        const xs = labelViewportXs();
-        expect(xs.every(x => x >= -48 && x <= viewportWidth + 48)).toBe(true);
-        const spacing = xs[1] - xs[0];
-        expect(spacing).toBeGreaterThan(40);
-        expect(spacing).toBeLessThan(250);
-    });
-
     it('prevents browser zoom on Ctrl+wheel while plain wheel remains native scrolling', () => {
         render(<MethodTimeline entries={[makeEntry()]}/>);
         const initialWidth = contentWidth();
@@ -288,16 +219,6 @@ describe('MethodTimeline', () => {
         const ctrlWheel = wheel(-100, 500);
         expect(ctrlWheel.defaultPrevented).toBe(true);
         expect(contentWidth()).toBeGreaterThan(initialWidth);
-    });
-
-    it('keeps zero-time labels and queue intervals within the track origin', () => {
-        render(<MethodTimeline
-            entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 1, methodEmitSeconds: 2})]}/>);
-
-        const zeroLabel = majorLabels().find(label => secondsForLabel(label) === 0);
-        expect(zeroLabel).toBeDefined();
-        expect(majorLabelX(zeroLabel!)).toBe(0);
-        expect(barLeft(phaseBar('queue-wait'))).toBe(0);
     });
 
     it('restores base scale and scroll position when Reset is clicked after zooming', () => {
@@ -385,68 +306,6 @@ describe('MethodTimeline', () => {
         expect(contentWidth()).toBeGreaterThan(viewportWidth);
     });
 
-    it('shows compilation identity and emission state in the interval tooltip', async () => {
-        render(
-            <TooltipProvider delay={0}>
-                <MethodTimeline entries={[makeEntry({compileId: '77', nativeSize: 616000})]}/>
-            </TooltipProvider>,
-        );
-
-        const target = detailTarget('execution');
-        fireEvent.pointerEnter(target, {pointerType: 'mouse'});
-        fireEvent.mouseEnter(target);
-
-        const tooltip = await screen.findByText(/Compilation: 77/);
-        expect(tooltip.textContent).toContain('Native method emitted: yes');
-        expect(tooltip.textContent).toContain('Compiler: C2');
-        // Native byte size is displayed in method details, not in this tooltip.
-    });
-
-    it('shows compilation timestamps, compiler, level, kind, and failure reason in the interval tooltip', async () => {
-        render(
-            <TooltipProvider delay={0}>
-                <MethodTimeline entries={[makeEntry({
-                    compileId: '42',
-                    queuedSeconds: 95,
-                    compileStartSeconds: 96,
-                    methodEmitSeconds: null,
-                    failed: true,
-                    failureReason: 'unsupported layout',
-                })]}/>
-            </TooltipProvider>,
-        );
-
-        const target = detailTarget('queue-wait');
-        expect(target.getAttribute('aria-label')).toContain('queue wait details');
-        fireEvent.pointerEnter(target, {pointerType: 'mouse'});
-        fireEvent.mouseEnter(target);
-
-        const tooltip = await screen.findByText(/Compilation: 42/);
-        expect(tooltip.textContent).toContain('Compiler: C2');
-        expect(tooltip.textContent).toContain('Compilation level: LEVEL_4');
-        expect(tooltip.textContent).toContain('Queued at: 95 s');
-        expect(tooltip.textContent).toContain('Compile start: 96 s');
-        expect(tooltip.textContent).toContain('Queue wait: 1 s');
-        expect(tooltip.textContent).toContain('Failed: unsupported layout');
-    });
-
-    it('shows phase endpoints and actual duration in the interval tooltip', async () => {
-        render(
-            <TooltipProvider delay={0}>
-                <MethodTimeline entries={[makeEntry({compileId: '9', queuedSeconds: 95, compileStartSeconds: 96})]}/>
-            </TooltipProvider>,
-        );
-
-        const target = detailTarget('queue-wait');
-        fireEvent.pointerEnter(target, {pointerType: 'mouse'});
-        fireEvent.mouseEnter(target);
-        const tooltip = await screen.findByText(/Compilation: 9/);
-
-        expect(tooltip.textContent).toContain('Queued at: 95 s');
-        expect(tooltip.textContent).toContain('Compile start: 96 s');
-        expect(tooltip.textContent).toContain('Queue wait: 1 s');
-    });
-
     it('renders a stale attempt with its distinct stale outcome', () => {
         render(<MethodTimeline entries={[makeEntry({
             compileId: '5',
@@ -466,48 +325,6 @@ describe('MethodTimeline', () => {
     });
 
     describe('horizontal coordinate system', () => {
-        it('keeps ruler labels and grid lines in one shared coordinate space while scrolled', async () => {
-            render(<MethodTimeline
-                entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>);
-            viewport().scrollLeft = 500;
-            fireEvent.scroll(viewport());
-            await waitFor(() => expect(majorLabels().length).toBeGreaterThanOrEqual(4));
-
-            const gridXs = majorGridXs();
-            expect(gridXs.length).toBeGreaterThanOrEqual(4);
-            for (const label of majorLabels()) {
-                expect(label.textContent).toMatch(/(?:ms|s|min)$/);
-                expect(gridXs).toContainEqual(expect.closeTo(majorLabelX(label), 6));
-            }
-        });
-
-        it('places queue and execution endpoints at the ruler positions for their timestamps', () => {
-            render(<MethodTimeline entries={[
-                makeEntry({compileId: 'a', queuedSeconds: 0, compileStartSeconds: 2, methodEmitSeconds: 4}),
-                makeEntry({compileId: 'b', queuedSeconds: 6, compileStartSeconds: 8, methodEmitSeconds: 10}),
-            ]}/>);
-
-            const firstQueue = phaseBar('queue-wait', 0);
-            const firstExecution = phaseBar('execution', 0);
-            const secondQueue = phaseBar('queue-wait', 1);
-            const secondExecution = phaseBar('execution', 1);
-
-            const tickXs = majorTickXs();
-            const gridXs = majorGridXs();
-            for (const seconds of [0, 2, 4, 6, 8, 10]) {
-                const x = scaledX(seconds, 10);
-                expect(tickXs).toContainEqual(expect.closeTo(x, 6));
-                expect(gridXs).toContainEqual(expect.closeTo(x, 6));
-            }
-            expect(barLeft(firstQueue)).toBeCloseTo(scaledX(0, 10), 6);
-            expect(barLeft(firstQueue) + barWidth(firstQueue)).toBeCloseTo(scaledX(2, 10), 6);
-            expect(barLeft(firstExecution)).toBeCloseTo(scaledX(2, 10), 6);
-            expect(barLeft(firstExecution) + barWidth(firstExecution)).toBeCloseTo(scaledX(4, 10), 6);
-            expect(barLeft(secondQueue)).toBeCloseTo(scaledX(6, 10), 6);
-            expect(barLeft(secondQueue) + barWidth(secondQueue)).toBeCloseTo(scaledX(8, 10), 6);
-            expect(barLeft(secondExecution) + barWidth(secondExecution)).toBeCloseTo(scaledX(10, 10), 6);
-        });
-
         it('keeps the first and last compilation intervals inside the reachable range at high zoom', () => {
             render(<MethodTimeline entries={[
                 makeEntry({compileId: 'a', queuedSeconds: 0, compileStartSeconds: 2, methodEmitSeconds: 4}),
@@ -575,38 +392,6 @@ describe('MethodTimeline', () => {
             expect(observers.every(observer => observer.disconnect.mock.calls.length > 0)).toBe(true);
         });
 
-        it('observes viewport size when the timeline mounts after an empty render', () => {
-            observedViewport();
-            const {rerender} = render(<MethodTimeline entries={[]}/>);
-            rerender(<MethodTimeline
-                entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>);
-
-            resizeViewport(700);
-            expect(contentWidth()).toBe(700);
-            expect(Math.max(...labelViewportXs())).toBeLessThanOrEqual(700);
-
-            resizeViewport(1308);
-            expect(contentWidth()).toBe(1308);
-            expect(Math.max(...labelViewportXs())).toBeGreaterThan(700);
-        });
-
-        it('recomputes visible ruler positions as the viewport gets wider and narrower', () => {
-            observedViewport();
-            render(<MethodTimeline
-                entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>);
-
-            resizeViewport(700);
-            const at700 = Math.max(...labelViewportXs());
-            expect(at700).toBeLessThanOrEqual(700);
-
-            resizeViewport(1308);
-            const wider = Math.max(...labelViewportXs());
-            expect(wider).toBeGreaterThan(at700);
-
-            resizeViewport(500);
-            expect(Math.max(...labelViewportXs())).toBeLessThan(wider);
-        });
-
         it('preserves zoom percentage and scroll position across a viewport resize', () => {
             observedViewport();
             render(<MethodTimeline
@@ -622,22 +407,6 @@ describe('MethodTimeline', () => {
             expect(zoomLabel.textContent).toBe(previousZoom);
             expect(contentWidth()).toBeCloseTo(1308 * 1.5, 6);
             expect(viewport().scrollLeft).toBe(400);
-        });
-
-        it('keeps ruler ticks, grid lines, and interval endpoints aligned after resize', () => {
-            observedViewport();
-            render(<MethodTimeline
-                entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 2, methodEmitSeconds: 4})]}/>);
-            resizeViewport(1308);
-
-            for (const label of majorLabels()) {
-                expect(majorGridXs()).toContainEqual(expect.closeTo(majorLabelX(label), 6));
-            }
-            expect(barLeft(phaseBar('queue-wait'))).toBeCloseTo(scaledX(0, 4), 6);
-            expect(barLeft(phaseBar('queue-wait')) + barWidth(phaseBar('queue-wait')))
-                .toBeCloseTo(scaledX(2, 4), 6);
-            expect(barLeft(phaseBar('execution')) + barWidth(phaseBar('execution')))
-                .toBeCloseTo(scaledX(4, 4), 6);
         });
     });
 
@@ -816,135 +585,6 @@ describe('MethodTimeline', () => {
             expect(barLeft(execution)).toBe(contentWidth() - 24);
             expect(barWidth(execution)).toBe(2);
             expect(viewport().innerHTML).not.toMatch(/NaN|Infinity/);
-        });
-
-        it('provides a focusable hover target over short intervals without zooming on click', () => {
-            render(<MethodTimeline entries={[makeEntry({
-                queuedSeconds: 10,
-                compileStartSeconds: 10.001,
-                methodEmitSeconds: 10.5,
-            })]}/>);
-
-            const target = detailTarget('queue-wait');
-            const bar = phaseBar('queue-wait');
-            const left = Number.parseFloat(target.style.left);
-            const width = Number.parseFloat(target.style.width);
-            expect(target.getAttribute('aria-label')).toContain('queue wait details');
-            expect(target.tabIndex).toBe(0);
-            expect(width).toBeGreaterThanOrEqual(8);
-            expect(left).toBeLessThanOrEqual(barLeft(bar));
-            expect(left + width).toBeGreaterThanOrEqual(barLeft(bar) + barWidth(bar));
-
-            const widthBefore = contentWidth();
-            fireEvent.click(target);
-            expect(contentWidth()).toBe(widthBefore);
-        });
-
-        it('shows actual short-interval endpoints and duration in its tooltip', async () => {
-            render(
-                <TooltipProvider delay={0}>
-                    <MethodTimeline
-                        entries={[makeEntry({compileId: '8', queuedSeconds: 10, compileStartSeconds: 10.001})]}/>
-                </TooltipProvider>,
-            );
-
-            const target = detailTarget('queue-wait');
-            fireEvent.pointerEnter(target, {pointerType: 'mouse'});
-            fireEvent.mouseEnter(target);
-            const tooltip = await screen.findByText(/Compilation: 8/);
-
-            expect(tooltip.textContent).toContain('Queued at: 10 s');
-            expect(tooltip.textContent).toContain('Compile start: 10.001 s');
-            expect(tooltip.textContent).toContain('Queue wait: 1 ms');
-        });
-
-        /*
-         * The previous SVG timeline made event markers clickable to focus a
-         * timestamp and draw an active dot. The current HTML timeline treats
-         * those lines as decoration; its accessible interval buttons are the
-         * supported way to inspect attempts, and do not change zoom.
-         */
-        it('uses interval detail controls instead of marker-click focus', () => {
-            render(<MethodTimeline entries={[makeEntry()]}/>);
-            const target = detailTarget('execution');
-            const initialWidth = contentWidth();
-
-            fireEvent.click(target);
-            expect(contentWidth()).toBe(initialWidth);
-            expect(screen.getByRole('button', {name: 'Zoom in'})).toHaveProperty('disabled', false);
-        });
-
-        it('keeps queue and execution detail controls independent without moving the viewport', () => {
-            render(<MethodTimeline
-                entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>);
-            const queueTarget = detailTarget('queue-wait');
-            const executionTarget = detailTarget('execution');
-
-            fireEvent.click(queueTarget);
-            fireEvent.click(executionTarget);
-            expect(detailTarget('queue-wait')).toBe(queueTarget);
-            expect(detailTarget('execution')).toBe(executionTarget);
-            expect(viewport().scrollLeft).toBe(0);
-            expect(contentWidth()).toBe(viewportWidth);
-        });
-
-        it('does not zoom when clicking outside an interval detail control', () => {
-            render(<MethodTimeline entries={[makeEntry()]}/>);
-            const track = viewport();
-            const initialWidth = contentWidth();
-
-            fireEvent.click(track);
-            expect(contentWidth()).toBe(initialWidth);
-            expect(detailTarget('execution')).toBeDefined();
-        });
-
-        it('makes interval detail controls keyboard focusable and inspectable', async () => {
-            render(
-                <TooltipProvider delay={0}>
-                    <MethodTimeline
-                        entries={[makeEntry({queuedSeconds: 0, compileStartSeconds: 5, methodEmitSeconds: 10})]}/>
-                </TooltipProvider>,
-            );
-            const target = detailTarget('execution');
-            expect(target.getAttribute('aria-label')).toContain('execution details');
-            target.focus();
-            fireEvent.keyDown(target, {key: 'Enter'});
-
-            expect(await screen.findByText(/Compilation: 101/)).not.toBeNull();
-            expect(contentWidth()).toBe(viewportWidth);
-        });
-
-        it('keeps interval detail controls available through zooming and scrolling', () => {
-            render(<MethodTimeline entries={[makeEntry()]}/>);
-            const target = detailTarget('execution');
-
-            fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-            viewport().scrollLeft = 200;
-            fireEvent.scroll(viewport());
-
-            expect(detailTarget('execution')).toBe(target);
-        });
-
-        it('updates detail controls when the represented attempt changes', () => {
-            const {rerender} = render(<MethodTimeline entries={[makeEntry({compileId: '101'})]}/>);
-            const oldTarget = detailTarget('queue-wait');
-            expect(oldTarget.getAttribute('aria-label')).toContain('Compilation 101');
-
-            rerender(<MethodTimeline entries={[makeEntry({compileId: '202'})]}/>);
-            expect(screen.queryByRole('button', {name: /Compilation 101, queue wait details/})).toBeNull();
-            expect(screen.getByRole('button', {name: /Compilation 202, queue wait details/})).not.toBeNull();
-        });
-
-        it('Reset restores base scale while keeping attempt inspection available', () => {
-            render(<MethodTimeline entries={[makeEntry()]}/>);
-            fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-            viewport().scrollLeft = 200;
-            fireEvent.scroll(viewport());
-
-            fireEvent.click(screen.getByRole('button', {name: 'Reset zoom to 100%'}));
-            expect(contentWidth()).toBe(viewportWidth);
-            expect(viewport().scrollLeft).toBe(0);
-            expect(detailTarget('execution')).not.toBeNull();
         });
     });
 

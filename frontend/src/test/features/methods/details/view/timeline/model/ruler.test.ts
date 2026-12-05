@@ -4,7 +4,8 @@ import {
     computeRulerTicks,
     createTickFormatter,
     layoutMajorTickLabels,
-} from '@/features/workbench/methods/details/view/timeline/ruler.ts';
+    timeUnitForStep
+} from "@/features/workbench/methods/details/view/timeline/model/ruler.ts";
 
 const budget = {targetPixelsPerTick: 80, minTickCount: 2, maxTickCount: 40};
 
@@ -57,13 +58,13 @@ describe('ruler tick generation', () => {
             48,
             budget,
         );
-        const formatTick = createTickFormatter(model.step);
+        const formatTick = createTickFormatter(model.step, model.unit);
 
         expectFiniteModel(model);
         expect(model.step).toBeGreaterThan(0);
         expect(formatTick(model.majors[0])).not.toMatch(/NaN|Infinity/);
         expect(formatTick(Number.NaN)).toBe('—');
-        expect(createTickFormatter(0.1)(1e308)).toContain('1e+308 s');
+        expect(createTickFormatter(0.1, timeUnitForStep(0.1))(1e308)).toContain('1e+308 s');
         expect(model.minors.some(({value}) => model.majors.includes(value))).toBe(false);
     });
 
@@ -80,7 +81,7 @@ describe('ruler tick generation', () => {
 
         expectFiniteModel(model);
         expect(model.majors).toEqual([0]);
-        expect(createTickFormatter(Number.POSITIVE_INFINITY)(Number.POSITIVE_INFINITY)).toBe('—');
+        expect(createTickFormatter(Number.POSITIVE_INFINITY, timeUnitForStep(Number.POSITIVE_INFINITY))(Number.POSITIVE_INFINITY)).toBe('—');
     });
 
     it('formats extreme zoom domains without non-finite labels', () => {
@@ -91,7 +92,7 @@ describe('ruler tick generation', () => {
             48,
             budget,
         );
-        const formatTick = createTickFormatter(model.step);
+        const formatTick = createTickFormatter(model.step, model.unit);
 
         expectFiniteModel(model);
         expect(formatTick(model.majors[model.majors.length - 1])).not.toMatch(/NaN|Infinity/);
@@ -102,7 +103,7 @@ describe('ruler tick generation', () => {
         [1, 1, '1 s'],
         [60, 60, '1 min'],
     ])('formats %s-second tick steps with the matching time unit', (step, value, expected) => {
-        expect(createTickFormatter(step)(value)).toBe(expected);
+        expect(createTickFormatter(step, timeUnitForStep(step))(value)).toBe(expected);
     });
 
     it('aligns edge labels and leaves adequate space between visible major labels', () => {

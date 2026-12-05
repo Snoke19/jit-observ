@@ -16,12 +16,12 @@ import SessionWorkbenchErrorBoundary from '@/features/workbench/overview/Session
 import {SESSION_ROUTE_ID, sessionLoader, type SessionLoaderData,} from '@/features/workbench/overview/sessionLoader.ts';
 import {OverviewSection} from '@/features/workbench/overview/views/OverviewSection.tsx';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
-import MethodDetailsSection from '@/features/workbench/methods/details/MethodDetailsSection.tsx';
+import MethodDetailsSection from '@/features/workbench/methods/details/route/MethodDetailsSection.tsx';
 import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
-import MethodDetailsErrorBoundary from '@/features/workbench/methods/details/MethodDetailsErrorBoundary.tsx';
+import MethodDetailsErrorBoundary from '@/features/workbench/methods/details/route/MethodDetailsErrorBoundary.tsx';
 
 import {METHODS_ROUTE_ID, methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
-import {methodLoader, type MethodLoaderData} from '@/features/workbench/methods/details/methodLoader.ts';
+import {methodLoader, type MethodLoaderData} from '@/features/workbench/methods/details/route/methodLoader.ts';
 
 /**
  * Route tree:

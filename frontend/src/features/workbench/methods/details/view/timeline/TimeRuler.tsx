@@ -1,13 +1,14 @@
+import type {ScaleLinear} from "d3";
+import {memo, useMemo} from "react";
+import {cn} from "cn";
 import {
     layoutMajorTickLabels,
     type MajorTickLabel,
     type RulerTickModel
-} from "@/features/workbench/methods/details/view/timeline/ruler.ts";
-import type {ScaleLinear} from "d3";
-import {memo, useMemo} from "react";
-import {cn} from "cn";
-import {TimelineCrosshair} from "@/features/workbench/methods/details/view/timeline/TimelineCrosshair.tsx";
-import {RULER_HEIGHT_PX} from "@/features/workbench/methods/details/view/timeline/const.ts";
+} from "@/features/workbench/methods/details/view/timeline/model/ruler.ts";
+import {RULER_HEIGHT_PX} from "@/features/workbench/methods/details/view/timeline/model/constants.ts";
+import type {CrosshairStore} from "./crosshairStore.ts";
+import {RulerCrosshair} from "./Crosshair.tsx";
 
 const MINOR_LABEL_MAJOR_GAP_PX = 30;
 const MINOR_LABEL_CHAR_WIDTH_PX = 5;
@@ -24,7 +25,7 @@ type RulerLabelInputs = {
 };
 
 type TimeRulerProps = RulerLabelInputs & {
-    crosshair: { x: number; label: string } | null;
+    crosshairStore: CrosshairStore;
 };
 
 type PositionedTick = { value: number; x: number };
@@ -225,7 +226,8 @@ function useRulerLabels({
 
 export const TimeRuler = memo(
     function TimeRulerImpl(props: TimeRulerProps) {
-        const {scrollLeft, viewportWidth, crosshair, formatTick, formatMinorTick} = props;
+
+        const {crosshairStore, formatTick, formatMinorTick, model, scale, scrollLeft, viewportWidth} = props;
         const {minorPositions, majorPositions, majorLabels, minorLabels} = useRulerLabels(props);
 
         return (
@@ -235,15 +237,14 @@ export const TimeRuler = memo(
                     <TickMarkList minors={minorPositions} majors={majorPositions}/>
                     <MinorLabelList labels={minorLabels} formatMinorTick={formatMinorTick}/>
                     <MajorLabelList labels={majorLabels} formatTick={formatTick}/>
-                    {crosshair && (
-                        <TimelineCrosshair
-                            variant="ruler"
-                            x={crosshair.x}
-                            label={crosshair.label}
-                            scrollLeft={scrollLeft}
-                            viewportWidth={viewportWidth}
-                        />
-                    )}
+                    <RulerCrosshair
+                        store={crosshairStore}
+                        scale={scale}
+                        factor={model.unit.factor}
+                        suffix={model.unit.suffix}
+                        scrollLeft={scrollLeft}
+                        viewportWidth={viewportWidth}
+                    />
                 </div>
             </div>
         );

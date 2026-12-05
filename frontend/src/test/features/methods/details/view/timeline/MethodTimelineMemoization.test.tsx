@@ -1,7 +1,7 @@
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import MethodTimeline from '@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
+import MethodTimeline from "@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx";
 
 const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
 

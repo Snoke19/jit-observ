@@ -1,7 +1,7 @@
 import {cleanup, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it} from 'vitest';
-import {MethodDetails} from '@/features/workbench/methods/details/view/MethodDetails.tsx';
 import type {CompiledMethodInfo} from '@/lib/api/types.ts';
+import {MethodDetails} from "@/features/workbench/methods/details/view/MethodDetails.tsx";
 
 afterEach(cleanup);
 

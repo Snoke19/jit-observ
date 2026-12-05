@@ -2,8 +2,8 @@ import {memo} from 'react';
 import type {ScaleLinear} from 'd3';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import {cn} from 'cn';
-import {ROW_HEIGHT_PX} from '@/features/workbench/methods/details/view/timeline/const.ts';
-import {computeInterval, computeMarkerPosition, validSeconds,} from '../../hooks/intervalGeometry';
+import {computeInterval, computeMarkerPosition, validSeconds,} from './model/geometry.ts';
+import {ROW_HEIGHT_PX} from "@/features/workbench/methods/details/view/timeline/model/constants.ts";
 
 const BAR_HEIGHT = 'h-1.5';
 

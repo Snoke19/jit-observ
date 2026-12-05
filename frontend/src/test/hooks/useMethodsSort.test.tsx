@@ -1,7 +1,7 @@
 import {act, renderHook} from '@testing-library/react';
 import {describe, expect, it} from 'vitest';
 import {useMethodsSort} from '@/features/workbench/methods/hooks/useMethodsSort.ts';
-import {seedMethod} from '@/test/methods/seeds.ts';
+import {seedMethod} from '@/test/features/methods/seeds.ts';
 
 function names(methods: { methodName: string }[]): string[] {
     return methods.map((item) => item.methodName);

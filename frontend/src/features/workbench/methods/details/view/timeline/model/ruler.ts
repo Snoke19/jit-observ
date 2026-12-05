@@ -245,7 +245,7 @@ export type MajorTickLabel = {
  * Place visible labels with a linear sweep; tick marks are rendered separately.
  * The sweep only accepts a label that starts past the previous one's end, so
  * the returned labels are disjoint and ordered left-to-right. Callers rely on
- * that (see nearMajorLabel in MethodTimeline.tsx).
+ * that (see nearMajorLabel in TimeRuler.tsx).
  */
 export function layoutMajorTickLabels(
     majors: number[],

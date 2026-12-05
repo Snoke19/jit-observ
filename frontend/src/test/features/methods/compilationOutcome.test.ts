@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
-import {outcome} from '@/features/workbench/methods/details/compilationOutcome.ts';
+import {outcome} from '@/features/workbench/methods/details/model/compilationOutcome.ts';
 
 const entry: CompilationTimelineEntry = {
     compileId: '1',

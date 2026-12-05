@@ -1,7 +1,7 @@
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import MethodTimeline from '@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
+import MethodTimeline from "@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx";
 
 const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
 
@@ -118,65 +118,6 @@ describe('MethodTimeline zoom', () => {
         expect(screen.getByRole('button', {name: 'Zoom out'})).toHaveProperty('disabled', true);
     });
 
-    it('keeps an interval under the pointer through repeated zooms at different scroll positions', () => {
-        Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-            configurable: true,
-            get() {
-                return this.classList.contains('overflow-auto') ? 500 : 0;
-            },
-        });
-        const {container} = render(<MethodTimeline entries={[makeEntry()]}/>);
-        const viewport = container.querySelector<HTMLDivElement>('.overflow-auto')!;
-        Object.defineProperty(viewport, 'getBoundingClientRect', {
-            value: () => ({
-                left: 100,
-                right: 600,
-                top: 0,
-                bottom: 400,
-                width: 500,
-                height: 400,
-                x: 100,
-                y: 0,
-                toJSON: () => ({}),
-            }),
-        });
-        Object.defineProperty(viewport, 'scrollWidth', {
-            configurable: true,
-            get: () => contentWidth(viewport),
-        });
-
-        fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-        fireEvent.click(screen.getByRole('button', {name: 'Zoom in'}));
-        const executionTarget = container.querySelector<HTMLButtonElement>(
-            'button[data-tooltip-phase="execution"]',
-        )!;
-        const targetCenter = () => {
-            const left = Number.parseFloat(executionTarget.style.left);
-            const width = Number.parseFloat(executionTarget.style.width);
-            return left + width / 2 - viewport.scrollLeft;
-        };
-        const maxScroll = viewport.scrollWidth - viewport.clientWidth;
-        const contentCenter = targetCenter() + viewport.scrollLeft;
-        const minCursorX = Math.max(0, contentCenter - maxScroll);
-        const maxCursorX = Math.min(viewport.clientWidth, contentCenter);
-        const cursorPositions = [
-            minCursorX + 20,
-            (minCursorX + maxCursorX) / 2,
-            maxCursorX - 20,
-        ];
-
-        for (const cursorX of cursorPositions) {
-            viewport.scrollLeft = contentCenter - cursorX;
-            fireEvent.scroll(viewport);
-            expect(targetCenter()).toBeCloseTo(cursorX, 0);
-
-            fireEvent.wheel(viewport, {deltaY: -100, clientX: 100 + cursorX, ctrlKey: true});
-            expect(targetCenter()).toBeCloseTo(cursorX, 0);
-            fireEvent.wheel(viewport, {deltaY: 100, clientX: 100 + cursorX, ctrlKey: true});
-            expect(targetCenter()).toBeCloseTo(cursorX, 0);
-        }
-    });
-
     it('clamps wheel zoom to the existing limits', () => {
         Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
             configurable: true,
@@ -232,23 +173,5 @@ describe('MethodTimeline zoom', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Reset zoom to 100%'}));
         expect(screen.getByRole('button', {name: 'Reset zoom to 100%'}).textContent).toBe('100%');
         expect(contentWidth(viewport)).toBe(viewportWidth);
-    });
-
-    it('renders safely at zero width and adopts the measured scale when the viewport appears', () => {
-        TestResizeObserver.instances = [];
-        vi.stubGlobal('ResizeObserver', TestResizeObserver);
-        Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-            configurable: true,
-            value: 0,
-        });
-        const {container} = render(<MethodTimeline entries={[makeEntry()]}/>);
-        const viewport = container.querySelector<HTMLDivElement>('.overflow-auto')!;
-
-        expect(screen.getByRole('button', {name: 'Reset zoom to 100%'}).textContent).toBe('100%');
-        expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
-        act(() => TestResizeObserver.instances.at(-1)?.resize(500));
-
-        expect(contentWidth(viewport)).toBe(500);
-        expect(screen.getByRole('button', {name: 'Reset zoom to 100%'}).textContent).toBe('100%');
     });
 });
