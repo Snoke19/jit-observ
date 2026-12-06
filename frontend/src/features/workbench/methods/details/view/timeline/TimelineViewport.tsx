@@ -1,11 +1,8 @@
-import {type RefObject, useCallback, useEffect, useMemo, useRef, useState,} from 'react';
+import {type RefObject, useCallback, useEffect, useMemo, useRef} from 'react';
 import type {ScaleLinear} from 'd3';
 import {scaleLinear} from 'd3';
-
-import {computeDomainMax, maxZoomForWidth,} from '@/features/workbench/methods/details/view/timeline/model/geometry.ts';
-
+import {computeDomainMax} from '@/features/workbench/methods/details/view/timeline/model/geometry.ts';
 import type {Attempt} from './model/types.ts';
-
 import {
     MAX_CONTENT_WIDTH_PX,
     PLOT_PADDING_RIGHT_PX,
@@ -15,21 +12,14 @@ import {
     TICK_PAD_VIEWPORT_FRACTION,
     TIMELINE_SCALE,
 } from './model/constants.ts';
-
 import {TimelineGrid} from './TimelineGrid.tsx';
 import {TimelineRow} from './TimelineRow.tsx';
-import {TimeRuler} from './TimeRuler.tsx';
 import {ZoomControls} from './ZoomControls.tsx';
-
-import {createCrosshairStore} from './crosshairStore.ts';
-import {PlotCrosshair} from './Crosshair.tsx';
-
 import {useContainerSize} from './hooks/useContainerSize.ts';
-import {useCrosshairTracking} from './hooks/useCrosshairTracking.ts';
-import {useRulerModel} from './hooks/useRulerModel.ts';
 import {useScrollTracking} from './hooks/useScrollTracking.ts';
 import {useWheelPanZoom} from './hooks/useWheelPanZoom.ts';
 import {useZoomControl} from './hooks/useZoomControl.ts';
+import {TimeRuler, useRulerModel} from './ruler/index.ts';
 
 type TimelineViewportProps = {
     attempts: Attempt[];
@@ -48,13 +38,11 @@ export function TimelineViewport({attempts, listRef, frameRef}: TimelineViewport
         viewportRef.current = element;
     }, [containerRef]);
 
-    const {zoom, handleZoom, resetZoom} = useZoomControl({
+    const {zoom, maxZoom, handleZoom, resetZoom, restoreZoomAnchor} = useZoomControl({
         viewportWidthForClamp: containerSize.width,
         viewportRef,
-        scaleRef,
+        scaleRef
     });
-
-    const maxZoom = maxZoomForWidth(containerSize.width, TIMELINE_SCALE.maxZoom, MAX_CONTENT_WIDTH_PX);
 
     const syncListPosition = useCallback(() => {
         const list = listRef.current;
@@ -68,7 +56,6 @@ export function TimelineViewport({attempts, listRef, frameRef}: TimelineViewport
     useWheelPanZoom({frameRef, viewportRef, onZoom: handleZoom});
 
     const {scrollLeft, handleScroll} = useScrollTracking({viewportRef, onScroll: syncListPosition});
-    const [crosshairStore] = useState(createCrosshairStore);
 
     const effectiveDomainMax = useMemo(
         () => computeDomainMax(attempts.map(({entry}) => entry)),
@@ -76,10 +63,10 @@ export function TimelineViewport({attempts, listRef, frameRef}: TimelineViewport
     );
 
     const baseWidth = containerSize.width > 0 ? containerSize.width : 1;
-    const contentWidth = Math.min(MAX_CONTENT_WIDTH_PX, Math.floor(baseWidth * zoom));
+    const contentWidth = Math.min(MAX_CONTENT_WIDTH_PX, Math.floor(baseWidth * zoom),);
     const rowsHeight = attempts.length * ROW_HEIGHT_PX;
     const availableRowsHeight = Math.max(0, containerSize.height - RULER_HEIGHT_PX,);
-    const contentHeight = Math.max(rowsHeight, availableRowsHeight,);
+    const contentHeight = Math.max(rowsHeight, availableRowsHeight);
 
     const scale = useMemo(
         () => scaleLinear()
@@ -94,7 +81,8 @@ export function TimelineViewport({attempts, listRef, frameRef}: TimelineViewport
 
     useEffect(() => {
         scaleRef.current = scale;
-    }, [scale]);
+        restoreZoomAnchor();
+    }, [scale, restoreZoomAnchor]);
 
     useEffect(() => {
         syncListPosition();
@@ -102,22 +90,15 @@ export function TimelineViewport({attempts, listRef, frameRef}: TimelineViewport
 
     const tickPadPx = Math.max(TICK_PAD_PX, Math.round(containerSize.width * TICK_PAD_VIEWPORT_FRACTION));
 
-    const {rulerTicks, formatTick, formatMinorTick, labelMinors, gridMinorTicks,} = useRulerModel({
-        scale,
-        scrollLeft,
+    const {rulerTicks, gridMinorTicks} = useRulerModel({
+        scale, scrollLeft,
         viewportWidth: containerSize.width,
         contentWidth,
         tickPadPx,
+        targetPixelsPerTick: TIMELINE_SCALE.targetPixelsPerTick,
+        minTickCount: TIMELINE_SCALE.minTickCount,
+        maxTickCount: TIMELINE_SCALE.maxTickCount,
     });
-
-    useCrosshairTracking({
-        store: crosshairStore,
-        viewportRef,
-    });
-
-    useEffect(() => {
-        crosshairStore.set(null);
-    }, [crosshairStore, scale]);
 
     const zoomOut = useCallback(
         () => handleZoom(1 / TIMELINE_SCALE.zoomStepFactor),
@@ -152,16 +133,11 @@ export function TimelineViewport({attempts, listRef, frameRef}: TimelineViewport
                 onScroll={handleScroll}
             >
                 <div style={{width: contentWidth}}>
-                    <TimeRuler
-                        model={rulerTicks}
-                        scale={scale}
-                        formatTick={formatTick}
-                        formatMinorTick={formatMinorTick}
-                        labelMinors={labelMinors}
-                        scrollLeft={scrollLeft}
-                        viewportWidth={containerSize.width || contentWidth}
-                        crosshairStore={crosshairStore}
-                    />
+                    <TimeRuler model={rulerTicks}
+                               scale={scale}
+                               scrollLeft={scrollLeft}
+                               viewportWidth={containerSize.width || contentWidth}
+                               heightPx={RULER_HEIGHT_PX}/>
 
                     <div
                         className="relative"
@@ -181,8 +157,6 @@ export function TimelineViewport({attempts, listRef, frameRef}: TimelineViewport
                                 timelineWidthPx={contentWidth}
                             />
                         ))}
-
-                        <PlotCrosshair store={crosshairStore}/>
                     </div>
                 </div>
             </div>

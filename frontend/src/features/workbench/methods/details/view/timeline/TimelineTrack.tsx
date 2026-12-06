@@ -1,6 +1,6 @@
 import {memo, useRef} from 'react';
 import type {Attempt} from './model/types.ts';
-import {AttemptList} from './AttemptList.tsx';
+import {AttemptRows} from './AttemptRows.tsx';
 import {TimelineViewport} from './TimelineViewport.tsx';
 
 const FRAME_CLASS = 'mt-3 flex max-h-96 overflow-hidden rounded-[10px] border border-border';
@@ -28,7 +28,7 @@ export const TimelineTrack = memo(function TimelineTrack({attempts}: TimelineTra
                 </div>
             ) : (
                 <div ref={frameRef} className={FRAME_CLASS}>
-                    <AttemptList attempts={attempts} listRef={listRef}/>
+                    <AttemptRows attempts={attempts} listRef={listRef}/>
                     <TimelineViewport attempts={attempts} listRef={listRef} frameRef={frameRef}/>
                 </div>
             )}

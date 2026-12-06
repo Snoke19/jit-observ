@@ -1,9 +1,8 @@
 import type {ScaleLinear} from 'd3';
 import {format, ticks as d3Ticks, tickStep} from 'd3';
 
-export type MinorTick = { value: number; mid: boolean };
-
-export type TimeUnit = { factor: number; suffix: string };
+type MinorTick = { value: number; mid: boolean };
+type TimeUnit = { factor: number; suffix: string };
 
 export type RulerTickModel = {
     majors: number[];
@@ -20,13 +19,13 @@ export type RulerTickModel = {
     unit: TimeUnit;
 };
 
-export type RulerWindow = {
+type RulerWindow = {
     scrollLeft: number;
     viewportWidth: number;
     contentWidth: number;
 };
 
-export type TickBudget = {
+type TickBudget = {
     targetPixelsPerTick: number;
     minTickCount: number;
     maxTickCount: number;
@@ -42,10 +41,8 @@ const formatScientific = format('.6~g');
 
 /**
  * Unit for a given step size: milliseconds below 1 s, seconds below 1 min,
- * minutes beyond. Exported so any other display of a timeline value (e.g. a
- * hover/crosshair readout) can be told which unit to use instead of
- * re-deriving it from a locally-computed, possibly scroll-dependent step --
- * see computeRulerTicks' `unit` field for the one you normally want.
+ * minutes beyond. `computeRulerTicks` uses this to keep tick labels on the
+ * same unit while panning and clipping the visible window.
  */
 export function timeUnitForStep(stepSeconds: number): TimeUnit {
     const safeStep = Number.isFinite(stepSeconds) && stepSeconds > 0 ? stepSeconds : 1;
@@ -69,7 +66,7 @@ function stepDecimals(scaledStep: number): number {
  * D3 major steps are always 1, 2 or 5 x 10^n. Subdivide them the way a
  * physical ruler does: 1 -> tenths, 2 -> quarters, 5 -> fifths.
  */
-export function minorSubdivisions(step: number): number {
+function minorSubdivisions(step: number): number {
     const safeStep = Number.isFinite(step) && step > 0 ? step : 1;
     const mantissa = safeStep / Math.pow(10, Math.floor(Math.log10(safeStep)));
     if (Math.abs(mantissa - 2) < 0.5) return 4;
@@ -77,14 +74,24 @@ export function minorSubdivisions(step: number): number {
     return 10;
 }
 
-export function createTickFormatter(stepSeconds: number, unit: TimeUnit): (value: number) => string {
-    const {factor, suffix} = unit;
-    const safeStep = Number.isFinite(stepSeconds) && stepSeconds > 0 ? stepSeconds : 1;
+/**
+ * Shared decimal-formatter selection for both the major and minor tick
+ * formatters below: scale the step into `unit`'s factor, derive how many
+ * decimals that step needs, and fall back to scientific notation for a step
+ * that can't be expressed cleanly at any fixed decimal count.
+ */
+function decimalFormatterForStep(step: number, factor: number): (scaledValue: number) => string {
+    const safeStep = Number.isFinite(step) && step > 0 ? step : 1;
     const scaledStep = safeStep * factor;
     const decimals = stepDecimals(scaledStep);
-    const fmt = !Number.isFinite(scaledStep) || scaledStep === 0 || decimals === MAX_LABEL_DECIMALS
+    return !Number.isFinite(scaledStep) || scaledStep === 0 || decimals === MAX_LABEL_DECIMALS
         ? format('.6~g')
         : format(`,.${decimals}~f`);
+}
+
+export function createTickFormatter(stepSeconds: number, unit: TimeUnit): (value: number) => string {
+    const {factor, suffix} = unit;
+    const fmt = decimalFormatterForStep(stepSeconds, factor);
     return (value: number) => {
         if (!Number.isFinite(value)) return '—';
         const scaledValue = value * factor;
@@ -94,21 +101,9 @@ export function createTickFormatter(stepSeconds: number, unit: TimeUnit): (value
     };
 }
 
-/**
- * Minor labels are bare numbers in the *major* unit (the suffix on the
- * nearest major label carries the unit), with decimals derived from the
- * minor step so e.g. a 0.05 ms gradation never rounds to "0.1". Takes the
- * same `unit` as createTickFormatter (rather than re-deriving it from
- * majorStep) so minor and major labels can never disagree on unit.
- */
 export function createMinorTickFormatter(minorStep: number, unit: TimeUnit): (value: number) => string {
     const {factor} = unit;
-    const safeStep = Number.isFinite(minorStep) && minorStep > 0 ? minorStep : 1;
-    const scaledStep = safeStep * factor;
-    const decimals = stepDecimals(scaledStep);
-    const fmt = !Number.isFinite(scaledStep) || scaledStep === 0 || decimals === MAX_LABEL_DECIMALS
-        ? format('.6~g')
-        : format(`,.${decimals}~f`);
+    const fmt = decimalFormatterForStep(minorStep, factor);
     return (value: number) => {
         if (!Number.isFinite(value)) return '—';
         const scaledValue = value * factor;

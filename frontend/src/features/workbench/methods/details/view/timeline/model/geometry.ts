@@ -1,4 +1,5 @@
 import type {ScaleLinear} from 'd3';
+import {max} from 'd3';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 
 const MIN_BAR_WIDTH_PX = 2;
@@ -49,22 +50,13 @@ export function computeInterval(
     return Number.isFinite(widthPx) && widthPx > 0 ? {startPx, widthPx} : null;
 }
 
-/** Largest valid timestamp across the three timing fields; 0 when none qualify. */
 export function computeDomainMax(entries: CompilationTimelineEntry[]): number {
-    let max = 0;
-    for (const entry of entries) {
-        for (const value of [entry.queuedSeconds, entry.compileStartSeconds, entry.methodEmitSeconds]) {
-            const time = validSeconds(value);
-            if (time !== null && time > max) max = time;
-        }
-    }
-    return max;
+    return max(
+        entries.flatMap(entry => [entry.queuedSeconds, entry.compileStartSeconds, entry.methodEmitSeconds]),
+        validSeconds,
+    ) ?? 0;
 }
 
-/**
- * Largest zoom whose content width stays within the browser's safe layout
- * width, so the displayed zoom always matches the actually rendered scale.
- */
 export function maxZoomForWidth(baseWidth: number, maxZoom: number, maxContentWidthPx: number): number {
     if (!Number.isFinite(maxZoom) || maxZoom <= 0 || !Number.isFinite(maxContentWidthPx) || maxContentWidthPx <= 0) return 1;
     if (!Number.isFinite(baseWidth) || baseWidth <= 0) return maxZoom;

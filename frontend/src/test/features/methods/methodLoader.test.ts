@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {API_BASE_URL} from '@/lib/api/client.ts';
-import {methodLoader} from '@/features/workbench/methods/details/route/methodLoader.ts';
+import {methodLoader} from '@/features/workbench/methods/details/methodLoader.ts';
 
 const methodResponse = {
     id: 'method-1',

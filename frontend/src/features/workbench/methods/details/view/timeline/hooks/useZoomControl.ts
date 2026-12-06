@@ -1,8 +1,8 @@
 import type {RefObject} from 'react';
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ScaleLinear} from 'd3';
 import {maxZoomForWidth} from '@/features/workbench/methods/details/view/timeline/model/geometry.ts';
-import {MAX_CONTENT_WIDTH_PX, TIMELINE_SCALE} from '../model/constants.ts';
+import {MAX_CONTENT_WIDTH_PX, TIMELINE_SCALE,} from '../model/constants.ts';
 
 type ZoomControlOptions = {
     viewportWidthForClamp: number;
@@ -10,28 +10,28 @@ type ZoomControlOptions = {
     scaleRef: RefObject<ScaleLinear<number, number> | null>;
 };
 
-/**
- * Owns the zoom level and zoom-anchor behavior.
- *
- * The caller owns the viewport and scale. When zoom changes, the caller
- * recomputes the scale and updates scaleRef in a layout effect. This hook
- * then restores the scroll position in a passive effect, keeping the
- * selected time at the same viewport position.
- */
+type ZoomAnchor = {
+    time: number;
+    viewportX: number;
+};
+
 export function useZoomControl({viewportWidthForClamp, viewportRef, scaleRef}: ZoomControlOptions) {
     const [zoom, setZoom] = useState(TIMELINE_SCALE.minZoom);
     const zoomRef = useRef(TIMELINE_SCALE.minZoom);
-    const zoomAnchorRef = useRef<{ time: number; viewportX: number } | null>(null);
+    const zoomAnchorRef = useRef<ZoomAnchor | null>(null);
+    const maxZoom = useMemo(
+        () => Math.max(
+            TIMELINE_SCALE.minZoom,
+            maxZoomForWidth(viewportWidthForClamp, TIMELINE_SCALE.maxZoom, MAX_CONTENT_WIDTH_PX),
+        ),
+        [viewportWidthForClamp],
+    );
 
     const handleZoom = useCallback((factor: number, clientX?: number) => {
         const viewport = viewportRef.current;
-        const maxZoom = maxZoomForWidth(
-            viewport ? viewport.clientWidth : 0,
-            TIMELINE_SCALE.maxZoom,
-            MAX_CONTENT_WIDTH_PX,
-        );
+        const liveMaxZoom = maxZoomForWidth(viewport?.clientWidth ?? 0, TIMELINE_SCALE.maxZoom, MAX_CONTENT_WIDTH_PX);
         const nextZoom = Math.min(
-            Math.max(TIMELINE_SCALE.minZoom, maxZoom),
+            Math.max(TIMELINE_SCALE.minZoom, liveMaxZoom),
             Math.max(TIMELINE_SCALE.minZoom, zoomRef.current * factor),
         );
         if (nextZoom === zoomRef.current) return;
@@ -53,43 +53,33 @@ export function useZoomControl({viewportWidthForClamp, viewportRef, scaleRef}: Z
         setZoom(nextZoom);
     }, [viewportRef, scaleRef]);
 
-    /** Back to TIMELINE_SCALE.minZoom (100%), using the live zoom level. */
     const resetZoom = useCallback(() => {
         handleZoom(TIMELINE_SCALE.minZoom / zoomRef.current);
     }, [handleZoom]);
 
-    // Clamp zoom down if the viewport has shrunk enough that the current
-    // zoom would now exceed what maxZoomForWidth allows.
     useEffect(() => {
-        const maxZoom = Math.max(
-            TIMELINE_SCALE.minZoom,
-            maxZoomForWidth(viewportWidthForClamp, TIMELINE_SCALE.maxZoom, MAX_CONTENT_WIDTH_PX),
-        );
         const nextZoom = Math.min(zoomRef.current, maxZoom);
         if (nextZoom !== zoomRef.current) {
             zoomRef.current = nextZoom;
             setZoom(nextZoom);
         }
-    }, [viewportWidthForClamp]);
+    }, [maxZoom]);
 
-    // Runs after zoom changes and needs scaleRef to already hold the new
-    // zoom's scale. TimelineViewport (the child that owns scaleRef) sets it
-    // in a layout effect, which runs before this passive effect, so it is
-    // current here. Keep that assignment in TimelineViewport (see its
-    // `scaleRef.current = scale`); moving it up a level or into render
-    // breaks zoom-to-cursor silently.
-    useEffect(() => {
+    const restoreZoomAnchor = useCallback(() => {
         const anchor = zoomAnchorRef.current;
+        if (!anchor) return;
+
         const viewport = viewportRef.current;
         const scale = scaleRef.current;
-        if (anchor && viewport && scale) {
+
+        if (viewport && scale) {
             viewport.scrollLeft = Math.max(
                 0,
                 Math.min(scale(anchor.time) - anchor.viewportX, viewport.scrollWidth - viewport.clientWidth),
             );
         }
         zoomAnchorRef.current = null;
-    }, [zoom, viewportRef, scaleRef]);
+    }, [viewportRef, scaleRef]);
 
-    return {zoom, handleZoom, resetZoom};
+    return {zoom, maxZoom, handleZoom, resetZoom, restoreZoomAnchor};
 }

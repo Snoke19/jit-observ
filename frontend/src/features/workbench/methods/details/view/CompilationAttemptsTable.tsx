@@ -1,6 +1,6 @@
 import {Badge} from '@/components/ui/badge.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
-import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
+import {kindBadge, visibleCompilerBadge} from '@/lib/compiler-colors.ts';
 import {levelBadge} from '@/lib/level-colors.ts';
 import {formatBytes, formatCount, formatLogSeconds} from '@/lib/format.ts';
 import {outcome} from '../model/compilationOutcome.ts';
@@ -40,9 +40,7 @@ export function CompilationAttemptsTable({entries}: { entries: CompilationTimeli
                     </thead>
                     <tbody>
                     {entries.map((entry, index) => {
-                        const compiler = entry.compiler && !(entry.stale && entry.compiler === 'STALE_TASK')
-                            ? classificationBadge(entry.compiler, null)
-                            : null;
+                        const compiler = visibleCompilerBadge(entry);
                         const kind = entry.compilationKind ? kindBadge(entry.compilationKind, entry.compiler) : null;
                         const level = entry.level ? levelBadge(entry.level) : null;
                         const currentOutcome = outcome(entry);

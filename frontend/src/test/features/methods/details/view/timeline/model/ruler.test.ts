@@ -5,7 +5,7 @@ import {
     createTickFormatter,
     layoutMajorTickLabels,
     timeUnitForStep
-} from "@/features/workbench/methods/details/view/timeline/model/ruler.ts";
+} from "@/features/workbench/methods/details/view/timeline/ruler/ruler.ts";
 
 const budget = {targetPixelsPerTick: 80, minTickCount: 2, maxTickCount: 40};
 

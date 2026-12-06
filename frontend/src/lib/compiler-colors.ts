@@ -2,6 +2,7 @@ import type {CompilationKind} from '@/lib/api/types/compilationKind.ts';
 import {COMPILATION_KIND_LABELS} from '@/lib/api/types/compilationKind.ts';
 import type {Compiler} from '@/lib/api/types/compiler.ts';
 import {COMPILER_LABELS} from '@/lib/api/types/compiler.ts';
+import type {CompilationTimelineEntry} from "./api/types";
 
 /**
  * Central color mapping for compiler / compilation-kind classification.
@@ -192,6 +193,12 @@ const OUTLINE_CLASSES: Record<Exclude<Family, null>, string> = {
 };
 
 const NEUTRAL_OUTLINE_CLASS = 'border text-muted-foreground';
+
+export function visibleCompilerBadge(entry: Pick<CompilationTimelineEntry, 'compiler' | 'stale'>) {
+    return entry.compiler && !(entry.stale && entry.compiler === 'STALE_TASK')
+        ? classificationBadge(entry.compiler, null)
+        : null;
+}
 
 /** Pill classes + label for one classification value. */
 export function classificationBadge(compiler: Compiler | null, kind: CompilationKind | null): ClassificationBadge {

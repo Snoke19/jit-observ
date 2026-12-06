@@ -1,31 +1,26 @@
 import type {ScaleLinear} from "d3";
+import {bisector} from "d3";
 import {memo, useMemo} from "react";
 import {cn} from "cn";
 import {
+    createMinorTickFormatter,
+    createTickFormatter,
     layoutMajorTickLabels,
     type MajorTickLabel,
     type RulerTickModel
-} from "@/features/workbench/methods/details/view/timeline/model/ruler.ts";
-import {RULER_HEIGHT_PX} from "@/features/workbench/methods/details/view/timeline/model/constants.ts";
-import type {CrosshairStore} from "./crosshairStore.ts";
-import {RulerCrosshair} from "./Crosshair.tsx";
+} from "./ruler.ts";
 
 const MINOR_LABEL_MAJOR_GAP_PX = 30;
 const MINOR_LABEL_CHAR_WIDTH_PX = 5;
 const MINOR_LABEL_GAP_PX = 4;
+const MINOR_LABEL_SPACING_PX = 24;
 
-type RulerLabelInputs = {
+export type TimeRulerProps = {
     model: RulerTickModel;
     scale: ScaleLinear<number, number>;
-    formatTick: (value: number) => string;
-    formatMinorTick: (value: number) => string;
-    labelMinors: boolean;
     scrollLeft: number;
     viewportWidth: number;
-};
-
-type TimeRulerProps = RulerLabelInputs & {
-    crosshairStore: CrosshairStore;
+    heightPx: number;
 };
 
 type PositionedTick = { value: number; x: number };
@@ -66,16 +61,10 @@ function toMajorLabelInterval({leftPx, widthPx, align}: MajorTickLabel): MajorLa
     return {leftPx: left, rightPx: left + widthPx};
 }
 
+const bisectRightPx = bisector((interval: MajorLabelInterval) => interval.rightPx).left;
+
 function nearMajorLabel(x: number, intervals: MajorLabelInterval[]): boolean {
-    let low = 0;
-    let high = intervals.length;
-
-    while (low < high) {
-        const middle = (low + high) >>> 1;
-        if (intervals[middle].rightPx + MINOR_LABEL_MAJOR_GAP_PX < x) low = middle + 1;
-        else high = middle;
-    }
-
+    const low = bisectRightPx(intervals, x - MINOR_LABEL_MAJOR_GAP_PX);
     return low < intervals.length && intervals[low].leftPx - MINOR_LABEL_MAJOR_GAP_PX <= x;
 }
 
@@ -162,6 +151,16 @@ const MajorLabelList = memo(
     }
 );
 
+type RulerLabelInputs = {
+    model: RulerTickModel;
+    scale: ScaleLinear<number, number>;
+    formatTick: (value: number) => string;
+    formatMinorTick: (value: number) => string;
+    labelMinors: boolean;
+    scrollLeft: number;
+    viewportWidth: number;
+};
+
 /**
  * Positions minors/majors in pixel space and decides which minor labels
  * survive (not clipped, not colliding with a major label, not colliding
@@ -224,27 +223,37 @@ function useRulerLabels({
     return {minorPositions, majorPositions, majorLabels, minorLabels};
 }
 
+/**
+ * The sticky time-ruler strip. Owns everything about *how* ticks are
+ * formatted and labelled: unit-aware formatters, which minor ticks earn a
+ * label, collision avoidance between major/minor labels. The only things it
+ * takes from outside are *where* the ticks are (`model`, computed once by
+ * useRulerModel and shared with TimelineGrid) plus the geometry needed to
+ * place things in pixel space (`scale`, `scrollLeft`, `viewportWidth`).
+ */
 export const TimeRuler = memo(
-    function TimeRulerImpl(props: TimeRulerProps) {
+    function TimeRulerImpl({model, scale, scrollLeft, viewportWidth, heightPx}: TimeRulerProps) {
+        const formatTick = useMemo(
+            () => createTickFormatter(model.step, model.unit),
+            [model.step, model.unit],
+        );
+        const formatMinorTick = useMemo(
+            () => createMinorTickFormatter(model.minorStep, model.unit),
+            [model.minorStep, model.unit],
+        );
+        const labelMinors = model.minorSpacingPx >= MINOR_LABEL_SPACING_PX;
 
-        const {crosshairStore, formatTick, formatMinorTick, model, scale, scrollLeft, viewportWidth} = props;
-        const {minorPositions, majorPositions, majorLabels, minorLabels} = useRulerLabels(props);
+        const {minorPositions, majorPositions, majorLabels, minorLabels} = useRulerLabels({
+            model, scale, formatTick, formatMinorTick, labelMinors, scrollLeft, viewportWidth,
+        });
 
         return (
             <div role="group" className="sticky top-0 z-10 border-b border-border bg-muted"
-                 style={{height: RULER_HEIGHT_PX}}>
+                 style={{height: heightPx}}>
                 <div className="relative h-full overflow-hidden">
                     <TickMarkList minors={minorPositions} majors={majorPositions}/>
                     <MinorLabelList labels={minorLabels} formatMinorTick={formatMinorTick}/>
                     <MajorLabelList labels={majorLabels} formatTick={formatTick}/>
-                    <RulerCrosshair
-                        store={crosshairStore}
-                        scale={scale}
-                        factor={model.unit.factor}
-                        suffix={model.unit.suffix}
-                        scrollLeft={scrollLeft}
-                        viewportWidth={viewportWidth}
-                    />
                 </div>
             </div>
         );
