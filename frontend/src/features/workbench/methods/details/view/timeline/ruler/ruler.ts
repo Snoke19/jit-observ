@@ -39,33 +39,22 @@ const LABEL_HORIZONTAL_PADDING_PX = 8;
 const LABEL_GAP_PX = 2;
 const formatScientific = format('.6~g');
 
-/**
- * Unit for a given step size: milliseconds below 1 s, seconds below 1 min,
- * minutes beyond. `computeRulerTicks` uses this to keep tick labels on the
- * same unit while panning and clipping the visible window.
- */
+const UNIT_MS: TimeUnit = {factor: 1000, suffix: 'ms'};
+const UNIT_S: TimeUnit = {factor: 1, suffix: 's'};
+const UNIT_MIN: TimeUnit = {factor: 1 / 60, suffix: 'min'};
+
 export function timeUnitForStep(stepSeconds: number): TimeUnit {
     const safeStep = Number.isFinite(stepSeconds) && stepSeconds > 0 ? stepSeconds : 1;
-    if (safeStep < 1) return {factor: 1000, suffix: 'ms'};
-    if (safeStep < 60) return {factor: 1, suffix: 's'};
-    return {factor: 1 / 60, suffix: 'min'};
+    if (safeStep < 1) return UNIT_MS;
+    if (safeStep < 60) return UNIT_S;
+    return UNIT_MIN;
 }
 
-/**
- * Decimals needed so values spaced `scaledStep` apart never round onto each
- * other. Must handle any mantissa: the minutes conversion (seconds / 60)
- * produces steps like 0.8333... where exponent-based precision (e.g.
- * d3.precisionFixed) under-counts and labels start lying (50 s -> "0.8 min").
- */
 function stepDecimals(scaledStep: number): number {
     if (!Number.isFinite(scaledStep) || scaledStep <= 0) return 0;
     return Math.min(MAX_LABEL_DECIMALS, Math.max(0, Math.ceil(-Math.log10(scaledStep)) + 1));
 }
 
-/**
- * D3 major steps are always 1, 2 or 5 x 10^n. Subdivide them the way a
- * physical ruler does: 1 -> tenths, 2 -> quarters, 5 -> fifths.
- */
 function minorSubdivisions(step: number): number {
     const safeStep = Number.isFinite(step) && step > 0 ? step : 1;
     const mantissa = safeStep / Math.pow(10, Math.floor(Math.log10(safeStep)));
@@ -74,18 +63,12 @@ function minorSubdivisions(step: number): number {
     return 10;
 }
 
-/**
- * Shared decimal-formatter selection for both the major and minor tick
- * formatters below: scale the step into `unit`'s factor, derive how many
- * decimals that step needs, and fall back to scientific notation for a step
- * that can't be expressed cleanly at any fixed decimal count.
- */
 function decimalFormatterForStep(step: number, factor: number): (scaledValue: number) => string {
     const safeStep = Number.isFinite(step) && step > 0 ? step : 1;
     const scaledStep = safeStep * factor;
     const decimals = stepDecimals(scaledStep);
     return !Number.isFinite(scaledStep) || scaledStep === 0 || decimals === MAX_LABEL_DECIMALS
-        ? format('.6~g')
+        ? formatScientific
         : format(`,.${decimals}~f`);
 }
 
@@ -111,26 +94,6 @@ export function createMinorTickFormatter(minorStep: number, unit: TimeUnit): (va
     };
 }
 
-/**
- * Major ticks for the visible window (plus a pad on both sides so labels
- * don't pop in during fast scrolls) and a ruler gradation of minor/mid marks
- * between them. Degenerate domains keep their exact point and have no minor
- * spacing rather than inventing a time step.
- *
- * Unit selection is intentionally decoupled from tick placement. Tick
- * *placement* (`majors`/`minors`/`step`) is driven by the real, possibly
- * domain-clamped visible window, because that's what determines how many
- * ticks actually fit on screen right now. The *unit* (ms vs s vs min) is
- * driven by a separate "reference span": the amount of time one padded
- * viewport-width would cover at the current pixel density (current zoom),
- * computed from `scale` alone with no scrollLeft or domain-clamping
- * involved. That makes the unit a pure function of zoom -- it can't change
- * from panning, and it can't flicker to a finer unit just because you've
- * scrolled to the start/end of the domain where the clamped visible window
- * happens to be narrower than a full viewport. This is the same contract
- * profilers like Chrome DevTools' Performance panel and Perfetto use: the
- * ruler's unit only changes when you zoom.
- */
 export function computeRulerTicks(scale: ScaleLinear<number, number>,
                                   window: RulerWindow,
                                   padPx: number,
@@ -151,25 +114,14 @@ export function computeRulerTicks(scale: ScaleLinear<number, number>,
     const target = Number.isFinite(budget.targetPixelsPerTick) && budget.targetPixelsPerTick > 0
         ? budget.targetPixelsPerTick : 1;
     const minCount = Number.isFinite(budget.minTickCount) && budget.minTickCount > 0
-        ? Math.floor(budget.minTickCount) : 1;
+        ? Math.max(1, Math.floor(budget.minTickCount)) : 1;
     const maxCount = Number.isFinite(budget.maxTickCount) && budget.maxTickCount >= minCount
         ? Math.floor(budget.maxTickCount) : minCount;
-    const count = Math.min(maxCount, Math.max(minCount, Math.round(width / target)));
+    const clampCount = (n: number) => Math.min(maxCount, Math.max(minCount, n));
 
-    // Reference span: the time one padded viewport covers at this zoom,
-    // anchored at the scale's own origin (0) rather than scrollLeft -- so
-    // panning can never change it, only zooming (which changes `scale`,
-    // specifically its pixels-per-second) can.
-    let referenceSpan = domainMax - domainMin;
-    if (validScale) {
-        const refStart = scale.invert(0);
-        const refStop = scale.invert(width + 2 * padding);
-        if (Number.isFinite(refStart) && Number.isFinite(refStop)) {
-            referenceSpan = Math.abs(refStop - refStart);
-        }
-    }
-    const referenceStep = referenceSpan > 0 ? tickStep(0, referenceSpan, count) : 0;
-    const unit = timeUnitForStep(referenceStep);
+    const pxPerUnit = validScale && domainMax > domainMin
+        ? Math.abs(scale(domainMax) - scale(domainMin)) / (domainMax - domainMin)
+        : 0;
 
     let start = domainMin;
     let stop = domainMax;
@@ -182,33 +134,43 @@ export function computeRulerTicks(scale: ScaleLinear<number, number>,
         }
     }
 
-    let majors = domainMin === domainMax ? [domainMin] : d3Ticks(start, stop, count).filter(Number.isFinite);
-    let step = majors.length > 1 ? majors[1] - majors[0] : tickStep(start, stop, count);
+    let referenceSpan = domainMax - domainMin;
+    if (validScale) {
+        const refStart = scale.invert(0);
+        const refStop = scale.invert(width + 2 * padding);
+        if (Number.isFinite(refStart) && Number.isFinite(refStop)) {
+            referenceSpan = Math.abs(refStop - refStart);
+        }
+    }
+    const referenceCount = clampCount(Math.round(width / target));
+    const referenceStep = referenceSpan > 0 ? tickStep(0, referenceSpan, referenceCount) : 0;
+    const unit = timeUnitForStep(referenceStep);
+
+    const windowPx = (stop - start) * pxPerUnit;
+    const placeCount = clampCount(Math.round((windowPx > 0 ? windowPx : width) / target));
+
+    let majors = domainMin === domainMax ? [domainMin] : d3Ticks(start, stop, placeCount).filter(Number.isFinite);
+    let step = majors.length > 1 ? majors[1] - majors[0] : tickStep(start, stop, placeCount);
     if (!Number.isFinite(step) || step <= 0) step = stop > start ? stop - start : 0;
     if (majors.length === 0) {
         const candidate = step > 0 ? Math.round(((start + stop) / 2) / step) * step : start;
-        majors = [Number.isFinite(candidate) && candidate >= domainMin && candidate <= domainMax
+        majors = [Number.isFinite(candidate) && candidate >= start && candidate <= stop
             ? candidate : domainMin];
     }
 
     const subdiv = minorSubdivisions(step);
     const minorStep = step / subdiv;
-    const minorSpacing = scale(minorStep) - scale(0);
-    const minorSpacingPx = Number.isFinite(minorSpacing) ? Math.abs(minorSpacing) : 0;
+    const minorSpacingPx = Number.isFinite(minorStep) && minorStep > 0 && Number.isFinite(pxPerUnit)
+        ? minorStep * pxPerUnit : 0;
     const minors: MinorTick[] = [];
     if (Number.isFinite(minorStep) && minorStep > 0 && minorSpacingPx >= MIN_MINOR_SPACING_PX) {
+
         const half = subdiv / 2;
-        // Index-based walk (i * minorStep) avoids float drift; majors sit
-        // exactly on multiples of `subdiv`, so they are skipped here.
         const i0 = Math.ceil(start / minorStep - 1e-9);
         const i1 = Math.floor(stop / minorStep + 1e-9);
-        // The walk covers the *padded* window, so the budget must cover it too:
-        // budgeting on `width` alone silently dropped the entire gradation just
-        // above MIN_MINOR_SPACING_PX. Clamp instead of bailing, so a runaway
-        // window truncates rather than rendering nothing. Both guards are
-        // loop-invariant, so they are evaluated once, outside the loop.
         const maxMinorSpan = Math.ceil((width + 2 * padding) / MIN_MINOR_SPACING_PX) + 2;
         const last = Math.min(i1, i0 + maxMinorSpan);
+
         if (Number.isSafeInteger(i0) && Number.isSafeInteger(last)) {
             for (let i = i0; i <= last; i++) {
                 if (i % subdiv === 0) continue;
@@ -219,6 +181,7 @@ export function computeRulerTicks(scale: ScaleLinear<number, number>,
             }
         }
     }
+
     return {
         majors,
         minors,
@@ -231,17 +194,11 @@ export function computeRulerTicks(scale: ScaleLinear<number, number>,
 
 export type MajorTickLabel = {
     value: number;
-    leftPx: number;
+    anchorPx: number;
     widthPx: number;
     align: 'left' | 'center' | 'right';
 };
 
-/**
- * Place visible labels with a linear sweep; tick marks are rendered separately.
- * The sweep only accepts a label that starts past the previous one's end, so
- * the returned labels are disjoint and ordered left-to-right. Callers rely on
- * that (see nearMajorLabel in TimeRuler.tsx).
- */
 export function layoutMajorTickLabels(
     majors: number[],
     scale: ScaleLinear<number, number>,
@@ -249,14 +206,19 @@ export function layoutMajorTickLabels(
     scrollLeft: number,
     viewportWidth: number,
 ): MajorTickLabel[] {
+
     if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) return [];
+
     const leftEdge = Number.isFinite(scrollLeft) ? Math.max(0, scrollLeft) : 0;
+    const positioned = majors
+        .map(value => ({value, x: scale(value)}))
+        .filter(({x}) => Number.isFinite(x))
+        .sort((a, b) => a.x - b.x);
     let previousEnd = -Infinity;
+
     const labels: MajorTickLabel[] = [];
 
-    for (const value of majors) {
-        const x = scale(value);
-        if (!Number.isFinite(x)) continue;
+    for (const {value, x} of positioned) {
         const textWidth = formatTick(value).length * LABEL_CHARACTER_WIDTH_PX + LABEL_HORIZONTAL_PADDING_PX;
         if (textWidth > viewportWidth) continue;
         const visibleX = x - leftEdge;
@@ -267,15 +229,14 @@ export function layoutMajorTickLabels(
         const labelStart = align === 'left' ? Math.max(0, visibleX)
             : align === 'right' ? Math.min(viewportWidth, visibleX) - textWidth
                 : visibleX - textWidth / 2;
-        // Right-alignment can push the start negative when the pane is narrower
-        // than ~1.5 label widths; that would slip past the previousEnd check.
+
         if (labelStart < 0) continue;
         if (labelStart < previousEnd + LABEL_GAP_PX) continue;
 
-        const leftPx = align === 'left' ? leftEdge + labelStart
+        const anchorPx = align === 'left' ? leftEdge + labelStart
             : align === 'right' ? leftEdge + labelStart + textWidth
                 : x;
-        labels.push({value, leftPx, widthPx: textWidth, align});
+        labels.push({value, anchorPx, widthPx: textWidth, align});
         previousEnd = labelStart + textWidth;
     }
     return labels;

@@ -11,7 +11,7 @@ import {
 } from "./ruler.ts";
 
 const MINOR_LABEL_MAJOR_GAP_PX = 30;
-const MINOR_LABEL_CHAR_WIDTH_PX = 5;
+const MINOR_LABEL_CHAR_WIDTH_PX = 5.5;
 const MINOR_LABEL_GAP_PX = 4;
 const MINOR_LABEL_SPACING_PX = 24;
 
@@ -36,7 +36,7 @@ type MinorLabelItemProps = { value: number; x: number; formatMinorTick: (value: 
 type MajorLabelListProps = { labels: MajorTickLabel[]; formatTick: (value: number) => string };
 type MajorLabelItemProps = {
     value: number;
-    leftPx: number;
+    anchorPx: number;
     align: MajorTickLabel['align'];
     formatTick: (value: number) => string;
 };
@@ -56,32 +56,34 @@ function majorTickLabelClasses(value: number, align: MajorTickLabel['align']): s
     );
 }
 
-function toMajorLabelInterval({leftPx, widthPx, align}: MajorTickLabel): MajorLabelInterval {
-    const left = align === 'left' ? leftPx : align === 'right' ? leftPx - widthPx : leftPx - widthPx / 2;
+function toMajorLabelInterval({anchorPx, widthPx, align}: MajorTickLabel): MajorLabelInterval {
+    const left = align === 'left' ? anchorPx : align === 'right' ? anchorPx - widthPx : anchorPx - widthPx / 2;
     return {leftPx: left, rightPx: left + widthPx};
 }
 
 const bisectRightPx = bisector((interval: MajorLabelInterval) => interval.rightPx).left;
 
-function nearMajorLabel(x: number, intervals: MajorLabelInterval[]): boolean {
-    const low = bisectRightPx(intervals, x - MINOR_LABEL_MAJOR_GAP_PX);
-    return low < intervals.length && intervals[low].leftPx - MINOR_LABEL_MAJOR_GAP_PX <= x;
+/**
+ * True when a minor label of the given half-width, centered at x, would come
+ * within MINOR_LABEL_MAJOR_GAP_PX of any major label. Tests the label's full
+ * extent (not just its center) so long minor labels can't slip past the guard
+ * and overlap a major label.
+ */
+function nearMajorLabel(x: number, halfWidth: number, intervals: MajorLabelInterval[]): boolean {
+    const low = bisectRightPx(intervals, x - halfWidth - MINOR_LABEL_MAJOR_GAP_PX);
+    return low < intervals.length && intervals[low].leftPx - MINOR_LABEL_MAJOR_GAP_PX <= x + halfWidth;
 }
 
 const MinorTickMark = memo(
     function MinorTickMark({mid, x}: MinorTickMarkProps) {
-        return <div aria-hidden="true" className={minorTickMarkClasses(mid)} style={{left: x}}/>;
+        return <div className={minorTickMarkClasses(mid)} style={{left: Math.round(x)}}/>;
     }
 );
 
 const MajorTickMark = memo(
     function MajorTickMark({x}: { x: number }) {
         return (
-            <div
-                aria-hidden="true"
-                className="absolute bottom-0 h-2.5 w-px bg-muted-foreground/60"
-                style={{left: x}}
-            />
+            <div className="absolute bottom-0 h-2.5 w-px bg-muted-foreground/60" style={{left: Math.round(x)}}/>
         );
     }
 );
@@ -127,9 +129,9 @@ const MinorLabelList = memo(
 );
 
 const MajorLabelItem = memo(
-    function MajorLabelItem({value, leftPx, align, formatTick}: MajorLabelItemProps) {
+    function MajorLabelItem({value, anchorPx, align, formatTick}: MajorLabelItemProps) {
         return (
-            <div className="absolute top-1" style={{left: leftPx}}>
+            <div className="absolute top-1" style={{left: anchorPx}}>
                 <span className={majorTickLabelClasses(value, align)}>
                     {formatTick(value)}
                 </span>
@@ -142,8 +144,8 @@ const MajorLabelList = memo(
     function MajorLabelList({labels, formatTick}: MajorLabelListProps) {
         return (
             <>
-                {labels.map(({value, leftPx, align}) => (
-                    <MajorLabelItem key={`major-label-${value}`} value={value} leftPx={leftPx} align={align}
+                {labels.map(({value, anchorPx, align}) => (
+                    <MajorLabelItem key={`major-label-${value}`} value={value} anchorPx={anchorPx} align={align}
                                     formatTick={formatTick}/>
                 ))}
             </>
@@ -161,12 +163,6 @@ type RulerLabelInputs = {
     viewportWidth: number;
 };
 
-/**
- * Positions minors/majors in pixel space and decides which minor labels
- * survive (not clipped, not colliding with a major label, not colliding
- * with each other). Kept separate from rendering so it's independently
- * testable without mounting React.
- */
 function useRulerLabels({
                             model,
                             scale,
@@ -180,7 +176,8 @@ function useRulerLabels({
     const minorPositions = useMemo(
         () => model.minors
             .map(({value, mid}) => ({value, mid, x: scale(value)}))
-            .filter(({x}) => Number.isFinite(x)),
+            .filter(({x}) => Number.isFinite(x))
+            .sort((a, b) => a.x - b.x),
         [model.minors, scale],
     );
 
@@ -210,8 +207,8 @@ function useRulerLabels({
         let previousEnd = -Infinity;
 
         for (const {value, x} of minorPositions) {
-            if (nearMajorLabel(x, majorLabelIntervals)) continue;
             const halfWidth = formatMinorTick(value).length * MINOR_LABEL_CHAR_WIDTH_PX / 2;
+            if (nearMajorLabel(x, halfWidth, majorLabelIntervals)) continue;
             if (x - halfWidth < leftEdge || x + halfWidth > rightEdge) continue;
             if (x - halfWidth < previousEnd + MINOR_LABEL_GAP_PX) continue;
             kept.push({value, x});
