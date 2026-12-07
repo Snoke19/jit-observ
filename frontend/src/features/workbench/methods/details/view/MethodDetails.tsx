@@ -10,7 +10,7 @@ export function MethodDetails({method}: MethodDetailsProps) {
     const entries = method.compilationTimelineEntries;
 
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 pb-5">
             <MethodSummary method={method}/>
             <MethodTimeline key={method.id} entries={entries}/>
         </div>
