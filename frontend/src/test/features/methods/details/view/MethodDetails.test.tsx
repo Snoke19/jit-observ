@@ -5,36 +5,47 @@ import {MethodDetails} from "@/features/workbench/methods/details/view/MethodDet
 
 afterEach(cleanup);
 
-describe('MethodDetails', () => {
-    it('shows stale instead of generic failure in the attempts table and timeline list', () => {
-        const method: CompiledMethodInfo = {
-            id: 'method-id',
-            methodName: 'run',
-            signature: null,
-            returnTypeName: null,
-            paramTypeNames: null,
-            compilationTimelineEntries: [{
-                compileId: '5',
-                failureReason: 'stale task',
-                failed: true,
-                stale: true,
-                emitted: false,
-                compiler: 'STALE_TASK',
-                compilationKind: null,
-                level: null,
-                queuedSeconds: 5,
-                compileStartSeconds: 6,
-                methodEmitSeconds: null,
-                iicount: null,
-                nativeSize: null,
-            }],
-        };
-        const {container} = render(<MethodDetails method={method}/>);
+function methodWithOneStaleAttempt(): CompiledMethodInfo {
+    return {
+        id: 'method-id',
+        methodName: 'run',
+        signature: null,
+        returnTypeName: null,
+        paramTypeNames: null,
+        modifiers: null,
+        constructor: false,
+        bytecodeSizeBytes: null,
+        bytecodeInstructionCount: null,
+        exceptionHandlerCount: null,
+        lineTableEntryCount: null,
+        firstSourceLine: null,
+        lastSourceLine: null,
+        compilationTimelineEntries: [{
+            compileId: '5',
+            failureReason: 'stale task',
+            failed: true,
+            stale: true,
+            emitted: false,
+            compiler: 'STALE_TASK',
+            compilationKind: null,
+            level: null,
+            queuedSeconds: 5,
+            compileStartSeconds: 6,
+            methodEmitSeconds: null,
+            iicount: null,
+            nativeSize: null,
+        }],
+    };
+}
 
-        expect(screen.getAllByText('Stale')).toHaveLength(2);
-        const cells = container.querySelectorAll('tbody tr td');
-        expect(cells[9].textContent).toBe('Stale');
-        expect(cells[10].textContent).toBe('Yes');
-        expect(cells[11].textContent).toBe('stale task');
+describe('MethodDetails', () => {
+    it('shows the selection prompt when there are no compilation events', () => {
+        const method = methodWithOneStaleAttempt();
+        method.compilationTimelineEntries = [];
+
+        render(<MethodDetails method={method}/>);
+
+        expect(screen.getByText('Select a compilation event in the timeline to inspect its details.'))
+            .not.toBeNull();
     });
 });

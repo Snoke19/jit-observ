@@ -109,11 +109,10 @@ describe('ruler tick generation', () => {
     it('aligns edge labels and leaves adequate space between visible major labels', () => {
         const scale = scaleLinear().domain([0, 200]).range([0, 200]);
         const labels = layoutMajorTickLabels([0, 100, 200], scale, () => '10.0 s', 0, 200);
-        const intervals = labels.map(({leftPx, align}) => {
-            const width = '10.0 s'.length * 6 + 8;
-            return align === 'left' ? [leftPx, leftPx + width]
-                : align === 'right' ? [leftPx - width, leftPx]
-                    : [leftPx - width / 2, leftPx + width / 2];
+        const intervals = labels.map(({anchorPx, widthPx, align}) => {
+            return align === 'left' ? [anchorPx, anchorPx + widthPx]
+                : align === 'right' ? [anchorPx - widthPx, anchorPx]
+                    : [anchorPx - widthPx / 2, anchorPx + widthPx / 2];
         });
 
         expect(labels.map(({align}) => align)).toEqual(['left', 'center', 'right']);

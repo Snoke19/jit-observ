@@ -8,6 +8,14 @@ const methodResponse = {
     signature: 'example.Foo',
     returnTypeName: 'void',
     paramTypeNames: ['int'],
+    modifiers: null,
+    constructor: false,
+    bytecodeSizeBytes: null,
+    bytecodeInstructionCount: null,
+    exceptionHandlerCount: null,
+    lineTableEntryCount: null,
+    firstSourceLine: null,
+    lastSourceLine: null,
     compilationTimelineEntries: [],
 };
 

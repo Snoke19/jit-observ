@@ -8,13 +8,17 @@ import {ROW_HEIGHT_PX} from "@/features/workbench/methods/details/view/timeline/
 const BAR_HEIGHT = 'h-1.5';
 
 type TimelineRowProps = {
+    attemptKey: string;
     compilation: CompilationTimelineEntry;
+    selected: boolean;
+    onSelect: (key: string) => void;
     timeScale: ScaleLinear<number, number>;
     timelineWidthPx: number;
 };
 
 export const TimelineRow = memo(
-    function TimelineRow({compilation, timeScale, timelineWidthPx}: TimelineRowProps) {
+    function TimelineRow({attemptKey, compilation, selected, onSelect, timeScale, timelineWidthPx}: TimelineRowProps) {
+        const select = () => onSelect(attemptKey);
 
         const queueWait = computeInterval(compilation.queuedSeconds, compilation.compileStartSeconds, timeScale, timelineWidthPx);
         const execution = computeInterval(compilation.compileStartSeconds, compilation.methodEmitSeconds, timeScale, timelineWidthPx);
@@ -34,7 +38,21 @@ export const TimelineRow = memo(
 
         return (
             <div
-                className="relative overflow-hidden border-b border-border/70 transition-colors last:border-0 hover:bg-muted/30"
+                role="button"
+                tabIndex={0}
+                data-selected={selected ? 'true' : undefined}
+                onClick={select}
+                onKeyDown={event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        select();
+                    }
+                }}
+                className={cn(
+                    'relative cursor-pointer overflow-hidden border-b border-border/70 transition-colors last:border-0 '
+                    + 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                    selected ? 'bg-accent ring-1 ring-inset ring-primary/40' : 'hover:bg-muted/30',
+                )}
                 style={{height: ROW_HEIGHT_PX}}
                 data-outcome={compilation.stale ? 'stale' : compilation.failed ? 'failed' : 'normal'}
             >

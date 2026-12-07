@@ -1,4 +1,4 @@
-import {memo, useCallback, useEffect, useMemo, useRef} from 'react';
+import {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ScaleLinear} from 'd3';
 import {scaleLinear} from 'd3';
 import {computeDomainMax} from '@/features/workbench/methods/details/view/timeline/model/geometry.ts';
@@ -12,6 +12,7 @@ import {
     TICK_PAD_VIEWPORT_FRACTION,
     TIMELINE_SCALE,
 } from './model/constants.ts';
+import {CompilationDetails} from '../CompilationDetails.tsx';
 import {AttemptRows} from './AttemptRows.tsx';
 import {TimelineGrid} from './TimelineGrid.tsx';
 import {TimelineRow} from './TimelineRow.tsx';
@@ -47,6 +48,10 @@ export const TimelineTrack = memo(function TimelineTrack({attempts}: TimelineTra
     const listRef = useRef<HTMLDivElement>(null);
     const scaleRef = useRef<ScaleLinear<number, number> | null>(null);
     const [viewportRef, containerSize] = useContainerSize<HTMLDivElement>();
+    const [selectedAttemptKey, setSelectedAttemptKey] = useState<string | null>(() => attempts[0]?.key ?? null);
+
+    const handleSelect = useCallback((key: string) => setSelectedAttemptKey(key), []);
+    const selectedAttempt = attempts.find(attempt => attempt.key === selectedAttemptKey) ?? attempts[0] ?? null;
 
     const {zoom, maxZoom, handleZoom, resetZoom, restoreZoomAnchor} = useZoomControl({
         viewportWidthForClamp: containerSize.width,
@@ -125,12 +130,16 @@ export const TimelineTrack = memo(function TimelineTrack({attempts}: TimelineTra
 
             {attempts.length === 0 ? <EmptyState/> : (
                 <div ref={frameRef} className={FRAME_CLASS}>
-                    <AttemptRows attempts={attempts} listRef={listRef}/>
+                    <AttemptRows
+                        attempts={attempts}
+                        listRef={listRef}
+                        selectedAttemptKey={selectedAttempt?.key ?? null}
+                        onSelect={handleSelect}
+                    />
 
                     <div
                         ref={viewportRef}
                         role="region"
-                        aria-label="Compilation timeline track"
                         tabIndex={0}
                         className={SCROLLER_CLASS}
                         onScroll={handleScroll}
@@ -149,7 +158,10 @@ export const TimelineTrack = memo(function TimelineTrack({attempts}: TimelineTra
                                 {attempts.map(({key, entry}) => (
                                     <TimelineRow
                                         key={key}
+                                        attemptKey={key}
                                         compilation={entry}
+                                        selected={key === selectedAttempt?.key}
+                                        onSelect={handleSelect}
                                         timeScale={scale}
                                         timelineWidthPx={contentWidth}
                                     />
@@ -159,13 +171,17 @@ export const TimelineTrack = memo(function TimelineTrack({attempts}: TimelineTra
                     </div>
                 </div>
             )}
+
+            {selectedAttempt
+                ? <CompilationDetails compilation={selectedAttempt.entry}/>
+                : <EmptyDetails/>}
         </div>
     );
 });
 
 function PhaseLegend() {
     return (
-        <ul className="hidden items-center gap-3 md:flex" aria-label="Phase legend">
+        <ul className="hidden items-center gap-3 md:flex">
             {PHASE_LEGEND.map(({label, swatch}) => (
                 <li key={label} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                     <i className={`h-1.5 w-3 rounded-sm ${swatch}`}/>
@@ -173,6 +189,17 @@ function PhaseLegend() {
                 </li>
             ))}
         </ul>
+    );
+}
+
+function EmptyDetails() {
+    return (
+        <section className="mt-4 border-t border-border pt-4">
+            <h2 className="text-[14.5px] font-semibold tracking-tight">Compilation details</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+                Select a compilation event in the timeline to inspect its details.
+            </p>
+        </section>
     );
 }
 

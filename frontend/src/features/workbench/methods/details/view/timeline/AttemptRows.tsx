@@ -12,17 +12,24 @@ const COLUMNS = 'grid-cols-[40px_75px_52px_1fr]';
 type AttemptRowsProps = {
     attempts: Attempt[];
     listRef: RefObject<HTMLDivElement | null>;
+    selectedAttemptKey: string | null;
+    onSelect: (key: string) => void;
 };
 
 export const AttemptRows = memo(
-    function AttemptRows({attempts, listRef}: AttemptRowsProps) {
+    function AttemptRows({attempts, listRef, selectedAttemptKey, onSelect}: AttemptRowsProps) {
         return (
             <div className="flex w-70 shrink-0 flex-col overflow-hidden border-r border-border">
                 <AttemptRowsHeader/>
                 <div className="min-h-0 flex-1 overflow-hidden">
-                    <div ref={listRef} role="list" aria-label="Compilation attempts">
+                    <div ref={listRef} role="list">
                         {attempts.map(attempt => (
-                            <AttemptRow key={attempt.key} attempt={attempt}/>
+                            <AttemptRow
+                                key={attempt.key}
+                                attempt={attempt}
+                                selected={attempt.key === selectedAttemptKey}
+                                onSelect={onSelect}
+                            />
                         ))}
                     </div>
                 </div>
@@ -33,18 +40,38 @@ export const AttemptRows = memo(
 
 type AttemptRowProps = {
     attempt: Attempt;
+    selected: boolean;
+    onSelect: (key: string) => void;
 };
 
 const AttemptRow = memo(
-    function AttemptRow({attempt}: AttemptRowProps) {
+    function AttemptRow({attempt, selected, onSelect}: AttemptRowProps) {
         const entry = attempt.entry;
         const compiler = visibleCompilerBadge(entry);
         const level = entry.level ? levelBadge(entry.level) : null;
         const kind = entry.compilationKind ? kindBadge(entry.compilationKind, entry.compiler) : null;
         const currentOutcome = outcome(entry);
+        const select = () => onSelect(attempt.key);
 
         return (
-            <div role="listitem" className="border-b border-border/70 last:border-0" style={{height: ROW_HEIGHT_PX}}>
+            <div
+                role="listitem"
+                tabIndex={0}
+                data-selected={selected ? 'true' : undefined}
+                onClick={select}
+                onKeyDown={event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        select();
+                    }
+                }}
+                className={cn(
+                    'cursor-pointer border-b border-border/70 last:border-0 focus-visible:outline-none '
+                    + 'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                    selected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/30',
+                )}
+                style={{height: ROW_HEIGHT_PX}}
+            >
                 <div className={cn('grid h-full items-center gap-1 overflow-hidden px-3', COLUMNS)}>
                 <span className="truncate font-mono text-xs font-semibold">
                     {entry.compileId === null ? '—' : `#${entry.compileId}`}

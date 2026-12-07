@@ -33,7 +33,11 @@ function compilation(overrides: Partial<CompilationTimelineEntry> = {}): Compila
 function renderBars(entry: CompilationTimelineEntry) {
     return render(
         <TimelineRow
+            attemptKey="attempt-1"
             compilation={entry}
+            selected={false}
+            onSelect={() => {
+            }}
             timeScale={scale}
             timelineWidthPx={TIMELINE_WIDTH_PX}
         />,
