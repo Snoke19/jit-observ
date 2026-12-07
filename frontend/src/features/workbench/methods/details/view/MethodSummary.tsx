@@ -4,17 +4,50 @@ type MethodSummaryProps = {
     method: CompiledMethodInfo;
 };
 
-function signature(method: CompiledMethodInfo): string {
-    return `${method.signature ? `${method.signature}.` : ''}${method.methodName}(${method.paramTypeNames?.join(', ') ?? ''})`;
+type MetricProps = {
+    label: string;
+    value: number | null;
+    suffix?: string;
+};
+
+function formatDeclaration(method: CompiledMethodInfo): string {
+    const parameters = method.paramTypeNames?.join(', ') ?? '';
+    const returnType = method.constructor ? null : method.returnTypeName;
+
+    return [method.modifiers, returnType, `${method.methodName}(${parameters})`].filter(Boolean).join(' ');
+}
+
+function Metric({label, value, suffix}: MetricProps) {
+    if (value === null) return null;
+
+    return (
+        <div>
+            <p className="text-xs text-muted-foreground">{label}</p>
+            <p className="mt-1 font-mono text-lg font-semibold">
+                {value.toLocaleString()}{suffix ?? ''}
+            </p>
+        </div>
+    );
 }
 
 export function MethodSummary({method}: MethodSummaryProps) {
     return (
         <section className="rounded-lg bg-card p-4 text-card-foreground">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0">
-                    <h1 className="text-xl font-semibold">Method Details</h1>
-                    <p className="mt-1 break-all font-mono text-sm text-muted-foreground">{signature(method)}</p>
+            <div>
+                <h1 className="text-xl font-semibold">Method Details</h1>
+                <p className="mt-1 break-all font-mono text-sm text-muted-foreground">
+                    {method.signature}
+                </p>
+                <p className="mt-2 break-all font-mono text-sm font-medium">
+                    {formatDeclaration(method)}
+                </p>
+            </div>
+            <div className="mt-5 border-t pt-4">
+                <h2 className="text-sm font-medium">Bytecode Statistics</h2>
+                <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
+                    <Metric label="Bytecode Size" value={method.bytecodeSizeBytes} suffix=" B"/>
+                    <Metric label="Bytecode Instructions" value={method.bytecodeInstructionCount}/>
+                    <Metric label="Exception Handlers" value={method.exceptionHandlerCount}/>
                 </div>
             </div>
         </section>

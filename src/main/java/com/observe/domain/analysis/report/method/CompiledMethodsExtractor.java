@@ -1,16 +1,21 @@
 package com.observe.domain.analysis.report.method;
 
+import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.model.*;
+import com.chrisnewland.jitwatch.model.bytecode.LineTable;
+import com.chrisnewland.jitwatch.model.bytecode.MemberBytecode;
 import com.chrisnewland.jitwatch.parser.ILogParser;
+import com.observe.domain.analysis.JitWatchBytecodeCheck;
 import com.observe.domain.analysis.model.methods.*;
 import com.observe.domain.analysis.model.methods.Compiler;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Objects;
+import java.io.File;
+import java.io.IOException;
+import java.util.*;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_COMPILER;
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_COMPILE_KIND;
@@ -27,12 +32,19 @@ import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_COMPILE_KIND
 public final class CompiledMethodsExtractor {
 
     private final IReadOnlyJITDataModel model;
+    private final List<String> classLocations;
+    private final Map<String, Boolean> classLocationCache = new HashMap<>();
+    private final Map<String, Set<String>> archiveClassEntries = new HashMap<>();
 
     public CompiledMethodsExtractor(ILogParser parser) {
-        this.model = Objects.requireNonNull(parser, "parser").getModel();
+        ILogParser source = Objects.requireNonNull(parser, "parser");
+        this.model = source.getModel();
+
+        JITWatchConfig config = source.getConfig();
+        this.classLocations = config == null ? List.of() : config.getAllClassLocations();
     }
 
-    private static CompiledMethodInfo toMethod(IMetaMember member) {
+    private CompiledMethodInfo toMethod(IMetaMember member) {
         if (member == null) {
             return null;
         }
@@ -49,7 +61,46 @@ public final class CompiledMethodsExtractor {
                 classSignature = member.getMetaClass().getFullyQualifiedName();
             }
         } catch (RuntimeException metadataOnlyMember) {
-            log.error("metadataOnlyMember: {}", metadataOnlyMember.getMessage(), metadataOnlyMember);
+            log.warn("Could not read declaring class for member {}: {}", member.getMemberName(), metadataOnlyMember.getMessage());
+        }
+
+        MemberBytecode bytecode = null;
+        if (isInClassLocations(classSignature)) {
+            JitWatchBytecodeCheck.Result result = JitWatchBytecodeCheck.lookup(model, member, classLocations);
+
+            if (result.isAvailable()) {
+                bytecode = result.bytecode();
+            } else {
+                log.debug("No bytecode for {}.{}: {}", classSignature, member.getMemberName(), result.status());
+            }
+        }
+
+        Integer bytecodeSizeBytes = null;
+        Integer bytecodeInstructionCount = null;
+        Integer exceptionHandlerCount = null;
+        Integer lineTableEntryCount = null;
+        Integer firstSourceLine = null;
+        Integer lastSourceLine = null;
+
+        if (bytecode != null) {
+            bytecodeSizeBytes = bytecode.size();
+
+            bytecodeInstructionCount = bytecode.getInstructions() == null ? null : bytecode.getInstructions().size();
+            exceptionHandlerCount = bytecode.getExceptionTable() == null ? null : bytecode.getExceptionTable().size();
+
+            LineTable lineTable = bytecode.getLineTable();
+            if (lineTable != null) {
+                lineTableEntryCount = lineTable.size();
+
+                int[] sourceRange = lineTable.getSourceRange();
+                if (sourceRange != null
+                    && sourceRange.length >= 2
+                    && sourceRange[0] > 0
+                    && sourceRange[1] > 0) {
+                    firstSourceLine = sourceRange[0];
+                    lastSourceLine = sourceRange[1];
+                }
+            }
         }
 
         CompiledMethodInfo method = CompiledMethodInfo.builder()
@@ -57,6 +108,14 @@ public final class CompiledMethodsExtractor {
             .memberName(member.getMemberName())
             .returnTypeName(member.getReturnTypeName())
             .paramTypeNames(member.getParamTypeNames())
+            .modifiers(member.getModifierString())
+            .constructor(member.isConstructor())
+            .bytecodeSizeBytes(bytecodeSizeBytes)
+            .bytecodeInstructionCount(bytecodeInstructionCount)
+            .exceptionHandlerCount(exceptionHandlerCount)
+            .lineTableEntryCount(lineTableEntryCount)
+            .firstSourceLine(firstSourceLine)
+            .lastSourceLine(lastSourceLine)
             .build();
 
         for (Compilation compilation : compilations) {
@@ -65,7 +124,60 @@ public final class CompiledMethodsExtractor {
             }
         }
 
-        return method.getCompilations().isEmpty() ? null : method;
+        return method;
+    }
+
+    /**
+     * JITWatch can load any class the parser saw, including JDK classes. Only
+     * classes present in the configured or parsed class locations are worth
+     * decoding; javap for every JDK class would make uploads needlessly slow.
+     * A location can be a directory or a jar.
+     */
+    private boolean isInClassLocations(String className) {
+        if (className == null || classLocations.isEmpty()) {
+            return false;
+        }
+
+        return classLocationCache.computeIfAbsent(className, this::classFileExists);
+    }
+
+    private boolean classFileExists(String className) {
+        String relativePath = className.replace('.', '/') + ".class";
+
+        for (String location : classLocations) {
+            File file = new File(location);
+
+            if (file.isDirectory()) {
+                if (new File(file, relativePath).isFile()) {
+                    return true;
+                }
+            } else if (file.isFile() && archiveClassEntries(file).contains(relativePath)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private Set<String> archiveClassEntries(File archive) {
+        return archiveClassEntries.computeIfAbsent(archive.getPath(), path -> {
+            Set<String> entries = new HashSet<>();
+
+            try (ZipFile zip = new ZipFile(archive)) {
+                Enumeration<? extends ZipEntry> iterator = zip.entries();
+
+                while (iterator.hasMoreElements()) {
+                    String entry = iterator.nextElement().getName();
+                    if (entry.endsWith(".class")) {
+                        entries.add(entry);
+                    }
+                }
+            } catch (IOException e) {
+                log.warn("Could not read class entries from {}: {}", archive, e.getMessage());
+            }
+
+            return entries;
+        });
     }
 
     private void collect(MetaPackage metaPackage, CompiledMethodsInfo info) {

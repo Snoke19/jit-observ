@@ -173,6 +173,14 @@ export const CompiledMethodInfoSchema = z.object({
     signature: text.nullable(),
     returnTypeName: text.nullable(),
     paramTypeNames: strings.nullable(),
+    modifiers: text.nullable(),
+    constructor: flag,
+    bytecodeSizeBytes: num.nullable(),
+    bytecodeInstructionCount: num.nullable(),
+    exceptionHandlerCount: num.nullable(),
+    lineTableEntryCount: num.nullable(),
+    firstSourceLine: num.nullable(),
+    lastSourceLine: num.nullable(),
     compilationTimelineEntries: CompilationTimelineEntrySchema.array(),
 });
 export type CompiledMethodInfo = z.infer<typeof CompiledMethodInfoSchema>;

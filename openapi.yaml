@@ -803,6 +803,14 @@ paths:
                         returnTypeName: int
                         paramTypeNames:
                           - long
+                        modifiers: public
+                        constructor: false
+                        bytecodeSizeBytes: 18
+                        bytecodeInstructionCount: 7
+                        exceptionHandlerCount: 0
+                        lineTableEntryCount: 3
+                        firstSourceLine: 42
+                        lastSourceLine: 47
                         stale: false
                         lastCompiler: null
                         lastCompilationKind: null
@@ -885,6 +893,14 @@ paths:
                     signature: com.example.Foo
                     returnTypeName: java.lang.String
                     paramTypeNames: [ int ]
+                    modifiers: public
+                    constructor: false
+                    bytecodeSizeBytes: 21
+                    bytecodeInstructionCount: 8
+                    exceptionHandlerCount: 0
+                    lineTableEntryCount: 4
+                    firstSourceLine: 42
+                    lastSourceLine: 48
                     compilationTimelineEntries:
                       - compileId: '42'
                         failureReason: null
@@ -1554,6 +1570,40 @@ components:
             metadata.
           items:
             type: string
+        modifiers:
+          type: string
+          nullable: true
+          description: Java modifier string of the member (for example `public final`); null when unavailable.
+        constructor:
+          type: boolean
+          description: True when the member is a constructor.
+        bytecodeSizeBytes:
+          type: integer
+          nullable: true
+          description: >
+            Size of the decoded method bytecode in bytes (the last instruction
+            offset plus one); null when the class or method bytecode is
+            unavailable and never zero for missing bytecode.
+        bytecodeInstructionCount:
+          type: integer
+          nullable: true
+          description: Number of decoded bytecode instructions; null when bytecode is unavailable.
+        exceptionHandlerCount:
+          type: integer
+          nullable: true
+          description: Number of exception-table entries; null when bytecode is unavailable.
+        lineTableEntryCount:
+          type: integer
+          nullable: true
+          description: Number of line-number-table entries; null when bytecode is unavailable.
+        firstSourceLine:
+          type: integer
+          nullable: true
+          description: First source line in the method's line table; null when bytecode is unavailable.
+        lastSourceLine:
+          type: integer
+          nullable: true
+          description: Last source line in the method's line table; null when bytecode is unavailable.
         stale:
           type: boolean
           description: True when the last compilation attempt has the exact failure reason `stale task`.
@@ -1628,6 +1678,14 @@ components:
         - signature
         - returnTypeName
         - paramTypeNames
+        - modifiers
+        - constructor
+        - bytecodeSizeBytes
+        - bytecodeInstructionCount
+        - exceptionHandlerCount
+        - lineTableEntryCount
+        - firstSourceLine
+        - lastSourceLine
         - stale
         - lastCompiler
         - lastCompilationKind
@@ -1667,6 +1725,40 @@ components:
           description: Parsed parameter type names in declaration order, retaining package qualifiers.
           items:
             type: string
+        modifiers:
+          type: string
+          nullable: true
+          description: Java modifier string of the member (for example `public final`); null when unavailable.
+        constructor:
+          type: boolean
+          description: True when the member is a constructor.
+        bytecodeSizeBytes:
+          type: integer
+          nullable: true
+          description: >
+            Size of the decoded method bytecode in bytes (the last instruction
+            offset plus one); null when the class or method bytecode is
+            unavailable and never zero for missing bytecode.
+        bytecodeInstructionCount:
+          type: integer
+          nullable: true
+          description: Number of decoded bytecode instructions; null when bytecode is unavailable.
+        exceptionHandlerCount:
+          type: integer
+          nullable: true
+          description: Number of exception-table entries; null when bytecode is unavailable.
+        lineTableEntryCount:
+          type: integer
+          nullable: true
+          description: Number of line-number-table entries; null when bytecode is unavailable.
+        firstSourceLine:
+          type: integer
+          nullable: true
+          description: First source line in the method's line table; null when bytecode is unavailable.
+        lastSourceLine:
+          type: integer
+          nullable: true
+          description: Last source line in the method's line table; null when bytecode is unavailable.
         compilationTimelineEntries:
           type: array
           description: Recorded compilation attempts in log order.
@@ -1678,6 +1770,14 @@ components:
         - signature
         - returnTypeName
         - paramTypeNames
+        - modifiers
+        - constructor
+        - bytecodeSizeBytes
+        - bytecodeInstructionCount
+        - exceptionHandlerCount
+        - lineTableEntryCount
+        - firstSourceLine
+        - lastSourceLine
         - compilationTimelineEntries
     CompilationTimelineEntry:
       type: object

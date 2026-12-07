@@ -24,6 +24,16 @@ public class CompiledMethodInfo {
     private String returnTypeName;
     private String[] paramTypeNames;
 
+    private String modifiers;
+    private boolean constructor;
+
+    private Integer bytecodeSizeBytes;
+    private Integer bytecodeInstructionCount;
+    private Integer exceptionHandlerCount;
+    private Integer lineTableEntryCount;
+    private Integer firstSourceLine;
+    private Integer lastSourceLine;
+
     private int emittedCount;
 
     @Builder.Default

@@ -20,6 +20,14 @@ public interface MethodInfoMapper {
     @Mapping(target = "returnTypeName", source = "returnTypeName")
     @Mapping(target = "paramTypeNames", source = "paramTypeNames")
     @Mapping(target = "compilationTimelineEntries", source = "compilations")
+    @Mapping(target = "modifiers", source = "modifiers")
+    @Mapping(target = "constructor", source = "constructor")
+    @Mapping(target = "bytecodeSizeBytes", source = "bytecodeSizeBytes")
+    @Mapping(target = "bytecodeInstructionCount", source = "bytecodeInstructionCount")
+    @Mapping(target = "exceptionHandlerCount", source = "exceptionHandlerCount")
+    @Mapping(target = "lineTableEntryCount", source = "lineTableEntryCount")
+    @Mapping(target = "firstSourceLine", source = "firstSourceLine")
+    @Mapping(target = "lastSourceLine", source = "lastSourceLine")
     MethodInfoDto toDto(CompiledMethodInfo info);
 
     @Mapping(target = "compileId", source = "compileId")

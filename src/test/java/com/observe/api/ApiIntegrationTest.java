@@ -792,7 +792,7 @@ class ApiIntegrationTest {
         HttpResponse<String> detailResponse = get(methodsPath + "/" + compute.get("methodId").asText());
         assertThat(detailResponse.statusCode()).isEqualTo(200);
         JsonNode detail = jsonBody(detailResponse);
-        assertThat(detail.size()).isEqualTo(6);
+        assertThat(detail.size()).isEqualTo(14);
         assertThat(detail.has("uuid")).isFalse();
         assertThat(detail.has("id")).isTrue();
         assertThat(detail.get("id").asText()).isEqualTo(compute.get("methodId").asText());
@@ -866,10 +866,17 @@ class ApiIntegrationTest {
         HttpResponse<String> nullableDetailResponse = get(methodsPath + "/" + nullableSummary.get("methodId").asText());
         assertThat(nullableDetailResponse.statusCode()).isEqualTo(200);
         JsonNode nullableDetail = jsonBody(nullableDetailResponse);
-        assertThat(nullableDetail.size()).isEqualTo(6);
+        assertThat(nullableDetail.size()).isEqualTo(14);
         assertThat(nullableDetail.get("signature").isNull()).isTrue();
         assertThat(nullableDetail.get("returnTypeName").isNull()).isTrue();
         assertThat(nullableDetail.get("paramTypeNames").isNull()).isTrue();
+        assertThat(nullableDetail.get("modifiers").isNull()).isTrue();
+        assertThat(nullableDetail.get("bytecodeSizeBytes").isNull()).isTrue();
+        assertThat(nullableDetail.get("bytecodeInstructionCount").isNull()).isTrue();
+        assertThat(nullableDetail.get("exceptionHandlerCount").isNull()).isTrue();
+        assertThat(nullableDetail.get("lineTableEntryCount").isNull()).isTrue();
+        assertThat(nullableDetail.get("firstSourceLine").isNull()).isTrue();
+        assertThat(nullableDetail.get("lastSourceLine").isNull()).isTrue();
         JsonNode nullableTimelineEntry = nullableDetail.get("compilationTimelineEntries").get(0);
         assertThat(nullableTimelineEntry.size()).isEqualTo(13);
         assertThat(nullableTimelineEntry.get("compiler").isNull()).isTrue();
