@@ -1,6 +1,6 @@
 import type {ScaleLinear} from 'd3';
 import {memo} from 'react';
-import {TimelineGridLine} from './TimelineGridLine.tsx';
+import {cn} from "cn";
 
 type TimelineGridLinesProps = {
     majorTicks: number[];
@@ -21,5 +21,23 @@ export const TimelineGrid = memo(
                 ))}
             </div>
         );
+    }
+);
+
+type TimelineGridLineProps = {
+    tick: number;
+    timeScale: ScaleLinear<number, number>;
+    variant: 'major' | 'minor';
+};
+
+const TimelineGridLine = memo(
+    function TimelineGridLine({tick, timeScale, variant}: TimelineGridLineProps) {
+        const position = timeScale(tick);
+
+        if (!Number.isFinite(position)) return null;
+
+        const className = variant === 'minor' ? 'bg-border/15' : tick === 0 ? 'bg-border' : 'bg-border/40';
+
+        return <div className={cn('absolute inset-y-0 w-px', className)} style={{left: position}}/>;
     }
 );
