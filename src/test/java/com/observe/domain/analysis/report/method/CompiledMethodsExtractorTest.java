@@ -70,10 +70,11 @@ class CompiledMethodsExtractorTest {
         JITDataModel model = new JITDataModel();
         IMetaMember loop = member(model, Probe.class);
 
-        Tag done = tag("task_done", "success='1' nmsize='256' stamp='0.112'");
+        Tag done = tag("task_done", "success='1' nmsize='256' count='4000' backedge_count='25' stamp='0.112'");
         store(loop,
-            tag("task_queued", "compile_id='42' level='3' osr_bci='12' iicount='15000' stamp='0.100'"),
-            task("compile_id='42' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'", done),
+            tag("task_queued", "compile_id='42' compile_kind='osr' level='3' osr_bci='12' iicount='15000' stamp='0.100'"),
+            task("compile_id='42' method='" + Probe.class.getName() + " loop ()V' bytes='320'"
+                + " count='3500' backedge_count='20' blocking='1' stamp='0.105'", done),
             done,
             tag("nmethod", "compile_id='42' compiler='c2' compile_kind='osr' level='4' size='320' stamp='0.110'"));
 
@@ -93,6 +94,13 @@ class CompiledMethodsExtractorTest {
 
         assertThat(entry.getLevel()).isEqualTo(Level.LEVEL_4);
 
+        assertThat(entry.getOsrBci()).isEqualTo(12);
+        assertThat(entry.getBytes()).isEqualTo(320L);
+        // task_done wins when it carries the value; <task> is the fallback.
+        assertThat(entry.getCount()).isEqualTo(4000L);
+        assertThat(entry.getBackEdgeCount()).isEqualTo(25L);
+        assertThat(entry.getBlocking()).isTrue();
+
         assertThat(entry.getNativeSize()).isEqualTo(256);
         assertThat(entry.getIicount()).isEqualTo(15000L);
 
@@ -102,8 +110,33 @@ class CompiledMethodsExtractorTest {
 
         assertThat(entry.isEmitted()).isTrue();
         assertThat(entry.isFinished()).isTrue();
-        assertThat(entry.isFailed()).isFalse();
-        assertThat(entry.getSuccess()).isTrue();
+        assertThat(entry.getTaskSuccess()).isTrue();
+    }
+
+    @Test
+    void test_count_and_backedge_count_fall_back_to_task_tag() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        Tag doneWithoutCounts = tag("task_done", "success='1' stamp='0.112'");
+        store(loop,
+            tag("task_queued", "compile_id='70' stamp='0.100'"),
+            task("compile_id='70' method='" + Probe.class.getName() + " loop ()V'"
+                + " count='100' backedge_count='7' stamp='0.105'", doneWithoutCounts),
+            doneWithoutCounts,
+            null);
+
+        store(loop,
+            tag("task_queued", "compile_id='71' stamp='0.200'"),
+            task("compile_id='71' method='" + Probe.class.getName() + " loop ()V'"
+                + " count='200' backedge_count='9' stamp='0.205'"),
+            tag("task_done", "success='1' count='201' backedge_count='10' stamp='0.212'"),
+            null);
+
+        List<CompilationEntry> entries = extract(model).getMethods().get(0).getCompilations();
+
+        assertThat(entries).extracting(CompilationEntry::getCount).containsExactly(100L, 201L);
+        assertThat(entries).extracting(CompilationEntry::getBackEdgeCount).containsExactly(7L, 10L);
     }
 
     @Test
@@ -113,7 +146,6 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompiledMemberCount()).isZero();
         assertThat(report.getCompilationCount()).isZero();
         assertThat(report.getEmittedCount()).isZero();
-        assertThat(report.getFailedCount()).isZero();
         assertThat(report.getCompilers().values().stream().mapToLong(Long::longValue).sum()).isZero();
         assertThat(report.getCompilationKinds().values().stream().mapToLong(Long::longValue).sum()).isZero();
         assertThat(report.getLevelsCount().values().stream().mapToLong(Long::longValue).sum()).isZero();
@@ -137,7 +169,6 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompiledMemberCount()).isEqualTo(1);
         assertThat(report.getCompilationCount()).isEqualTo(1);
         assertThat(report.getEmittedCount()).isEqualTo(1);
-        assertThat(report.getFailedCount()).isZero();
 
         assertThat(report.getCompilers()).doesNotContainKey(Compiler.C1);
         assertThat(report.getCompilers()).containsEntry(Compiler.C2, 1L);
@@ -247,13 +278,12 @@ class CompiledMethodsExtractorTest {
         JITDataModel model = new JITDataModel();
         IMetaMember loop = member(model, Probe.class);
 
-        store(loop, tag("task_queued", "compile_id='9' level='2' iicount='15000' stamp='0.100'"), null, null, null);
+        store(loop, tag("task_queued", "compile_id='9' level='2' iicount='15000' blocking='1' stamp='0.100'"), null, null, null);
 
         CompiledMethodsInfo report = extract(model);
 
         assertThat(report.getCompilationCount()).isEqualTo(1);
         assertThat(report.getEmittedCount()).isZero();
-        assertThat(report.getFailedCount()).isZero();
         assertThat(report.getCompilers().keySet().stream().filter(Compiler.C1::equals).count()).isZero();
         assertThat(report.getCompilers().keySet().stream().filter(Compiler.C2::equals).count()).isZero();
         assertThat(report.getCompilationKinds().keySet().stream().filter(CompilationKind.C2N::equals).count()).isZero();
@@ -266,12 +296,13 @@ class CompiledMethodsExtractorTest {
         assertThat(entry.getCompilationKind()).isNull();
         assertThat(entry.getLevel()).isEqualTo(Level.LEVEL_2);
         assertThat(entry.getIicount()).isEqualTo(15000L);
+        // Queued tag is the fallback when <task> never arrives.
+        assertThat(entry.getBlocking()).isTrue();
         assertThat(entry.getQueuedSeconds()).isEqualTo(0.100);
         assertThat(entry.getStartSeconds()).isNull();
         assertThat(entry.getEmitSeconds()).isNull();
         assertThat(entry.isEmitted()).isFalse();
         assertThat(entry.isFinished()).isFalse();
-        assertThat(entry.isFailed()).isFalse();
     }
 
     @Test
@@ -289,14 +320,12 @@ class CompiledMethodsExtractorTest {
 
         assertThat(report.getCompilationCount()).isEqualTo(1);
         assertThat(report.getEmittedCount()).isZero();
-        assertThat(report.getFailedCount()).isZero();
         assertThat(report.getNativeBytesKnown()).isZero();
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
         assertThat(entry.isFinished()).isTrue();
         assertThat(entry.isEmitted()).isFalse();
-        assertThat(entry.isFailed()).isFalse();
-        assertThat(entry.getSuccess()).isTrue();
+        assertThat(entry.getTaskSuccess()).isTrue();
         assertThat(entry.getNativeSize()).isNull();
     }
 
@@ -344,7 +373,7 @@ class CompiledMethodsExtractorTest {
     }
 
     @Test
-    void test_failed_task_is_failed_and_not_compiler_classified() {
+    void test_failure_tag_without_task_done_leaves_task_success_unset() {
         JITDataModel model = new JITDataModel();
         IMetaMember loop = member(model, Probe.class);
 
@@ -357,25 +386,19 @@ class CompiledMethodsExtractorTest {
 
         CompiledMethodsInfo report = extract(model);
 
-        assertThat(report.getFailedCount()).isEqualTo(1);
         assertThat(report.getEmittedCount()).isZero();
         assertThat(report.getCompilers()).doesNotContainKeys(Compiler.C1, Compiler.C2);
         assertThat(report.getCompiledMemberCount()).isZero();
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
-        assertThat(entry.isFailed()).isTrue();
-        assertThat(entry.hasFailureTag()).isTrue();
-        assertThat(entry.hasFailureIndication()).isTrue();
-        assertThat(entry.hasKnownOutcome()).isTrue();
-        assertThat(entry.hasAnomalousFailureSignal()).isFalse();
         assertThat(entry.getCompiler()).isNull();
-        assertThat(entry.getSuccess()).isNull();
+        assertThat(entry.getTaskSuccess()).isNull();
         assertThat(entry.isStale()).isFalse();
         assertThat(entry.isEmitted()).isFalse();
     }
 
     @Test
-    void test_stale_task_is_marked_stale_and_failed_without_compiler() {
+    void test_stale_task_is_marked_stale_without_compiler() {
         JITDataModel model = new JITDataModel();
         IMetaMember loop = member(model, Probe.class);
 
@@ -388,20 +411,14 @@ class CompiledMethodsExtractorTest {
 
         CompiledMethodsInfo report = extract(model);
 
-        assertThat(report.getFailedCount()).isEqualTo(1);
         assertThat(report.getEmittedCount()).isZero();
         assertThat(report.getCompilers()).doesNotContainKeys(Compiler.C1, Compiler.C2);
         assertThat(report.getCompilationKinds()).doesNotContainKey(CompilationKind.C2N);
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
         assertThat(entry.isStale()).isTrue();
-        assertThat(entry.hasFailureTag()).isTrue();
-        assertThat(entry.isFailed()).isTrue();
-        assertThat(entry.hasFailureIndication()).isTrue();
-        assertThat(entry.hasKnownOutcome()).isTrue();
-        assertThat(entry.hasAnomalousFailureSignal()).isFalse();
         assertThat(entry.getCompiler()).isNull();
-        assertThat(entry.getSuccess()).isNull();
+        assertThat(entry.getTaskSuccess()).isNull();
         assertThat(entry.isEmitted()).isFalse();
     }
 
@@ -424,10 +441,7 @@ class CompiledMethodsExtractorTest {
 
         assertThat(entry.isStale()).isTrue();
         assertThat(entry.isEmitted()).isFalse();
-        assertThat(entry.isFailed()).isTrue();
-        assertThat(entry.hasKnownOutcome()).isTrue();
-        assertThat(entry.getSuccess()).isNull();
-        assertThat(entry.hasFailureTag()).isTrue();
+        assertThat(entry.getTaskSuccess()).isNull();
 
         // The <task compiler='c2'> attribute is preserved only if the mapper reads
         // compiler from <task> (fallback). If JitWatch's getCompiledAttribute only
@@ -459,12 +473,11 @@ class CompiledMethodsExtractorTest {
     }
 
     @Test
-    void test_failure_tag_with_task_done_success_is_anomalous_but_not_failed() {
+    void test_task_done_success_wins_over_failure_tag() {
         JITDataModel model = new JITDataModel();
         IMetaMember loop = member(model, Probe.class);
 
-        // Anomalous log: <failure/> present, but task_done reports success='1'.
-        // Should not occur in well-formed HotSpot; preserved for data-quality checks.
+        // task_done is authoritative: a stray <failure/> must not flip the outcome.
         store(loop,
             tag("task_queued", "compile_id='19' stamp='0.100'"),
             task("compile_id='19' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'",
@@ -474,22 +487,14 @@ class CompiledMethodsExtractorTest {
 
         CompiledMethodsInfo report = extract(model);
 
-        assertThat(report.getFailedCount()).isZero();
         assertThat(report.getEmittedCount()).isZero();
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
-        assertThat(entry.hasFailureTag()).isTrue();
-        assertThat(entry.getSuccess()).isTrue();
-        // task_done is authoritative; <failure/> is only a fallback.
-        assertThat(entry.isFailed()).isFalse();
-        // But the anomaly must be surfaced for auditing.
-        assertThat(entry.hasAnomalousFailureSignal()).isTrue();
-        assertThat(entry.hasFailureIndication()).isTrue();
-        assertThat(entry.hasKnownOutcome()).isTrue();
+        assertThat(entry.getTaskSuccess()).isTrue();
     }
 
     @Test
-    void test_task_done_success_zero_is_failed_but_finished() {
+    void test_task_done_success_zero_records_failure_and_finishes() {
         JITDataModel model = new JITDataModel();
         IMetaMember loop = member(model, Probe.class);
 
@@ -501,16 +506,14 @@ class CompiledMethodsExtractorTest {
 
         CompiledMethodsInfo report = extract(model);
 
-        assertThat(report.getFailedCount()).isEqualTo(1);
         assertThat(report.getEmittedCount()).isZero();
         assertThat(report.getCompiledMemberCount()).isZero();
         assertThat(report.getNativeBytesKnown()).isEqualTo(128);
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
-        assertThat(entry.isFailed()).isTrue();
         assertThat(entry.isFinished()).isTrue();
         assertThat(entry.isEmitted()).isFalse();
-        assertThat(entry.getSuccess()).isFalse();
+        assertThat(entry.getTaskSuccess()).isFalse();
         assertThat(entry.getNativeSize()).isEqualTo(128);
     }
 
@@ -536,10 +539,9 @@ class CompiledMethodsExtractorTest {
         assertThat(entry.getQueuedSeconds()).isNull();
         assertThat(entry.getStartSeconds()).isNull();
         assertThat(entry.getEmitSeconds()).isNull();
-        assertThat(entry.getSuccess()).isNull();
+        assertThat(entry.getTaskSuccess()).isNull();
         assertThat(entry.isEmitted()).isFalse();
         assertThat(entry.isFinished()).isFalse();
-        assertThat(entry.isFailed()).isFalse();
     }
 
     @Test
@@ -700,7 +702,6 @@ class CompiledMethodsExtractorTest {
         CompiledMethodsInfo report = extract(model);
 
         assertThat(report.getEmittedCount()).isEqualTo(1);
-        assertThat(report.getFailedCount()).isZero();
         assertThat(report.getCompilers().keySet().stream().filter(Compiler.C1::equals).count()).isEqualTo(1);
         assertThat(report.getNativeBytesKnown()).isEqualTo(256L);
 
@@ -794,7 +795,6 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompiledMemberCount()).isEqualTo(1);
         assertThat(report.getCompilationCount()).isEqualTo(3);
         assertThat(report.getEmittedCount()).isEqualTo(1);
-        assertThat(report.getFailedCount()).isEqualTo(1);
         assertThat(report.getCompilers().keySet().stream().filter(Compiler.C1::equals).count()).isZero();
         assertThat(report.getCompilers().keySet().stream().filter(Compiler.C2::equals).count()).isEqualTo(1);
         assertThat(report.getCompilationKinds().keySet().stream().filter(CompilationKind.C2N::equals).count()).isZero();

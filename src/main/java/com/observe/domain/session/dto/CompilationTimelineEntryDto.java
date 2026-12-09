@@ -30,4 +30,10 @@ public class CompilationTimelineEntryDto {
 
     private Long iicount;
     private Long nativeSize;
+
+    private Integer osrBci;
+    private Long bytes;
+    private Long count;
+    private Long backEdgeCount;
+    private Boolean blocking;
 }

@@ -107,6 +107,7 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
                 compileId: '1', failureReason: null, failed: false, stale: false, emitted: true, compiler: 'C2',
                 compilationKind: 'OSR', level: 'LEVEL_4', queuedSeconds: 1,
                 compileStartSeconds: 1.5, methodEmitSeconds: 2, iicount: 100, nativeSize: 1024,
+                osrBci: 12, bytes: 60, count: 100, backEdgeCount: 0, blocking: null,
             }, {
                 compileId: '2',
                 failureReason: 'class was not found',
@@ -116,6 +117,7 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
                 compiler: null,
                 compilationKind: null, level: null, queuedSeconds: null,
                 compileStartSeconds: null, methodEmitSeconds: null, iicount: null, nativeSize: null,
+                osrBci: null, bytes: null, count: null, backEdgeCount: null, blocking: null,
             }],
         }));
     }

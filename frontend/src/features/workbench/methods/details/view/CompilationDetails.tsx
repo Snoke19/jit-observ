@@ -35,7 +35,10 @@ function OutcomeValue({compilation}: CompilationDetailsProps) {
 
     return (
         <span className={cn('inline-flex items-center gap-1.5', OUTCOME_TEXT_CLASS[currentOutcome])}>
-            <i className={cn('size-1.5 rounded-full', OUTCOME_DOT_CLASS[currentOutcome])}/>
+            <i
+                aria-hidden="true"
+                className={cn('size-1.5 rounded-full', OUTCOME_DOT_CLASS[currentOutcome])}
+            />
             {currentOutcome}
         </span>
     );
@@ -67,9 +70,27 @@ function DetailGroup({title, fields}: { title: string; fields: DetailField[] }) 
 }
 
 export function CompilationDetails({compilation}: CompilationDetailsProps) {
-    const compiler = compilation.compiler ? classificationBadge(compilation.compiler, null) : null;
-    const kind = compilation.compilationKind ? kindBadge(compilation.compilationKind, compilation.compiler) : null;
-    const level = compilation.level ? levelBadge(compilation.level) : null;
+    const compiler = compilation.compiler
+        ? classificationBadge(compilation.compiler, null)
+        : null;
+
+    const kind = compilation.compilationKind
+        ? kindBadge(compilation.compilationKind, compilation.compiler)
+        : null;
+
+    const level = compilation.level
+        ? levelBadge(compilation.level)
+        : null;
+
+    const compilationFields: DetailField[] = [
+        ...(compilation.osrBci === null
+            ? []
+            : [{label: 'OSR BCI', value: formatCount(compilation.osrBci)}]),
+        {label: 'Stale', value: compilation.stale ? 'Yes' : 'No'},
+        ...(compilation.blocking === null
+            ? []
+            : [{label: 'Blocking', value: compilation.blocking ? 'Yes' : 'No'}]),
+    ];
 
     const timingFields: DetailField[] = [
         ...(compilation.queuedSeconds === null
@@ -83,21 +104,23 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
             : [{label: 'Method emission', value: formatLogSeconds(compilation.methodEmitSeconds)}]),
     ];
 
-    const outputFields: DetailField[] = [
+    const metricsFields: DetailField[] = [
+        ...(compilation.bytes === null
+            ? []
+            : [{label: 'Bytecode size', value: formatBytes(compilation.bytes)}]),
+        ...(compilation.count === null
+            ? []
+            : [{label: 'Invocation count(count)', value: formatCount(compilation.count)}]),
+        ...(compilation.backEdgeCount === null
+            ? []
+            : [{label: 'Back-edge count(backedge_count)', value: formatCount(compilation.backEdgeCount)}]),
         ...(compilation.iicount === null
             ? []
-            : [{label: 'iicount', value: formatCount(compilation.iicount)}]),
+            : [{label: 'Interpreter invocation count (iicount)', value: formatCount(compilation.iicount)}]),
         ...(compilation.nativeSize === null
             ? []
-            : [{label: 'Native size', value: formatBytes(compilation.nativeSize)}]),
-        ...(compilation.failureReason === null
-            ? []
-            : [{
-                label: 'Failure reason',
-                value: <span className="text-destructive">{compilation.failureReason}</span>
-            }]),
+            : [{label: 'Native code size', value: formatBytes(compilation.nativeSize)}]),
     ];
-
 
     return (
         <section className="mt-4 border-t border-border pt-4">
@@ -141,15 +164,21 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
             </div>
 
             <div className="mt-4 grid gap-5 border-t border-border/70 pt-4 md:grid-cols-3">
-                <DetailGroup title="Compilation" fields={[
-                    {label: 'Stale', value: compilation.stale ? 'Yes' : 'No'},
-                ]}/>
-
+                <DetailGroup title="Compilation" fields={compilationFields}/>
                 <DetailGroup title="Timing" fields={timingFields}/>
-
-                <DetailGroup title="Compilation Output" fields={outputFields}/>
+                <DetailGroup title="Compilation Metrics" fields={metricsFields}/>
             </div>
+
+            {compilation.failureReason && (
+                <div className="mt-4 rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2.5">
+                    <h3 className="text-xs font-semibold text-destructive">
+                        Failure reason
+                    </h3>
+                    <p className="mt-1 wrap-break-word text-sm text-destructive">
+                        {compilation.failureReason}
+                    </p>
+                </div>
+            )}
         </section>
     );
-
 }

@@ -24,7 +24,7 @@ public interface MethodsGeneralMapper {
     @Mapping(target = "compiledMemberCount", source = "compiledMemberCount")
     @Mapping(target = "compilationCount", source = "compilationCount")
     @Mapping(target = "emittedCount", source = "emittedCount")
-    @Mapping(target = "failedCount", source = "failedCount")
+    @Mapping(target = "failedCount", constant = "0") // TODO: add into parse logic for parsing failed compilations
     @Mapping(target = "compilersCount", source = "compilers")
     @Mapping(target = "compilationKindsCount", source = "compilationKinds")
     @Mapping(target = "levelsCount", source = "levelsCount")

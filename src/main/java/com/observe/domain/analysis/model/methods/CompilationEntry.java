@@ -1,15 +1,13 @@
 package com.observe.domain.analysis.model.methods;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-@Data
+@Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -24,22 +22,27 @@ public class CompilationEntry {
     private CompilationKind compilationKind;
     private Level level;
 
+    private Integer osrBci;
+    private Long bytes;
+    private Long count;
+    private Long backEdgeCount;
+    private Boolean blocking;
+
+    /**
+     * tag: {@code <task_done>}, attribute: success
+     * <p>
+     * Task result: {@code 1} means the compilation succeeded; {@code 0} means it failed.
+     * <p>
+     * When a task fails, HotSpot may also emit a {@code <failure reason='...'>}
+     * record inside the task; use that reason rather than guessing from the boolean alone.
+     */
+    private Boolean taskSuccess;
+
+    private Long nativeSize;
+    private Long iicount;
+
     @Builder.Default
     private CompilationTags tags = new CompilationTags();
-
-    private static Double stampOf(TagData tag) {
-        return tag == null ? null : tag.getStampSeconds();
-    }
-
-    private static Double later(Double current, Double candidate) {
-        if (candidate == null) {
-            return current;
-        }
-        if (current == null || candidate > current) {
-            return candidate;
-        }
-        return current;
-    }
 
     public boolean isOsr() {
         return compilationKind == CompilationKind.OSR;
@@ -57,19 +60,8 @@ public class CompilationEntry {
         return tags != null && tags.getTaskDone() != null;
     }
 
-    public Boolean getSuccess() {
-        TagData taskDone = tags == null ? null : tags.getTaskDone();
-        return taskDone == null ? null : taskDone.getBooleanAttribute("success");
-    }
-
-    public Long getNativeSize() {
-        TagData taskDone = tags == null ? null : tags.getTaskDone();
-        return taskDone == null ? null : taskDone.getLongAttribute("nmsize");
-    }
-
-    public Long getIicount() {
-        TagData taskQueued = tags == null ? null : tags.getTaskQueued();
-        return taskQueued == null ? null : taskQueued.getLongAttribute("iicount");
+    private static Double stampOf(TagData tag) {
+        return tag == null ? null : tag.getStampSeconds();
     }
 
     public String getFailureReason() {
@@ -80,56 +72,6 @@ public class CompilationEntry {
 
         String reason = failure.getAttributes().get(REASON_ATTRIBUTE);
         return reason == null || reason.isBlank() ? null : reason.trim();
-    }
-
-    public boolean isStale() {
-        return STALE_TASK_REASON.equals(getFailureReason());
-    }
-
-    public Double getLastEventAtSeconds() {
-        if (tags == null) {
-            return null;
-        }
-
-        Double latest = null;
-        latest = later(latest, stampOf(tags.getTaskQueued()));
-        latest = later(latest, stampOf(tags.getTask()));
-        latest = later(latest, stampOf(tags.getNmethod()));
-        latest = later(latest, stampOf(tags.getTaskDone()));
-        return latest;
-    }
-
-    public boolean isFailed() {
-        Boolean success = getSuccess();
-        return success != null ? !success : hasFailureTag();
-    }
-
-    public boolean hasFailureIndication() {
-        return hasFailureTag() || Boolean.FALSE.equals(getSuccess());
-    }
-
-    public boolean hasKnownOutcome() {
-        return getSuccess() != null || hasFailureTag();
-    }
-
-    public boolean hasAnomalousFailureSignal() {
-        return hasFailureTag() && Boolean.TRUE.equals(getSuccess());
-    }
-
-    public boolean hasFailureTag() {
-        return getFailureTag() != null;
-    }
-
-    private TagData getFailureTag() {
-        TagData task = tags == null ? null : tags.getTask();
-        if (task == null || task.getChildren() == null) {
-            return null;
-        }
-
-        return task.getChildren().stream()
-            .filter(child -> child != null && FAILURE_TAG.equals(child.getTagName()))
-            .findFirst()
-            .orElse(null);
     }
 
     public Double getQueuedSeconds() {
@@ -144,7 +86,21 @@ public class CompilationEntry {
         return stampOf(tags == null ? null : tags.getNmethod());
     }
 
-    @Data
+    public boolean isStale() {
+        return STALE_TASK_REASON.equals(getFailureReason());
+    }
+
+    private TagData getFailureTag() {
+        TagData task = tags == null ? null : tags.getTask();
+        if (task == null || task.getChildren() == null) return null;
+
+        return task.getChildren().stream()
+            .filter(child -> child != null && FAILURE_TAG.equals(child.getTagName()))
+            .findFirst()
+            .orElse(null);
+    }
+
+    @Getter
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
@@ -155,7 +111,7 @@ public class CompilationEntry {
         private TagData taskDone;
     }
 
-    @Data
+    @Getter
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
@@ -163,8 +119,11 @@ public class CompilationEntry {
 
         private String tagName;
         private Double stampSeconds;
+
+        @Getter(AccessLevel.NONE)
         private Map<String, String> attributes;
 
+        @Getter(AccessLevel.NONE)
         @Builder.Default
         private List<TagData> children = new ArrayList<>();
 
@@ -173,41 +132,12 @@ public class CompilationEntry {
          */
         private String reconstructedXml;
 
-        public Long getLongAttribute(String name) {
-            if (attributes == null) {
-                return null;
-            }
-
-            String value = attributes.get(name);
-            if (value == null || value.isBlank()) {
-                return null;
-            }
-
-            try {
-                return Long.valueOf(value.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
+        public Map<String, String> getAttributes() {
+            return attributes == null ? Map.of() : Collections.unmodifiableMap(attributes);
         }
 
-        public Boolean getBooleanAttribute(String name) {
-            if (attributes == null) {
-                return null;
-            }
-
-            String value = attributes.get(name);
-            if (value == null) {
-                return null;
-            }
-
-            if ("1".equals(value) || "true".equalsIgnoreCase(value)) {
-                return Boolean.TRUE;
-            }
-            if ("0".equals(value) || "false".equalsIgnoreCase(value)) {
-                return Boolean.FALSE;
-            }
-
-            return null;
+        public List<TagData> getChildren() {
+            return children == null ? List.of() : Collections.unmodifiableList(children);
         }
     }
 }

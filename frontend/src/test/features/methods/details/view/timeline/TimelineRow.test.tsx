@@ -26,6 +26,11 @@ function compilation(overrides: Partial<CompilationTimelineEntry> = {}): Compila
         methodEmitSeconds: null,
         iicount: null,
         nativeSize: null,
+        osrBci: null,
+        bytes: null,
+        count: null,
+        backEdgeCount: null,
+        blocking: null,
         ...overrides,
     };
 }

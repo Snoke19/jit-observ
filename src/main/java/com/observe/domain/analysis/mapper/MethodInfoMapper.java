@@ -32,7 +32,7 @@ public interface MethodInfoMapper {
 
     @Mapping(target = "compileId", source = "compileId")
     @Mapping(target = "failureReason", source = "failureReason")
-    @Mapping(target = "failed", source = "failed")
+    @Mapping(target = "failed", constant = "false") // TODO: add into parse logic for parsing failed compilations
     @Mapping(target = "stale", source = "stale")
     @Mapping(target = "emitted", source = "emitted")
     @Mapping(target = "compiler", source = "compiler")
@@ -43,5 +43,10 @@ public interface MethodInfoMapper {
     @Mapping(target = "methodEmitSeconds", source = "emitSeconds")
     @Mapping(target = "iicount", source = "iicount")
     @Mapping(target = "nativeSize", source = "nativeSize")
+    @Mapping(target = "osrBci", source = "osrBci")
+    @Mapping(target = "bytes", source = "bytes")
+    @Mapping(target = "count", source = "count")
+    @Mapping(target = "backEdgeCount", source = "backEdgeCount")
+    @Mapping(target = "blocking", source = "blocking")
     CompilationTimelineEntryDto toTimelineEntryDto(CompilationEntry entry);
 }

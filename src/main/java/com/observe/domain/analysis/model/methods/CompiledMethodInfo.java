@@ -3,13 +3,10 @@ package com.observe.domain.analysis.model.methods;
 import com.observe.domain.session.dto.MethodDto;
 import lombok.*;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 
-@Data
+@Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -36,8 +33,13 @@ public class CompiledMethodInfo {
 
     private int emittedCount;
 
+    @Getter(AccessLevel.NONE)
     @Builder.Default
     private final List<CompilationEntry> compilations = new ArrayList<>();
+
+    public List<CompilationEntry> getCompilations() {
+        return Collections.unmodifiableList(compilations);
+    }
 
     public boolean isEmitted() {
         return emittedCount > 0;
@@ -53,10 +55,6 @@ public class CompiledMethodInfo {
         }
     }
 
-    private static Double stamp(CompilationEntry.TagData tag) {
-        return tag == null ? null : tag.getStampSeconds();
-    }
-
     public Compiler getLastCompiler() {
         CompilationEntry last = lastCompilation();
         return last == null ? null : last.getCompiler();
@@ -68,7 +66,7 @@ public class CompiledMethodInfo {
     }
 
     public CompilationEntry lastCompilation() {
-        if (compilations == null || compilations.isEmpty()) return null;
+        if (compilations.isEmpty()) return null;
 
         for (int i = compilations.size() - 1; i >= 0; i--) {
             CompilationEntry entry = compilations.get(i);
@@ -103,12 +101,10 @@ public class CompiledMethodInfo {
     }
 
     public int getCompilerCountsSum() {
-        return compilations == null ? 0 : compilations.size();
+        return compilations.size();
     }
 
     public List<MethodDto.CompilerCompilationCount> getCompilerCounts() {
-        if (compilations == null) return List.of();
-
         return compilations.stream()
             .filter(Objects::nonNull)
             .map(entry -> new MethodDto.CompilerCompilationCount(
@@ -124,22 +120,16 @@ public class CompiledMethodInfo {
 
     public Double getLastQueuedSeconds() {
         CompilationEntry last = lastCompilation();
-        return stamp(last == null ? null : last.getTags() == null
-            ? null
-            : last.getTags().getTaskQueued());
+        return last == null ? null : last.getQueuedSeconds();
     }
 
     public Double getLastCompileStartSeconds() {
         CompilationEntry last = lastCompilation();
-        return stamp(last == null ? null : last.getTags() == null
-            ? null
-            : last.getTags().getTask());
+        return last == null ? null : last.getStartSeconds();
     }
 
     public Double getLastCompileEmitSeconds() {
         CompilationEntry last = lastCompilation();
-        return stamp(last == null ? null : last.getTags() == null
-            ? null
-            : last.getTags().getNmethod());
+        return last == null ? null : last.getEmitSeconds();
     }
 }

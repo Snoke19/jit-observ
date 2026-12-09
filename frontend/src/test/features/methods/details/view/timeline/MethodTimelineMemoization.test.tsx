@@ -33,6 +33,11 @@ function makeEntry(queuedSeconds: number, compileStartSeconds: number, methodEmi
         methodEmitSeconds,
         iicount: null,
         nativeSize: null,
+        osrBci: null,
+        bytes: null,
+        count: null,
+        backEdgeCount: null,
+        blocking: null,
     };
 }
 

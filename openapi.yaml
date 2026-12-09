@@ -750,9 +750,9 @@ paths:
         Counts describe compilation attempts unless the name says otherwise:
         `compiledMemberCount` counts distinct methods with at least one emitted
         nmethod, `emittedCount` attempts that produced an nmethod, `failedCount`
-         attempts recorded as failed (a `<failure>` record on the task, or
-         `success=false` on its completion record), and `nativeBytesKnown` the
-         sum of known native sizes (unknown sizes are excluded, not zeroed).
+        is currently always 0 (failed-attempt parsing is not implemented yet),
+        and `nativeBytesKnown` the
+        sum of known native sizes (unknown sizes are excluded, not zeroed).
          `compilersCount`, `compilationKindsCount`, and `levelsCount` group
          attempts by their recorded classifications.
         The three compilation time fields are log-relative (JVM uptime
@@ -783,12 +783,12 @@ paths:
                 $ref: '#/components/schemas/CompiledMethodsReport'
               examples:
                 basic:
-                  summary: One method with a C1 emission followed by a failed C2 attempt
+                  summary: One method with a C1 emission followed by a C2 attempt without an nmethod
                   value:
                     compiledMemberCount: 1
                     compilationCount: 2
                     emittedCount: 1
-                    failedCount: 1
+                    failedCount: 0
                     compilersCount:
                       C1: 1
                     compilationKindsCount: { }
@@ -915,6 +915,11 @@ paths:
                         methodEmitSeconds: 2.8
                         iicount: 20000
                         nativeSize: 1234
+                        osrBci: 48
+                        bytes: 60
+                        count: 20000
+                        backEdgeCount: 0
+                        blocking: null
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -1449,10 +1454,8 @@ components:
           type: integer
           minimum: 0
           description: >
-            Attempts whose task_done success attribute is false, or which
-            contain a failure tag when no task_done success value is present.
-            A failure tag alongside success=true is reported as an anomaly but
-            is not counted as failed.
+            Always 0. Failed-attempt parsing (task_done success=false or a
+            failure tag) is not implemented yet.
         compilersCount:
           type: object
           description: >
@@ -1794,9 +1797,8 @@ components:
         failed:
           type: boolean
           description: >
-            Uses the task_done success attribute when present; otherwise true
-            when a failure tag is present. A failure tag can coexist with
-            success=true, in which case failureReason is set but failed is false.
+            Always false. Failed-attempt parsing is not implemented yet;
+            failureReason is still reported when a failure tag is present.
         stale:
           type: boolean
           description: True when the failure reason is exactly `stale task`.
@@ -1835,6 +1837,29 @@ components:
           type: integer
           format: int64
           nullable: true
+        osrBci:
+          type: integer
+          nullable: true
+          description: On-stack replacement bytecode index; null when the compilation is not OSR or the log omits it.
+        bytes:
+          type: integer
+          format: int64
+          nullable: true
+          description: Bytecode size in bytes logged on the task; null when the log omits it.
+        count:
+          type: integer
+          format: int64
+          nullable: true
+          description: Invocation count logged on the task completion or task record; null when the log omits it.
+        backEdgeCount:
+          type: integer
+          format: int64
+          nullable: true
+          description: Back-edge count logged on the task completion or task record; null when the log omits it.
+        blocking:
+          type: boolean
+          nullable: true
+          description: Blocking attribute when the log records it; null when the log does not.
       required:
         - compileId
         - failureReason
@@ -1849,6 +1874,11 @@ components:
         - methodEmitSeconds
         - iicount
         - nativeSize
+        - osrBci
+        - bytes
+        - count
+        - backEdgeCount
+        - blocking
     CompilerCompilationCount:
       type: object
       description: >

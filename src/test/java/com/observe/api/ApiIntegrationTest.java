@@ -734,7 +734,7 @@ class ApiIntegrationTest {
             .build();
 
         method.addCompilation(entry);
-        info.getMethods().add(method);
+        info.addMethod(method);
     }
 
     @Test
@@ -785,6 +785,7 @@ class ApiIntegrationTest {
         assertThat(unfiltered.get("compiledMemberCount").asInt()).isEqualTo(3);
         assertThat(unfiltered.get("compilationCount").asInt()).isEqualTo(3);
         assertThat(unfiltered.get("emittedCount").asInt()).isEqualTo(3);
+        assertThat(unfiltered.get("failedCount").asInt()).isZero();
         assertThat(unfiltered.get("compilersCount").get("C2").asLong()).isEqualTo(3L);
         assertThat(unfiltered.get("levelsCount").get("LEVEL_4").asLong()).isEqualTo(3L);
 
@@ -798,8 +799,9 @@ class ApiIntegrationTest {
         assertThat(detail.get("id").asText()).isEqualTo(compute.get("methodId").asText());
         assertThat(UUID.fromString(detail.get("id").asText()).toString()).isEqualTo(compute.get("methodId").asText());
         JsonNode timelineEntry = detail.get("compilationTimelineEntries").get(0);
-        assertThat(timelineEntry.size()).isEqualTo(13);
+        assertThat(timelineEntry.size()).isEqualTo(18);
         assertThat(timelineEntry.get("emitted").asBoolean()).isTrue();
+        assertThat(timelineEntry.get("failed").asBoolean()).isFalse();
         assertThat(timelineEntry.get("failureReason").isNull()).isTrue();
         assertThat(timelineEntry.get("compilationKind").isNull()).isTrue();
 
@@ -878,7 +880,7 @@ class ApiIntegrationTest {
         assertThat(nullableDetail.get("firstSourceLine").isNull()).isTrue();
         assertThat(nullableDetail.get("lastSourceLine").isNull()).isTrue();
         JsonNode nullableTimelineEntry = nullableDetail.get("compilationTimelineEntries").get(0);
-        assertThat(nullableTimelineEntry.size()).isEqualTo(13);
+        assertThat(nullableTimelineEntry.size()).isEqualTo(18);
         assertThat(nullableTimelineEntry.get("compiler").isNull()).isTrue();
         assertThat(nullableTimelineEntry.get("methodEmitSeconds").isNull()).isTrue();
     }

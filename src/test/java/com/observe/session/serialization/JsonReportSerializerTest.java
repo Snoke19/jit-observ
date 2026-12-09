@@ -327,6 +327,9 @@ class JsonReportSerializerTest {
                 .compiler(Compiler.C2)
                 .compilationKind(CompilationKind.UNKNOWN)
                 .level(Level.LEVEL_4)
+                .taskSuccess(true)
+                .nativeSize(256L)
+                .iicount(10000L)
                 .tags(CompilationEntry.CompilationTags.builder()
                     .taskQueued(CompilationEntry.TagData.builder()
                         .tagName("task_queued")
@@ -379,7 +382,7 @@ class JsonReportSerializerTest {
                         .build())
                     .build())
                 .build());
-            compiledMethodsInfo.getMethods().add(method);
+            compiledMethodsInfo.addMethod(method);
 
             AnalysisReport original = AnalysisReport.builder().compiledMethodsInfo(compiledMethodsInfo).build();
 
@@ -399,7 +402,7 @@ class JsonReportSerializerTest {
             assertThat(restoredEmittedEntry.isEmitted()).isTrue();
             assertThat(restoredEmittedEntry.getIicount()).isEqualTo(10000L);
             assertThat(restoredEmittedEntry.getNativeSize()).isEqualTo(256L);
-            assertThat(restoredEmittedEntry.getSuccess()).isTrue();
+            assertThat(restoredEmittedEntry.getTaskSuccess()).isTrue();
             assertThat(restoredEmittedEntry.getTags().getTaskQueued().getAttributes().get("iicount"))
                 .isEqualTo("10000");
             assertThat(restoredEmittedEntry.getTags().getTaskQueued().getReconstructedXml())
@@ -414,7 +417,6 @@ class JsonReportSerializerTest {
                 .isEqualTo("<task_done success=\"true\" nmsize=\"256\"/>");
 
             CompilationEntry restoredFailedEntry = restoredMethod.getCompilations().get(1);
-            assertThat(restoredFailedEntry.isFailed()).isTrue();
             assertThat(restoredFailedEntry.isStale()).isTrue();
             assertThat(restoredMethod.getLastFailureReason()).isEqualTo("stale task");
             assertThat(restoredFailedEntry.getTags().getTask().getChildren()).hasSize(1);

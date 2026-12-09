@@ -164,6 +164,11 @@ export const CompilationTimelineEntrySchema = z.object({
     methodEmitSeconds: num.nullable(),
     iicount: num.nullable(),
     nativeSize: num.nullable(),
+    osrBci: num.nullable(),
+    bytes: num.nullable(),
+    count: num.nullable(),
+    backEdgeCount: num.nullable(),
+    blocking: flag.nullable()
 });
 export type CompilationTimelineEntry = z.infer<typeof CompilationTimelineEntrySchema>;
 

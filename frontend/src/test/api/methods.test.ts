@@ -30,6 +30,11 @@ const methodResponse = {
         methodEmitSeconds: 1.75,
         iicount: 42,
         nativeSize: 512,
+        osrBci: null,
+        bytes: 60,
+        count: 42,
+        backEdgeCount: 0,
+        blocking: null,
     }, {
         compileId: null,
         failureReason: 'stale task',
@@ -44,6 +49,11 @@ const methodResponse = {
         methodEmitSeconds: null,
         iicount: null,
         nativeSize: null,
+        osrBci: null,
+        bytes: null,
+        count: null,
+        backEdgeCount: null,
+        blocking: null,
     }],
 };
 

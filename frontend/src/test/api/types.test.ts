@@ -82,6 +82,11 @@ describe('CompilationTimelineEntrySchema', () => {
         methodEmitSeconds: null,
         iicount: null,
         nativeSize: null,
+        osrBci: null,
+        bytes: null,
+        count: null,
+        backEdgeCount: null,
+        blocking: null,
     };
 
     it('requires explicit emission state independently of the emission timestamp', () => {

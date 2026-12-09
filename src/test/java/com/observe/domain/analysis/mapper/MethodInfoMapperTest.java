@@ -29,4 +29,29 @@ class MethodInfoMapperTest {
 
         assertThat(MethodInfoMapper.INSTANCE.toTimelineEntryDto(entry).isEmitted()).isFalse();
     }
+
+    @Test
+    void timeline_entry_maps_the_new_compilation_fields() {
+        CompilationEntry entry = CompilationEntry.builder()
+            .osrBci(12)
+            .bytes(320L)
+            .count(4000L)
+            .backEdgeCount(25L)
+            .blocking(true)
+            .taskSuccess(false)
+            .nativeSize(256L)
+            .iicount(15000L)
+            .build();
+
+        var dto = MethodInfoMapper.INSTANCE.toTimelineEntryDto(entry);
+
+        assertThat(dto.getOsrBci()).isEqualTo(12);
+        assertThat(dto.getBytes()).isEqualTo(320L);
+        assertThat(dto.getCount()).isEqualTo(4000L);
+        assertThat(dto.getBackEdgeCount()).isEqualTo(25L);
+        assertThat(dto.getBlocking()).isTrue();
+        assertThat(dto.isFailed()).isFalse();
+        assertThat(dto.getNativeSize()).isEqualTo(256L);
+        assertThat(dto.getIicount()).isEqualTo(15000L);
+    }
 }
