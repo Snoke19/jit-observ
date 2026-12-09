@@ -24,6 +24,10 @@ import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
  */
 public final class CompilationEntryMapper {
 
+    private static final String BACK_EDGE_COUNT = "backedge_count";
+    private static final String BLOCKING = "blocking";
+    private static final String SUCCESS = "success";
+
     private CompilationEntryMapper() {
     }
 
@@ -53,9 +57,9 @@ public final class CompilationEntryMapper {
             .osrBci(osrBci(compilation))
             .bytes(TagValues.longValue(task, ATTR_BYTES))
             .count(firstNonNull(t -> TagValues.longValue(t, ATTR_COUNT), taskDone, task))
-            .backEdgeCount(firstNonNull(t -> TagValues.longValue(t, "backedge_count"), taskDone, task))
-            .blocking(firstNonNull(t -> TagValues.bool(t, "blocking"), task, queued))
-            .taskSuccess(TagValues.bool(taskDone, "success"))
+            .backEdgeCount(firstNonNull(t -> TagValues.longValue(t, BACK_EDGE_COUNT), taskDone, task))
+            .blocking(firstNonNull(t -> TagValues.bool(t, BLOCKING), task, queued))
+            .taskSuccess(TagValues.bool(taskDone, SUCCESS))
             .nativeSize(TagValues.longValue(taskDone, ATTR_NMSIZE))
             .iicount(TagValues.longValue(queued, ATTR_IICOUNT))
             .tags(tags)

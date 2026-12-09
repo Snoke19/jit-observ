@@ -20,26 +20,24 @@ import java.util.zip.ZipFile;
 @Slf4j
 public final class ClassBytecodeResolver {
 
+    private static final String CLASS_EXTENSION = ".class";
+
     private final IReadOnlyJITDataModel model;
     private final List<String> classLocations;
     private final Map<String, Boolean> classLocationCache = new HashMap<>();
     private final Map<String, Set<String>> archiveClassEntries = new HashMap<>();
 
-    ClassBytecodeResolver(IReadOnlyJITDataModel model, List<String> classLocations) {
+    public ClassBytecodeResolver(IReadOnlyJITDataModel model, List<String> classLocations) {
         this.model = Objects.requireNonNull(model, "model");
         this.classLocations = classLocations == null ? List.of() : classLocations;
     }
 
-    MemberBytecode resolve(IMetaMember member, String classSignature) {
-        if (!isInClassLocations(classSignature)) {
-            return null;
-        }
+    public MemberBytecode resolve(IMetaMember member, String classSignature) {
+        if (!isInClassLocations(classSignature)) return null;
 
         JitWatchBytecodeCheck.Result result = JitWatchBytecodeCheck.lookup(model, member, classLocations);
 
-        if (result.isAvailable()) {
-            return result.bytecode();
-        }
+        if (result.isAvailable()) return result.bytecode();
 
         log.debug("No bytecode for {}.{}: {}", classSignature, member.getMemberName(), result.status());
         return null;
@@ -52,9 +50,7 @@ public final class ClassBytecodeResolver {
      * A location can be a directory or a jar.
      */
     private boolean isInClassLocations(String className) {
-        if (className == null || classLocations.isEmpty()) {
-            return false;
-        }
+        if (className == null || classLocations.isEmpty()) return false;
 
         return classLocationCache.computeIfAbsent(className, this::classFileExists);
     }
@@ -86,7 +82,8 @@ public final class ClassBytecodeResolver {
 
                 while (iterator.hasMoreElements()) {
                     String entry = iterator.nextElement().getName();
-                    if (entry.endsWith(".class")) {
+
+                    if (entry.endsWith(CLASS_EXTENSION)) {
                         entries.add(entry);
                     }
                 }

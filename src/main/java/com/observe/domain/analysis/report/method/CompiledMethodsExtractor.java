@@ -2,8 +2,6 @@ package com.observe.domain.analysis.report.method;
 
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.model.*;
-import com.chrisnewland.jitwatch.model.bytecode.LineTable;
-import com.chrisnewland.jitwatch.model.bytecode.MemberBytecode;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
 import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
@@ -54,15 +52,28 @@ public final class CompiledMethodsExtractor {
         return info;
     }
 
+    private static CompiledMethodInfo buildMethodInfo(IMetaMember member, String classSignature, BytecodeMetrics metrics) {
+        return CompiledMethodInfo.builder()
+            .classSignature(classSignature)
+            .memberName(member.getMemberName())
+            .returnTypeName(member.getReturnTypeName())
+            .paramTypeNames(member.getParamTypeNames())
+            .modifiers(member.getModifierString())
+            .constructor(member.isConstructor())
+            .bytecodeSizeBytes(metrics.sizeBytes())
+            .bytecodeInstructionCount(metrics.instructionCount())
+            .exceptionHandlerCount(metrics.exceptionHandlerCount())
+            .lineTableEntryCount(metrics.lineTableEntryCount())
+            .firstSourceLine(metrics.firstSourceLine())
+            .lastSourceLine(metrics.lastSourceLine())
+            .build();
+    }
+
     private void collect(MetaPackage metaPackage, CompiledMethodsInfo info) {
-        if (metaPackage == null) {
-            return;
-        }
+        if (metaPackage == null) return;
 
         for (MetaClass metaClass : orEmpty(metaPackage.getPackageClasses())) {
-            if (metaClass == null) {
-                continue;
-            }
+            if (metaClass == null) continue;
 
             for (IMetaMember member : orEmpty(metaClass.getMetaMembers())) {
                 CompiledMethodInfo method = toMethod(member);
@@ -79,69 +90,15 @@ public final class CompiledMethodsExtractor {
     }
 
     private CompiledMethodInfo toMethod(IMetaMember member) {
-        if (member == null) {
-            return null;
-        }
+        if (member == null) return null;
 
         List<Compilation> compilations = orEmpty(member.getCompilations());
-        if (compilations.isEmpty()) {
-            return null;
-        }
+        if (compilations.isEmpty()) return null;
 
-        String classSignature = null;
+        String classSignature = resolveClassSignature(member);
+        BytecodeMetrics metrics = resolveBytecodeMetrics(member, classSignature);
 
-        try {
-            if (member.getMetaClass() != null) {
-                classSignature = member.getMetaClass().getFullyQualifiedName();
-            }
-        } catch (RuntimeException metadataOnlyMember) {
-            log.warn("Could not read declaring class for member {}: {}", member.getMemberName(), metadataOnlyMember.getMessage());
-        }
-
-        MemberBytecode bytecode = bytecodeResolver.resolve(member, classSignature);
-
-        Integer bytecodeSizeBytes = null;
-        Integer bytecodeInstructionCount = null;
-        Integer exceptionHandlerCount = null;
-        Integer lineTableEntryCount = null;
-        Integer firstSourceLine = null;
-        Integer lastSourceLine = null;
-
-        if (bytecode != null) {
-            bytecodeSizeBytes = bytecode.size();
-
-            bytecodeInstructionCount = bytecode.getInstructions() == null ? null : bytecode.getInstructions().size();
-            exceptionHandlerCount = bytecode.getExceptionTable() == null ? null : bytecode.getExceptionTable().size();
-
-            LineTable lineTable = bytecode.getLineTable();
-            if (lineTable != null) {
-                lineTableEntryCount = lineTable.size();
-
-                int[] sourceRange = lineTable.getSourceRange();
-                if (sourceRange != null
-                    && sourceRange.length >= 2
-                    && sourceRange[0] > 0
-                    && sourceRange[1] > 0) {
-                    firstSourceLine = sourceRange[0];
-                    lastSourceLine = sourceRange[1];
-                }
-            }
-        }
-
-        CompiledMethodInfo method = CompiledMethodInfo.builder()
-            .classSignature(classSignature)
-            .memberName(member.getMemberName())
-            .returnTypeName(member.getReturnTypeName())
-            .paramTypeNames(member.getParamTypeNames())
-            .modifiers(member.getModifierString())
-            .constructor(member.isConstructor())
-            .bytecodeSizeBytes(bytecodeSizeBytes)
-            .bytecodeInstructionCount(bytecodeInstructionCount)
-            .exceptionHandlerCount(exceptionHandlerCount)
-            .lineTableEntryCount(lineTableEntryCount)
-            .firstSourceLine(firstSourceLine)
-            .lastSourceLine(lastSourceLine)
-            .build();
+        CompiledMethodInfo method = buildMethodInfo(member, classSignature, metrics);
 
         for (Compilation compilation : compilations) {
             if (compilation != null) {
@@ -150,6 +107,19 @@ public final class CompiledMethodsExtractor {
         }
 
         return method;
+    }
+
+    private String resolveClassSignature(IMetaMember member) {
+        try {
+            return member.getMetaClass() == null ? null : member.getMetaClass().getFullyQualifiedName();
+        } catch (RuntimeException metadataOnlyMember) {
+            log.warn("Could not read declaring class for member {}: {}", member.getMemberName(), metadataOnlyMember.getMessage());
+            return null;
+        }
+    }
+
+    private BytecodeMetrics resolveBytecodeMetrics(IMetaMember member, String classSignature) {
+        return BytecodeMetrics.from(bytecodeResolver.resolve(member, classSignature));
     }
 
     private static <T> List<T> orEmpty(List<T> list) {
