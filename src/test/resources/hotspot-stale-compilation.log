@@ -1,0 +1,42 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<hotspot_log version='160 1' process='4711' time_ms='1794175368794'>
+<vm_version>
+<name>
+OpenJDK 64-Bit Server VM
+</name>
+<release>
+17.0.21+11-LTS
+</release>
+<info>
+OpenJDK 64-Bit Server VM (17.0.21+11-LTS) for windows-amd64 JRE (17.0.21+11-LTS), built on Oct 25 2026 02:55:49
+</info>
+</vm_version>
+<vm_arguments>
+<args>
+-XX:+UnlockDiagnosticVMOptions -XX:+LogCompilation -Xshare:off
+</args>
+<command>
+com.observe.demo.Test
+</command>
+<launcher>
+SUN_STANDARD
+</launcher>
+</vm_arguments>
+<start_compile_thread name='C1 CompilerThread0' thread='1' process='1' stamp='0.001'/>
+<start_compile_thread name='C2 CompilerThread1' thread='2' process='1' stamp='0.001'/>
+<task_queued compile_id='1' method='java.lang.String hashCode ()I' bytes='60' count='1049' iicount='1049' level='3' stamp='0.100'/>
+<task compile_id='1' method='java.lang.String hashCode ()I' bytes='60' count='1049' iicount='1049' level='3' stamp='0.105'>
+<task_done success='1' nmsize='72' count='1049' stamp='0.112'/>
+</task>
+<nmethod compile_id='1' compiler='c1' level='3' size='264' entry='0x00000138379801a0' address='0x0000013837980010' method='java.lang.String hashCode ()I' bytes='60' count='1049' iicount='1049' stamp='0.110'/>
+<task_queued compile_id='2' method='java.lang.String hashCode ()I' bytes='60' count='1049' level='3' stamp='0.120'/>
+<task compile_id='2' method='java.lang.String hashCode ()I' bytes='60' count='1049' level='3' stamp='0.125'>
+<failure reason='stale task'/>
+<task_done success='0' count='1049' stamp='0.130'/>
+</task>
+<task_queued compile_id='3' method='java.lang.Integer toString (I)Ljava/lang/String;' bytes='25' count='200' level='3' stamp='0.140'/>
+<task compile_id='3' method='java.lang.Integer toString (I)Ljava/lang/String;' bytes='25' count='200' level='3' stamp='0.145'>
+<failure reason='not compilable'/>
+<task_done success='0' count='200' stamp='0.150'/>
+</task>
+</hotspot_log>

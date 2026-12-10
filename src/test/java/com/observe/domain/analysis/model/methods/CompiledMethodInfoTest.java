@@ -11,18 +11,9 @@ class CompiledMethodInfoTest {
     private static CompilationEntry attempt(String compileId, Double queued, Double start, Double emitted) {
         return CompilationEntry.builder()
             .compileId(compileId)
-            .tags(CompilationEntry.CompilationTags.builder()
-                .taskQueued(tag("task_queued", queued))
-                .task(tag("task", start))
-                .nmethod(tag("nmethod", emitted))
-                .build())
-            .build();
-    }
-
-    private static CompilationEntry.TagData tag(String name, Double stamp) {
-        return CompilationEntry.TagData.builder()
-            .tagName(name)
-            .stampSeconds(stamp)
+            .queued(CompilationEntry.QueuedInfo.builder().stampSeconds(queued).build())
+            .task(CompilationEntry.TaskInfo.builder().stampSeconds(start).build())
+            .nmethod(CompilationEntry.NmethodInfo.builder().stampSeconds(emitted).build())
             .build();
     }
 

@@ -8,6 +8,7 @@ describe('CompiledMethodsReportSchema', () => {
             compilationCount: 1,
             emittedCount: 1,
             failedCount: 0,
+            staleCount: 0,
             compilersCount: {C2: 1},
             compilationKindsCount: {},
             levelsCount: {LEVEL_4: 1},
@@ -24,6 +25,7 @@ describe('CompiledMethodsReportSchema', () => {
             compilationCount: 0,
             emittedCount: 0,
             failedCount: 0,
+            staleCount: 0,
             compilersCount: {GRAAL: 1},
             compilationKindsCount: {},
             levelsCount: {},
@@ -40,6 +42,7 @@ describe('CompiledMethodsReportSchema', () => {
             compilationCount: 0,
             emittedCount: 0,
             failedCount: 0,
+            staleCount: 0,
             compilersCount: {},
             compilationKindsCount: {},
             levelsCount: {},
@@ -74,24 +77,46 @@ describe('CompilationTimelineEntrySchema', () => {
         failureReason: null,
         failed: false,
         stale: false,
-        compiler: null,
-        compilationKind: null,
-        level: null,
-        queuedSeconds: null,
-        compileStartSeconds: null,
-        methodEmitSeconds: null,
-        iicount: null,
-        nativeSize: null,
-        osrBci: null,
-        bytes: null,
-        count: null,
-        backEdgeCount: null,
-        blocking: null,
+        queued: null,
+        task: null,
+        taskDone: null,
+        nmethod: null,
     };
 
     it('requires explicit emission state independently of the emission timestamp', () => {
         expect(CompilationTimelineEntrySchema.safeParse({...base, emitted: true}).success).toBe(true);
         expect(CompilationTimelineEntrySchema.safeParse({...base, emitted: false}).success).toBe(true);
         expect(CompilationTimelineEntrySchema.safeParse(base).success).toBe(false);
+    });
+
+    it('accepts stage-specific nested lifecycle objects', () => {
+        const result = CompilationTimelineEntrySchema.safeParse({
+            ...base,
+            emitted: true,
+            queued: {
+                attributes: {count: '500'},
+                stampSeconds: 0.1,
+                level: 'LEVEL_3',
+            },
+            task: {
+                attributes: {count: '3500'},
+                stampSeconds: 0.105,
+                compiler: 'C2',
+                level: 'LEVEL_4',
+                compilationKind: 'OSR',
+            },
+            taskDone: {
+                attributes: {success: '1', nmsize: '256'},
+            },
+            nmethod: {
+                attributes: {address: '0x1000', entry: '0x1040'},
+                stampSeconds: 0.11,
+                compiler: 'C2',
+                level: 'LEVEL_4',
+                compilationKind: 'OSR',
+            },
+        });
+
+        expect(result.success).toBe(true);
     });
 });

@@ -15,7 +15,7 @@ type PrimaryStat = {
     label: string;
     value: string;
     title: string;
-    tone?: 'destructive';
+    tone?: 'destructive' | 'stale';
 };
 
 type SecondaryStatProps = {
@@ -24,6 +24,11 @@ type SecondaryStatProps = {
     title: string;
     pillClassName: string;
 };
+
+const PRIMARY_TONE_CLASS = {
+    destructive: 'text-destructive',
+    stale: 'text-compiler-stale',
+} as const;
 
 export function MethodsStats({report}: MethodsStatsProps) {
     const primary: PrimaryStat[] = [
@@ -45,8 +50,14 @@ export function MethodsStats({report}: MethodsStatsProps) {
         {
             label: 'Failed compilations',
             value: formatCount(report.failedCount),
-            title: 'Attempts recorded as failed: a failure record on the task, or success=false on its completion record',
+            title: 'Attempts classified as failed: success=false on the completion record, or a failure record when success is absent. Stale attempts are counted separately',
             tone: report.failedCount > 0 ? 'destructive' : undefined,
+        },
+        {
+            label: 'Stale compilations',
+            value: formatCount(report.staleCount),
+            title: 'Attempts whose failure reason is exactly "stale task"; not included in failed compilations',
+            tone: report.staleCount > 0 ? 'stale' : undefined,
         },
     ];
 
@@ -76,12 +87,12 @@ export function MethodsStats({report}: MethodsStatsProps) {
         <section
             className="flex flex-col gap-3 rounded-xl bg-card px-4 py-3 lg:flex-row lg:items-center lg:gap-6">
             <div
-                className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-2 xl:grid-cols-4">
+                className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 sm:gap-x-6 xl:grid-cols-5">
                 {primary.map((stat) => (
                     <div key={stat.label} title={stat.title} className="min-w-0">
                         <p className={cn(
                             'font-mono text-xl leading-none font-semibold tabular-nums',
-                            stat.tone === 'destructive' ? 'text-destructive' : 'text-foreground',
+                            stat.tone ? PRIMARY_TONE_CLASS[stat.tone] : 'text-foreground',
                         )}>
                             {stat.value}
                         </p>

@@ -2,6 +2,7 @@ import {cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import MethodTimeline from "@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx";
+import {nmethod, queued, task, timelineEntry} from './timelineEntry.ts';
 
 const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
 
@@ -19,26 +20,12 @@ afterEach(() => {
 });
 
 function makeEntry(queuedSeconds: number, compileStartSeconds: number, methodEmitSeconds: number): CompilationTimelineEntry {
-    return {
+    return timelineEntry({
         compileId: '101',
-        failureReason: null,
-        failed: false,
-        stale: false,
-        emitted: true,
-        compiler: 'C2',
-        compilationKind: null,
-        level: 'LEVEL_4',
-        queuedSeconds,
-        compileStartSeconds,
-        methodEmitSeconds,
-        iicount: null,
-        nativeSize: null,
-        osrBci: null,
-        bytes: null,
-        count: null,
-        backEdgeCount: null,
-        blocking: null,
-    };
+        queued: queued(queuedSeconds),
+        task: task(compileStartSeconds),
+        nmethod: nmethod(methodEmitSeconds),
+    });
 }
 
 describe('MethodTimeline memoization and tick formatting', () => {

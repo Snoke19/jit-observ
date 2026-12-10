@@ -50,9 +50,21 @@ export function computeInterval(
     return Number.isFinite(widthPx) && widthPx > 0 ? {startPx, widthPx} : null;
 }
 
+export function queuedSeconds(entry: CompilationTimelineEntry): number | null {
+    return entry.queued?.stampSeconds ?? null;
+}
+
+export function compileStartSeconds(entry: CompilationTimelineEntry): number | null {
+    return entry.task?.stampSeconds ?? null;
+}
+
+export function methodEmitSeconds(entry: CompilationTimelineEntry): number | null {
+    return entry.nmethod?.stampSeconds ?? null;
+}
+
 export function computeDomainMax(entries: CompilationTimelineEntry[]): number {
     return max(
-        entries.flatMap(entry => [entry.queuedSeconds, entry.compileStartSeconds, entry.methodEmitSeconds]),
+        entries.flatMap(entry => [queuedSeconds(entry), compileStartSeconds(entry), methodEmitSeconds(entry)]),
         validSeconds,
     ) ?? 0;
 }

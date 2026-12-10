@@ -31,6 +31,12 @@ function Metric({label, value, suffix}: MetricProps) {
 }
 
 export function MethodSummary({method}: MethodSummaryProps) {
+    const bytecodeMetrics: MetricProps[] = [
+        {label: 'Bytecode Size', value: method.bytecodeSizeBytes, suffix: ' B'},
+        {label: 'Bytecode Instructions', value: method.bytecodeInstructionCount},
+        {label: 'Exception Handlers', value: method.exceptionHandlerCount},
+    ].filter((metric) => metric.value !== null);
+
     return (
         <section className="rounded-lg bg-card p-4 text-card-foreground">
             <div>
@@ -42,14 +48,14 @@ export function MethodSummary({method}: MethodSummaryProps) {
                     {formatDeclaration(method)}
                 </p>
             </div>
-            <div className="mt-5 border-t pt-4">
-                <h2 className="text-sm font-medium">Bytecode Statistics</h2>
-                <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
-                    <Metric label="Bytecode Size" value={method.bytecodeSizeBytes} suffix=" B"/>
-                    <Metric label="Bytecode Instructions" value={method.bytecodeInstructionCount}/>
-                    <Metric label="Exception Handlers" value={method.exceptionHandlerCount}/>
+            {bytecodeMetrics.length > 0 && (
+                <div className="mt-5 border-t pt-4">
+                    <h2 className="text-sm font-medium">Bytecode Statistics</h2>
+                    <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
+                        {bytecodeMetrics.map((metric) => <Metric key={metric.label} {...metric}/>)}
+                    </div>
                 </div>
-            </div>
+            )}
         </section>
     );
 }

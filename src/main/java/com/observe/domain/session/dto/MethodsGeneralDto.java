@@ -18,6 +18,7 @@ public class MethodsGeneralDto {
     private int compilationCount;
     private int emittedCount;
     private int failedCount;
+    private int staleCount;
 
     private Map<Compiler, Long> compilersCount;
     private Map<CompilationKind, Long> compilationKindsCount;

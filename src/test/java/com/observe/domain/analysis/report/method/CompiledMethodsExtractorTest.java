@@ -94,14 +94,34 @@ class CompiledMethodsExtractorTest {
 
         assertThat(entry.getLevel()).isEqualTo(Level.LEVEL_4);
 
-        assertThat(entry.getOsrBci()).isEqualTo(12);
-        assertThat(entry.getBytes()).isEqualTo(320L);
-        // task_done wins when it carries the value; <task> is the fallback.
-        assertThat(entry.getCount()).isEqualTo(4000L);
-        assertThat(entry.getBackEdgeCount()).isEqualTo(25L);
-        assertThat(entry.getBlocking()).isTrue();
+        assertThat(entry.getQueued().getStampSeconds()).isEqualTo(0.100);
+        assertThat(entry.getQueued().getLevel()).isEqualTo(Level.LEVEL_3);
+        assertThat(entry.getQueued().getAttributes())
+            .containsEntry("compile_kind", "osr")
+            .containsEntry("osr_bci", "12");
+        assertThat(entry.getQueued().getIicount()).isEqualTo(15000L);
 
-        assertThat(entry.getNativeSize()).isEqualTo(256);
+        assertThat(entry.getTask().getStampSeconds()).isEqualTo(0.105);
+        assertThat(entry.getTask().getAttributes())
+            .containsEntry("bytes", "320")
+            .containsEntry("count", "3500")
+            .containsEntry("backedge_count", "20")
+            .containsEntry("blocking", "1");
+
+        assertThat(entry.getTaskDone().getAttributes())
+            .containsEntry("stamp", "0.112")
+            .containsEntry("count", "4000")
+            .containsEntry("backedge_count", "25");
+        assertThat(entry.getTaskDone().getSuccess()).isTrue();
+        assertThat(entry.getTaskDone().getNativeSize()).isEqualTo(256L);
+
+        assertThat(entry.getNmethod().getStampSeconds()).isEqualTo(0.110);
+        assertThat(entry.getNmethod().getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(entry.getNmethod().getCompilationKind()).isEqualTo(CompilationKind.OSR);
+        assertThat(entry.getNmethod().getLevel()).isEqualTo(Level.LEVEL_4);
+        assertThat(entry.getNmethod().getAttributes()).containsEntry("size", "320");
+
+        assertThat(entry.getNativeSize()).isEqualTo(256L);
         assertThat(entry.getIicount()).isEqualTo(15000L);
 
         assertThat(entry.getQueuedSeconds()).isEqualTo(0.100);
@@ -110,17 +130,16 @@ class CompiledMethodsExtractorTest {
 
         assertThat(entry.isEmitted()).isTrue();
         assertThat(entry.isFinished()).isTrue();
-        assertThat(entry.getTaskSuccess()).isTrue();
     }
 
     @Test
-    void test_count_and_backedge_count_fall_back_to_task_tag() {
+    void test_stage_attributes_never_fall_back_across_tags() {
         JITDataModel model = new JITDataModel();
         IMetaMember loop = member(model, Probe.class);
 
         Tag doneWithoutCounts = tag("task_done", "success='1' stamp='0.112'");
         store(loop,
-            tag("task_queued", "compile_id='70' stamp='0.100'"),
+            tag("task_queued", "compile_id='70' count='50' backedge_count='3' blocking='1' stamp='0.100'"),
             task("compile_id='70' method='" + Probe.class.getName() + " loop ()V'"
                 + " count='100' backedge_count='7' stamp='0.105'", doneWithoutCounts),
             doneWithoutCounts,
@@ -135,8 +154,28 @@ class CompiledMethodsExtractorTest {
 
         List<CompilationEntry> entries = extract(model).getMethods().get(0).getCompilations();
 
-        assertThat(entries).extracting(CompilationEntry::getCount).containsExactly(100L, 201L);
-        assertThat(entries).extracting(CompilationEntry::getBackEdgeCount).containsExactly(7L, 10L);
+        CompilationEntry first = entries.get(0);
+        assertThat(first.getQueued().getAttributes())
+            .containsEntry("count", "50")
+            .containsEntry("backedge_count", "3")
+            .containsEntry("blocking", "1");
+        assertThat(first.getTask().getAttributes())
+            .containsEntry("count", "100")
+            .containsEntry("backedge_count", "7")
+            .doesNotContainKey("blocking");
+        assertThat(first.getTaskDone().getAttributes())
+            .containsEntry("success", "1")
+            .doesNotContainKeys("count", "backedge_count");
+        assertThat(first.getNmethod()).isNull();
+
+        CompilationEntry second = entries.get(1);
+        assertThat(second.getQueued().getAttributes()).doesNotContainKey("count");
+        assertThat(second.getTask().getAttributes())
+            .containsEntry("count", "200")
+            .containsEntry("backedge_count", "9");
+        assertThat(second.getTaskDone().getAttributes())
+            .containsEntry("count", "201")
+            .containsEntry("backedge_count", "10");
     }
 
     @Test
@@ -146,6 +185,8 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompiledMemberCount()).isZero();
         assertThat(report.getCompilationCount()).isZero();
         assertThat(report.getEmittedCount()).isZero();
+        assertThat(report.getFailedCount()).isZero();
+        assertThat(report.getStaleCount()).isZero();
         assertThat(report.getCompilers().values().stream().mapToLong(Long::longValue).sum()).isZero();
         assertThat(report.getCompilationKinds().values().stream().mapToLong(Long::longValue).sum()).isZero();
         assertThat(report.getLevelsCount().values().stream().mapToLong(Long::longValue).sum()).isZero();
@@ -296,8 +337,10 @@ class CompiledMethodsExtractorTest {
         assertThat(entry.getCompilationKind()).isNull();
         assertThat(entry.getLevel()).isEqualTo(Level.LEVEL_2);
         assertThat(entry.getIicount()).isEqualTo(15000L);
-        // Queued tag is the fallback when <task> never arrives.
-        assertThat(entry.getBlocking()).isTrue();
+        assertThat(entry.getQueued().getAttributes()).containsEntry("blocking", "1");
+        assertThat(entry.getTask()).isNull();
+        assertThat(entry.getTaskDone()).isNull();
+        assertThat(entry.getNmethod()).isNull();
         assertThat(entry.getQueuedSeconds()).isEqualTo(0.100);
         assertThat(entry.getStartSeconds()).isNull();
         assertThat(entry.getEmitSeconds()).isNull();
@@ -325,7 +368,7 @@ class CompiledMethodsExtractorTest {
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
         assertThat(entry.isFinished()).isTrue();
         assertThat(entry.isEmitted()).isFalse();
-        assertThat(entry.getTaskSuccess()).isTrue();
+        assertThat(entry.getTaskDone().getSuccess()).isTrue();
         assertThat(entry.getNativeSize()).isNull();
     }
 
@@ -365,6 +408,8 @@ class CompiledMethodsExtractorTest {
 
         assertThat(report.getEmittedCount()).isZero();
         assertThat(report.getCompiledMemberCount()).isZero();
+        assertThat(report.getFailedCount()).isZero();
+        assertThat(report.getStaleCount()).isZero();
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
         assertThat(entry.getQueuedSeconds()).isEqualTo(0.100);
@@ -392,9 +437,11 @@ class CompiledMethodsExtractorTest {
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
         assertThat(entry.getCompiler()).isNull();
-        assertThat(entry.getTaskSuccess()).isNull();
+        assertThat(entry.getTaskDone()).isNull();
         assertThat(entry.isStale()).isFalse();
+        assertThat(entry.isTaskFailed()).isTrue();
         assertThat(entry.isEmitted()).isFalse();
+        assertThat(report.getFailedCount()).isEqualTo(1);
     }
 
     @Test
@@ -417,9 +464,12 @@ class CompiledMethodsExtractorTest {
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
         assertThat(entry.isStale()).isTrue();
+        assertThat(entry.isTaskFailed()).isFalse();
         assertThat(entry.getCompiler()).isNull();
-        assertThat(entry.getTaskSuccess()).isNull();
+        assertThat(entry.getTaskDone()).isNull();
         assertThat(entry.isEmitted()).isFalse();
+        assertThat(report.getFailedCount()).isZero();
+        assertThat(report.getStaleCount()).isEqualTo(1);
     }
 
     @Test
@@ -441,14 +491,10 @@ class CompiledMethodsExtractorTest {
 
         assertThat(entry.isStale()).isTrue();
         assertThat(entry.isEmitted()).isFalse();
-        assertThat(entry.getTaskSuccess()).isNull();
-
-        // The <task compiler='c2'> attribute is preserved only if the mapper reads
-        // compiler from <task> (fallback). If JitWatch's getCompiledAttribute only
-        // looks at <nmethod>, compiler is null. Either way, STALE_TASK is impossible
-        // because that enum value no longer exists. Adjust this assertion to the
-        // observed behaviour of getCompiledAttribute in your JitWatch version.
-        assertThat(entry.getCompiler()).isIn(null, Compiler.C2);
+        assertThat(entry.isTaskFailed()).isFalse();
+        assertThat(entry.getTaskDone()).isNull();
+        assertThat(entry.getTask().getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(entry.getCompiler()).isEqualTo(Compiler.C2);
     }
 
     @Test
@@ -488,9 +534,11 @@ class CompiledMethodsExtractorTest {
         CompiledMethodsInfo report = extract(model);
 
         assertThat(report.getEmittedCount()).isZero();
+        assertThat(report.getFailedCount()).isZero();
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
-        assertThat(entry.getTaskSuccess()).isTrue();
+        assertThat(entry.getTaskDone().getSuccess()).isTrue();
+        assertThat(entry.isTaskFailed()).isFalse();
     }
 
     @Test
@@ -509,11 +557,14 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getEmittedCount()).isZero();
         assertThat(report.getCompiledMemberCount()).isZero();
         assertThat(report.getNativeBytesKnown()).isEqualTo(128);
+        assertThat(report.getFailedCount()).isEqualTo(1);
+        assertThat(report.getStaleCount()).isZero();
 
         CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
         assertThat(entry.isFinished()).isTrue();
         assertThat(entry.isEmitted()).isFalse();
-        assertThat(entry.getTaskSuccess()).isFalse();
+        assertThat(entry.isTaskFailed()).isTrue();
+        assertThat(entry.getTaskDone().getSuccess()).isFalse();
         assertThat(entry.getNativeSize()).isEqualTo(128);
     }
 
@@ -539,7 +590,10 @@ class CompiledMethodsExtractorTest {
         assertThat(entry.getQueuedSeconds()).isNull();
         assertThat(entry.getStartSeconds()).isNull();
         assertThat(entry.getEmitSeconds()).isNull();
-        assertThat(entry.getTaskSuccess()).isNull();
+        assertThat(entry.getQueued()).isNull();
+        assertThat(entry.getTask()).isNull();
+        assertThat(entry.getTaskDone()).isNull();
+        assertThat(entry.getNmethod()).isNull();
         assertThat(entry.isEmitted()).isFalse();
         assertThat(entry.isFinished()).isFalse();
     }
@@ -653,12 +707,17 @@ class CompiledMethodsExtractorTest {
             null,
             null,
             tag("nmethod", "compile_id='32' compiler='c2'"));
+        store(loop,
+            null,
+            null,
+            null,
+            tag("nmethod", "compile_id='33' compiler='c2'"));
 
         CompiledMethodsInfo report = extract(model);
 
         assertThat(report.getMethods().get(0).getCompilations())
             .extracting(CompilationEntry::getLevel)
-            .containsExactly(Level.LEVEL_4, Level.LEVEL_4);
+            .containsExactly(Level.LEVEL_4, Level.LEVEL_1, Level.LEVEL_4);
     }
 
     @Test
@@ -668,12 +727,17 @@ class CompiledMethodsExtractorTest {
 
         store(loop, tag("task_queued", "compile_id='33' level='2'"), null, null, null);
         store(loop, tag("task_queued", "compile_id='34'"), null, null, null);
+        store(loop,
+            null,
+            task("compile_id='35' compiler='c2' method='" + Probe.class.getName() + " loop ()V'"),
+            null,
+            null);
 
         CompiledMethodsInfo report = extract(model);
 
         assertThat(report.getMethods().get(0).getCompilations())
             .extracting(CompilationEntry::getLevel)
-            .containsExactly(Level.LEVEL_2, null);
+            .containsExactly(Level.LEVEL_2, null, Level.LEVEL_4);
     }
 
     @Test
@@ -795,11 +859,110 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompiledMemberCount()).isEqualTo(1);
         assertThat(report.getCompilationCount()).isEqualTo(3);
         assertThat(report.getEmittedCount()).isEqualTo(1);
+        assertThat(report.getFailedCount()).isZero();
+        assertThat(report.getStaleCount()).isEqualTo(1);
         assertThat(report.getCompilers().keySet().stream().filter(Compiler.C1::equals).count()).isZero();
         assertThat(report.getCompilers().keySet().stream().filter(Compiler.C2::equals).count()).isEqualTo(1);
         assertThat(report.getCompilationKinds().keySet().stream().filter(CompilationKind.C2N::equals).count()).isZero();
         assertThat(report.getCompilationKinds().keySet().stream().filter(CompilationKind.OSR::equals).count()).isEqualTo(1);
         assertThat(report.getNativeBytesKnown()).isEqualTo(100);
+    }
+
+    @Test
+    void test_aggregate_metadata_resolves_from_task_when_nmethod_is_absent() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            null,
+            task("compile_id='80' compiler='c1' compile_kind='osr' level='3' osr_bci='18' method='"
+                + Probe.class.getName() + " loop ()V' stamp='0.105'"),
+            null,
+            null);
+
+        CompiledMethodsInfo report = extract(model);
+        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+
+        assertThat(entry.getNmethod()).isNull();
+        assertThat(entry.getQueued()).isNull();
+        assertThat(entry.getCompiler()).isEqualTo(Compiler.C1);
+        assertThat(entry.getCompilationKind()).isEqualTo(CompilationKind.OSR);
+        assertThat(entry.getLevel()).isEqualTo(Level.LEVEL_3);
+        assertThat(entry.getTask().getAttributes()).containsEntry("osr_bci", "18");
+        assertThat(report.getCompilers()).containsEntry(Compiler.C1, 1L);
+        assertThat(report.getCompilationKinds()).containsEntry(CompilationKind.OSR, 1L);
+        assertThat(report.getLevelsCount()).containsEntry(Level.LEVEL_3, 1L);
+    }
+
+    @Test
+    void test_explicit_nmethod_level_takes_precedence_over_task_level() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='81' level='2'"),
+            task("compile_id='81' level='3' method='" + Probe.class.getName() + " loop ()V'"),
+            null,
+            tag("nmethod", "compile_id='81' compiler='c2' level='4'"));
+
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilations().get(0);
+
+        assertThat(entry.getLevel()).isEqualTo(Level.LEVEL_4);
+        assertThat(entry.getQueued().getLevel()).isEqualTo(Level.LEVEL_2);
+        assertThat(entry.getTask().getLevel()).isEqualTo(Level.LEVEL_3);
+        assertThat(entry.getNmethod().getLevel()).isEqualTo(Level.LEVEL_4);
+    }
+
+    @Test
+    void test_outcome_classification_distinguishes_failed_stale_and_unknown() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='90'"),
+            task("compile_id='90' method='" + Probe.class.getName() + " loop ()V'"),
+            tag("task_done", "success='0'"),
+            null);
+
+        store(loop,
+            tag("task_queued", "compile_id='91'"),
+            task("compile_id='91' method='" + Probe.class.getName() + " loop ()V'",
+                tag("failure", "reason='size limit exceeded'")),
+            null,
+            null);
+
+        store(loop,
+            tag("task_queued", "compile_id='92'"),
+            task("compile_id='92' method='" + Probe.class.getName() + " loop ()V'",
+                tag("failure", "reason='stale task'")),
+            tag("task_done", "success='0'"),
+            null);
+
+        store(loop,
+            tag("task_queued", "compile_id='93'"),
+            task("compile_id='93' method='" + Probe.class.getName() + " loop ()V'"),
+            tag("task_done", "nmsize='64'"),
+            null);
+
+        CompiledMethodsInfo report = extract(model);
+        List<CompilationEntry> entries = report.getMethods().get(0).getCompilations();
+
+        assertThat(entries.get(0).isTaskFailed()).isTrue();
+        assertThat(entries.get(0).isStale()).isFalse();
+
+        assertThat(entries.get(1).isTaskFailed()).isTrue();
+        assertThat(entries.get(1).isStale()).isFalse();
+        assertThat(entries.get(1).getFailureReason()).isEqualTo("size limit exceeded");
+
+        assertThat(entries.get(2).isStale()).isTrue();
+        assertThat(entries.get(2).isTaskFailed()).isFalse();
+
+        assertThat(entries.get(3).isTaskFailed()).isFalse();
+        assertThat(entries.get(3).isStale()).isFalse();
+        assertThat(entries.get(3).isEmitted()).isFalse();
+
+        assertThat(report.getFailedCount()).isEqualTo(2);
+        assertThat(report.getStaleCount()).isEqualTo(1);
     }
 
     static class Probe {

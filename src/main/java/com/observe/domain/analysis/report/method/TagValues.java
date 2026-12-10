@@ -3,6 +3,8 @@ package com.observe.domain.analysis.report.method;
 import com.chrisnewland.jitwatch.model.Tag;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.Locale;
+
 @Slf4j
 public final class TagValues {
 
@@ -19,6 +21,17 @@ public final class TagValues {
     public static Long longValue(Tag tag, String attribute) {
         String value = string(tag, attribute);
         Long parsed = parseLong(value);
+
+        if (parsed == null && value != null) {
+            log.warn("Unparseable '{}' attribute on <{}> tag: '{}'", attribute, tag.getName(), value);
+        }
+
+        return parsed;
+    }
+
+    public static Integer intValue(Tag tag, String attribute) {
+        String value = string(tag, attribute);
+        Integer parsed = parseInt(value);
 
         if (parsed == null && value != null) {
             log.warn("Unparseable '{}' attribute on <{}> tag: '{}'", attribute, tag.getName(), value);
@@ -57,11 +70,22 @@ public final class TagValues {
         }
     }
 
+    private static Integer parseInt(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+
+        try {
+            return Integer.valueOf(raw.trim());
+        } catch (NumberFormatException notANumber) {
+            return null;
+        }
+    }
+
     private static Boolean parseBool(String raw) {
         if (raw == null) return null;
 
-        if ("1".equals(raw) || "true".equalsIgnoreCase(raw)) return Boolean.TRUE;
-        if ("0".equals(raw) || "false".equalsIgnoreCase(raw)) return Boolean.FALSE;
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        if ("1".equals(normalized) || "true".equals(normalized)) return Boolean.TRUE;
+        if ("0".equals(normalized) || "false".equals(normalized)) return Boolean.FALSE;
 
         return null;
     }

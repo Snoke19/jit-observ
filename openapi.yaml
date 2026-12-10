@@ -750,9 +750,12 @@ paths:
         Counts describe compilation attempts unless the name says otherwise:
         `compiledMemberCount` counts distinct methods with at least one emitted
         nmethod, `emittedCount` attempts that produced an nmethod, `failedCount`
-        is currently always 0 (failed-attempt parsing is not implemented yet),
-        and `nativeBytesKnown` the
+        attempts classified as failed (see `CompilationTimelineEntry.failed`),
+        `staleCount` attempts whose failure reason is exactly `stale task`, and
+        `nativeBytesKnown` the
         sum of known native sizes (unknown sizes are excluded, not zeroed).
+        `failedCount` and `staleCount` are disjoint: a stale attempt is counted
+        only in `staleCount`.
          `compilersCount`, `compilationKindsCount`, and `levelsCount` group
          attempts by their recorded classifications.
         The three compilation time fields are log-relative (JVM uptime
@@ -789,6 +792,7 @@ paths:
                     compilationCount: 2
                     emittedCount: 1
                     failedCount: 0
+                    staleCount: 0
                     compilersCount:
                       C1: 1
                     compilationKindsCount: { }
@@ -907,19 +911,57 @@ paths:
                         failed: false
                         stale: false
                         emitted: true
-                        compiler: C2
-                        compilationKind: OSR
-                        level: LEVEL_4
-                        queuedSeconds: 2.5
-                        compileStartSeconds: 2.6
-                        methodEmitSeconds: 2.8
-                        iicount: 20000
-                        nativeSize: 1234
-                        osrBci: 48
-                        bytes: 60
-                        count: 20000
-                        backEdgeCount: 0
-                        blocking: null
+                        queued:
+                          attributes:
+                            compile_id: '42'
+                            compile_kind: osr
+                            level: '4'
+                            osr_bci: '48'
+                            bytes: '60'
+                            iicount: '20000'
+                            count: '20000'
+                            backedge_count: '0'
+                            stamp: '2.5'
+                          stampSeconds: 2.5
+                          level: LEVEL_4
+                        task:
+                          attributes:
+                            compile_id: '42'
+                            compiler: c2
+                            level: '4'
+                            compile_kind: osr
+                            osr_bci: '48'
+                            bytes: '60'
+                            count: '20000'
+                            backedge_count: '0'
+                            iicount: '20000'
+                            stamp: '2.6'
+                          stampSeconds: 2.6
+                          compiler: C2
+                          level: LEVEL_4
+                          compilationKind: OSR
+                        taskDone:
+                          attributes:
+                            success: '1'
+                            nmsize: '1234'
+                            count: '20000'
+                            backedge_count: '0'
+                            stamp: '2.8'
+                        nmethod:
+                          attributes:
+                            compile_id: '42'
+                            compiler: c2
+                            level: '4'
+                            compile_kind: osr
+                            osr_bci: '48'
+                            size: '1234'
+                            address: '0x7f000000'
+                            entry: '0x7f000040'
+                            stamp: '2.8'
+                          stampSeconds: 2.8
+                          compiler: C2
+                          level: LEVEL_4
+                          compilationKind: OSR
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -1454,8 +1496,17 @@ components:
           type: integer
           minimum: 0
           description: >
-            Always 0. Failed-attempt parsing (task_done success=false or a
-            failure tag) is not implemented yet.
+            Attempts classified as failed: taskDone.success=false, or a failure
+            tag when taskDone.success is absent. Stale attempts are excluded
+            and counted by `staleCount` instead; a missing nmethod alone is not
+            a failure.
+        staleCount:
+          type: integer
+          minimum: 0
+          description: >
+            Attempts whose failure reason is exactly `stale task`, the same
+            predicate as `CompilationTimelineEntry.stale`. Stale attempts are
+            not included in `failedCount`.
         compilersCount:
           type: object
           description: >
@@ -1510,6 +1561,7 @@ components:
         - compilationCount
         - emittedCount
         - failedCount
+        - staleCount
         - compilersCount
         - compilationKindsCount
         - levelsCount
@@ -1615,26 +1667,32 @@ components:
             - $ref: '#/components/schemas/Compiler'
           nullable: true
           description: >
-            Compiler classification of the last compilation; null when no
-            recognized c1/c2 compiler attribute is available.
+            Aggregate compiler classification of the last compilation, resolved
+            from the recognized compiler attribute on its <task> record first,
+            then its <nmethod> record. Stage-specific values stay on the
+            timeline entry. Null when neither stage carries a recognized c1/c2
+            compiler.
         lastCompilationKind:
           allOf:
             - $ref: '#/components/schemas/CompilationKind'
           nullable: true
           description: >
-            Kind of the last compilation, read from the compile_kind attribute
-            of its nmethod record only; null when the last attempt emitted no
-            nmethod record or the record carries no kind (ordinary C1/C2
-            compilations, which carry none).
+            Aggregate kind of the last compilation, resolved from its <task>
+            and <nmethod> records: a recognized task kind wins, a recognized
+            nmethod kind is used when the task kind is null or UNKNOWN, and an
+            explicit UNKNOWN is preserved when neither stage is recognized.
+            Null only when neither stage carries a compile_kind attribute
+            (ordinary C1/C2 compilations).
         lastLevel:
           allOf:
             - $ref: '#/components/schemas/Level'
           nullable: true
           description: >
-            HotSpot tier of the last compilation; null when the log carries
-            none or the value is out of range. A c2 compilation whose record
-            carries no level attribute is reported as LEVEL_4 (JITWatch's
-            tier inference).
+            Aggregate HotSpot tier of the last compilation: the explicit
+            <nmethod> level, then the <task> level, then the <task_queued>
+            level. A recognized c2 compilation without an explicit level is
+            reported as LEVEL_4. Null when the log carries neither a level nor
+            a c2 compiler; out-of-range values are ignored.
         iicount:
           type: integer
           format: int64
@@ -1784,7 +1842,11 @@ components:
         - compilationTimelineEntries
     CompilationTimelineEntry:
       type: object
-      description: One compilation attempt and its available log evidence.
+      description: >
+        One compilation attempt and its available log evidence. The nested
+        queued/task/taskDone/nmethod objects hold the stage-specific values,
+        including compiler, compilationKind, and level where the log recorded
+        them.
       properties:
         compileId:
           type: string
@@ -1797,88 +1859,159 @@ components:
         failed:
           type: boolean
           description: >
-            Always false. Failed-attempt parsing is not implemented yet;
-            failureReason is still reported when a failure tag is present.
+            True when the attempt is not stale and either taskDone.success is
+            false, or taskDone.success is absent and a failure tag is present.
+            Missing nmethod or missing success alone is not a failure. Stale
+            attempts are reported through `stale` instead and are never failed.
         stale:
           type: boolean
-          description: True when the failure reason is exactly `stale task`.
+          description: >
+            True when the failure reason is exactly `stale task`; stale is a
+            separate outcome from failed.
         emitted:
           type: boolean
           description: True when the compilation contains an nmethod record, independent of timestamp availability.
-        compiler:
+        queued:
           allOf:
-            - $ref: '#/components/schemas/Compiler'
+            - $ref: '#/components/schemas/CompilationQueuedInfo'
           nullable: true
-        compilationKind:
+          description: Attributes recorded on the <task_queued> event; null when absent.
+        task:
           allOf:
-            - $ref: '#/components/schemas/CompilationKind'
+            - $ref: '#/components/schemas/CompilationTaskInfo'
           nullable: true
-        level:
+          description: Attributes recorded on the <task> event; null when absent.
+        taskDone:
           allOf:
-            - $ref: '#/components/schemas/Level'
+            - $ref: '#/components/schemas/CompilationTaskDoneInfo'
           nullable: true
-        queuedSeconds:
-          type: number
-          format: double
+          description: Attributes recorded on the <task_done> event; null when absent.
+        nmethod:
+          allOf:
+            - $ref: '#/components/schemas/CompilationNmethodInfo'
           nullable: true
-        compileStartSeconds:
-          type: number
-          format: double
-          nullable: true
-        methodEmitSeconds:
-          type: number
-          format: double
-          nullable: true
-        iicount:
-          type: integer
-          format: int64
-          nullable: true
-        nativeSize:
-          type: integer
-          format: int64
-          nullable: true
-        osrBci:
-          type: integer
-          nullable: true
-          description: On-stack replacement bytecode index; null when the compilation is not OSR or the log omits it.
-        bytes:
-          type: integer
-          format: int64
-          nullable: true
-          description: Bytecode size in bytes logged on the task; null when the log omits it.
-        count:
-          type: integer
-          format: int64
-          nullable: true
-          description: Invocation count logged on the task completion or task record; null when the log omits it.
-        backEdgeCount:
-          type: integer
-          format: int64
-          nullable: true
-          description: Back-edge count logged on the task completion or task record; null when the log omits it.
-        blocking:
-          type: boolean
-          nullable: true
-          description: Blocking attribute when the log records it; null when the log does not.
+          description: Attributes recorded on the <nmethod> event; null when absent.
       required:
         - compileId
         - failureReason
         - failed
         - stale
         - emitted
-        - compiler
-        - compilationKind
+        - queued
+        - task
+        - taskDone
+        - nmethod
+    CompilationQueuedInfo:
+      type: object
+      description: Attributes originating from the <task_queued> lifecycle event.
+      properties:
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+          description: >
+            Raw <task_queued> attributes for dynamic display. Typed fields below
+            carry only the normalized values consumers compute with.
+        stampSeconds:
+          type: number
+          format: double
+          nullable: true
+        level:
+          allOf:
+            - $ref: '#/components/schemas/Level'
+          nullable: true
+      required:
+        - attributes
+        - stampSeconds
         - level
-        - queuedSeconds
-        - compileStartSeconds
-        - methodEmitSeconds
-        - iicount
-        - nativeSize
-        - osrBci
-        - bytes
-        - count
-        - backEdgeCount
-        - blocking
+    CompilationTaskInfo:
+      type: object
+      description: Attributes originating from the <task> lifecycle event.
+      properties:
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+          description: >
+            Raw <task> attributes for dynamic display. Typed fields below carry
+            only the normalized values consumers compute with.
+        stampSeconds:
+          type: number
+          format: double
+          nullable: true
+        compiler:
+          allOf:
+            - $ref: '#/components/schemas/Compiler'
+          nullable: true
+        level:
+          allOf:
+            - $ref: '#/components/schemas/Level'
+          nullable: true
+        compilationKind:
+          allOf:
+            - $ref: '#/components/schemas/CompilationKind'
+          nullable: true
+          description: >
+            compile_kind from <task>; null when absent, UNKNOWN when present
+            but unrecognized. Kept as parsed; the aggregate compilationKind
+            prefers a recognized value from this stage.
+      required:
+        - attributes
+        - stampSeconds
+        - compiler
+        - level
+        - compilationKind
+    CompilationTaskDoneInfo:
+      type: object
+      description: Attributes originating from the <task_done> lifecycle event.
+      properties:
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+          description: >
+            Raw <task_done> attributes for dynamic display. The entry-level
+            failed/stale flags already encode the success outcome, so no typed
+            fields are exposed here.
+      required:
+        - attributes
+    CompilationNmethodInfo:
+      type: object
+      description: Attributes originating from the <nmethod> lifecycle event.
+      properties:
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+          description: >
+            Raw <nmethod> attributes for dynamic display. Typed fields below
+            carry only the normalized values consumers compute with.
+        stampSeconds:
+          type: number
+          format: double
+          nullable: true
+        compiler:
+          allOf:
+            - $ref: '#/components/schemas/Compiler'
+          nullable: true
+        level:
+          allOf:
+            - $ref: '#/components/schemas/Level'
+          nullable: true
+        compilationKind:
+          allOf:
+            - $ref: '#/components/schemas/CompilationKind'
+          nullable: true
+          description: >
+            compile_kind from <nmethod>; null when absent, UNKNOWN when present
+            but unrecognized. Kept as parsed; the aggregate compilationKind
+            falls back to a recognized value from this stage.
+      required:
+        - attributes
+        - stampSeconds
+        - compiler
+        - level
+        - compilationKind
     CompilerCompilationCount:
       type: object
       description: >
@@ -1896,8 +2029,10 @@ components:
             - $ref: '#/components/schemas/CompilationKind'
           nullable: true
           description: >
-            Null when the attempt emitted no nmethod record or the record
-            carries no compile_kind attribute.
+            Aggregate compilation kind for the attempt (task, then nmethod).
+            Null when neither stage carries a compile_kind attribute; UNKNOWN
+            when at least one stage carries an unrecognized value and no stage
+            is recognized.
       required:
         - compiler
         - compilationKind
@@ -1911,10 +2046,12 @@ components:
     CompilationKind:
       type: string
       description: >
-        Kind of compilation, mapped from the compile_kind attribute of the
-        nmethod record (unloaded, osr, c2n, c2i, a, ap, cnt); null when the
-        attribute is absent (ordinary C1/C2 compilations) and UNKNOWN for an
-        unrecognized value.
+        Kind of compilation, mapped case-insensitively from the compile_kind
+        attribute on the <task> or <nmethod> record (unloaded, osr, c2n, c2i,
+        a, ap, cnt). Aggregate fields resolve a recognized <task> value first,
+        then a recognized <nmethod> value. Null means no stage carries the
+        attribute; UNKNOWN means a value was present but is not recognized.
+        Stage-specific fields keep their own parsed value.
       enum: [ UNLOADED, OSR, C2N, C2I, AOT, AOT_PRELOAD, CONTINUATION_NATIVE, UNKNOWN ]
     Level:
       type: string

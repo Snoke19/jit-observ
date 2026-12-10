@@ -9,7 +9,7 @@ public enum Compiler {
     C1, C2;
 
     /**
-     * Classify a HotSpot compiler name ({@code compiler='c1'|'c2'} on the {@code <task>}).
+     * Classify a HotSpot compiler name ({@code compiler='c1'|'c2'} on the {@code <task>} or {@code <nmethod>}).
      * Returns {@code null} for unknown tiers (e.g. Graal / {@code jvmci}).
      */
     public static Compiler classify(String compilerName) {

@@ -9,6 +9,7 @@ function report(overrides: Partial<CompiledMethodsReport> = {}): CompiledMethods
         compilationCount: 5,
         emittedCount: 4,
         failedCount: 1,
+        staleCount: 1,
         compilersCount: {C1: 2, C2: 1},
         compilationKindsCount: {C2N: 1, OSR: 1, AOT: 2},
         levelsCount: {LEVEL_4: 3},
@@ -64,9 +65,8 @@ describe('MethodsStats', () => {
 
         const stats = screen.getByText('Compiled methods').closest('div')?.parentElement;
         expect(stats?.className).toContain('grid-cols-2');
-        expect(stats?.className).toContain('sm:grid-cols-4');
-        expect(stats?.className).toContain('lg:grid-cols-2');
-        expect(stats?.className).toContain('xl:grid-cols-4');
+        expect(stats?.className).toContain('sm:grid-cols-3');
+        expect(stats?.className).toContain('xl:grid-cols-5');
     });
 
     it('marks failed compilations destructive only when they exist', () => {
@@ -75,5 +75,17 @@ describe('MethodsStats', () => {
 
         rerender(<MethodsStats report={report({failedCount: 2})}/>);
         expect(screen.getByText('2').className).toContain('text-destructive');
+    });
+
+    it('reports stale attempts separately from failed attempts', () => {
+        const valueOf = (label: string) => screen.getByText(label).previousElementSibling as HTMLElement;
+
+        const {rerender} = render(<MethodsStats report={report({failedCount: 0, staleCount: 2})}/>);
+        expect(valueOf('Failed compilations').textContent).toBe('0');
+        expect(valueOf('Stale compilations').textContent).toBe('2');
+        expect(valueOf('Stale compilations').className).toContain('text-compiler-stale');
+
+        rerender(<MethodsStats report={report({failedCount: 1, staleCount: 0})}/>);
+        expect(valueOf('Stale compilations').className).not.toContain('text-compiler-stale');
     });
 });

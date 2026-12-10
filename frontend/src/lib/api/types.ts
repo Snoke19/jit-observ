@@ -142,6 +142,7 @@ export const CompiledMethodsReportSchema = z.object({
     compilationCount: num,
     emittedCount: num,
     failedCount: num,
+    staleCount: num,
     compilersCount: z.partialRecord(CompilerSchema, num),
     compilationKindsCount: z.partialRecord(CompilationKindSchema, num),
     levelsCount: z.partialRecord(LevelSchema, num),
@@ -150,25 +151,42 @@ export const CompiledMethodsReportSchema = z.object({
 });
 export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
 
+export const CompilationQueuedInfoSchema = z.object({
+    attributes: z.record(text, text).optional(),
+    stampSeconds: num.nullable(),
+    level: LevelSchema.nullable(),
+});
+
+export const CompilationTaskInfoSchema = z.object({
+    attributes: z.record(text, text).optional(),
+    stampSeconds: num.nullable(),
+    compiler: CompilerSchema.nullable(),
+    level: LevelSchema.nullable(),
+    compilationKind: CompilationKindSchema.nullable(),
+});
+
+export const CompilationTaskDoneInfoSchema = z.object({
+    attributes: z.record(text, text).optional(),
+});
+
+export const CompilationNmethodInfoSchema = z.object({
+    attributes: z.record(text, text).optional(),
+    stampSeconds: num.nullable(),
+    compiler: CompilerSchema.nullable(),
+    level: LevelSchema.nullable(),
+    compilationKind: CompilationKindSchema.nullable(),
+});
+
 export const CompilationTimelineEntrySchema = z.object({
     compileId: text.nullable(),
     failureReason: text.nullable(),
     failed: flag,
     stale: flag,
     emitted: flag,
-    compiler: CompilerSchema.nullable(),
-    compilationKind: CompilationKindSchema.nullable(),
-    level: LevelSchema.nullable(),
-    queuedSeconds: num.nullable(),
-    compileStartSeconds: num.nullable(),
-    methodEmitSeconds: num.nullable(),
-    iicount: num.nullable(),
-    nativeSize: num.nullable(),
-    osrBci: num.nullable(),
-    bytes: num.nullable(),
-    count: num.nullable(),
-    backEdgeCount: num.nullable(),
-    blocking: flag.nullable()
+    queued: CompilationQueuedInfoSchema.nullable(),
+    task: CompilationTaskInfoSchema.nullable(),
+    taskDone: CompilationTaskDoneInfoSchema.nullable(),
+    nmethod: CompilationNmethodInfoSchema.nullable(),
 });
 export type CompilationTimelineEntry = z.infer<typeof CompilationTimelineEntrySchema>;
 

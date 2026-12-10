@@ -77,7 +77,9 @@ public enum CompilationKind {
             return null;
         }
 
-        return switch (value.toLowerCase(Locale.ROOT)) {
+        String normalized = value.trim().toLowerCase(Locale.ROOT);
+
+        return switch (normalized) {
             case "unloaded" -> UNLOADED;
             case "osr" -> OSR;
             case "c2n" -> C2N;

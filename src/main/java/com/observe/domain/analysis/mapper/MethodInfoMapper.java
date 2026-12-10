@@ -19,7 +19,6 @@ public interface MethodInfoMapper {
     @Mapping(target = "signature", source = "classSignature")
     @Mapping(target = "returnTypeName", source = "returnTypeName")
     @Mapping(target = "paramTypeNames", source = "paramTypeNames")
-    @Mapping(target = "compilationTimelineEntries", source = "compilations")
     @Mapping(target = "modifiers", source = "modifiers")
     @Mapping(target = "constructor", source = "constructor")
     @Mapping(target = "bytecodeSizeBytes", source = "bytecodeSizeBytes")
@@ -28,25 +27,16 @@ public interface MethodInfoMapper {
     @Mapping(target = "lineTableEntryCount", source = "lineTableEntryCount")
     @Mapping(target = "firstSourceLine", source = "firstSourceLine")
     @Mapping(target = "lastSourceLine", source = "lastSourceLine")
+    @Mapping(target = "compilationTimelineEntries", source = "compilations")
     MethodInfoDto toDto(CompiledMethodInfo info);
 
-    @Mapping(target = "compileId", source = "compileId")
-    @Mapping(target = "failureReason", source = "failureReason")
-    @Mapping(target = "failed", constant = "false") // TODO: add into parse logic for parsing failed compilations
-    @Mapping(target = "stale", source = "stale")
-    @Mapping(target = "emitted", source = "emitted")
-    @Mapping(target = "compiler", source = "compiler")
-    @Mapping(target = "compilationKind", source = "compilationKind")
-    @Mapping(target = "level", source = "level")
-    @Mapping(target = "queuedSeconds", source = "queuedSeconds")
-    @Mapping(target = "compileStartSeconds", source = "startSeconds")
-    @Mapping(target = "methodEmitSeconds", source = "emitSeconds")
-    @Mapping(target = "iicount", source = "iicount")
-    @Mapping(target = "nativeSize", source = "nativeSize")
-    @Mapping(target = "osrBci", source = "osrBci")
-    @Mapping(target = "bytes", source = "bytes")
-    @Mapping(target = "count", source = "count")
-    @Mapping(target = "backEdgeCount", source = "backEdgeCount")
-    @Mapping(target = "blocking", source = "blocking")
     CompilationTimelineEntryDto toTimelineEntryDto(CompilationEntry entry);
+
+    CompilationTimelineEntryDto.QueuedInfoDto toQueuedInfoDto(CompilationEntry.QueuedInfo queued);
+
+    CompilationTimelineEntryDto.TaskInfoDto toTaskInfoDto(CompilationEntry.TaskInfo task);
+
+    CompilationTimelineEntryDto.TaskDoneInfoDto toTaskDoneInfoDto(CompilationEntry.TaskDoneInfo taskDone);
+
+    CompilationTimelineEntryDto.NmethodInfoDto toNmethodInfoDto(CompilationEntry.NmethodInfo nmethod);
 }

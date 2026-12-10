@@ -39,7 +39,9 @@ class MethodFilterTest {
                 .memberName("compute")
                 .classSignature("com.demo.service.Alpha")
                 .build();
-            method.addCompilation(CompilationEntry.builder().compiler(compiler).build());
+            method.addCompilation(CompilationEntry.builder()
+                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(compiler).build())
+                .build());
             return method;
         }
 

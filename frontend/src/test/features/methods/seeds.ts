@@ -38,6 +38,7 @@ export function seedReport(
         compilationCount: methods.reduce((sum, m) => sum + m.totalCompiles, 0),
         emittedCount: methods.reduce((sum, m) => sum + m.totalCompiles, 0),
         failedCount: 0,
+        staleCount: 0,
         compilersCount: {
             C1: methods.reduce((sum, m) => sum + countByCompiler(m, 'C1'), 0),
             C2: methods.reduce((sum, m) => sum + countByCompiler(m, 'C2'), 0)

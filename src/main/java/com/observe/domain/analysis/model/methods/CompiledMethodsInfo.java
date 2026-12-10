@@ -61,6 +61,20 @@ public class CompiledMethodsInfo {
     }
 
     @JsonIgnore
+    public int getFailedCount() {
+        return (int) allEntries().stream()
+            .filter(CompilationEntry::isTaskFailed)
+            .count();
+    }
+
+    @JsonIgnore
+    public int getStaleCount() {
+        return (int) allEntries().stream()
+            .filter(CompilationEntry::isStale)
+            .count();
+    }
+
+    @JsonIgnore
     public long getNativeBytesKnown() {
         return allEntries().stream()
             .map(CompilationEntry::getNativeSize)

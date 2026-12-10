@@ -4,6 +4,7 @@ import {scaleLinear} from 'd3';
 import {computeInterval} from '@/features/workbench/methods/details/view/timeline/model/geometry.ts';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import MethodTimeline from "@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx";
+import {nmethod, queued, task, timelineEntry} from './timelineEntry.ts';
 
 const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
 const clientHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
@@ -29,26 +30,12 @@ function makeEntry(
     compileStartSeconds: number | null,
     methodEmitSeconds: number | null,
 ): CompilationTimelineEntry {
-    return {
+    return timelineEntry({
         compileId,
-        failureReason: null,
-        failed: false,
-        stale: false,
-        emitted: true,
-        compiler: 'C2',
-        compilationKind: null,
-        level: 'LEVEL_4',
-        queuedSeconds,
-        compileStartSeconds,
-        methodEmitSeconds,
-        iicount: null,
-        nativeSize: null,
-        osrBci: null,
-        bytes: null,
-        count: null,
-        backEdgeCount: null,
-        blocking: null,
-    };
+        queued: queued(queuedSeconds),
+        task: task(compileStartSeconds),
+        nmethod: nmethod(methodEmitSeconds),
+    });
 }
 
 function setContainerSize() {

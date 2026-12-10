@@ -324,62 +324,35 @@ class JsonReportSerializerTest {
 
             CompilationEntry emittedEntry = CompilationEntry.builder()
                 .compileId("1")
-                .compiler(Compiler.C2)
-                .compilationKind(CompilationKind.UNKNOWN)
-                .level(Level.LEVEL_4)
-                .taskSuccess(true)
-                .nativeSize(256L)
-                .iicount(10000L)
-                .tags(CompilationEntry.CompilationTags.builder()
-                    .taskQueued(CompilationEntry.TagData.builder()
-                        .tagName("task_queued")
-                        .stampSeconds(1.0)
-                        .attributes(java.util.Map.of("iicount", "10000"))
-                        .reconstructedXml("<task_queued compile_id=\"1\" iicount=\"10000\"/>")
-                        .build())
-                    .task(CompilationEntry.TagData.builder()
-                        .tagName("task")
-                        .stampSeconds(2.0)
-                        .reconstructedXml("<task compile_id=\"1\"/>")
-                        .build())
-                    .nmethod(CompilationEntry.TagData.builder()
-                        .tagName("nmethod")
-                        .stampSeconds(3.0)
-                        .attributes(java.util.Map.of("entry", "0xabc"))
-                        .reconstructedXml("<nmethod compile_id=\"1\"/>")
-                        .build())
-                    .taskDone(CompilationEntry.TagData.builder()
-                        .tagName("task_done")
-                        .stampSeconds(4.0)
-                        .attributes(java.util.Map.of("success", "true", "nmsize", "256"))
-                        .reconstructedXml("<task_done success=\"true\" nmsize=\"256\"/>")
-                        .build())
+                .queued(CompilationEntry.QueuedInfo.builder()
+                    .stampSeconds(1.0)
+                    .iicount(10000L)
+                    .build())
+                .task(CompilationEntry.TaskInfo.builder()
+                    .stampSeconds(2.0)
+                    .build())
+                .nmethod(CompilationEntry.NmethodInfo.builder()
+                    .attributes(java.util.Map.of("entry", "0xabc"))
+                    .stampSeconds(3.0)
+                    .compiler(Compiler.C2)
+                    .compilationKind(CompilationKind.UNKNOWN)
+                    .level(Level.LEVEL_4)
+                    .build())
+                .taskDone(CompilationEntry.TaskDoneInfo.builder()
+                    .success(true)
+                    .nativeSize(256L)
                     .build())
                 .build();
             method.addCompilation(emittedEntry);
 
-            CompilationEntry.TagData failureTag = CompilationEntry.TagData.builder()
-                .tagName("failure")
-                .attributes(java.util.Map.of("reason", "stale task"))
-                .reconstructedXml("<failure reason=\"stale task\"/>")
-                .build();
             method.addCompilation(CompilationEntry.builder()
                 .compileId("2")
-                .compiler(Compiler.C1)
-                .compilationKind(CompilationKind.OSR)
-                .tags(CompilationEntry.CompilationTags.builder()
-                    .task(CompilationEntry.TagData.builder()
-                        .tagName("task")
-                        .stampSeconds(5.0)
-                        .children(List.of(failureTag))
-                        .reconstructedXml("<task compile_id=\"2\"><failure reason=\"stale task\"/></task>")
-                        .build())
-                    .taskDone(CompilationEntry.TagData.builder()
-                        .tagName("task_done")
-                        .stampSeconds(6.0)
-                        .attributes(java.util.Map.of("success", "false"))
-                        .reconstructedXml("<task_done success=\"false\"/>")
-                        .build())
+                .task(CompilationEntry.TaskInfo.builder()
+                    .stampSeconds(5.0)
+                    .failureReason("stale task")
+                    .build())
+                .taskDone(CompilationEntry.TaskDoneInfo.builder()
+                    .success(false)
                     .build())
                 .build());
             compiledMethodsInfo.addMethod(method);
@@ -402,30 +375,11 @@ class JsonReportSerializerTest {
             assertThat(restoredEmittedEntry.isEmitted()).isTrue();
             assertThat(restoredEmittedEntry.getIicount()).isEqualTo(10000L);
             assertThat(restoredEmittedEntry.getNativeSize()).isEqualTo(256L);
-            assertThat(restoredEmittedEntry.getTaskSuccess()).isTrue();
-            assertThat(restoredEmittedEntry.getTags().getTaskQueued().getAttributes().get("iicount"))
-                .isEqualTo("10000");
-            assertThat(restoredEmittedEntry.getTags().getTaskQueued().getReconstructedXml())
-                .isEqualTo("<task_queued compile_id=\"1\" iicount=\"10000\"/>");
-            assertThat(restoredEmittedEntry.getTags().getTask().getReconstructedXml())
-                .isEqualTo("<task compile_id=\"1\"/>");
-            assertThat(restoredEmittedEntry.getTags().getNmethod().getReconstructedXml())
-                .isEqualTo("<nmethod compile_id=\"1\"/>");
-            assertThat(restoredEmittedEntry.getTags().getTaskDone().getAttributes().get("nmsize"))
-                .isEqualTo("256");
-            assertThat(restoredEmittedEntry.getTags().getTaskDone().getReconstructedXml())
-                .isEqualTo("<task_done success=\"true\" nmsize=\"256\"/>");
+            assertThat(restoredEmittedEntry.getTaskDone().getSuccess()).isTrue();
 
             CompilationEntry restoredFailedEntry = restoredMethod.getCompilations().get(1);
             assertThat(restoredFailedEntry.isStale()).isTrue();
             assertThat(restoredMethod.getLastFailureReason()).isEqualTo("stale task");
-            assertThat(restoredFailedEntry.getTags().getTask().getChildren()).hasSize(1);
-            assertThat(restoredFailedEntry.getTags().getTask().getChildren().get(0).getReconstructedXml())
-                .isEqualTo("<failure reason=\"stale task\"/>");
-            assertThat(restoredFailedEntry.getTags().getTaskDone().getAttributes().get("success"))
-                .isEqualTo("false");
-            assertThat(restoredFailedEntry.getTags().getTaskDone().getReconstructedXml())
-                .isEqualTo("<task_done success=\"false\"/>");
         }
     }
 

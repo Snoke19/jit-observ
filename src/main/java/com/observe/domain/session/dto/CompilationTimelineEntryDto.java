@@ -8,6 +8,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.Map;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -16,24 +18,54 @@ public class CompilationTimelineEntryDto {
 
     private String compileId;
     private String failureReason;
-    private boolean failed;
+    private boolean taskFailed;
     private boolean stale;
     private boolean emitted;
 
-    private Compiler compiler;
-    private CompilationKind compilationKind;
-    private Level level;
+    private QueuedInfoDto queued;
+    private TaskInfoDto task;
+    private TaskDoneInfoDto taskDone;
+    private NmethodInfoDto nmethod;
 
-    private Double queuedSeconds;
-    private Double compileStartSeconds;
-    private Double methodEmitSeconds;
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class QueuedInfoDto {
+        private Map<String, String> attributes;
+        private Double stampSeconds;
+        private Level level;
+    }
 
-    private Long iicount;
-    private Long nativeSize;
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TaskInfoDto {
+        private Map<String, String> attributes;
+        private Double stampSeconds;
+        private Compiler compiler;
+        private Level level;
+        private CompilationKind compilationKind;
+    }
 
-    private Integer osrBci;
-    private Long bytes;
-    private Long count;
-    private Long backEdgeCount;
-    private Boolean blocking;
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TaskDoneInfoDto {
+        private Map<String, String> attributes;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class NmethodInfoDto {
+        private Map<String, String> attributes;
+        private Double stampSeconds;
+        private Compiler compiler;
+        private Level level;
+        private CompilationKind compilationKind;
+    }
 }

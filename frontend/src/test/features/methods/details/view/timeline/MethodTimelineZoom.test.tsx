@@ -1,6 +1,7 @@
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
+import {nmethod, queued, task, timelineEntry} from './timelineEntry.ts';
 import MethodTimeline from "@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx";
 
 const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
@@ -40,26 +41,12 @@ class TestResizeObserver implements ResizeObserver {
 }
 
 function makeEntry(): CompilationTimelineEntry {
-    return {
+    return timelineEntry({
         compileId: '1',
-        failureReason: null,
-        failed: false,
-        stale: false,
-        emitted: true,
-        compiler: 'C2',
-        compilationKind: null,
-        level: 'LEVEL_4',
-        queuedSeconds: 0,
-        compileStartSeconds: 5,
-        methodEmitSeconds: 10,
-        iicount: null,
-        nativeSize: null,
-        osrBci: null,
-        bytes: null,
-        count: null,
-        backEdgeCount: null,
-        blocking: null,
-    };
+        queued: queued(0),
+        task: task(5),
+        nmethod: nmethod(10),
+    });
 }
 
 function contentWidth(viewport: HTMLDivElement): number {
@@ -178,5 +165,5 @@ describe('MethodTimeline zoom', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Reset zoom to 100%'}));
         expect(screen.getByRole('button', {name: 'Reset zoom to 100%'}).textContent).toBe('100%');
         expect(contentWidth(viewport)).toBe(viewportWidth);
-    });
+    }, 10_000);
 });

@@ -1,57 +1,366 @@
 package com.observe.domain.analysis.mapper;
 
 import com.observe.domain.analysis.model.methods.CompilationEntry;
-import com.observe.domain.analysis.model.methods.CompilationEntry.CompilationTags;
-import com.observe.domain.analysis.model.methods.CompilationEntry.TagData;
+import com.observe.domain.analysis.model.methods.CompilationEntry.*;
+import com.observe.domain.analysis.model.methods.CompilationKind;
+import com.observe.domain.analysis.model.methods.Compiler;
+import com.observe.domain.analysis.model.methods.Level;
+import com.observe.domain.session.dto.CompilationTimelineEntryDto;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static com.chrisnewland.jitwatch.core.JITWatchConstants.S_REASON_STALE_TASK;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class MethodInfoMapperTest {
 
+    private final MethodInfoMapper mapper = MethodInfoMapper.INSTANCE;
+
     @Test
-    void compilation_with_nmethod_but_no_timestamp_is_emitted() {
+    void null_entry_maps_to_null() {
+        assertThat(mapper.toTimelineEntryDto(null)).isNull();
+    }
+
+    @Test
+    void nested_mappers_are_null_safe() {
+        assertThat(mapper.toQueuedInfoDto(null)).isNull();
+        assertThat(mapper.toTaskInfoDto(null)).isNull();
+        assertThat(mapper.toTaskDoneInfoDto(null)).isNull();
+        assertThat(mapper.toNmethodInfoDto(null)).isNull();
+    }
+
+    @Test
+    void test_empty_entry_mapping_into_info_object() {
+        CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(CompilationEntry.builder().build());
+
+        assertThat(dto.getCompileId()).isNull();
+        assertThat(dto.getFailureReason()).isNull();
+        assertThat(dto.isTaskFailed()).isFalse();
+        assertThat(dto.isStale()).isFalse();
+        assertThat(dto.isEmitted()).isFalse();
+        assertThat(dto.getQueued()).isNull();
+        assertThat(dto.getTask()).isNull();
+        assertThat(dto.getTaskDone()).isNull();
+        assertThat(dto.getNmethod()).isNull();
+    }
+
+    @Test
+    void present_but_empty_sections_stay_present_with_null_fields() {
         CompilationEntry entry = CompilationEntry.builder()
-            .tags(CompilationTags.builder()
-                .nmethod(TagData.builder().tagName("nmethod").build())
+            .queued(QueuedInfo.builder().build())
+            .task(TaskInfo.builder().build())
+            .taskDone(TaskDoneInfo.builder().build())
+            .nmethod(NmethodInfo.builder().build())
+            .build();
+
+        CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
+
+        assertThat(dto.getQueued()).isNotNull();
+        assertThat(dto.getQueued().getAttributes()).isNull();
+        assertThat(dto.getQueued().getStampSeconds()).isNull();
+        assertThat(dto.getQueued().getLevel()).isNull();
+
+        assertThat(dto.getTask()).isNotNull();
+        assertThat(dto.getTask().getCompiler()).isNull();
+        assertThat(dto.getTask().getCompilationKind()).isNull();
+
+        assertThat(dto.getTaskDone()).isNotNull();
+        assertThat(dto.getTaskDone().getAttributes()).isNull();
+
+        assertThat(dto.getNmethod()).isNotNull();
+        assertThat(dto.getNmethod().getStampSeconds()).isNull();
+
+        assertThat(dto.isEmitted()).isTrue();
+        assertThat(dto.isTaskFailed()).isFalse();
+    }
+
+    @Test
+    void test_full_entry_mapping_into_info_object() {
+        CompilationEntry entry = CompilationEntry.builder()
+            .compileId("test_compile_id")
+            .queued(QueuedInfo.builder()
+                .attributes(Map.of("key", "value"))
+                .stampSeconds(1.2)
+                .level(Level.LEVEL_1)
+                .iicount(10_000L)
+                .build()
+            )
+            .task(TaskInfo.builder()
+                .attributes(Map.of("key1", "value1"))
+                .stampSeconds(1.3)
+                .compiler(Compiler.C2)
+                .level(Level.LEVEL_2)
+                .compilationKind(CompilationKind.OSR)
+                .iicount(20_000L)
+                .failureReason(S_REASON_STALE_TASK)
+                .build())
+            .taskDone(TaskDoneInfo.builder()
+                .attributes(Map.of("key2", "value2"))
+                .nativeSize(4096L)
+                .success(false)
+                .build())
+            .nmethod(NmethodInfo.builder()
+                .attributes(Map.of("key3", "value3"))
+                .stampSeconds(1.4)
+                .compiler(Compiler.C2)
+                .level(Level.LEVEL_3)
+                .compilationKind(CompilationKind.C2N)
                 .build())
             .build();
 
-        var dto = MethodInfoMapper.INSTANCE.toTimelineEntryDto(entry);
+        CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
 
+        assertThat(dto.getCompileId()).isEqualTo("test_compile_id");
+        assertThat(dto.getFailureReason()).isEqualTo(S_REASON_STALE_TASK);
+        assertThat(dto.isTaskFailed()).isTrue();
+        assertThat(dto.isStale()).isTrue();
         assertThat(dto.isEmitted()).isTrue();
-        assertThat(dto.getMethodEmitSeconds()).isNull();
+
+        assertThat(dto.getQueued()).isNotNull();
+        assertThat(dto.getQueued().getAttributes()).containsExactlyEntriesOf(Map.of("key", "value"));
+        assertThat(dto.getQueued().getLevel()).isEqualTo(Level.LEVEL_1);
+        assertThat(dto.getQueued().getStampSeconds()).isEqualTo(1.2);
+
+        assertThat(dto.getTask()).isNotNull();
+        assertThat(dto.getTask().getAttributes()).containsExactlyEntriesOf(Map.of("key1", "value1"));
+        assertThat(dto.getTask().getStampSeconds()).isEqualTo(1.3);
+        assertThat(dto.getTask().getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(dto.getTask().getLevel()).isEqualTo(Level.LEVEL_2);
+        assertThat(dto.getTask().getCompilationKind()).isEqualTo(CompilationKind.OSR);
+
+        assertThat(dto.getTaskDone()).isNotNull();
+        assertThat(dto.getTaskDone().getAttributes()).containsExactlyEntriesOf(Map.of("key2", "value2"));
+
+        assertThat(dto.getNmethod()).isNotNull();
+        assertThat(dto.getNmethod().getAttributes()).containsExactlyEntriesOf(Map.of("key3", "value3"));
+        assertThat(dto.getNmethod().getStampSeconds()).isEqualTo(1.4);
+        assertThat(dto.getNmethod().getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(dto.getNmethod().getLevel()).isEqualTo(Level.LEVEL_3);
+        assertThat(dto.getNmethod().getCompilationKind()).isEqualTo(CompilationKind.C2N);
+    }
+
+    @Nested
+    class TaskFailedFlag {
+
+        @Test
+        void false_when_task_never_finished() {
+            CompilationEntry entry = CompilationEntry.builder()
+                .task(TaskInfo.builder().compiler(Compiler.C2).build())
+                .build();
+
+            assertThat(mapper.toTimelineEntryDto(entry).isTaskFailed()).isFalse();
+        }
+
+        @ParameterizedTest(name = "success={0} -> taskFailed={1}")
+        @CsvSource(value = {"NULL, false", "true, false", "false, true"}, nullValues = "NULL")
+        void derived_only_from_task_done_success(Boolean success, boolean expected) {
+            CompilationEntry entry = CompilationEntry.builder()
+                .taskDone(TaskDoneInfo.builder().success(success).build())
+                .build();
+
+            assertThat(mapper.toTimelineEntryDto(entry).isTaskFailed()).isEqualTo(expected);
+        }
+
+        @Test
+        void successful_compilation_is_not_flagged_as_failed() {
+            CompilationEntry entry = CompilationEntry.builder()
+                .taskDone(TaskDoneInfo.builder().success(true).nativeSize(2048L).build())
+                .nmethod(NmethodInfo.builder().compiler(Compiler.C2).build())
+                .build();
+
+            CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
+
+            assertThat(dto.isTaskFailed()).isFalse();
+            assertThat(dto.isEmitted()).isTrue();
+        }
+    }
+
+    @Nested
+    class StaleFlag {
+
+        @Test
+        void true_for_the_jitwatch_stale_reason() {
+            CompilationEntry entry = CompilationEntry.builder()
+                .task(TaskInfo.builder().failureReason(S_REASON_STALE_TASK).build())
+                .build();
+
+            CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
+
+            assertThat(dto.isStale()).isTrue();
+            assertThat(dto.getFailureReason()).isEqualTo(S_REASON_STALE_TASK);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", " ", "compilation failed", "STALE TASK", "stale task "})
+        void false_for_any_other_reason(String reason) {
+            CompilationEntry entry = CompilationEntry.builder()
+                .task(TaskInfo.builder().failureReason(reason).build())
+                .build();
+
+            CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
+
+            assertThat(dto.isStale()).isFalse();
+            assertThat(dto.getFailureReason()).isEqualTo(reason);
+        }
+
+        @Test
+        void failure_reason_comes_from_task_only() {
+            CompilationEntry entry = CompilationEntry.builder()
+                .queued(QueuedInfo.builder().build())
+                .taskDone(TaskDoneInfo.builder().success(false).build())
+                .nmethod(NmethodInfo.builder().build())
+                .build();
+
+            CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
+
+            assertThat(dto.getFailureReason()).isNull();
+            assertThat(dto.isStale()).isFalse();
+            assertThat(dto.isTaskFailed()).isTrue();
+        }
+    }
+
+    @Nested
+    class EmittedFlag {
+
+        @Test
+        void false_when_nmethod_absent_even_if_task_finished() {
+            CompilationEntry entry = CompilationEntry.builder()
+                .queued(QueuedInfo.builder().stampSeconds(1.0).build())
+                .task(TaskInfo.builder().stampSeconds(1.1).build())
+                .taskDone(TaskDoneInfo.builder().success(true).build())
+                .build();
+
+            assertThat(mapper.toTimelineEntryDto(entry).isEmitted()).isFalse();
+        }
     }
 
     @Test
-    void compilation_without_nmethod_is_not_emitted() {
-        CompilationEntry entry = CompilationEntry.builder().build();
+    void each_section_is_mapped_independently() {
+        CompilationTimelineEntryDto queuedOnly = mapper.toTimelineEntryDto(
+            CompilationEntry.builder().queued(QueuedInfo.builder().stampSeconds(1.0).build()).build());
+        assertThat(queuedOnly.getQueued()).isNotNull();
+        assertThat(queuedOnly.getTask()).isNull();
+        assertThat(queuedOnly.getTaskDone()).isNull();
+        assertThat(queuedOnly.getNmethod()).isNull();
 
-        assertThat(MethodInfoMapper.INSTANCE.toTimelineEntryDto(entry).isEmitted()).isFalse();
+        CompilationTimelineEntryDto taskOnly = mapper.toTimelineEntryDto(
+            CompilationEntry.builder().task(TaskInfo.builder().stampSeconds(1.1).build()).build());
+        assertThat(taskOnly.getTask()).isNotNull();
+        assertThat(taskOnly.getQueued()).isNull();
+        assertThat(taskOnly.getTaskDone()).isNull();
+        assertThat(taskOnly.getNmethod()).isNull();
+
+        CompilationTimelineEntryDto doneOnly = mapper.toTimelineEntryDto(
+            CompilationEntry.builder().taskDone(TaskDoneInfo.builder().success(true).build()).build());
+        assertThat(doneOnly.getTaskDone()).isNotNull();
+        assertThat(doneOnly.getQueued()).isNull();
+        assertThat(doneOnly.getTask()).isNull();
+        assertThat(doneOnly.getNmethod()).isNull();
+
+        CompilationTimelineEntryDto nmethodOnly = mapper.toTimelineEntryDto(
+            CompilationEntry.builder().nmethod(NmethodInfo.builder().stampSeconds(1.2).build()).build());
+        assertThat(nmethodOnly.getNmethod()).isNotNull();
+        assertThat(nmethodOnly.getQueued()).isNull();
+        assertThat(nmethodOnly.getTask()).isNull();
+        assertThat(nmethodOnly.getTaskDone()).isNull();
+        assertThat(nmethodOnly.isEmitted()).isTrue();
     }
 
     @Test
-    void timeline_entry_maps_the_new_compilation_fields() {
+    void timestamps_are_copied_without_rounding() {
         CompilationEntry entry = CompilationEntry.builder()
-            .osrBci(12)
-            .bytes(320L)
-            .count(4000L)
-            .backEdgeCount(25L)
-            .blocking(true)
-            .taskSuccess(false)
-            .nativeSize(256L)
-            .iicount(15000L)
+            .queued(QueuedInfo.builder().stampSeconds(0.123456789).build())
+            .task(TaskInfo.builder().stampSeconds(1.000000001).build())
+            .nmethod(NmethodInfo.builder().stampSeconds(12345.678901234).build())
             .build();
 
-        var dto = MethodInfoMapper.INSTANCE.toTimelineEntryDto(entry);
+        CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
 
-        assertThat(dto.getOsrBci()).isEqualTo(12);
-        assertThat(dto.getBytes()).isEqualTo(320L);
-        assertThat(dto.getCount()).isEqualTo(4000L);
-        assertThat(dto.getBackEdgeCount()).isEqualTo(25L);
-        assertThat(dto.getBlocking()).isTrue();
-        assertThat(dto.isFailed()).isFalse();
-        assertThat(dto.getNativeSize()).isEqualTo(256L);
-        assertThat(dto.getIicount()).isEqualTo(15000L);
+        assertThat(dto.getQueued().getStampSeconds()).isEqualTo(0.123456789);
+        assertThat(dto.getTask().getStampSeconds()).isEqualTo(1.000000001);
+        assertThat(dto.getNmethod().getStampSeconds()).isEqualTo(12345.678901234);
+    }
+
+    @Test
+    void empty_attribute_maps_stay_empty_rather_than_null() {
+        CompilationEntry entry = CompilationEntry.builder()
+            .queued(QueuedInfo.builder().attributes(Map.of()).build())
+            .task(TaskInfo.builder().attributes(Map.of()).build())
+            .taskDone(TaskDoneInfo.builder().attributes(Map.of()).build())
+            .nmethod(NmethodInfo.builder().attributes(Map.of()).build())
+            .build();
+
+        CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
+
+        assertThat(dto.getQueued().getAttributes()).isEmpty();
+        assertThat(dto.getTask().getAttributes()).isEmpty();
+        assertThat(dto.getTaskDone().getAttributes()).isEmpty();
+        assertThat(dto.getNmethod().getAttributes()).isEmpty();
+    }
+
+    @Test
+    void attribute_maps_keep_every_entry_including_null_values() {
+        Map<String, String> attributes = new LinkedHashMap<>();
+        attributes.put("compile_id", "42");
+        attributes.put("bytes", "128");
+        attributes.put("osr_bci", null);
+
+        CompilationEntry entry = CompilationEntry.builder()
+            .task(TaskInfo.builder().attributes(attributes).build())
+            .build();
+
+        assertThat(mapper.toTimelineEntryDto(entry).getTask().getAttributes())
+            .containsExactlyInAnyOrderEntriesOf(attributes);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Level.class)
+    void every_level_round_trips(Level level) {
+        CompilationEntry entry = CompilationEntry.builder()
+            .queued(QueuedInfo.builder().level(level).build())
+            .task(TaskInfo.builder().level(level).build())
+            .nmethod(NmethodInfo.builder().level(level).build())
+            .build();
+
+        CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
+
+        assertThat(dto.getQueued().getLevel()).isEqualTo(level);
+        assertThat(dto.getTask().getLevel()).isEqualTo(level);
+        assertThat(dto.getNmethod().getLevel()).isEqualTo(level);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Compiler.class)
+    void every_compiler_round_trips(Compiler compiler) {
+        CompilationEntry entry = CompilationEntry.builder()
+            .task(TaskInfo.builder().compiler(compiler).build())
+            .nmethod(NmethodInfo.builder().compiler(compiler).build())
+            .build();
+
+        CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
+
+        assertThat(dto.getTask().getCompiler()).isEqualTo(compiler);
+        assertThat(dto.getNmethod().getCompiler()).isEqualTo(compiler);
+    }
+
+    @ParameterizedTest
+    @EnumSource(CompilationKind.class)
+    void every_compilation_kind_round_trips(CompilationKind kind) {
+        CompilationEntry entry = CompilationEntry.builder()
+            .task(TaskInfo.builder().compilationKind(kind).build())
+            .nmethod(NmethodInfo.builder().compilationKind(kind).build())
+            .build();
+
+        CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
+
+        assertThat(dto.getTask().getCompilationKind()).isEqualTo(kind);
+        assertThat(dto.getNmethod().getCompilationKind()).isEqualTo(kind);
     }
 }

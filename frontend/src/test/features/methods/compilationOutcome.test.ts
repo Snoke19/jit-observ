@@ -8,19 +8,10 @@ const entry: CompilationTimelineEntry = {
     failed: false,
     stale: false,
     emitted: false,
-    compiler: null,
-    compilationKind: null,
-    level: null,
-    queuedSeconds: null,
-    compileStartSeconds: null,
-    methodEmitSeconds: null,
-    iicount: null,
-    nativeSize: null,
-    osrBci: null,
-    bytes: null,
-    count: null,
-    backEdgeCount: null,
-    blocking: null,
+    queued: null,
+    task: null,
+    taskDone: null,
+    nmethod: null,
 };
 
 describe('compilation outcome', () => {

@@ -104,20 +104,30 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
             firstSourceLine: null,
             lastSourceLine: null,
             compilationTimelineEntries: [{
-                compileId: '1', failureReason: null, failed: false, stale: false, emitted: true, compiler: 'C2',
-                compilationKind: 'OSR', level: 'LEVEL_4', queuedSeconds: 1,
-                compileStartSeconds: 1.5, methodEmitSeconds: 2, iicount: 100, nativeSize: 1024,
-                osrBci: 12, bytes: 60, count: 100, backEdgeCount: 0, blocking: null,
+                compileId: '1', failureReason: null, failed: false, stale: false, emitted: true,
+                queued: {
+                    attributes: {iicount: '100'}, stampSeconds: 1, level: 'LEVEL_4',
+                },
+                task: {
+                    attributes: {bytes: '60', count: '100', backedge_count: '0'},
+                    stampSeconds: 1.5, compiler: 'C2', level: 'LEVEL_4', compilationKind: 'OSR',
+                },
+                taskDone: {
+                    attributes: {success: '1', nmsize: '1024'},
+                },
+                nmethod: {
+                    attributes: {}, stampSeconds: 2, compiler: 'C2', level: 'LEVEL_4', compilationKind: 'OSR',
+                },
             }, {
                 compileId: '2',
                 failureReason: 'class was not found',
                 failed: true,
                 stale: true,
                 emitted: false,
-                compiler: null,
-                compilationKind: null, level: null, queuedSeconds: null,
-                compileStartSeconds: null, methodEmitSeconds: null, iicount: null, nativeSize: null,
-                osrBci: null, bytes: null, count: null, backEdgeCount: null, blocking: null,
+                queued: null,
+                task: null,
+                taskDone: null,
+                nmethod: null,
             }],
         }));
     }
@@ -218,6 +228,7 @@ function seedMethodsReport(): CompiledMethodsReport {
         compilationCount: 1,
         emittedCount: 1,
         failedCount: 0,
+        staleCount: 0,
         compilersCount: {C2: 1},
         compilationKindsCount: {},
         levelsCount: {LEVEL_4: 1},

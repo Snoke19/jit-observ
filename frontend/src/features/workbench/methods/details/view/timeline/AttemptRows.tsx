@@ -1,5 +1,6 @@
 import {kindBadge, visibleCompilerBadge} from "@/lib/compiler-colors.ts";
 import {levelBadge} from "@/lib/level-colors.ts";
+import {compilationKindOf, compilerOf, levelOf} from "@/lib/compilation.ts";
 import {outcome} from "@/features/workbench/methods/details/model/compilationOutcome.ts";
 import {cn} from "cn";
 import {memo, type RefObject} from "react";
@@ -48,8 +49,10 @@ const AttemptRow = memo(
     function AttemptRow({attempt, selected, onSelect}: AttemptRowProps) {
         const entry = attempt.entry;
         const compiler = visibleCompilerBadge(entry);
-        const level = entry.level ? levelBadge(entry.level) : null;
-        const kind = entry.compilationKind ? kindBadge(entry.compilationKind, entry.compiler) : null;
+        const compilerKind = compilationKindOf(entry);
+        const levelValue = levelOf(entry);
+        const level = levelValue ? levelBadge(levelValue) : null;
+        const kind = compilerKind ? kindBadge(compilerKind, compilerOf(entry)) : null;
         const currentOutcome = outcome(entry);
         const select = () => onSelect(attempt.key);
 
@@ -82,7 +85,7 @@ const AttemptRow = memo(
                         {!compiler && !level && <span className="text-muted-foreground">-</span>}
                     </div>
                     <span className={cn('truncate text-xs',
-                        entry.compilationKind === 'OSR' ? 'text-foreground' : 'text-muted-foreground')}>
+                        compilerKind === 'OSR' ? 'text-foreground' : 'text-muted-foreground')}>
                     {kind ? kind.label : '—'}
                 </span>
                     <div className="flex items-center justify-end gap-1">

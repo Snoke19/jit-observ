@@ -2,7 +2,14 @@ import {memo} from 'react';
 import type {ScaleLinear} from 'd3';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import {cn} from 'cn';
-import {computeInterval, computeMarkerPosition, validSeconds,} from './model/geometry.ts';
+import {
+    compileStartSeconds,
+    computeInterval,
+    computeMarkerPosition,
+    methodEmitSeconds,
+    queuedSeconds,
+    validSeconds,
+} from './model/geometry.ts';
 import {ROW_HEIGHT_PX} from "@/features/workbench/methods/details/view/timeline/model/constants.ts";
 
 const BAR_HEIGHT = 'h-1.5';
@@ -20,13 +27,17 @@ export const TimelineRow = memo(
     function TimelineRow({attemptKey, compilation, selected, onSelect, timeScale, timelineWidthPx}: TimelineRowProps) {
         const select = () => onSelect(attemptKey);
 
-        const queueWait = computeInterval(compilation.queuedSeconds, compilation.compileStartSeconds, timeScale, timelineWidthPx);
-        const execution = computeInterval(compilation.compileStartSeconds, compilation.methodEmitSeconds, timeScale, timelineWidthPx);
+        const queuedAt = queuedSeconds(compilation);
+        const startedAt = compileStartSeconds(compilation);
+        const emittedAt = methodEmitSeconds(compilation);
+
+        const queueWait = computeInterval(queuedAt, startedAt, timeScale, timelineWidthPx);
+        const execution = computeInterval(startedAt, emittedAt, timeScale, timelineWidthPx);
 
         const fallbackTimestamp =
-            validSeconds(compilation.queuedSeconds) ??
-            validSeconds(compilation.compileStartSeconds) ??
-            validSeconds(compilation.methodEmitSeconds);
+            validSeconds(queuedAt) ??
+            validSeconds(startedAt) ??
+            validSeconds(emittedAt);
 
         const markerPx = computeMarkerPosition(fallbackTimestamp, timeScale, timelineWidthPx);
 
