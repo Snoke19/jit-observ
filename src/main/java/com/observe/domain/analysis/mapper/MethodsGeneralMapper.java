@@ -33,7 +33,6 @@ public interface MethodsGeneralMapper {
     @Mapping(target = "methods", source = "methods")
     MethodsGeneralDto toDto(CompiledMethodsInfo source);
 
-    // Method identity is required for the detail endpoint; fail instead of returning an unusable row.
     @Mapping(target = "methodId", expression = "java(Objects.requireNonNull(method.getMethodId(), \"methodId\").toString())")
     @Mapping(target = "compileId", source = "lastCompileId")
     @Mapping(target = "methodName", source = "memberName")

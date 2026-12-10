@@ -3,26 +3,18 @@ package com.observe.domain.session.dto;
 import com.observe.domain.analysis.model.methods.CompilationKind;
 import com.observe.domain.analysis.model.methods.Compiler;
 import com.observe.domain.analysis.model.methods.Level;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.util.List;
 
 @Data
-@Builder
+@SuperBuilder
 @NoArgsConstructor
-@AllArgsConstructor
-public class MethodDto {
+@ToString(callSuper = true)
+@EqualsAndHashCode(callSuper = true)
+public class MethodDto extends AbstractMethodDto {
 
-    private String methodId;
     private String compileId;
-
-    private String methodName;
-    private String signature;
-    private String returnTypeName;
-    private String[] paramTypeNames;
 
     private Compiler lastCompiler;
     private CompilationKind lastCompilationKind;

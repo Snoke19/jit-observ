@@ -1,23 +1,15 @@
 package com.observe.domain.session.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.util.List;
 
 @Data
-@Builder
+@SuperBuilder
 @NoArgsConstructor
-@AllArgsConstructor
-public class MethodInfoDto {
-
-    private String id;
-    private String methodName;
-    private String signature;
-    private String returnTypeName;
-    private String[] paramTypeNames;
+@ToString(callSuper = true)
+@EqualsAndHashCode(callSuper = true)
+public class MethodInfoDto extends AbstractMethodDto {
 
     private String modifiers;
     private boolean constructor;
