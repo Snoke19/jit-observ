@@ -46,6 +46,13 @@ public class CompiledMethodInfo {
         return emittedCount > 0;
     }
 
+    private static MethodDto.CompilerCompilationCount toCompilerCompilationCount(CompilationEntry entry) {
+        CompilationEntry.NmethodInfo nmethod = entry.getNmethod();
+        return new MethodDto.CompilerCompilationCount(
+            nmethod != null ? nmethod.getCompiler() : null,
+            nmethod != null ? nmethod.getCompilationKind() : null);
+    }
+
     public void addCompilation(CompilationEntry entry) {
         if (entry == null) return;
 
@@ -56,31 +63,8 @@ public class CompiledMethodInfo {
         }
     }
 
-    public CompilationEntry lastCompilation() {
-        if (compilations.isEmpty()) return null;
-
-        for (int i = compilations.size() - 1; i >= 0; i--) {
-            CompilationEntry entry = compilations.get(i);
-            if (entry != null) return entry;
-        }
-        return null;
-    }
-
     public int getCompilerCountsSum() {
         return compilations.size();
-    }
-
-    public Compiler getLastNmethodCompiler() {
-        return mapLast(data -> data.getNmethod() != null ? data.getNmethod().getCompiler() : null);
-    }
-
-    public Boolean getLastStale() {
-        CompilationEntry last = lastCompilation();
-        return last != null && last.getTask() != null && last.getTask().isStale();
-    }
-
-    public CompilationKind getLastCompilationKind() {
-        return mapLast(data -> data.getNmethod() != null ? data.getNmethod().getCompilationKind() : null);
     }
 
     public String getLastCompileId() {
@@ -91,36 +75,60 @@ public class CompiledMethodInfo {
         return mapLast(CompilationEntry::getLevel);
     }
 
-    public Long getLastiicount() {
-        return mapLast(data -> data.getQueued() != null ? data.getQueued().getIicount() : null);
+    /**
+     * The most recent non-null compilation entry, or {@code null} if there are none.
+     * Compilations are assumed to be recorded in chronological order.
+     */
+    public CompilationEntry lastCompilation() {
+        for (int i = compilations.size() - 1; i >= 0; i--) {
+            CompilationEntry entry = compilations.get(i);
+            if (entry != null) {
+                return entry;
+            }
+        }
+        return null;
     }
 
-    public String getLastFailureReason() {
-        return mapLast(data -> data.getTask() != null ? data.getTask().getFailureReason() : null);
+    public Compiler getLastNmethodCompiler() {
+        return mapLast(CompilationEntry::getNmethod, CompilationEntry.NmethodInfo::getCompiler);
     }
 
-    public Long getLastNativeSize() {
-        return mapLast(data -> data.getTaskDone() != null ? data.getTaskDone().getNativeSize() : null);
-    }
-
-    public Double getLastQueuedSeconds() {
-        return mapLast(data -> data.getQueued() != null ? data.getQueued().getStampSeconds() : null);
-    }
-
-    public Double getLastCompileStartSeconds() {
-        return mapLast(data -> data.getTask() != null ? data.getTask().getStampSeconds() : null);
+    public CompilationKind getLastCompilationKind() {
+        return mapLast(CompilationEntry::getNmethod, CompilationEntry.NmethodInfo::getCompilationKind);
     }
 
     public Double getLastCompileEmitSeconds() {
-        return mapLast(data -> data.getNmethod() != null ? data.getNmethod().getStampSeconds() : null);
+        return mapLast(CompilationEntry::getNmethod, CompilationEntry.NmethodInfo::getStampSeconds);
+    }
+
+    public Long getLastNativeSize() {
+        return mapLast(CompilationEntry::getTaskDone, CompilationEntry.TaskDoneInfo::getNativeSize);
+    }
+
+    public Boolean getLastStale() {
+        return Boolean.TRUE.equals(mapLast(CompilationEntry::getTask, CompilationEntry.TaskInfo::isStale));
+    }
+
+    public String getLastFailureReason() {
+        return mapLast(CompilationEntry::getTask, CompilationEntry.TaskInfo::getFailureReason);
+    }
+
+    public Double getLastCompileStartSeconds() {
+        return mapLast(CompilationEntry::getTask, CompilationEntry.TaskInfo::getStampSeconds);
+    }
+
+    public Long getLastiicount() {
+        return mapLast(CompilationEntry::getQueued, CompilationEntry.QueuedInfo::getIicount);
+    }
+
+    public Double getLastQueuedSeconds() {
+        return mapLast(CompilationEntry::getQueued, CompilationEntry.QueuedInfo::getStampSeconds);
     }
 
     public List<MethodDto.CompilerCompilationCount> getCompilerCounts() {
         return compilations.stream()
             .filter(Objects::nonNull)
-            .map(entry -> new MethodDto.CompilerCompilationCount(
-                entry.getNmethod() != null ? entry.getNmethod().getCompiler() : null,
-                entry.getNmethod() != null ? entry.getNmethod().getCompilationKind() : null))
+            .map(CompiledMethodInfo::toCompilerCompilationCount)
             .collect(Collectors.toList());
     }
 
@@ -131,5 +139,16 @@ public class CompiledMethodInfo {
     private <T> T mapLast(Function<CompilationEntry, T> mapper) {
         CompilationEntry last = lastCompilation();
         return last == null ? null : mapper.apply(last);
+    }
+
+    /**
+     * Two-step variant of {@link #mapLast(Function)}: extracts an intermediate value
+     * (e.g. the last entry's nmethod/task/queued sub-record) and, only if that's
+     * present, applies {@code mapper} to it. Avoids repeating the same
+     * "is the intermediate null?" check in every accessor above.
+     */
+    private <A, T> T mapLast(Function<CompilationEntry, A> extractor, Function<A, T> mapper) {
+        A value = mapLast(extractor);
+        return value == null ? null : mapper.apply(value);
     }
 }

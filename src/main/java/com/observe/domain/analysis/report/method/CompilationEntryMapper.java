@@ -16,13 +16,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_COMPILE_KIND;
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_COMPILER;
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_IICOUNT;
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_LEVEL;
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_NMSIZE;
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_REASON;
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.TAG_FAILURE;
+import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
 public final class CompilationEntryMapper {
 
@@ -46,50 +40,50 @@ public final class CompilationEntryMapper {
             .build();
     }
 
-    private static QueuedInfo toQueuedInfo(Tag tag) {
-        if (tag == null) return null;
+    private static QueuedInfo toQueuedInfo(Tag taskQueued) {
+        if (taskQueued == null) return null;
 
         return QueuedInfo.builder()
-            .attributes(copyOf(tag.getAttributes()))
-            .stampSeconds(TagValues.stampSeconds(tag))
-            .level(level(tag))
-            .iicount(TagValues.longValue(tag, ATTR_IICOUNT))
+            .attributes(copyOf(taskQueued.getAttributes()))
+            .stampSeconds(TagValues.stampSeconds(taskQueued))
+            .level(level(taskQueued))
+            .iicount(TagValues.longValue(taskQueued, ATTR_IICOUNT))
             .build();
     }
 
-    private static TaskInfo toTaskInfo(Task tag) {
-        if (tag == null) return null;
+    private static TaskInfo toTaskInfo(Task task) {
+        if (task == null) return null;
 
         return TaskInfo.builder()
-            .attributes(copyOf(tag.getAttributes()))
-            .stampSeconds(TagValues.stampSeconds(tag))
-            .compiler(compiler(tag))
-            .level(level(tag))
-            .compilationKind(kind(tag))
-            .iicount(TagValues.longValue(tag, ATTR_IICOUNT))
-            .failureReason(failureReason(tag))
+            .attributes(copyOf(task.getAttributes()))
+            .stampSeconds(TagValues.stampSeconds(task))
+            .compiler(compiler(task))
+            .level(level(task))
+            .compilationKind(kind(task))
+            .iicount(TagValues.longValue(task, ATTR_IICOUNT))
+            .failureReason(failureReason(task))
             .build();
     }
 
-    private static TaskDoneInfo toTaskDoneInfo(Tag tag) {
-        if (tag == null) return null;
+    private static TaskDoneInfo toTaskDoneInfo(Tag taskDone) {
+        if (taskDone == null) return null;
 
         return TaskDoneInfo.builder()
-            .attributes(copyOf(tag.getAttributes()))
-            .success(TagValues.bool(tag, ATTR_SUCCESS))
-            .nativeSize(TagValues.longValue(tag, ATTR_NMSIZE))
+            .attributes(copyOf(taskDone.getAttributes()))
+            .success(TagValues.bool(taskDone, ATTR_SUCCESS))
+            .nativeSize(TagValues.longValue(taskDone, ATTR_NMSIZE))
             .build();
     }
 
-    private static NmethodInfo toNmethodInfo(Tag tag) {
-        if (tag == null) return null;
+    private static NmethodInfo toNmethodInfo(Tag nmethod) {
+        if (nmethod == null) return null;
 
         return NmethodInfo.builder()
-            .attributes(copyOf(tag.getAttributes()))
-            .stampSeconds(TagValues.stampSeconds(tag))
-            .compiler(compiler(tag))
-            .level(level(tag))
-            .compilationKind(kind(tag))
+            .attributes(copyOf(nmethod.getAttributes()))
+            .stampSeconds(TagValues.stampSeconds(nmethod))
+            .compiler(compiler(nmethod))
+            .level(level(nmethod))
+            .compilationKind(kind(nmethod))
             .build();
     }
 
@@ -107,7 +101,9 @@ public final class CompilationEntryMapper {
     }
 
     private static String failureReason(Tag tag) {
-        if (tag == null) return null;
+        if (tag == null || tag.getChildren() == null) {
+            return null;
+        }
 
         for (Tag child : tag.getChildren()) {
             if (!TAG_FAILURE.equals(child.getName())) continue;
