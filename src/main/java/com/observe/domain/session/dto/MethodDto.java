@@ -20,7 +20,7 @@ public class MethodDto extends AbstractMethodDto {
     private CompilationKind lastCompilationKind;
     private Level lastLevel;
 
-    private boolean stale;
+    private Boolean stale;
 
     private Long iicount;
     private Long nativeSize;

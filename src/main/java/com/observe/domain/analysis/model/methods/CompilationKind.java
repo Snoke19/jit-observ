@@ -72,12 +72,12 @@ public enum CompilationKind {
         this.label = label;
     }
 
-    public static CompilationKind from(String value) {
-        if (value == null || value.isBlank()) {
+    public static CompilationKind from(String compilationKind) {
+        if (compilationKind == null || compilationKind.isBlank()) {
             return null;
         }
 
-        String normalized = value.trim().toLowerCase(Locale.ROOT);
+        String normalized = compilationKind.trim().toLowerCase(Locale.ROOT);
 
         return switch (normalized) {
             case "unloaded" -> UNLOADED;
@@ -88,7 +88,7 @@ public enum CompilationKind {
             case "ap" -> AOT_PRELOAD;
             case "cnt" -> CONTINUATION_NATIVE;
             default -> {
-                log.warn("Unknown compilation kind: '{}'", value);
+                log.warn("Unknown compilation kind: '{}'", compilationKind);
                 yield UNKNOWN;
             }
         };

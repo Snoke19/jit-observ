@@ -4,6 +4,7 @@ import com.observe.domain.session.dto.MethodDto;
 import lombok.*;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Getter
@@ -55,16 +56,6 @@ public class CompiledMethodInfo {
         }
     }
 
-    public Compiler getLastCompiler() {
-        CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getCompiler();
-    }
-
-    public boolean getLastStale() {
-        CompilationEntry last = lastCompilation();
-        return last != null && last.isStale();
-    }
-
     public CompilationEntry lastCompilation() {
         if (compilations.isEmpty()) return null;
 
@@ -75,61 +66,70 @@ public class CompiledMethodInfo {
         return null;
     }
 
-    public CompilationKind getLastCompilationKind() {
+    public int getCompilerCountsSum() {
+        return compilations.size();
+    }
+
+    public Compiler getLastNmethodCompiler() {
+        return mapLast(CompilationEntry::getNmethodCompiler);
+    }
+
+    public Boolean getLastStale() {
         CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getCompilationKind();
+        return last != null && last.isStale();
+    }
+
+    public CompilationKind getLastCompilationKind() {
+        return mapLast(CompilationEntry::getNmethodCompilationKind);
     }
 
     public String getLastCompileId() {
-        CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getCompileId();
+        return mapLast(CompilationEntry::getCompileId);
     }
 
     public Level getLastLevel() {
-        CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getLevel();
+        return mapLast(CompilationEntry::getLevel);
     }
 
     public Long getLastiicount() {
-        CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getIicount();
+        return mapLast(CompilationEntry::getQueuedIicount);
     }
 
     public String getLastFailureReason() {
-        CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getFailureReason();
+        return mapLast(CompilationEntry::getFailureReason);
     }
 
-    public int getCompilerCountsSum() {
-        return compilations.size();
+    public Long getLastNativeSize() {
+        return mapLast(CompilationEntry::getNativeSize);
+    }
+
+    public Double getLastQueuedSeconds() {
+        return mapLast(CompilationEntry::getQueuedSeconds);
+    }
+
+    public Double getLastCompileStartSeconds() {
+        return mapLast(CompilationEntry::getStartSeconds);
+    }
+
+    public Double getLastCompileEmitSeconds() {
+        return mapLast(CompilationEntry::getEmitSeconds);
     }
 
     public List<MethodDto.CompilerCompilationCount> getCompilerCounts() {
         return compilations.stream()
             .filter(Objects::nonNull)
             .map(entry -> new MethodDto.CompilerCompilationCount(
-                entry.getCompiler(),
-                entry.getCompilationKind()))
+                entry.getNmethodCompiler(),
+                entry.getNmethodCompilationKind()))
             .collect(Collectors.toList());
     }
 
-    public Long getLastNativeSize() {
+    /**
+     * Applies {@code mapper} to the last compilation entry, or returns {@code null}
+     * if there isn't one. Centralizes the null-check that every "last*" getter below needs.
+     */
+    private <T> T mapLast(Function<CompilationEntry, T> mapper) {
         CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getNativeSize();
-    }
-
-    public Double getLastQueuedSeconds() {
-        CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getQueuedSeconds();
-    }
-
-    public Double getLastCompileStartSeconds() {
-        CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getStartSeconds();
-    }
-
-    public Double getLastCompileEmitSeconds() {
-        CompilationEntry last = lastCompilation();
-        return last == null ? null : last.getEmitSeconds();
+        return last == null ? null : mapper.apply(last);
     }
 }

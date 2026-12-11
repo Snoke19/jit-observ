@@ -373,7 +373,7 @@ class JsonReportSerializerTest {
             assertThat(restoredMethod.getEmittedCount()).isEqualTo(1);
             assertThat(restoredMethod.isEmitted()).isTrue();
             assertThat(restoredEmittedEntry.isEmitted()).isTrue();
-            assertThat(restoredEmittedEntry.getIicount()).isEqualTo(10000L);
+            assertThat(restoredEmittedEntry.getTaskIicount()).isEqualTo(10000L);
             assertThat(restoredEmittedEntry.getNativeSize()).isEqualTo(256L);
             assertThat(restoredEmittedEntry.getTaskDone().getSuccess()).isTrue();
 

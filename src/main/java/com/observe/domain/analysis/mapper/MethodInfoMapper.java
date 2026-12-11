@@ -10,11 +10,10 @@ import org.mapstruct.ReportingPolicy;
 import org.mapstruct.factory.Mappers;
 
 @Mapper(unmappedTargetPolicy = ReportingPolicy.ERROR)
-public interface MethodInfoMapper {
+public interface MethodInfoMapper extends UuidMapping {
 
     MethodInfoMapper INSTANCE = Mappers.getMapper(MethodInfoMapper.class);
 
-    @Mapping(target = "methodId", expression = "java(info.getMethodId() == null ? null : info.getMethodId().toString())")
     @Mapping(target = "methodName", source = "memberName")
     @Mapping(target = "signature", source = "classSignature")
     @Mapping(target = "compilationTimelineEntries", source = "compilations")

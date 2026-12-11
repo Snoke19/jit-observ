@@ -35,7 +35,7 @@ public class MethodFilter {
         String haystack = Stream.of(
                 method.getMemberName(),
                 method.getClassSignature(),
-                method.getLastCompiler(),
+                method.getLastNmethodCompiler(),
                 method.getLastCompilationKind(),
                 method.getLastLevel())
             .filter(Objects::nonNull)

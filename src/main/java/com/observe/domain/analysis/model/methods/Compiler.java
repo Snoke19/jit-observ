@@ -13,8 +13,14 @@ public enum Compiler {
      * Returns {@code null} for unknown tiers (e.g. Graal / {@code jvmci}).
      */
     public static Compiler classify(String compilerName) {
-        if ("c1".equalsIgnoreCase(compilerName)) return C1;
-        if ("c2".equalsIgnoreCase(compilerName)) return C2;
+        if (compilerName == null || compilerName.isBlank()) {
+            return null;
+        }
+
+        String normalized = compilerName.trim();
+
+        if ("c1".equalsIgnoreCase(normalized)) return C1;
+        if ("c2".equalsIgnoreCase(normalized)) return C2;
         return null;
     }
 }
