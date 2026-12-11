@@ -17,25 +17,35 @@ type DetailField = {
 
 type StageWithAttributes = { attributes?: Record<string, string> };
 
-function StageCard({title, fields}: { title: string; fields: DetailField[] }) {
+function StageCard({title, fields, active}: { title: string; fields: DetailField[]; active: boolean }) {
     if (fields.length === 0) return null;
 
     return (
-        <section
-            aria-label={title}
-            className="flex min-w-0 flex-col rounded-md border border-border/70 bg-muted/20 p-3"
-        >
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {title}
-            </h3>
+        <section className={cn(
+            'flex min-w-0 flex-col rounded-lg border p-3 transition-colors',
+            active
+                ? 'border-border bg-card shadow-sm'
+                : 'border-border/50 bg-muted/10',
+        )}>
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    {title}
+                </h3>
+                <span className="font-mono text-[10px] text-muted-foreground/60">
+                    {fields.length}
+                </span>
+            </div>
 
-            <dl className="space-y-2">
+            <dl className="space-y-1.5">
                 {fields.map(({label, value}) => (
-                    <div key={label} className="flex min-w-0 items-start justify-between gap-3">
+                    <div
+                        key={label}
+                        className="flex min-w-0 items-baseline justify-between gap-3 rounded px-1.5 py-1 odd:bg-muted/20"
+                    >
                         <dt className="shrink-0 font-mono text-[11px] text-muted-foreground">
                             {label}
                         </dt>
-                        <dd className="min-w-0 text-right font-mono text-xs font-medium wrap-break-word">
+                        <dd className="min-w-0 text-right font-mono text-xs font-medium wrap-break-word text-foreground">
                             {value}
                         </dd>
                     </div>
@@ -53,33 +63,18 @@ type TimelineStage = {
 
 function StageTimeline({stages}: { stages: TimelineStage[] }) {
     return (
-        <ol className="flex min-w-max items-center gap-2" aria-label="Compilation stage progression">
+        <ol className="flex min-w-max items-center">
             {stages.map((stage, index) => (
-                <li key={stage.key} className="flex items-center gap-2">
-                    <span
-                        className={cn(
-                            'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1',
-                            'text-[11px] font-medium ring-1 ring-inset',
-                            stage.present
-                                ? 'bg-foreground/5 text-foreground ring-foreground/15'
-                                : 'bg-muted/30 text-muted-foreground/70 ring-border',
-                        )}
-                    >
-                        <i
-                            aria-hidden="true"
-                            className={cn(
-                                'size-1.5 rounded-full',
-                                stage.present ? 'bg-foreground' : 'bg-muted-foreground/50',
-                            )}
-                        />
+                <li key={stage.key} className="flex items-center">
+                    <div className={cn(
+                        'rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset',
+                        stage.present
+                            ? 'bg-muted/30 text-foreground ring-border'
+                            : 'bg-muted/10 text-muted-foreground/60 ring-border/60',
+                    )}>
                         {stage.label}
-                    </span>
-
-                    {index < stages.length - 1 && (
-                        <span aria-hidden="true" className="text-muted-foreground/40">
-                            →
-                        </span>
-                    )}
+                    </div>
+                    {index < stages.length - 1 && (<span className="mx-1.5 h-px w-6 bg-border"/>)}
                 </li>
             ))}
         </ol>
@@ -94,22 +89,16 @@ function stageFields(stage: StageWithAttributes | null | undefined): DetailField
 export function CompilationDetails({compilation}: CompilationDetailsProps) {
     const compilerValue = compilerOf(compilation);
     const compilationKind = compilationKindOf(compilation);
-    const compiler = compilerValue
-        ? classificationBadge(compilerValue, null)
-        : null;
-
-    const kind = compilationKind
-        ? kindBadge(compilationKind, compilerValue)
-        : null;
-
+    const compiler = compilerValue ? classificationBadge(compilerValue, null) : null;
+    const kind = compilationKind ? kindBadge(compilationKind, compilerValue) : null;
     const levelValue = levelOf(compilation);
     const level = levelValue ? levelBadge(levelValue) : null;
 
     const stageGroups = [
-        {title: 'Queued', fields: stageFields(compilation.queued)},
-        {title: 'Task', fields: stageFields(compilation.task)},
-        {title: 'Task Done', fields: stageFields(compilation.taskDone)},
-        {title: 'Nmethod', fields: stageFields(compilation.nmethod)},
+        {key: 'queued', title: 'Queued', fields: stageFields(compilation.queued)},
+        {key: 'task', title: 'Task', fields: stageFields(compilation.task)},
+        {key: 'nmethod', title: 'Nmethod', fields: stageFields(compilation.nmethod)},
+        {key: 'taskDone', title: 'Task Done', fields: stageFields(compilation.taskDone)},
     ].filter(group => group.fields.length > 0);
 
     const timelineStages: TimelineStage[] = [
@@ -120,67 +109,69 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
     ];
 
     return (
-        <section className="mt-4 border-t border-border pt-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                    <h2 className="text-sm font-semibold tracking-tight">
+        <section className="mt-4 rounded-xl border border-border bg-background/50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
+                <div className="flex items-baseline gap-3">
+                    <h2 className="text-sm font-semibold tracking-tight text-foreground">
                         Compilation details
                     </h2>
-                </div>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                {compilation.compileId !== null && (
-                    <span className="inline-flex items-baseline gap-1.5">
-                        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                            Compile
-                        </span>
-                        <span className="font-mono text-lg font-semibold leading-none">
+                    {compilation.compileId !== null && (
+                        <span className="font-mono text-base font-semibold leading-none text-foreground">
                             #{compilation.compileId}
                         </span>
-                    </span>
-                )}
+                    )}
+                </div>
 
-                {compiler && (
-                    <Badge variant="ghost" className={compiler.className}>
-                        {compiler.label}
-                    </Badge>
-                )}
-
-                {level && (
-                    <Badge variant="ghost" className={level.className}>
-                        {level.label}
-                    </Badge>
-                )}
-
-                {kind && (
-                    <Badge variant="outline">
-                        {kind.label}
-                    </Badge>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {compiler && (
+                        <Badge variant="ghost" className={compiler.className}>
+                            {compiler.label}
+                        </Badge>
+                    )}
+                    {level && (
+                        <Badge variant="ghost" className={level.className}>
+                            {level.label}
+                        </Badge>
+                    )}
+                    {kind && (
+                        <Badge variant="outline">
+                            {kind.label}
+                        </Badge>
+                    )}
+                </div>
             </div>
 
             {stageGroups.length > 0 && (
-                <div className="mt-4 overflow-x-auto pb-1">
+                <div className="mt-3.5 overflow-x-auto pb-1">
                     <StageTimeline stages={timelineStages}/>
                 </div>
             )}
 
             {stageGroups.length > 0 && (
-                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mt-3.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {stageGroups.map(group => (
-                        <StageCard key={group.title} title={group.title} fields={group.fields}/>
+                        <StageCard
+                            key={group.key}
+                            title={group.title}
+                            fields={group.fields}
+                            active={timelineStages.find(s => s.key === group.key)?.present ?? false}
+                        />
                     ))}
                 </div>
             )}
 
             {compilation.failureReason && (
-                <div className="mt-4 rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2.5">
-                    <h3 className="text-xs font-semibold text-destructive">
-                        Failure reason
-                    </h3>
-                    <p className="mt-1 wrap-break-word text-sm text-destructive">
-                        {compilation.failureReason}
-                    </p>
+                <div
+                    className="mt-3.5 flex items-start gap-2 rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2.5">
+                    <span className="mt-0.5 text-destructive">⚠</span>
+                    <div>
+                        <h3 className="text-xs font-semibold text-destructive">
+                            Failure reason
+                        </h3>
+                        <p className="mt-1 wrap-break-word text-sm text-destructive/90">
+                            {compilation.failureReason}
+                        </p>
+                    </div>
                 </div>
             )}
         </section>

@@ -62,7 +62,7 @@ export const TimelineRow = memo(
                 className={cn(
                     'relative cursor-pointer overflow-hidden border-b border-border/70 transition-colors last:border-0 '
                     + 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                    selected ? 'bg-accent ring-1 ring-inset ring-primary/40' : 'hover:bg-muted/30',
+                    selected ? 'ring-1 ring-inset ring-primary/40' : 'hover:bg-muted/30',
                 )}
                 style={{height: ROW_HEIGHT_PX}}
                 data-outcome={compilation.stale ? 'stale' : compilation.taskFailed ? 'failed' : 'normal'}
