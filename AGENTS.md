@@ -67,9 +67,9 @@ npx vite build
 - Parser configuration is **per upload**, sent as three **required** multipart
   form fields on `POST /workspaces/{workspaceId}/sessions` (there is no global
   properties file; `application.properties` was removed).
-  `ParseConfiguration.from(ctx)` in `SessionController` builds the domain
+  `SessionController.parseConfiguration(ctx)` builds the domain
   `ParseConfiguration`, which `SessionService` passes through to
-  `SessionAnalysis`/`SessionParserConfigurer`. A missing or blank field fails
+  `SessionAnalysis`/`ParserConfigurer`. A missing or blank field fails
   the request as `400 INVALID_REQUEST`; there are no other configuration
   fields, and unknown form fields are ignored:
   - `logFormat` — required, keys matched case-insensitively (hotspot, j9,
@@ -148,7 +148,7 @@ npx vite build
 - `com.observe.exception` = domain failures; `shared/web` = HTTP mapping;
 - Tests: `ApiIntegrationTest` boots a real server on an ephemeral port with a
   temp DB/store and drives it over HTTP, including a real `target/classes`
-  project layout. `SessionParserConfigurerTest` pins the class/source
+  project layout. `ParserConfigurerTest` pins the class/source
   location-derivation rules — don't replace them with mocks.
 
 ## Documentation

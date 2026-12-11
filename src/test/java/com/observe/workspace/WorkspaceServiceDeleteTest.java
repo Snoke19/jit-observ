@@ -9,7 +9,7 @@ import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.JsonReportSerializer;
 import com.observe.domain.workspace.WorkspaceService;
-import com.observe.domain.workspace.dto.WorkspaceDto;
+import com.observe.domain.workspace.dto.WorkspaceResponse;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.exception.SessionNotFoundException;
@@ -102,7 +102,7 @@ class WorkspaceServiceDeleteTest {
     void updates_workspace_with_uppercase_uuid() {
         Workspace saved = workspaces.save(Workspace.of(UUID.randomUUID(), "ws", null, Instant.now()));
 
-        WorkspaceDto result = service.update(saved.id().toString().toUpperCase(), "renamed", null);
+        WorkspaceResponse result = service.update(saved.id().toString().toUpperCase(), "renamed", null);
 
         assertThat(result.id()).isEqualTo(saved.id());
         assertThat(result.name()).isEqualTo("renamed");

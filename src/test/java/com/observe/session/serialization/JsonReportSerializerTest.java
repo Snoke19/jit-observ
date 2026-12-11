@@ -4,7 +4,6 @@ import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.model.methods.*;
 import com.observe.domain.analysis.model.methods.Compiler;
-import com.observe.domain.session.dto.MethodDto;
 import com.observe.domain.session.serialization.JsonReportSerializer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -365,7 +364,7 @@ class JsonReportSerializerTest {
             CompiledMethodInfo restoredMethod = restored.getCompiledMethodsInfo().getMethods().get(0);
             assertThat(restoredMethod.getMethodId()).isEqualTo(METHOD_ID);
             assertThat(restoredMethod.getCompilerCounts()).hasSize(2);
-            MethodDto.CompilerCompilationCount compilerCount = restoredMethod.getCompilerCounts().get(0);
+            CompilerCompilationCount compilerCount = restoredMethod.getCompilerCounts().get(0);
             assertThat(compilerCount.compiler()).isEqualTo(Compiler.C2);
             assertThat(compilerCount.compilationKind()).isEqualTo(CompilationKind.UNKNOWN);
 

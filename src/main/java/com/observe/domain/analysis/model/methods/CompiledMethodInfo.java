@@ -1,6 +1,5 @@
 package com.observe.domain.analysis.model.methods;
 
-import com.observe.domain.session.dto.MethodDto;
 import lombok.*;
 
 import java.util.*;
@@ -46,9 +45,9 @@ public class CompiledMethodInfo {
         return emittedCount > 0;
     }
 
-    private static MethodDto.CompilerCompilationCount toCompilerCompilationCount(CompilationEntry entry) {
+    private static CompilerCompilationCount toCompilerCompilationCount(CompilationEntry entry) {
         CompilationEntry.NmethodInfo nmethod = entry.getNmethod();
-        return new MethodDto.CompilerCompilationCount(
+        return new CompilerCompilationCount(
             nmethod != null ? nmethod.getCompiler() : null,
             nmethod != null ? nmethod.getCompilationKind() : null);
     }
@@ -125,7 +124,7 @@ public class CompiledMethodInfo {
         return mapLast(CompilationEntry::getQueued, CompilationEntry.QueuedInfo::getStampSeconds);
     }
 
-    public List<MethodDto.CompilerCompilationCount> getCompilerCounts() {
+    public List<CompilerCompilationCount> getCompilerCounts() {
         return compilations.stream()
             .filter(Objects::nonNull)
             .map(CompiledMethodInfo::toCompilerCompilationCount)

@@ -1,6 +1,5 @@
 package com.observe.domain.analysis.model.methods;
 
-import com.observe.domain.session.dto.MethodDto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -322,7 +321,7 @@ class CompiledMethodInfoTest {
                 .compilations(new ArrayList<>(List.of(entry)))
                 .build();
 
-            MethodDto.CompilerCompilationCount result = method.getCompilerCounts().get(0);
+            CompilerCompilationCount result = method.getCompilerCounts().get(0);
 
             assertThat(result.compiler()).isEqualTo(entry.getNmethod().getCompiler());
             assertThat(result.compilationKind()).isEqualTo(entry.getNmethod().getCompilationKind());
@@ -336,7 +335,7 @@ class CompiledMethodInfoTest {
                 .compilations(new ArrayList<>(List.of(first, second)))
                 .build();
 
-            List<MethodDto.CompilerCompilationCount> result = method.getCompilerCounts();
+            List<CompilerCompilationCount> result = method.getCompilerCounts();
 
             assertThat(result.get(0).compiler()).isEqualTo(first.getNmethod().getCompiler());
             assertThat(result.get(1).compiler()).isEqualTo(second.getNmethod().getCompiler());

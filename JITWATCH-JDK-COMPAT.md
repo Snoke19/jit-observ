@@ -54,10 +54,10 @@ Two practical notes:
 `Unrecognized VM option 'TraceClassLoading'` and refuses to start (verified on 27.0.1.0.3). Do not add it.
 
 It was not decorative: JITWatch builds class locations from the `[Loaded <class> from <url>]` lines that flag
-produced. On a modern JDK the log has none, so class resolution depends on the class locations configured for the
-server (`classLocations` in `application.properties`, plus dump directories found under `artifactsDirectory`). The
-header's `java.class.path` is used only as a fallback for the report's `classLocations` field when JITWatch parsed no
-classpath. The report's "Class loader" bucket stays `0` for the same reason, which is expected.
+produced. On a modern JDK the log has none, so class resolution depends on the configured class locations of the
+upload (`projectDirectory`: `target/classes`, plus `DUMP_LAMBDA_PROXY_CLASS_FILES` / `DUMP_CLASS_FILES` when they
+exist). The header's `java.class.path` is used only as a fallback for the report's logged class locations when
+JITWatch parsed no classpath. The report's "Class loader" bucket stays `0` for the same reason, which is expected.
 
 ## Running with different JDKs
 
@@ -132,10 +132,10 @@ class locations. Those locations come from two places only:
 - `[Loaded <class> from <url>]` lines in the log (class-loader lines), and
 - the configured class locations of JITWatch itself.
 
-The log header's `java.class.path` is *not* read by JITWatch. Class locations are configured for the server in
-`application.properties` (`classLocations`, relative to `projectDirectory`), and `SessionParserConfigurer` adds
-`DUMP_LAMBDA_PROXY_CLASS_FILES` / `DUMP_CLASS_FILES` subdirectories of `artifactsDirectory` when they exist. Because
-`-XX:+TraceClassLoading` is gone, modern logs contribute no class-loader lines of their own.
+The log header's `java.class.path` is *not* read by JITWatch. Class locations are derived per upload from the
+request's `projectDirectory` (`target/classes`, plus `DUMP_LAMBDA_PROXY_CLASS_FILES` / `DUMP_CLASS_FILES` when they
+exist), and `ParserConfigurer` resolves them; source locations come from `src/main/java` and the JDK's `src.zip`.
+Because `-XX:+TraceClassLoading` is gone, modern logs contribute no class-loader lines of their own.
 
 If none of those locations contains the hidden class file, the parser sets
 `sawUnresolvableLambdaClass` / `sawUnresolvableDefineHiddenClass` and builds the warning that

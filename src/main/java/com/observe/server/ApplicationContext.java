@@ -1,6 +1,5 @@
 package com.observe.server;
 
-import com.observe.domain.session.MethodFilter;
 import com.observe.domain.session.SessionController;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.file_store.SessionFileStore;
@@ -60,9 +59,8 @@ public final class ApplicationContext {
                 workspaceRepository
             );
             WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
-            MethodFilter methodFilter = new MethodFilter(sessionService);
 
-            this.sessionController = new SessionController(sessionService, methodFilter);
+            this.sessionController = new SessionController(sessionService);
             this.workspaceController = new WorkspaceController(workspaceService);
         } catch (SQLException | IOException | RuntimeException | Error exception) {
             if (store != null) {

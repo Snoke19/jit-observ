@@ -232,6 +232,15 @@ class ApiIntegrationTest {
         return json.readTree(response.body());
     }
 
+    private static JsonNode findWorkspace(JsonNode listing, String id) {
+        for (JsonNode workspace : listing) {
+            if (workspace.get("id").asText().equals(id)) {
+                return workspace;
+            }
+        }
+        return null;
+    }
+
     private static void assertError(HttpResponse<String> response, int status, String code) throws Exception {
         assertThat(response.statusCode()).isEqualTo(status);
 
@@ -346,14 +355,7 @@ class ApiIntegrationTest {
         assertThat(listed.statusCode()).isEqualTo(200);
         assertThat(jsonBody(listed).isArray()).isTrue();
 
-        JsonNode found = null;
-        for (JsonNode workspace : jsonBody(listed)) {
-            if (workspace.get("id").asText().equals(id)) {
-                found = workspace;
-                break;
-            }
-        }
-
+        JsonNode found = findWorkspace(jsonBody(listed), id);
         assertThat(found).isNotNull();
         assertThat(found.get("sessionCount").asInt()).isZero();
 
@@ -363,6 +365,10 @@ class ApiIntegrationTest {
             "test.log",
             "test"
         );
+
+        JsonNode relisted = findWorkspace(jsonBody(get("/workspaces")), id);
+        assertThat(relisted).isNotNull();
+        assertThat(relisted.get("sessionCount").asInt()).isEqualTo(1);
 
         HttpResponse<String> update = putJson("/workspaces/" + id);
         assertThat(update.statusCode()).isEqualTo(200);

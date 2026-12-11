@@ -1,5 +1,6 @@
 package com.observe.domain.session;
 
+import com.observe.domain.analysis.parser.LogFormat;
 import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
 import com.observe.domain.session.dto.SessionResponse;
 import io.javalin.config.RoutesConfig;
@@ -18,9 +19,6 @@ public final class SessionController {
     @NotNull
     private final SessionService sessionService;
 
-    @NotNull
-    private final MethodFilter methodFilter;
-
     public void register(RoutesConfig routes) {
         routes.post("/api/workspaces/{workspaceId}/sessions", this::createAndUpload);
         routes.get("/api/workspaces/{workspaceId}/sessions", this::getAll);
@@ -31,12 +29,20 @@ public final class SessionController {
         routes.delete("/api/workspaces/{workspaceId}/sessions/{sessionId}", this::deleteById);
     }
 
+    static ParseConfiguration parseConfiguration(Context ctx) {
+        return new ParseConfiguration(
+            LogFormat.parse(ctx.formParam("logFormat")),
+            ctx.formParam("projectDirectory"),
+            ctx.formParam("jdkHome")
+        );
+    }
+
     private void createAndUpload(Context ctx) {
         String workspaceId = validateId(ctx.pathParam("workspaceId"));
         UploadedFile uploaded = validatedFile(ctx.uploadedFile("log"));
         String sessionName = validateSessionName(ctx.formParam("name"));
         String filename = validateFilename(uploaded.filename());
-        ParseConfiguration configuration = ParseConfiguration.from(ctx);
+        ParseConfiguration configuration = parseConfiguration(ctx);
 
         SessionResponse result = uploaded.contentAndClose(fileInput ->
             sessionService.createAndUpload(workspaceId, sessionName, fileInput, filename, configuration));
@@ -78,7 +84,7 @@ public final class SessionController {
         String workspaceId = validateId(ctx.pathParam("workspaceId"));
         String sessionId = validateId(ctx.pathParam("sessionId"));
 
-        ctx.json(methodFilter.getMethodPackages(workspaceId, sessionId));
+        ctx.json(sessionService.findMethodPackages(workspaceId, sessionId));
     }
 
     private void deleteById(Context ctx) {

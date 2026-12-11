@@ -1,33 +1,18 @@
 package com.observe.session;
 
-import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.methods.CompilationEntry;
 import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
 import com.observe.domain.analysis.model.methods.Compiler;
 import com.observe.domain.session.MethodFilter;
-import com.observe.domain.session.SessionService;
-import com.observe.domain.session.model.Session;
-import com.observe.exception.ReportFileNotFoundException;
-import com.observe.exception.SessionNotFoundException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
-@DisplayName("MethodPackageService")
-@ExtendWith(MockitoExtension.class)
+@DisplayName("MethodFilter")
 class MethodFilterTest {
 
     @Nested
@@ -118,36 +103,6 @@ class MethodFilterTest {
                 null, List.of("com.observe"))).isFalse();
             assertThat(MethodFilter.matchesAnyPackageFilter(
                 null, List.of())).isFalse();
-        }
-    }
-
-    @Nested
-    @DisplayName("getMethodPackages")
-    class GetMethodPackages {
-
-        @Test
-        void looks_up_the_session_by_sessionId_first(@Mock SessionService sessionService) {
-            when(sessionService.find(any(), any())).thenReturn(Optional.empty());
-            MethodFilter service = new MethodFilter(sessionService);
-
-            assertThatThrownBy(() -> service.getMethodPackages("ws-1", "sess-1"))
-                .isInstanceOf(SessionNotFoundException.class);
-
-            // The lookup is (sessionId, workspaceId); swapping the two made
-            // /methods-packages 404 with SESSION_NOT_FOUND for valid sessions.
-            verify(sessionService).find("sess-1", "ws-1");
-        }
-
-        @Test
-        void answers_report_read_failed_when_the_report_has_no_methods_section(@Mock SessionService sessionService) {
-            Session session = Session.builder().id(UUID.randomUUID()).build();
-            when(sessionService.find("sess-1", "ws-1")).thenReturn(Optional.of(session));
-            when(sessionService.findAnalysisReport(session, "sess-1"))
-                .thenReturn(AnalysisReport.builder().compiledMethodsInfo(null).build());
-            MethodFilter service = new MethodFilter(sessionService);
-
-            assertThatThrownBy(() -> service.getMethodPackages("ws-1", "sess-1"))
-                .isInstanceOf(ReportFileNotFoundException.class);
         }
     }
 }
