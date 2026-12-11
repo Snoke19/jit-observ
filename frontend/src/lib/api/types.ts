@@ -180,7 +180,7 @@ export const CompilationNmethodInfoSchema = z.object({
 export const CompilationTimelineEntrySchema = z.object({
     compileId: text.nullable(),
     failureReason: text.nullable(),
-    failed: flag,
+    taskFailed: flag,
     stale: flag,
     emitted: flag,
     queued: CompilationQueuedInfoSchema.nullable(),
@@ -191,7 +191,7 @@ export const CompilationTimelineEntrySchema = z.object({
 export type CompilationTimelineEntry = z.infer<typeof CompilationTimelineEntrySchema>;
 
 export const CompiledMethodInfoSchema = z.object({
-    id: text,
+    methodId: text,
     methodName: text,
     signature: text.nullable(),
     returnTypeName: text.nullable(),

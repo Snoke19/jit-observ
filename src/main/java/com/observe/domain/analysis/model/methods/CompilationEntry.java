@@ -7,7 +7,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.util.Map;
-import java.util.function.Function;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.S_REASON_STALE_TASK;
 
@@ -48,6 +47,11 @@ public class CompilationEntry {
         private CompilationKind compilationKind;
         private Long iicount;
         private String failureReason;
+
+        @JsonIgnore
+        public boolean isStale() {
+            return S_REASON_STALE_TASK.equals(getFailureReason());
+        }
     }
 
     @Getter
@@ -58,6 +62,11 @@ public class CompilationEntry {
         private Map<String, String> attributes;
         private Boolean success;
         private Long nativeSize;
+
+        @JsonIgnore
+        public Boolean isTaskFailed() {
+            return Boolean.FALSE.equals(getSuccess());
+        }
     }
 
     @Getter
@@ -70,16 +79,16 @@ public class CompilationEntry {
         private Compiler compiler;
         private Level level;
         private CompilationKind compilationKind;
-    }
 
-    @JsonIgnore
-    public Compiler getNmethodCompiler() {
-        return from(nmethod, NmethodInfo::getCompiler);
-    }
+        @JsonIgnore
+        public boolean isC2n() {
+            return CompilationKind.C2N.equals(getCompilationKind());
+        }
 
-    @JsonIgnore
-    public CompilationKind getNmethodCompilationKind() {
-        return from(nmethod, NmethodInfo::getCompilationKind);
+        @JsonIgnore
+        public boolean isOsr() {
+            return CompilationKind.OSR.equals(getCompilationKind());
+        }
     }
 
     @JsonIgnore
@@ -95,31 +104,6 @@ public class CompilationEntry {
     }
 
     @JsonIgnore
-    public Long getQueuedIicount() {
-        return from(queued, QueuedInfo::getIicount);
-    }
-
-    @JsonIgnore
-    public Long getTaskIicount() {
-        return from(task, TaskInfo::getIicount);
-    }
-
-    @JsonIgnore
-    public Long getNativeSize() {
-        return from(taskDone, TaskDoneInfo::getNativeSize);
-    }
-
-    @JsonIgnore
-    public boolean isOsr() {
-        return CompilationKind.OSR.equals(getNmethodCompilationKind());
-    }
-
-    @JsonIgnore
-    public boolean isC2n() {
-        return CompilationKind.C2N.equals(getNmethodCompilationKind());
-    }
-
-    @JsonIgnore
     public boolean isEmitted() {
         return nmethod != null;
     }
@@ -127,39 +111,5 @@ public class CompilationEntry {
     @JsonIgnore
     public boolean isFinished() {
         return taskDone != null;
-    }
-
-    @JsonIgnore
-    public String getFailureReason() {
-        return from(task, TaskInfo::getFailureReason);
-    }
-
-    @JsonIgnore
-    public boolean isStale() {
-        return S_REASON_STALE_TASK.equals(getFailureReason());
-    }
-
-    @JsonIgnore
-    public Boolean isTaskFailed() {
-        return taskDone != null && Boolean.FALSE.equals(taskDone.getSuccess());
-    }
-
-    @JsonIgnore
-    public Double getQueuedSeconds() {
-        return from(queued, QueuedInfo::getStampSeconds);
-    }
-
-    @JsonIgnore
-    public Double getStartSeconds() {
-        return from(task, TaskInfo::getStampSeconds);
-    }
-
-    @JsonIgnore
-    public Double getEmitSeconds() {
-        return from(nmethod, NmethodInfo::getStampSeconds);
-    }
-
-    private static <S, T> T from(S stage, Function<S, T> extractor) {
-        return stage != null ? extractor.apply(stage) : null;
     }
 }

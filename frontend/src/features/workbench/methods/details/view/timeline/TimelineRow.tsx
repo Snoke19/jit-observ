@@ -43,7 +43,7 @@ export const TimelineRow = memo(
 
         const outcomeClass = compilation.stale
             ? 'bg-muted-foreground/45'
-            : compilation.failed
+            : compilation.taskFailed
                 ? 'bg-destructive/70'
                 : 'bg-chart-1';
 
@@ -65,7 +65,7 @@ export const TimelineRow = memo(
                     selected ? 'bg-accent ring-1 ring-inset ring-primary/40' : 'hover:bg-muted/30',
                 )}
                 style={{height: ROW_HEIGHT_PX}}
-                data-outcome={compilation.stale ? 'stale' : compilation.failed ? 'failed' : 'normal'}
+                data-outcome={compilation.stale ? 'stale' : compilation.taskFailed ? 'failed' : 'normal'}
             >
                 {queueWait && (
                     <div

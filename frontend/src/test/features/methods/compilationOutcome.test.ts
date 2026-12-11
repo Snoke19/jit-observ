@@ -5,7 +5,7 @@ import {outcome} from '@/features/workbench/methods/details/model/compilationOut
 const entry: CompilationTimelineEntry = {
     compileId: '1',
     failureReason: null,
-    failed: false,
+    taskFailed: false,
     stale: false,
     emitted: false,
     queued: null,
@@ -21,10 +21,10 @@ describe('compilation outcome', () => {
     });
 
     it('gives stale its specific outcome when it coexists with failure', () => {
-        expect(outcome({...entry, failed: true, stale: true})).toBe('Stale');
+        expect(outcome({...entry, taskFailed: true, stale: true})).toBe('Stale');
     });
 
     it('keeps a non-stale failure ahead of emission', () => {
-        expect(outcome({...entry, failed: true, emitted: true})).toBe('Failed');
+        expect(outcome({...entry, taskFailed: true, emitted: true})).toBe('Failed');
     });
 });

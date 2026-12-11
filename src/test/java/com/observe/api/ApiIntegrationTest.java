@@ -814,13 +814,13 @@ class ApiIntegrationTest {
         JsonNode detail = jsonBody(detailResponse);
         assertThat(detail.size()).isEqualTo(14);
         assertThat(detail.has("uuid")).isFalse();
-        assertThat(detail.has("id")).isTrue();
-        assertThat(detail.get("id").asText()).isEqualTo(compute.get("methodId").asText());
-        assertThat(UUID.fromString(detail.get("id").asText()).toString()).isEqualTo(compute.get("methodId").asText());
+        assertThat(detail.has("methodId")).isTrue();
+        assertThat(detail.get("methodId").asText()).isEqualTo(compute.get("methodId").asText());
+        assertThat(UUID.fromString(detail.get("methodId").asText()).toString()).isEqualTo(compute.get("methodId").asText());
         JsonNode timelineEntry = detail.get("compilationTimelineEntries").get(0);
         assertThat(timelineEntry.size()).isEqualTo(9);
         assertThat(timelineEntry.get("emitted").asBoolean()).isTrue();
-        assertThat(timelineEntry.get("failed").asBoolean()).isFalse();
+        assertThat(timelineEntry.get("taskFailed").asBoolean()).isFalse();
         assertThat(timelineEntry.get("failureReason").isNull()).isTrue();
 
         HttpResponse<String> missingMethodResponse = get(methodsPath + "/" + UUID.randomUUID());
@@ -905,7 +905,7 @@ class ApiIntegrationTest {
         assertThat(nullableDetail.get("lastSourceLine").isNull()).isTrue();
         JsonNode nullableTimelineEntry = nullableDetail.get("compilationTimelineEntries").get(0);
         assertThat(nullableTimelineEntry.size()).isEqualTo(9);
-        assertThat(nullableTimelineEntry.get("failed").asBoolean()).isTrue();
+        assertThat(nullableTimelineEntry.get("taskFailed").asBoolean()).isTrue();
         assertThat(nullableTimelineEntry.get("nmethod").isNull()).isTrue();
     }
 
@@ -913,11 +913,11 @@ class ApiIntegrationTest {
      * A real HotSpot log with three compilation attempts: one emitted C1
      * compilation, one stale attempt ({@code <failure reason='stale task'/>})
      * and one ordinary failure ({@code <failure reason='not compilable'/>}).
-     * The stale attempt also carries {@code success='0'}, so the stale
-     * classification has to win over the failed signal.
+     * The stale attempt also carries {@code success='0'}, so it is counted as
+     * both stale and task-failed.
      */
     @Test
-    @DisplayName("a stale compilation attempt is counted as stale and never as failed")
+    @DisplayName("a stale compilation attempt is counted as stale and as a failed completion")
     void stale_compilation_is_counted_as_stale_and_not_failed() throws Exception {
         String workspaceId = createWorkspace("stale-" + UUID.randomUUID());
 
@@ -934,26 +934,26 @@ class ApiIntegrationTest {
         assertThat(report.get("compiledMemberCount").asInt()).isEqualTo(1);
         assertThat(report.get("compilationCount").asInt()).isEqualTo(3);
         assertThat(report.get("emittedCount").asInt()).isEqualTo(1);
-        // Two attempts did not produce an nmethod, but only the 'not compilable'
-        // one is a failed compilation: the stale attempt is counted separately.
-        assertThat(report.get("failedCount").asInt()).isEqualTo(1);
+        // Two attempts did not produce an nmethod; both reported success='0',
+        // so both are task-failed, and the stale one is also counted as stale.
+        assertThat(report.get("failedCount").asInt()).isEqualTo(2);
         assertThat(report.get("staleCount").asInt()).isEqualTo(1);
 
         JsonNode hashCode = methodDetail(methodsPath, methodByName(report, "hashCode"));
 
         JsonNode staleEntry = timelineEntry(hashCode, "2");
         assertThat(staleEntry.get("stale").asBoolean()).isTrue();
-        assertThat(staleEntry.get("failed").asBoolean()).isFalse();
+        assertThat(staleEntry.get("taskFailed").asBoolean()).isTrue();
         assertThat(staleEntry.get("failureReason").asText()).isEqualTo("stale task");
         assertThat(staleEntry.get("emitted").asBoolean()).isFalse();
 
         JsonNode emittedEntry = timelineEntry(hashCode, "1");
         assertThat(emittedEntry.get("emitted").asBoolean()).isTrue();
-        assertThat(emittedEntry.get("failed").asBoolean()).isFalse();
+        assertThat(emittedEntry.get("taskFailed").asBoolean()).isFalse();
         assertThat(emittedEntry.get("stale").asBoolean()).isFalse();
 
         JsonNode failedEntry = timelineEntry(methodDetail(methodsPath, methodByName(report, "toString")), "3");
-        assertThat(failedEntry.get("failed").asBoolean()).isTrue();
+        assertThat(failedEntry.get("taskFailed").asBoolean()).isTrue();
         assertThat(failedEntry.get("stale").asBoolean()).isFalse();
         assertThat(failedEntry.get("failureReason").asText()).isEqualTo("not compilable");
     }

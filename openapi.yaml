@@ -750,12 +750,13 @@ paths:
         Counts describe compilation attempts unless the name says otherwise:
         `compiledMemberCount` counts distinct methods with at least one emitted
         nmethod, `emittedCount` attempts that produced an nmethod, `failedCount`
-        attempts classified as failed (see `CompilationTimelineEntry.failed`),
+        attempts whose completion record reported failure
+        (`taskDone.success=false`; see `CompilationTimelineEntry.taskFailed`),
         `staleCount` attempts whose failure reason is exactly `stale task`, and
         `nativeBytesKnown` the
         sum of known native sizes (unknown sizes are excluded, not zeroed).
-        `failedCount` and `staleCount` are disjoint: a stale attempt is counted
-        only in `staleCount`.
+        The failure counters are independent: a stale attempt whose completion
+        also reported `success=false` is counted in both.
          `compilersCount`, `compilationKindsCount`, and `levelsCount` group
          attempts by their recorded classifications.
         The three compilation time fields are log-relative (JVM uptime
@@ -892,7 +893,7 @@ paths:
               examples:
                 basic:
                   value:
-                    id: 44444444-4444-4444-4444-444444444444
+                    methodId: 44444444-4444-4444-4444-444444444444
                     methodName: compute
                     signature: com.example.Foo
                     returnTypeName: java.lang.String
@@ -908,7 +909,7 @@ paths:
                     compilationTimelineEntries:
                       - compileId: '42'
                         failureReason: null
-                        failed: false
+                        taskFailed: false
                         stale: false
                         emitted: true
                         queued:
@@ -1496,17 +1497,17 @@ components:
           type: integer
           minimum: 0
           description: >
-            Attempts classified as failed: taskDone.success=false, or a failure
-            tag when taskDone.success is absent. Stale attempts are excluded
-            and counted by `staleCount` instead; a missing nmethod alone is not
-            a failure.
+            Attempts whose completion record reported failure
+            (`taskDone.success=false`). Independent of `staleCount`: a stale
+            attempt whose completion also reported `success=false` is counted
+            in both. A missing nmethod alone is not a failure.
         staleCount:
           type: integer
           minimum: 0
           description: >
             Attempts whose failure reason is exactly `stale task`, the same
-            predicate as `CompilationTimelineEntry.stale`. Stale attempts are
-            not included in `failedCount`.
+            predicate as `CompilationTimelineEntry.stale`. Independent of
+            `failedCount`; a stale attempt may also be task-failed.
         compilersCount:
           type: object
           description: >
@@ -1763,7 +1764,7 @@ components:
       description: >
         A compiled method and all of its compilation attempts, in log order.
       properties:
-        id:
+        methodId:
           type: string
           format: uuid
           description: Method UUID used to retrieve this method; necessarily present on a successful lookup by ID.
@@ -1826,7 +1827,7 @@ components:
           items:
             $ref: '#/components/schemas/CompilationTimelineEntry'
       required:
-        - id
+        - methodId
         - methodName
         - signature
         - returnTypeName
@@ -1856,18 +1857,19 @@ components:
           type: string
           nullable: true
           description: Reason attribute from a failure child tag.
-        failed:
+        taskFailed:
           type: boolean
           description: >
-            True when the attempt is not stale and either taskDone.success is
-            false, or taskDone.success is absent and a failure tag is present.
-            Missing nmethod or missing success alone is not a failure. Stale
-            attempts are reported through `stale` instead and are never failed.
+            True when the completion record reported failure
+            (`taskDone.success=false`). Independent of `stale`: a stale attempt
+            whose completion also reported `success=false` is both task-failed
+            and stale. A missing nmethod or missing success alone is not a
+            failure.
         stale:
           type: boolean
           description: >
             True when the failure reason is exactly `stale task`; stale is a
-            separate outcome from failed.
+            separate flag from taskFailed and can coexist with it.
         emitted:
           type: boolean
           description: True when the compilation contains an nmethod record, independent of timestamp availability.
@@ -1894,7 +1896,7 @@ components:
       required:
         - compileId
         - failureReason
-        - failed
+        - taskFailed
         - stale
         - emitted
         - queued
@@ -1971,8 +1973,8 @@ components:
             type: string
           description: >
             Raw <task_done> attributes for dynamic display. The entry-level
-            failed/stale flags already encode the success outcome, so no typed
-            fields are exposed here.
+            taskFailed/stale flags already encode the success outcome, so no
+            typed fields are exposed here.
       required:
         - attributes
     CompilationNmethodInfo:

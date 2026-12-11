@@ -75,7 +75,7 @@ describe('CompilationTimelineEntrySchema', () => {
     const base = {
         compileId: '1',
         failureReason: null,
-        failed: false,
+        taskFailed: false,
         stale: false,
         queued: null,
         task: null,

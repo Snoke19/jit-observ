@@ -28,6 +28,7 @@ public interface MethodsGeneralMapper extends UuidMapping {
     @Mapping(target = "compileId", source = "lastCompileId")
     @Mapping(target = "stale", source = "lastStale")
     @Mapping(target = "iicount", source = "lastiicount")
+    @Mapping(target = "lastCompiler", source = "lastNmethodCompiler")
     @Mapping(target = "nativeSize", source = "lastNativeSize")
     @Mapping(target = "totalCompiles", source = "compilerCountsSum")
     @Mapping(target = "queuedSeconds", source = "lastQueuedSeconds")

@@ -53,18 +53,18 @@ public class CompiledMethodsInfo {
 
     @JsonIgnore
     public int getFailedCount() {
-        return (int) allEntries().stream().filter(CompilationEntry::isTaskFailed).count();
+        return (int) allEntries().stream().filter(entry -> entry.getTaskDone() != null && entry.getTaskDone().isTaskFailed()).count();
     }
 
     @JsonIgnore
     public int getStaleCount() {
-        return (int) allEntries().stream().filter(CompilationEntry::isStale).count();
+        return (int) allEntries().stream().filter(entry -> entry.getTask() != null && entry.getTask().isStale()).count();
     }
 
     @JsonIgnore
     public long getNativeBytesKnown() {
         return allEntries().stream()
-            .map(CompilationEntry::getNativeSize)
+            .map(data -> data.getTaskDone() != null ? data.getTaskDone().getNativeSize() : null)
             .filter(Objects::nonNull)
             .mapToLong(Long::longValue)
             .sum();
@@ -73,8 +73,8 @@ public class CompiledMethodsInfo {
     @JsonIgnore
     public Map<Compiler, Long> getCompilers() {
         return allEntries().stream()
-            .filter(data -> !data.isC2n())
-            .map(CompilationEntry::getNmethodCompiler)
+            .filter(data -> data.getNmethod() == null || !data.getNmethod().isC2n())
+            .map(data -> data.getNmethod() != null ? data.getNmethod().getCompiler() : null)
             .filter(Objects::nonNull)
             .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
     }
@@ -82,7 +82,7 @@ public class CompiledMethodsInfo {
     @JsonIgnore
     public Map<CompilationKind, Long> getCompilationKinds() {
         return allEntries().stream()
-            .map(CompilationEntry::getNmethodCompilationKind)
+            .map(entry -> entry.getNmethod() != null ? entry.getNmethod().getCompilationKind() : null)
             .filter(Objects::nonNull)
             .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
     }

@@ -50,13 +50,13 @@ export function MethodsStats({report}: MethodsStatsProps) {
         {
             label: 'Failed compilations',
             value: formatCount(report.failedCount),
-            title: 'Attempts classified as failed: success=false on the completion record, or a failure record when success is absent. Stale attempts are counted separately',
+            title: 'Attempts whose completion record reported failure (success=false). Independent of stale attempts',
             tone: report.failedCount > 0 ? 'destructive' : undefined,
         },
         {
             label: 'Stale compilations',
             value: formatCount(report.staleCount),
-            title: 'Attempts whose failure reason is exactly "stale task"; not included in failed compilations',
+            title: 'Attempts whose failure reason is exactly "stale task". A stale attempt may also be task-failed',
             tone: report.staleCount > 0 ? 'stale' : undefined,
         },
     ];

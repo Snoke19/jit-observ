@@ -28,7 +28,7 @@ class CompilationEntryTest {
                 .nmethod(NmethodInfo.builder().compilationKind(kind).build())
                 .build();
 
-            assertThat(entry.getNmethodCompilationKind()).isEqualTo(kind);
+            assertThat(entry.getNmethod().getCompilationKind()).isEqualTo(kind);
         }
 
         @Test
@@ -38,7 +38,7 @@ class CompilationEntryTest {
                 .nmethod(NmethodInfo.builder().compilationKind(CompilationKind.C2N).build())
                 .build();
 
-            assertThat(entry.getNmethodCompilationKind()).isEqualTo(CompilationKind.C2N);
+            assertThat(entry.getNmethod().getCompilationKind()).isEqualTo(CompilationKind.C2N);
         }
 
         @Test
@@ -47,7 +47,7 @@ class CompilationEntryTest {
                 .task(TaskInfo.builder().compilationKind(CompilationKind.OSR).build())
                 .build();
 
-            assertThat(entry.getNmethodCompilationKind()).isNull();
+            assertThat(entry.getNmethod()).isNull();
         }
 
         @Test
@@ -57,7 +57,7 @@ class CompilationEntryTest {
                 .nmethod(NmethodInfo.builder().build())
                 .build();
 
-            assertThat(entry.getNmethodCompilationKind()).isNull();
+            assertThat(entry.getNmethod().getCompilationKind()).isNull();
         }
     }
 
@@ -71,8 +71,8 @@ class CompilationEntryTest {
                 .nmethod(NmethodInfo.builder().compilationKind(CompilationKind.OSR).build())
                 .build();
 
-            assertThat(entry.isOsr()).isTrue();
-            assertThat(entry.isC2n()).isFalse();
+            assertThat(entry.getNmethod().isOsr()).isTrue();
+            assertThat(entry.getNmethod().isC2n()).isFalse();
         }
 
         @Test
@@ -81,8 +81,8 @@ class CompilationEntryTest {
                 .nmethod(NmethodInfo.builder().compilationKind(CompilationKind.C2N).build())
                 .build();
 
-            assertThat(entry.isC2n()).isTrue();
-            assertThat(entry.isOsr()).isFalse();
+            assertThat(entry.getNmethod().isC2n()).isTrue();
+            assertThat(entry.getNmethod().isOsr()).isFalse();
         }
 
         @Test
@@ -91,7 +91,7 @@ class CompilationEntryTest {
                 .task(TaskInfo.builder().compilationKind(CompilationKind.OSR).build())
                 .build();
 
-            assertThat(entry.isOsr()).isFalse();
+            assertThat(entry.getNmethod()).isNull();
         }
 
         @Test
@@ -100,16 +100,15 @@ class CompilationEntryTest {
                 .nmethod(NmethodInfo.builder().compilationKind(CompilationKind.AOT).build())
                 .build();
 
-            assertThat(entry.isOsr()).isFalse();
-            assertThat(entry.isC2n()).isFalse();
+            assertThat(entry.getNmethod().isOsr()).isFalse();
+            assertThat(entry.getNmethod().isC2n()).isFalse();
         }
 
         @Test
         void empty_entry_is_neither() {
             CompilationEntry entry = CompilationEntry.builder().build();
 
-            assertThat(entry.isOsr()).isFalse();
-            assertThat(entry.isC2n()).isFalse();
+            assertThat(entry.getNmethod()).isNull();
         }
     }
 
@@ -124,16 +123,16 @@ class CompilationEntryTest {
                 .taskDone(TaskDoneInfo.builder().success(success).build())
                 .build();
 
-            assertThat(entry.isTaskFailed()).isEqualTo(expected);
+            assertThat(entry.getTaskDone().isTaskFailed()).isEqualTo(expected);
         }
 
         @Test
-        void false_when_task_never_finished() {
+        void null_when_task_done_stage_is_absent() {
             CompilationEntry entry = CompilationEntry.builder()
                 .task(TaskInfo.builder().compiler(Compiler.C2).build())
                 .build();
 
-            assertThat(entry.isTaskFailed()).isFalse();
+            assertThat(entry.getTaskDone()).isNull();
         }
     }
 
@@ -147,7 +146,7 @@ class CompilationEntryTest {
                 .task(TaskInfo.builder().failureReason(S_REASON_STALE_TASK).build())
                 .build();
 
-            assertThat(entry.isStale()).isTrue();
+            assertThat(entry.getTask().isStale()).isTrue();
         }
 
         @ParameterizedTest
@@ -157,16 +156,16 @@ class CompilationEntryTest {
                 .task(TaskInfo.builder().failureReason(reason).build())
                 .build();
 
-            assertThat(entry.isStale()).isFalse();
+            assertThat(entry.getTask().isStale()).isFalse();
         }
 
         @Test
-        void false_when_task_stage_is_absent() {
+        void null_when_task_stage_is_absent() {
             CompilationEntry entry = CompilationEntry.builder()
                 .taskDone(TaskDoneInfo.builder().success(false).build())
                 .build();
 
-            assertThat(entry.isStale()).isFalse();
+            assertThat(entry.getTask()).isNull();
         }
     }
 
@@ -291,7 +290,7 @@ class CompilationEntryTest {
                 .task(TaskInfo.builder().iicount(20_000L).build())
                 .build();
 
-            assertThat(entry.getTaskIicount()).isEqualTo(20_000L);
+            assertThat(entry.getTask().getIicount()).isEqualTo(20_000L);
         }
 
         @Test
@@ -300,7 +299,7 @@ class CompilationEntryTest {
                 .task(TaskInfo.builder().build())
                 .build();
 
-            assertThat(entry.getTaskIicount()).isNull();
+            assertThat(entry.getTask().getIicount()).isNull();
         }
 
         @Test
@@ -309,7 +308,7 @@ class CompilationEntryTest {
                 .queued(QueuedInfo.builder().iicount(10_000L).build())
                 .build();
 
-            assertThat(entry.getTaskIicount()).isNull();
+            assertThat(entry.getTask()).isNull();
         }
     }
 
@@ -323,7 +322,7 @@ class CompilationEntryTest {
                 .taskDone(TaskDoneInfo.builder().nativeSize(4096L).build())
                 .build();
 
-            assertThat(entry.getNativeSize()).isEqualTo(4096L);
+            assertThat(entry.getTaskDone().getNativeSize()).isEqualTo(4096L);
         }
 
         @Test
@@ -332,7 +331,7 @@ class CompilationEntryTest {
                 .taskDone(TaskDoneInfo.builder().build())
                 .build();
 
-            assertThat(entry.getNativeSize()).isNull();
+            assertThat(entry.getTaskDone().getNativeSize()).isNull();
         }
 
         @Test
@@ -341,7 +340,7 @@ class CompilationEntryTest {
                 .nmethod(NmethodInfo.builder().build())
                 .build();
 
-            assertThat(entry.getNativeSize()).isNull();
+            assertThat(entry.getTaskDone()).isNull();
         }
     }
 
@@ -355,7 +354,7 @@ class CompilationEntryTest {
                 .queued(QueuedInfo.builder().stampSeconds(1.2).build())
                 .build();
 
-            assertThat(entry.getQueuedSeconds()).isEqualTo(1.2);
+            assertThat(entry.getQueued().getStampSeconds()).isEqualTo(1.2);
         }
 
         @Test
@@ -364,7 +363,7 @@ class CompilationEntryTest {
                 .queued(QueuedInfo.builder().build())
                 .build();
 
-            assertThat(entry.getQueuedSeconds()).isNull();
+            assertThat(entry.getQueued().getStampSeconds()).isNull();
         }
 
         @Test
@@ -373,7 +372,7 @@ class CompilationEntryTest {
                 .task(TaskInfo.builder().stampSeconds(2.0).build())
                 .build();
 
-            assertThat(entry.getQueuedSeconds()).isNull();
+            assertThat(entry.getQueued()).isNull();
         }
     }
 
@@ -387,7 +386,7 @@ class CompilationEntryTest {
                 .task(TaskInfo.builder().stampSeconds(1.3).build())
                 .build();
 
-            assertThat(entry.getStartSeconds()).isEqualTo(1.3);
+            assertThat(entry.getTask().getStampSeconds()).isEqualTo(1.3);
         }
 
         @Test
@@ -396,7 +395,7 @@ class CompilationEntryTest {
                 .task(TaskInfo.builder().build())
                 .build();
 
-            assertThat(entry.getStartSeconds()).isNull();
+            assertThat(entry.getTask().getStampSeconds()).isNull();
         }
 
         @Test
@@ -405,7 +404,7 @@ class CompilationEntryTest {
                 .queued(QueuedInfo.builder().stampSeconds(1.0).build())
                 .build();
 
-            assertThat(entry.getStartSeconds()).isNull();
+            assertThat(entry.getTask()).isNull();
         }
     }
 
@@ -419,7 +418,7 @@ class CompilationEntryTest {
                 .nmethod(NmethodInfo.builder().stampSeconds(1.4).build())
                 .build();
 
-            assertThat(entry.getEmitSeconds()).isEqualTo(1.4);
+            assertThat(entry.getNmethod().getStampSeconds()).isEqualTo(1.4);
         }
 
         @Test
@@ -428,7 +427,7 @@ class CompilationEntryTest {
                 .nmethod(NmethodInfo.builder().build())
                 .build();
 
-            assertThat(entry.getEmitSeconds()).isNull();
+            assertThat(entry.getNmethod().getStampSeconds()).isNull();
         }
 
         @Test
@@ -437,7 +436,7 @@ class CompilationEntryTest {
                 .task(TaskInfo.builder().stampSeconds(1.1).build())
                 .build();
 
-            assertThat(entry.getEmitSeconds()).isNull();
+            assertThat(entry.getNmethod()).isNull();
         }
     }
 }

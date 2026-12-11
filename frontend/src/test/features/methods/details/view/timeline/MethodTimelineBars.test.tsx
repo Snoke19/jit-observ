@@ -129,7 +129,7 @@ describe('MethodTimeline compilation intervals', () => {
         setContainerSize();
         const failed = {
             ...makeEntry('failed', 1, 3, null),
-            failed: true,
+            taskFailed: true,
             failureReason: 'compiler error',
         };
         const {container} = render(<MethodTimeline entries={[failed]}/>);

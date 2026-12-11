@@ -29,7 +29,7 @@ export function timelineEntry(overrides: Partial<CompilationTimelineEntry> = {})
     return {
         compileId: '1',
         failureReason: null,
-        failed: false,
+        taskFailed: false,
         stale: false,
         emitted: true,
         queued: null,

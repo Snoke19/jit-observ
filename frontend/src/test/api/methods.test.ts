@@ -3,7 +3,7 @@ import {API_BASE_URL} from '@/lib/api/client.ts';
 import {getCompiledMethod} from '@/lib/api/methods.ts';
 
 const methodResponse = {
-    id: 'method-1',
+    methodId: 'method-1',
     methodName: 'run',
     signature: null,
     returnTypeName: 'void',
@@ -19,7 +19,7 @@ const methodResponse = {
     compilationTimelineEntries: [{
         compileId: '2',
         failureReason: null,
-        failed: false,
+        taskFailed: false,
         stale: false,
         emitted: true,
         queued: {
@@ -47,7 +47,7 @@ const methodResponse = {
     }, {
         compileId: null,
         failureReason: 'stale task',
-        failed: true,
+        taskFailed: true,
         stale: true,
         emitted: false,
         queued: null,

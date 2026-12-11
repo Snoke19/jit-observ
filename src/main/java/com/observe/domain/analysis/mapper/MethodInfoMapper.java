@@ -19,6 +19,9 @@ public interface MethodInfoMapper extends UuidMapping {
     @Mapping(target = "compilationTimelineEntries", source = "compilations")
     MethodInfoDto toDto(CompiledMethodInfo info);
 
+    @Mapping(target = "failureReason", source = "task.failureReason")
+    @Mapping(target = "stale", source = "task.stale")
+    @Mapping(target = "taskFailed", source = "taskDone.taskFailed")
     CompilationTimelineEntryDto toTimelineEntryDto(CompilationEntry entry);
 
     CompilationTimelineEntryDto.QueuedInfoDto toQueuedInfoDto(CompilationEntry.QueuedInfo queued);

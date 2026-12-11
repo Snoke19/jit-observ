@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 function methodWithAttempts(compilationTimelineEntries: CompilationTimelineEntry[]): CompiledMethodInfo {
     return {
-        id: 'method-id',
+        methodId: 'method-id',
         methodName: 'run',
         signature: null,
         returnTypeName: null,
@@ -28,7 +28,7 @@ function staleAttempt(): CompilationTimelineEntry {
     return {
         compileId: '5',
         failureReason: 'stale task',
-        failed: true,
+        taskFailed: true,
         stale: true,
         emitted: false,
         queued: {
@@ -52,7 +52,7 @@ function emittedAttempt(): CompilationTimelineEntry {
     return {
         compileId: '42',
         failureReason: null,
-        failed: false,
+        taskFailed: false,
         stale: false,
         emitted: true,
         queued: {

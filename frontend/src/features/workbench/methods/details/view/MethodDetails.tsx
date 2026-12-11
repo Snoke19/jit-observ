@@ -12,7 +12,7 @@ export function MethodDetails({method}: MethodDetailsProps) {
     return (
         <div className="flex flex-col gap-4 pb-5">
             <MethodSummary method={method}/>
-            <MethodTimeline key={method.id} entries={entries}/>
+            <MethodTimeline key={method.methodId} entries={entries}/>
         </div>
     );
 }

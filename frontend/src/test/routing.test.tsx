@@ -90,7 +90,7 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods/method-1')) {
         return Promise.resolve(jsonResponse({
-            id: 'method-1',
+            methodId: 'method-1',
             methodName: 'run',
             signature: 'example.Foo',
             returnTypeName: 'void',
@@ -104,7 +104,7 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
             firstSourceLine: null,
             lastSourceLine: null,
             compilationTimelineEntries: [{
-                compileId: '1', failureReason: null, failed: false, stale: false, emitted: true,
+                compileId: '1', failureReason: null, taskFailed: false, stale: false, emitted: true,
                 queued: {
                     attributes: {iicount: '100'}, stampSeconds: 1, level: 'LEVEL_4',
                 },
@@ -121,7 +121,7 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
             }, {
                 compileId: '2',
                 failureReason: 'class was not found',
-                failed: true,
+                taskFailed: true,
                 stale: true,
                 emitted: false,
                 queued: null,

@@ -82,7 +82,7 @@ describe('CompilationBars', () => {
     });
 
     it('paints the fallback marker with the outcome colour of the compilation', () => {
-        const {container: failed} = renderBars(compilation({failed: true, queued: queued(2)}));
+        const {container: failed} = renderBars(compilation({taskFailed: true, queued: queued(2)}));
         expect(failed.querySelector<HTMLElement>('[data-phase="marker"]')?.className).toContain('bg-destructive/70');
         expect(failed.querySelector<HTMLElement>('[data-outcome]')?.dataset.outcome).toBe('failed');
 

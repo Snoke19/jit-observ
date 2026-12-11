@@ -71,16 +71,16 @@ public class CompiledMethodInfo {
     }
 
     public Compiler getLastNmethodCompiler() {
-        return mapLast(CompilationEntry::getNmethodCompiler);
+        return mapLast(data -> data.getNmethod() != null ? data.getNmethod().getCompiler() : null);
     }
 
     public Boolean getLastStale() {
         CompilationEntry last = lastCompilation();
-        return last != null && last.isStale();
+        return last != null && last.getTask() != null && last.getTask().isStale();
     }
 
     public CompilationKind getLastCompilationKind() {
-        return mapLast(CompilationEntry::getNmethodCompilationKind);
+        return mapLast(data -> data.getNmethod() != null ? data.getNmethod().getCompilationKind() : null);
     }
 
     public String getLastCompileId() {
@@ -92,35 +92,35 @@ public class CompiledMethodInfo {
     }
 
     public Long getLastiicount() {
-        return mapLast(CompilationEntry::getQueuedIicount);
+        return mapLast(data -> data.getQueued() != null ? data.getQueued().getIicount() : null);
     }
 
     public String getLastFailureReason() {
-        return mapLast(CompilationEntry::getFailureReason);
+        return mapLast(data -> data.getTask() != null ? data.getTask().getFailureReason() : null);
     }
 
     public Long getLastNativeSize() {
-        return mapLast(CompilationEntry::getNativeSize);
+        return mapLast(data -> data.getTaskDone() != null ? data.getTaskDone().getNativeSize() : null);
     }
 
     public Double getLastQueuedSeconds() {
-        return mapLast(CompilationEntry::getQueuedSeconds);
+        return mapLast(data -> data.getQueued() != null ? data.getQueued().getStampSeconds() : null);
     }
 
     public Double getLastCompileStartSeconds() {
-        return mapLast(CompilationEntry::getStartSeconds);
+        return mapLast(data -> data.getTask() != null ? data.getTask().getStampSeconds() : null);
     }
 
     public Double getLastCompileEmitSeconds() {
-        return mapLast(CompilationEntry::getEmitSeconds);
+        return mapLast(data -> data.getNmethod() != null ? data.getNmethod().getStampSeconds() : null);
     }
 
     public List<MethodDto.CompilerCompilationCount> getCompilerCounts() {
         return compilations.stream()
             .filter(Objects::nonNull)
             .map(entry -> new MethodDto.CompilerCompilationCount(
-                entry.getNmethodCompiler(),
-                entry.getNmethodCompilationKind()))
+                entry.getNmethod() != null ? entry.getNmethod().getCompiler() : null,
+                entry.getNmethod() != null ? entry.getNmethod().getCompilationKind() : null))
             .collect(Collectors.toList());
     }
 

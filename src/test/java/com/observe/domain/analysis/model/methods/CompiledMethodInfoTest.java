@@ -324,8 +324,8 @@ class CompiledMethodInfoTest {
 
             MethodDto.CompilerCompilationCount result = method.getCompilerCounts().get(0);
 
-            assertThat(result.compiler()).isEqualTo(entry.getNmethodCompiler());
-            assertThat(result.compilationKind()).isEqualTo(entry.getNmethodCompilationKind());
+            assertThat(result.compiler()).isEqualTo(entry.getNmethod().getCompiler());
+            assertThat(result.compilationKind()).isEqualTo(entry.getNmethod().getCompilationKind());
         }
 
         @Test
@@ -338,8 +338,8 @@ class CompiledMethodInfoTest {
 
             List<MethodDto.CompilerCompilationCount> result = method.getCompilerCounts();
 
-            assertThat(result.get(0).compiler()).isEqualTo(first.getNmethodCompiler());
-            assertThat(result.get(1).compiler()).isEqualTo(second.getNmethodCompiler());
+            assertThat(result.get(0).compiler()).isEqualTo(first.getNmethod().getCompiler());
+            assertThat(result.get(1).compiler()).isEqualTo(second.getNmethod().getCompiler());
         }
 
         @Test

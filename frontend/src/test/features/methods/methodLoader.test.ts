@@ -3,7 +3,7 @@ import {API_BASE_URL} from '@/lib/api/client.ts';
 import {methodLoader} from '@/features/workbench/methods/details/methodLoader.ts';
 
 const methodResponse = {
-    id: 'method-1',
+    methodId: 'method-1',
     methodName: 'run',
     signature: 'example.Foo',
     returnTypeName: 'void',
