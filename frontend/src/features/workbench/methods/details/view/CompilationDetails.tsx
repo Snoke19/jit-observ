@@ -32,20 +32,16 @@ type StageCardProps = {
 
 function formatValue(value: string): ReactNode {
     if (/^0x[0-9a-fA-F]+$/i.test(value)) {
-        const shortened = value.replace(/^0x0+/, '0x');
         return (
-            <span
+            <button
+                type="button"
                 className="text-amber-500/90 cursor-pointer hover:underline decoration-dashed underline-offset-2"
-                title={`Click to copy: ${value}`} // Optional: Add actual copy logic on click
+                title={`Click to copy: ${value}`}
                 onClick={() => navigator.clipboard.writeText(value)}
             >
-                {shortened}
-            </span>
+                {value}
+            </button>
         );
-    }
-
-    if (/^\d+$/.test(value) && value.length > 3) {
-        return new Intl.NumberFormat('en-US').format(Number(value));
     }
 
     return value;
@@ -66,7 +62,6 @@ function StageCard({title, fields, hoveredLabel, onHoverLabel}: StageCardProps) 
                          onMouseLeave={() => onHoverLabel(null)}
                          className={cn(
                              'flex min-w-0 items-baseline justify-between gap-3 rounded px-1.5 py-1 transition-colors',
-                             // Dim non-hovered rows when something is hovered elsewhere
                              hoveredLabel && label !== hoveredLabel ? 'opacity-40' : 'opacity-100',
                              label === hoveredLabel ? 'bg-primary/10 ring-1 ring-inset ring-primary/30' : '',
                          )}
