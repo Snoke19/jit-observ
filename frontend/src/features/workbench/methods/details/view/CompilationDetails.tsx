@@ -30,11 +30,8 @@ type StageCardProps = {
     onHoverLabel: (label: string | null) => void;
 }
 
-// Helper to format raw JIT values beautifully
 function formatValue(value: string): ReactNode {
-    // 1. Hex values (Pointers / Offsets)
     if (/^0x[0-9a-fA-F]+$/i.test(value)) {
-        // Shorten long zero-padded hex (e.g., 0x00000013 -> 0x13) for readability
         const shortened = value.replace(/^0x0+/, '0x');
         return (
             <span
@@ -47,12 +44,10 @@ function formatValue(value: string): ReactNode {
         );
     }
 
-    // 2. Large Numbers (Counts / Sizes)
     if (/^\d+$/.test(value) && value.length > 3) {
         return new Intl.NumberFormat('en-US').format(Number(value));
     }
 
-    // 3. Default
     return value;
 }
 
@@ -99,7 +94,6 @@ function StageCardsGrid({stageGroups}: StageCardsGridProp) {
     if (stageGroups.length === 0) return null;
 
     return (
-        // Use auto-cols-fr to allow columns to grow based on content (Masonry-style)
         <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 items-start">
             {stageGroups.map(group => (
                 <StageCard key={group.key}
@@ -146,7 +140,6 @@ function StageTimeline({stages}: { stages: TimelineStage[] }) {
 function stageFields(stage: StageWithAttributes | null | undefined): DetailField[] {
     if (!stage?.attributes) return [];
     return Object.entries(stage.attributes)
-        // Sort keys alphabetically to make comparisons easier
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([label, value]) => ({label, value}));
 }
@@ -159,7 +152,6 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
     const levelValue = levelOf(compilation);
     const level = levelValue ? levelBadge(levelValue) : null;
 
-    // 1. FIXED ORDER: Matches the logical JIT flow
     const stageGroups: StageGroup[] = [
         {key: 'queued', title: 'Queued', fields: stageFields(compilation.queued)},
         {key: 'task', title: 'Task', fields: stageFields(compilation.task)},
