@@ -24,9 +24,6 @@ import {compilerOf} from "./compilation.ts";
  * - UNLOADED is a shared muted cool-gray regardless of compiler; UNKNOWN
  *   is the shared neutral outline; a compilation with neither a compiler
  *   nor a kind (queued-only, failed, unrecognized compiler) is quiet gray.
- * - STALE_TASK is a lifecycle state, not a compiler: a stale task never
- *   emitted, so it can never carry a kind. It gets the shared warm-gray
- *   state treatment, deliberately far from destructive/warning semantics.
  *
  * Classification colors never encode importance: the deep step is darker
  * (not brighter/more saturated), and no family reuses the success,
@@ -59,7 +56,7 @@ export type ClassificationEvent = {
 };
 
 type Family = 'c1' | 'c2' | 'stub' | 'aot' | null;
-type Treatment = 'tint' | 'deep' | 'outline' | 'muted' | 'stale' | 'plain';
+type Treatment = 'tint' | 'deep' | 'outline' | 'muted' | 'plain';
 
 type Resolution = {
     family: Family;
@@ -195,8 +192,6 @@ export function classificationBadge(compiler: Compiler | null, kind: Compilation
             return {className: family ? OUTLINE_CLASSES[family] : NEUTRAL_OUTLINE_CLASS, label, title};
         case 'muted':
             return {className: 'bg-compiler-unloaded/12 text-compiler-unloaded', label, title};
-        case 'stale':
-            return {className: 'bg-compiler-stale/12 text-compiler-stale', label, title};
         case 'plain':
             return {className: 'bg-muted/50 text-muted-foreground', label, title};
     }
@@ -237,8 +232,6 @@ export function kindBadge(kind: CompilationKind, compiler?: Compiler | null): Cl
             return {className: family ? OUTLINE_CLASSES[family] : NEUTRAL_OUTLINE_CLASS, label, title};
         case 'muted':
             return {className: 'bg-compiler-unloaded/12 text-compiler-unloaded', label, title};
-        case 'stale':
-            return {className: 'bg-compiler-stale/12 text-compiler-stale', label, title};
         case 'plain':
             return {className: 'bg-muted/50 text-muted-foreground', label, title};
     }
@@ -286,8 +279,6 @@ export function classificationEvent(compiler: Compiler | null, kind: Compilation
             };
         case 'muted':
             return {className: 'bg-compiler-unloaded', label};
-        case 'stale':
-            return {className: 'bg-compiler-stale', label};
         case 'plain':
             return {className: 'bg-muted-foreground', label};
     }
