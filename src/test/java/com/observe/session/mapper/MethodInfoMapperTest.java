@@ -612,6 +612,7 @@ class MethodInfoMapperTest {
         void maps_all_exposed_fields() {
             TaskDoneInfo taskDone = TaskDoneInfo.builder()
                 .attributes(Map.of("key2", "value2"))
+                .stampSeconds(0.112)
                 .success(false)
                 .nativeSize(4096L)
                 .build();
@@ -619,6 +620,7 @@ class MethodInfoMapperTest {
             CompilationTimelineEntryDto.TaskDoneInfoDto dto = mapper.toTaskDoneInfoDto(taskDone);
 
             assertThat(dto.getAttributes()).containsExactlyEntriesOf(Map.of("key2", "value2"));
+            assertThat(dto.getStampSeconds()).isEqualTo(0.112);
         }
     }
 

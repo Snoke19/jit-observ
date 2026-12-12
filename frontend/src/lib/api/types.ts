@@ -167,6 +167,7 @@ export const CompilationTaskInfoSchema = z.object({
 
 export const CompilationTaskDoneInfoSchema = z.object({
     attributes: z.record(text, text).optional(),
+    stampSeconds: num.nullable().optional(),
 });
 
 export const CompilationNmethodInfoSchema = z.object({

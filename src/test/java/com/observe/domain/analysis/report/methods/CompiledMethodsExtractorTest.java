@@ -114,6 +114,7 @@ class CompiledMethodsExtractorTest {
             .containsEntry("count", "4000")
             .containsEntry("backedge_count", "25");
         assertThat(entry.getTaskDone().getSuccess()).isTrue();
+        assertThat(entry.getTaskDone().getStampSeconds()).isEqualTo(0.112);
         assertThat(entry.getTaskDone().getNativeSize()).isEqualTo(256L);
 
         assertThat(entry.getNmethod().getStampSeconds()).isEqualTo(0.110);

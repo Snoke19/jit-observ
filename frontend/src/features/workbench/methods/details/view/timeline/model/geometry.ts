@@ -62,6 +62,10 @@ export function methodEmitSeconds(entry: CompilationTimelineEntry): number | nul
     return entry.nmethod?.stampSeconds ?? null;
 }
 
+export function taskDoneSeconds(entry: CompilationTimelineEntry): number | null {
+    return entry.taskDone?.stampSeconds ?? null;
+}
+
 export function computeDomainMax(entries: CompilationTimelineEntry[]): number {
     return max(
         entries.flatMap(entry => [queuedSeconds(entry), compileStartSeconds(entry), methodEmitSeconds(entry)]),

@@ -70,6 +70,7 @@ public final class CompilationEntryExtractor {
 
         return TaskDoneInfo.builder()
             .attributes(copyOf(taskDone.getAttributes()))
+            .stampSeconds(TagValues.stampSeconds(taskDone))
             .success(TagValues.bool(taskDone, ATTR_SUCCESS))
             .nativeSize(TagValues.longValue(taskDone, ATTR_NMSIZE))
             .build();

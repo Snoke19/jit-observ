@@ -10,6 +10,7 @@ import {
     computeMarkerPosition,
     methodEmitSeconds,
     queuedSeconds,
+    taskDoneSeconds,
     validSeconds,
 } from './model/geometry.ts';
 import {ROW_HEIGHT_PX} from '@/features/workbench/methods/details/view/timeline/model/constants.ts';
@@ -46,6 +47,7 @@ export const TimelineRow = memo(
         const queuedAt = queuedSeconds(compilation);
         const startedAt = compileStartSeconds(compilation);
         const emittedAt = methodEmitSeconds(compilation);
+        const taskDoneAt = taskDoneSeconds(compilation);
 
         const queueWait = computeInterval(queuedAt, startedAt, timeScale, timelineWidthPx);
         const execution = computeInterval(startedAt, emittedAt, timeScale, timelineWidthPx);
@@ -62,6 +64,33 @@ export const TimelineRow = memo(
                 ),
             }
             : null;
+
+        const outcomeMarker = (() => {
+            const failed = compilation.taskFailed;
+            const installed = compilation.installed;
+
+            if (failed) {
+                const x = computeMarkerPosition(taskDoneAt, timeScale, timelineWidthPx);
+                return x === null ? null : (
+                    <div data-phase="outcome-failed"
+                         className="absolute top-1/2 z-10 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-destructive"
+                         style={{left: x}}
+                    />
+                );
+            }
+
+            if (installed) {
+                const x = computeMarkerPosition(emittedAt, timeScale, timelineWidthPx);
+                return x === null ? null : (
+                    <div data-phase="outcome-installed"
+                         className="absolute top-1/2 z-10 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-success"
+                         style={{left: x}}
+                    />
+                );
+            }
+
+            return null;
+        })();
 
         const queuedTime = validSeconds(queuedAt);
         const startedTime = validSeconds(startedAt);
@@ -103,24 +132,23 @@ export const TimelineRow = memo(
             : classificationEvent(compilerOf(compilation), compilationKindOf(compilation)).className;
 
         return (
-            <div
-                role="button"
-                tabIndex={0}
-                data-selected={selected ? 'true' : undefined}
-                onClick={select}
-                onKeyDown={event => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        select();
-                    }
-                }}
-                className={cn(
-                    'relative cursor-pointer overflow-hidden border-b border-border/70 transition-shadow last:border-0 '
-                    + 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                    selected ? cn('ring-1 ring-inset', OUTCOME_RING[statusKey]) : 'hover:bg-muted/30',
-                )}
-                style={{height: ROW_HEIGHT_PX}}
-                data-outcome={statusKey}
+            <div role="button"
+                 tabIndex={0}
+                 data-selected={selected ? 'true' : undefined}
+                 onClick={select}
+                 onKeyDown={event => {
+                     if (event.key === 'Enter' || event.key === ' ') {
+                         event.preventDefault();
+                         select();
+                     }
+                 }}
+                 className={cn(
+                     'relative cursor-pointer overflow-hidden border-b border-border/70 transition-shadow last:border-0 '
+                     + 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                     selected ? cn('ring-1 ring-inset', OUTCOME_RING[statusKey]) : 'hover:bg-muted/30',
+                 )}
+                 style={{height: ROW_HEIGHT_PX}}
+                 data-outcome={statusKey}
             >
                 {queueWaitPx && (
                     <div
@@ -132,7 +160,6 @@ export const TimelineRow = memo(
                         }}
                     />
                 )}
-
                 {executionPx && executionPx.widthPx > 0 && (
                     <div data-phase="execution"
                          className={cn('absolute top-1/2 -translate-y-1/2 rounded-sm', outcomeClass, BAR_HEIGHT,)}
@@ -142,8 +169,8 @@ export const TimelineRow = memo(
                          }}
                     />
                 )}
-
-                {!queueWaitPx && !executionPx && markerPx !== null && (
+                {outcomeMarker}
+                {!outcomeMarker && !queueWaitPx && !executionPx && markerPx !== null && (
                     <div data-phase="marker"
                          className={cn('absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full', outcomeClass)}
                          style={{left: markerPx}}

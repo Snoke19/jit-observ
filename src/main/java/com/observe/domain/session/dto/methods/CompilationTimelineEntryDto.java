@@ -53,6 +53,7 @@ public class CompilationTimelineEntryDto {
     @AllArgsConstructor
     public static class TaskDoneInfoDto {
         private Map<String, String> attributes;
+        private Double stampSeconds;
     }
 
     @Data

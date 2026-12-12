@@ -81,6 +81,7 @@ public class CompilationEntryExtractorTest {
         assertNotNull(entry.getTaskDone());
         assertTrue(entry.getTaskDone().getSuccess());
         assertEquals(2048L, entry.getTaskDone().getNativeSize());
+        assertEquals(123.456, entry.getTaskDone().getStampSeconds());
         assertFalse(entry.getTaskDone().getAttributes().isEmpty());
 
         assertNotNull(entry.getNmethod());
@@ -108,6 +109,26 @@ public class CompilationEntryExtractorTest {
         assertNull(entry.getTask());
         assertNull(entry.getTaskDone());
         assertNull(entry.getNmethod());
+    }
+
+    @Test
+    void taskDone_whenStampIsMissing_shouldHaveNullStampSeconds() {
+        Tag taskDoneTag = mock(Tag.class);
+        when(taskDoneTag.getAttributes()).thenReturn(Map.of("success", "true", "nmsize", "256"));
+        when(taskDoneTag.getChildren()).thenReturn(Collections.emptyList());
+
+        Compilation compilation = mock(Compilation.class);
+        when(compilation.getCompileID()).thenReturn("7");
+        when(compilation.getTagTaskDone()).thenReturn(taskDoneTag);
+        when(compilation.getTagNMethod()).thenReturn(null);
+        when(compilation.getTagTaskQueued()).thenReturn(null);
+        when(compilation.getTagTask()).thenReturn(null);
+
+        CompilationEntry entry = CompilationEntryExtractor.toEntry(compilation);
+
+        assertNotNull(entry.getTaskDone());
+        assertTrue(entry.getTaskDone().getSuccess());
+        assertNull(entry.getTaskDone().getStampSeconds());
     }
 
     @Test

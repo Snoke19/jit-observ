@@ -1,10 +1,10 @@
-import {cleanup, render} from '@testing-library/react';
+import {cleanup, fireEvent, render} from '@testing-library/react';
 import {scaleLinear} from 'd3';
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import {TimelineRow} from "@/features/workbench/methods/details/view/timeline/TimelineRow.tsx";
-import {nmethod, queued, task, timelineEntry} from './timelineEntry.ts';
+import {nmethod, queued, task, taskDone, timelineEntry} from './timelineEntry.ts';
 
 const TIMELINE_WIDTH_PX = 1000;
 
@@ -34,7 +34,6 @@ describe('CompilationBars', () => {
     it.each([
         ['queued timestamp', {queued: queued(2.4)}, '240px'],
         ['compilation start timestamp', {task: task(2.5)}, '250px'],
-        ['method emission timestamp', {nmethod: nmethod(2.6)}, '260px'],
     ])('renders the fallback marker for a lone %s', (_case, overrides, expectedLeft) => {
         const {container} = renderBars(compilation(overrides));
 
@@ -46,6 +45,20 @@ describe('CompilationBars', () => {
 
         expect(container.querySelector<HTMLElement>('[data-phase="queue-wait"]')).toBeNull();
         expect(container.querySelector<HTMLElement>('[data-phase="execution"]')).toBeNull();
+        expect(container.querySelector<HTMLElement>('[data-phase="outcome-installed"]')).toBeNull();
+        expect(container.querySelector<HTMLElement>('[data-phase="outcome-failed"]')).toBeNull();
+    });
+
+    it('renders an outcome marker instead of a fallback marker for a lone method emission timestamp', () => {
+        const {container} = renderBars(compilation({nmethod: nmethod(2.6)}));
+
+        const marker = container.querySelector<HTMLElement>('[data-phase="outcome-installed"]');
+
+        expect(marker).not.toBeNull();
+        expect(marker?.className).toContain('bg-success');
+        expect(marker?.style.left).toBe('260px');
+        expect(container.querySelector<HTMLElement>('[data-phase="marker"]')).toBeNull();
+        expect(container.querySelector<HTMLElement>('[data-phase="outcome-failed"]')).toBeNull();
     });
 
     it('falls back to the queued timestamp when the compile start precedes it', () => {
@@ -213,5 +226,113 @@ describe('CompilationBars', () => {
         // Execution receives the minimum visual width starting at its actual start.
         expect(execution?.style.left).toBe('200px');
         expect(execution?.style.width).toBe('3px');
+    });
+
+    describe('Outcome markers', () => {
+        afterEach(cleanup);
+
+        it('renders a green circle at the nmethod stamp for an installed compilation', () => {
+            const {container} = renderBars(compilation({taskFailed: false, nmethod: nmethod(5)}));
+
+            const marker = container.querySelector<HTMLElement>('[data-phase="outcome-installed"]');
+
+            expect(marker).not.toBeNull();
+            expect(marker?.className).toContain('bg-success');
+            expect(marker?.className).toContain('rounded-full');
+            expect(marker?.style.left).toBe('500px');
+            expect(container.querySelector<HTMLElement>('[data-phase="outcome-failed"]')).toBeNull();
+        });
+
+        it('renders a red diamond at the taskDone stamp for a failed compilation', () => {
+            const {container} = renderBars(
+                compilation({taskFailed: true, taskDone: taskDone(3), nmethod: null}),
+            );
+
+            const marker = container.querySelector<HTMLElement>('[data-phase="outcome-failed"]');
+
+            expect(marker).not.toBeNull();
+            expect(marker?.className).toContain('bg-destructive');
+            expect(marker?.className).toContain('rotate-45');
+            expect(marker?.style.left).toBe('300px');
+            expect(container.querySelector<HTMLElement>('[data-phase="outcome-installed"]')).toBeNull();
+        });
+
+        it('does not render an outcome marker without a terminal event', () => {
+            const {container} = renderBars(
+                compilation({taskFailed: false, nmethod: null, taskDone: null, queued: queued(2)}),
+            );
+
+            expect(container.querySelector<HTMLElement>('[data-phase="outcome-installed"]')).toBeNull();
+            expect(container.querySelector<HTMLElement>('[data-phase="outcome-failed"]')).toBeNull();
+            // The generic fallback marker is still shown for a lone timestamp.
+            expect(container.querySelector<HTMLElement>('[data-phase="marker"]')?.style.left).toBe('200px');
+        });
+
+        it('does not render a marker when the terminal timestamp is missing or invalid', () => {
+            const {container: noNmethodStamp} = renderBars(
+                compilation({taskFailed: false, nmethod: nmethod(null), taskDone: null}),
+            );
+            expect(noNmethodStamp.querySelector<HTMLElement>('[data-phase="outcome-installed"]')).toBeNull();
+
+            const {container: noTaskDoneStamp} = renderBars(
+                compilation({taskFailed: true, taskDone: taskDone(null), nmethod: null}),
+            );
+            expect(noTaskDoneStamp.querySelector<HTMLElement>('[data-phase="outcome-failed"]')).toBeNull();
+        });
+
+        it('places the marker at the actual terminal timestamp, not the extended execution endpoint', () => {
+            const {container} = renderBars(
+                compilation({taskFailed: false, task: task(2), nmethod: nmethod(2)}),
+            );
+
+            const marker = container.querySelector<HTMLElement>('[data-phase="outcome-installed"]');
+            const execution = container.querySelector<HTMLElement>('[data-phase="execution"]');
+
+            expect(marker?.style.left).toBe('200px');
+            // Zero-duration execution gets the minimum width starting at the actual start;
+            // the marker stays at the actual timestamp (200px), not beyond the bar endpoint.
+            expect(execution?.style.left).toBe('200px');
+            expect(execution?.style.width).toBe('3px');
+        });
+
+        it('does not alter Queue Wait or Execution geometry when an outcome marker is present', () => {
+            const {container} = renderBars(
+                compilation({
+                    taskFailed: false,
+                    queued: queued(1),
+                    task: task(2),
+                    nmethod: nmethod(5),
+                }),
+            );
+
+            const queueWait = container.querySelector<HTMLElement>('[data-phase="queue-wait"]');
+            const execution = container.querySelector<HTMLElement>('[data-phase="execution"]');
+            const marker = container.querySelector<HTMLElement>('[data-phase="outcome-installed"]');
+
+            expect(queueWait?.style.left).toBe('100px');
+            expect(queueWait?.style.width).toBe('100px');
+            expect(execution?.style.left).toBe('200px');
+            expect(execution?.style.width).toBe('300px');
+            expect(marker?.style.left).toBe('500px');
+        });
+
+        it('still invokes onSelect and reflects selection', () => {
+            const onSelect = vi.fn();
+            const {container} = render(
+                <TimelineRow
+                    attemptKey="attempt-1"
+                    compilation={compilation({taskFailed: false, nmethod: nmethod(5)})}
+                    selected={true}
+                    onSelect={onSelect}
+                    timeScale={scale}
+                    timelineWidthPx={TIMELINE_WIDTH_PX}
+                />,
+            );
+
+            const row = container.querySelector<HTMLElement>('[data-outcome]');
+            expect(row?.dataset.selected).toBe('true');
+            fireEvent.click(row!);
+            expect(onSelect).toHaveBeenCalledWith('attempt-1');
+        });
     });
 });

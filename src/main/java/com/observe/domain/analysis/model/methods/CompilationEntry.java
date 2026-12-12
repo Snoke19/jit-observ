@@ -60,6 +60,7 @@ public class CompilationEntry {
     @AllArgsConstructor
     public static class TaskDoneInfo {
         private Map<String, String> attributes;
+        private Double stampSeconds;
         private Boolean success;
         private Long nativeSize;
 

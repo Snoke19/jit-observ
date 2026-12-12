@@ -101,6 +101,7 @@ describe('CompilationTimelineEntrySchema', () => {
             },
             taskDone: {
                 attributes: {success: '1', nmsize: '256'},
+                stampSeconds: 0.112,
             },
             nmethod: {
                 attributes: {address: '0x1000', entry: '0x1040'},

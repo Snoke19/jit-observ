@@ -25,6 +25,12 @@ export function nmethod(stampSeconds: number | null): NonNullable<CompilationTim
     };
 }
 
+export function taskDone(stampSeconds: number | null): NonNullable<CompilationTimelineEntry['taskDone']> {
+    return {
+        stampSeconds,
+    };
+}
+
 export function timelineEntry(overrides: Partial<CompilationTimelineEntry> = {}): CompilationTimelineEntry {
     return {
         compileId: '1',
