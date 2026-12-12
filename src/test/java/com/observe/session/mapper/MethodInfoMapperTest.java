@@ -151,10 +151,8 @@ class MethodInfoMapperTest {
             MethodInfoDto dto = mapper.toDto(info);
 
             assertThat(dto.getCompilationTimelineEntries()).hasSize(2);
-            assertThat(dto.getCompilationTimelineEntries().get(0).isStale()).isTrue();
             assertThat(dto.getCompilationTimelineEntries().get(0).isTaskFailed()).isTrue();
             assertThat(dto.getCompilationTimelineEntries().get(0).isEmitted()).isFalse();
-            assertThat(dto.getCompilationTimelineEntries().get(1).isStale()).isFalse();
             assertThat(dto.getCompilationTimelineEntries().get(1).isTaskFailed()).isFalse();
             assertThat(dto.getCompilationTimelineEntries().get(1).isEmitted()).isTrue();
         }
@@ -221,7 +219,6 @@ class MethodInfoMapperTest {
             assertThat(dto.getCompileId()).isNull();
             assertThat(dto.getFailureReason()).isNull();
             assertThat(dto.isTaskFailed()).isFalse();
-            assertThat(dto.isStale()).isFalse();
             assertThat(dto.isEmitted()).isFalse();
             assertThat(dto.getQueued()).isNull();
             assertThat(dto.getTask()).isNull();
@@ -298,7 +295,6 @@ class MethodInfoMapperTest {
             assertThat(dto.getCompileId()).isEqualTo("test_compile_id");
             assertThat(dto.getFailureReason()).isEqualTo(S_REASON_STALE_TASK);
             assertThat(dto.isTaskFailed()).isTrue();
-            assertThat(dto.isStale()).isTrue();
             assertThat(dto.isEmitted()).isTrue();
 
             assertThat(dto.getQueued()).isNotNull();
@@ -490,7 +486,7 @@ class MethodInfoMapperTest {
         }
 
         @Nested
-        @DisplayName("stale / failureReason")
+        @DisplayName("failureReason")
         class StaleFlag {
 
             @Test
@@ -501,7 +497,6 @@ class MethodInfoMapperTest {
 
                 CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
 
-                assertThat(dto.isStale()).isTrue();
                 assertThat(dto.getFailureReason()).isEqualTo(S_REASON_STALE_TASK);
             }
 
@@ -514,7 +509,6 @@ class MethodInfoMapperTest {
 
                 CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
 
-                assertThat(dto.isStale()).isFalse();
                 assertThat(dto.getFailureReason()).isEqualTo(reason);
             }
 
@@ -529,7 +523,6 @@ class MethodInfoMapperTest {
                 CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
 
                 assertThat(dto.getFailureReason()).isNull();
-                assertThat(dto.isStale()).isFalse();
                 assertThat(dto.isTaskFailed()).isTrue();
             }
         }

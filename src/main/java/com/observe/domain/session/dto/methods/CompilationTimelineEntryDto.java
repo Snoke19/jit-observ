@@ -19,7 +19,6 @@ public class CompilationTimelineEntryDto {
     private String compileId;
     private String failureReason;
     private boolean taskFailed;
-    private boolean stale;
     private boolean emitted;
 
     private QueuedInfoDto queued;

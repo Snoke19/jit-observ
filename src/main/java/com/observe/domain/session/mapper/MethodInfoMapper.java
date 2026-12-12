@@ -20,7 +20,6 @@ public interface MethodInfoMapper extends UuidMapping {
     MethodInfoDto toDto(CompiledMethodInfo info);
 
     @Mapping(target = "failureReason", source = "task.failureReason")
-    @Mapping(target = "stale", source = "task.stale")
     @Mapping(target = "taskFailed", source = "taskDone.taskFailed")
     CompilationTimelineEntryDto toTimelineEntryDto(CompilationEntry entry);
 
