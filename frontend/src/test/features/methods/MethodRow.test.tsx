@@ -58,24 +58,6 @@ describe('MethodRow classification rendering', () => {
         expect(levelChip.getAttribute('title')).toBe('Level 3 — C1, full profiling');
     });
 
-    it('renders STALE_TASK as the state treatment in badge and segment', () => {
-        renderClassificationRow({
-            lastCompiler: 'STALE_TASK',
-            lastCompilationKind: null,
-            lastLevel: null,
-            compilerCounts: [{compiler: 'STALE_TASK', compilationKind: null}],
-        });
-
-        for (const stale of screen.getAllByText('Stale')) {
-            const painted = stale.className.includes('compiler-stale')
-                ? stale.className
-                : stale.closest('div')!.className;
-            expect(painted).toContain('compiler-stale');
-            expect(painted).not.toContain('compiler-c1');
-            expect(painted).not.toContain('compiler-c2');
-        }
-    });
-
     it('renders a compiler-less stub kind in the stub family and N/A for the compiler', () => {
         renderClassificationRow({
             lastCompiler: null,

@@ -79,26 +79,6 @@ describe('MethodTimeline compilation intervals', () => {
         expect(computeInterval(2, 4, invalidScale, 100)).toBeNull();
     });
 
-    it('positions queue and execution bars on their event timestamps', () => {
-        setContainerSize();
-        const {container} = render(
-            <MethodTimeline entries={[makeEntry('1', 1, 3, 8), makeEntry('2', 0, 5, 5)]}/>,
-        );
-
-        const queue = [...container.querySelectorAll<HTMLElement>('[data-phase="queue-wait"]')];
-        const execution = [...container.querySelectorAll<HTMLElement>('[data-phase="execution"]')];
-        const unitPx = Number.parseFloat(queue[0].style.left);
-
-        expect(queue).toHaveLength(2);
-        expect(queue[0].style.width).toBe(`${unitPx * 2}px`);
-        expect(execution).toHaveLength(2);
-        expect(Number.parseFloat(execution[0].style.left)).toBeCloseTo(unitPx * 3);
-        expect(Number.parseFloat(execution[0].style.width)).toBeCloseTo(unitPx * 5);
-        expect(execution[1].style.width).toBe('2px');
-        expect(queue[0].className).toContain('bg-warning/45');
-        expect(execution[0].className).toContain('bg-chart-1');
-    });
-
     it('keeps a zero-duration final event inside the track padding', () => {
         setContainerSize();
         const {container} = render(

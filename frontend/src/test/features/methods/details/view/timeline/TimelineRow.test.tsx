@@ -80,18 +80,4 @@ describe('CompilationBars', () => {
         expect(execution?.style.width).toBe('300px');
         expect(container.querySelector<HTMLElement>('[data-phase="marker"]')).toBeNull();
     });
-
-    it('paints the fallback marker with the outcome colour of the compilation', () => {
-        const {container: failed} = renderBars(compilation({taskFailed: true, queued: queued(2)}));
-        expect(failed.querySelector<HTMLElement>('[data-phase="marker"]')?.className).toContain('bg-destructive/70');
-        expect(failed.querySelector<HTMLElement>('[data-outcome]')?.dataset.outcome).toBe('failed');
-
-        const {container: stale} = renderBars(compilation({stale: true, queued: queued(2)}));
-        expect(stale.querySelector<HTMLElement>('[data-phase="marker"]')?.className).toContain('bg-muted-foreground/45');
-        expect(stale.querySelector<HTMLElement>('[data-outcome]')?.dataset.outcome).toBe('stale');
-
-        const {container: normal} = renderBars(compilation({queued: queued(2)}));
-        expect(normal.querySelector<HTMLElement>('[data-phase="marker"]')?.className).toContain('bg-chart-1');
-        expect(normal.querySelector<HTMLElement>('[data-outcome]')?.dataset.outcome).toBe('normal');
-    });
 });

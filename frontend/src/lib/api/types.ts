@@ -181,7 +181,6 @@ export const CompilationTimelineEntrySchema = z.object({
     compileId: text.nullable(),
     failureReason: text.nullable(),
     taskFailed: flag,
-    stale: flag,
     emitted: flag,
     queued: CompilationQueuedInfoSchema.nullable(),
     task: CompilationTaskInfoSchema.nullable(),

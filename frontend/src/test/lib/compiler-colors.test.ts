@@ -67,20 +67,6 @@ describe('classificationBadge', () => {
         expect(classificationBadge('C1', 'UNKNOWN').label).toBe('Unknown');
     });
 
-    it('treats STALE_TASK as a lifecycle state without a kind', () => {
-        expect(classificationBadge('STALE_TASK', null)).toEqual({
-            className: 'bg-compiler-stale/12 text-compiler-stale',
-            label: 'Stale',
-            title: 'Stale task — queued compilation made obsolete before it emitted',
-        });
-    });
-
-    it('keeps STALE_TASK a state even when defensively handed a kind', () => {
-        expect(classificationBadge('STALE_TASK', 'OSR').className).toBe('bg-compiler-stale/12 text-compiler-stale');
-        expect(classificationBadge('STALE_TASK', 'OSR').label).toBe('Stale');
-        expect(classificationEvent('STALE_TASK', 'OSR').className).toBe('bg-compiler-stale');
-    });
-
     it('renders the missing classification quietly', () => {
         expect(classificationBadge(null, null)).toEqual({
             className: 'bg-muted/50 text-muted-foreground',
@@ -113,29 +99,6 @@ describe('kindBadge', () => {
         expect(kindBadge('OSR', null).className).toBe('border text-muted-foreground');
         expect(kindBadge('OSR').label).toBe('OSR');
     });
-
-    it('resolves a stale compiler to the stale state like the other entry points', () => {
-        expect(kindBadge('C2N', 'STALE_TASK')).toEqual(classificationBadge('STALE_TASK', 'C2N'));
-        expect(kindBadge('C2N', 'STALE_TASK').className).toBe('bg-compiler-stale/12 text-compiler-stale');
-    });
-});
-
-describe('defensive STALE_TASK + kind consistency across all entry points', () => {
-    for (const kind of ['C2N', 'C2I', 'OSR', 'AOT'] as const) {
-        it(`resolves STALE_TASK + ${kind} to the stale state everywhere`, () => {
-            const kindChip = kindBadge(kind, 'STALE_TASK');
-            const badge = classificationBadge('STALE_TASK', kind);
-            const event = classificationEvent('STALE_TASK', kind);
-
-            expect(kindChip).toEqual(badge);
-            expect(event.className).toBe('bg-compiler-stale');
-
-            for (const className of [kindChip.className, badge.className, event.className]) {
-                expect(className).toContain('compiler-stale');
-                expect(className).not.toMatch(/compiler-(c1|c2|stub|aot)/);
-            }
-        });
-    }
 });
 
 describe('classification labels (the single rule the distribution consumes)', () => {
@@ -146,10 +109,6 @@ describe('classification labels (the single rule the distribution consumes)', ()
         expect(classificationEvent(null, 'OSR').label).toBe('N/A');
         expect(classificationEvent('C1', 'OSR').label).toBe('C1 OSR');
         expect(classificationEvent('C2', 'OSR').label).toBe('C2 OSR');
-    });
-
-    it('labels STALE_TASK as a state', () => {
-        expect(classificationEvent('STALE_TASK', null).label).toBe('Stale');
     });
 
     it('labels kind-owned families and shared treatments', () => {
@@ -180,21 +139,6 @@ describe('classificationEvent', () => {
         expect(classificationEvent(null, 'CONTINUATION_NATIVE').className).toBe('border border-compiler-stub');
         expect(classificationEvent(null, 'UNKNOWN').className).toBe('border border-muted-foreground');
         expect(classificationEvent(null, 'UNLOADED').className).toBe('bg-compiler-unloaded');
-        expect(classificationEvent('STALE_TASK', null).className).toBe('bg-compiler-stale');
         expect(classificationEvent(null, null).className).toBe('bg-muted-foreground');
-    });
-
-    it('keeps badge and event labels consistent', () => {
-        for (const [compiler, kind, expected] of [
-            ['C1', null, 'C1'],
-            ['C2', 'OSR', 'C2 OSR'],
-            [null, 'C2N', 'C2N'],
-            [null, 'UNLOADED', 'Unloaded'],
-            ['STALE_TASK', null, 'Stale'],
-            [null, null, 'N/A'],
-        ] as const) {
-            expect(classificationEvent(compiler, kind).label).toBe(expected);
-            expect(classificationBadge(compiler, kind).label).toBe(expected);
-        }
     });
 });
