@@ -1,14 +1,14 @@
 import {kindBadge, visibleCompilerBadge} from "@/lib/compiler-colors.ts";
 import {levelBadge} from "@/lib/level-colors.ts";
 import {compilationKindOf, compilerOf, levelOf} from "@/lib/compilation.ts";
-import {outcome} from "@/features/workbench/methods/details/model/compilationOutcome.ts";
 import {cn} from "cn";
 import {memo, type RefObject} from "react";
 import {Badge} from "@/components/ui/badge.tsx";
 import type {Attempt} from "@/features/workbench/methods/details/view/timeline/model/types.ts";
 import {ROW_HEIGHT_PX, RULER_HEIGHT_PX} from "@/features/workbench/methods/details/view/timeline/model/constants.ts";
+import type {CompilationTimelineEntry} from "@/lib/api/types.ts";
 
-const COLUMNS = 'grid-cols-[40px_75px_52px_1fr]';
+const COLUMNS = 'grid-cols-[minmax(32px,36px)_minmax(34px,44px)_minmax(28px,36px)_minmax(40px,64px)_minmax(64px,1fr)]';
 
 type AttemptRowsProps = {
     attempts: Attempt[];
@@ -20,7 +20,7 @@ type AttemptRowsProps = {
 export const AttemptRows = memo(
     function AttemptRows({attempts, listRef, selectedAttemptKey, onSelect}: AttemptRowsProps) {
         return (
-            <div className="flex w-70 shrink-0 flex-col overflow-hidden border-r border-border">
+            <div className="flex w-56 shrink-0 flex-col overflow-hidden border-r border-border sm:w-64 lg:w-72">
                 <AttemptRowsHeader/>
                 <div className="min-h-0 flex-1 overflow-hidden">
                     <div ref={listRef} role="list">
@@ -85,24 +85,37 @@ const AttemptRow = memo(
                 {selected && (
                     <span className="absolute inset-y-0 left-0 w-0.5 bg-primary"/>
                 )}
-                <div className={cn('grid h-full items-center gap-1.5 overflow-hidden px-3', COLUMNS)}>
+                <div className={cn('grid h-full items-center gap-x-1.5 overflow-hidden px-3', COLUMNS)}>
                     <span className="truncate font-mono text-xs font-semibold tabular-nums">
                         {entry.compileId === null ? '—' : `#${entry.compileId}`}
                     </span>
-                    <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-                        {compiler && <Badge variant="ghost" className={compiler.className}>{compiler.label}</Badge>}
-                        {level && <Badge variant="ghost" className={level.className}>{level.label}</Badge>}
-                        {!compiler && !level && <span className="text-xs text-muted-foreground">—</span>}
+
+                    <div className="min-w-0 overflow-hidden" title={compiler?.title}>
+                        {compiler
+                            ? <Badge variant="ghost" className={cn('w-fit max-w-full truncate', compiler.className)}>
+                                {compiler.label}
+                            </Badge>
+                            : <span className="text-xs text-muted-foreground">—</span>}
                     </div>
-                    <span className={cn(
-                        'truncate text-xs',
-                        compilerKind === 'OSR' ? 'font-medium text-foreground' : 'text-muted-foreground',
-                    )}>
+
+                    <div className="min-w-0 overflow-hidden" title={level?.title}>
+                        {level
+                            ? <Badge variant="ghost" className={cn('w-fit max-w-full truncate', level.className)}>
+                                {level.label}
+                            </Badge>
+                            : <span className="text-xs text-muted-foreground">—</span>}
+                    </div>
+
+                    <span
+                        className={cn('truncate text-xs', compilerKind === 'OSR' ? 'font-medium text-foreground' : 'text-muted-foreground')}
+                        title={kind?.title}
+                    >
                         {kind ? kind.label : 'N/A'}
                     </span>
-                    <div className="flex items-center justify-end gap-1.5">
+
+                    <div className="flex min-w-0 items-center justify-end gap-1.5 overflow-visible">
                         <i className={cn('size-1.5 shrink-0 rounded-full', outcomeStyle.dot)}/>
-                        <span className={cn('truncate text-xs font-medium', outcomeStyle.text)}>
+                        <span className={cn('shrink-0 whitespace-nowrap text-xs font-medium', outcomeStyle.text)}>
                             {currentOutcome}
                         </span>
                     </div>
@@ -117,15 +130,23 @@ function AttemptRowsHeader() {
         <div className="flex shrink-0 border-b border-border bg-muted/60 px-3 backdrop-blur-sm"
              style={{height: RULER_HEIGHT_PX}}>
             <div className={cn(
-                'grid w-full items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80',
+                'grid w-full items-center gap-x-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80',
                 COLUMNS,
             )}
             >
                 <span>ID</span>
                 <span>Tier</span>
+                <span>Lvl</span>
                 <span>Kind</span>
                 <span className="text-right">Outcome</span>
             </div>
         </div>
     );
+}
+
+function outcome(entry: CompilationTimelineEntry): 'Installed' | 'Failed' | 'Unknown' {
+    if (entry.taskFailed) return 'Failed';
+    if (entry.emitted) return 'Installed';
+
+    return 'Unknown';
 }
