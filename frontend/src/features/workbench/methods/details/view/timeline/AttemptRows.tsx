@@ -29,7 +29,7 @@ const OUTCOME_STYLES: Record<Outcome, { dot: string; text: string }> = {
 
 function outcomeOf(entry: CompilationTimelineEntry): Outcome {
     if (entry.taskFailed) return 'Failed';
-    if (entry.emitted) return 'Installed';
+    if (entry.installed) return 'Installed';
     return 'Unknown';
 }
 

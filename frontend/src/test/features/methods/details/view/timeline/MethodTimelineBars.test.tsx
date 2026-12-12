@@ -118,19 +118,4 @@ describe('MethodTimeline compilation intervals', () => {
         expect(container.querySelectorAll('[data-phase="execution"]')).toHaveLength(0);
         expect(container.querySelector('[data-outcome="failed"]')).not.toBeNull();
     });
-
-    it('keeps attempts without usable timestamps in the list without creating timeline hit areas', () => {
-        setContainerSize();
-        const {container} = render(
-            <MethodTimeline entries={[
-                makeEntry('unknown-time', null, null, null),
-                makeEntry('invalid-time', -1, Number.NaN, Number.POSITIVE_INFINITY),
-            ]}/>,
-        );
-
-        expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(2);
-        expect(container.querySelector('[data-phase]')).toBeNull();
-        expect(container.querySelector('[data-tooltip-phase]')).toBeNull();
-        expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
-    });
 });

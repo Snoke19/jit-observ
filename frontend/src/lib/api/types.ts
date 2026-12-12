@@ -181,12 +181,15 @@ export const CompilationTimelineEntrySchema = z.object({
     compileId: text.nullable(),
     failureReason: text.nullable(),
     taskFailed: flag,
-    emitted: flag,
     queued: CompilationQueuedInfoSchema.nullable(),
     task: CompilationTaskInfoSchema.nullable(),
     taskDone: CompilationTaskDoneInfoSchema.nullable(),
     nmethod: CompilationNmethodInfoSchema.nullable(),
-});
+}).transform(entry => ({
+    ...entry,
+    installed: entry.nmethod !== null,
+}));
+
 export type CompilationTimelineEntry = z.infer<typeof CompilationTimelineEntrySchema>;
 
 export const CompiledMethodInfoSchema = z.object({

@@ -83,12 +83,6 @@ describe('CompilationTimelineEntrySchema', () => {
         nmethod: null,
     };
 
-    it('requires explicit emission state independently of the emission timestamp', () => {
-        expect(CompilationTimelineEntrySchema.safeParse({...base, emitted: true}).success).toBe(true);
-        expect(CompilationTimelineEntrySchema.safeParse({...base, emitted: false}).success).toBe(true);
-        expect(CompilationTimelineEntrySchema.safeParse(base).success).toBe(false);
-    });
-
     it('accepts stage-specific nested lifecycle objects', () => {
         const result = CompilationTimelineEntrySchema.safeParse({
             ...base,

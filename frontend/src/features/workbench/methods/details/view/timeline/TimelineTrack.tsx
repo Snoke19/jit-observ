@@ -32,13 +32,6 @@ const SCROLLER_CLASS = 'min-w-0 flex-1 overflow-auto overscroll-contain focus-vi
     + '[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border '
     + '[&::-webkit-scrollbar-thumb:hover]:bg-muted-foreground/40 [&::-webkit-scrollbar-corner]:bg-transparent';
 
-const PHASE_LEGEND = [
-    {label: 'Queue wait', swatch: 'bg-warning/45'},
-    {label: 'Compiling', swatch: 'bg-chart-1'},
-    {label: 'Stale', swatch: 'bg-muted-foreground/45'},
-    {label: 'Failed', swatch: 'bg-destructive/70'},
-];
-
 type TimelineTrackProps = {
     attempts: Attempt[];
 };
@@ -116,7 +109,6 @@ export const TimelineTrack = memo(function TimelineTrack({attempts}: TimelineTra
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <h2 className="font-semibold">Method compilation timeline</h2>
                 <div className="flex items-center gap-4">
-                    <PhaseLegend/>
                     <ZoomControls
                         zoom={zoom}
                         canZoomOut={zoom > TIMELINE_SCALE.minZoom}
@@ -178,19 +170,6 @@ export const TimelineTrack = memo(function TimelineTrack({attempts}: TimelineTra
         </div>
     );
 });
-
-function PhaseLegend() {
-    return (
-        <ul className="hidden items-center gap-3 md:flex">
-            {PHASE_LEGEND.map(({label, swatch}) => (
-                <li key={label} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                    <i className={`h-1.5 w-3 rounded-sm ${swatch}`}/>
-                    {label}
-                </li>
-            ))}
-        </ul>
-    );
-}
 
 function EmptyDetails() {
     return (

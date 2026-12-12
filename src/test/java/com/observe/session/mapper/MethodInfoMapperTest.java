@@ -152,9 +152,9 @@ class MethodInfoMapperTest {
 
             assertThat(dto.getCompilationTimelineEntries()).hasSize(2);
             assertThat(dto.getCompilationTimelineEntries().get(0).isTaskFailed()).isTrue();
-            assertThat(dto.getCompilationTimelineEntries().get(0).isEmitted()).isFalse();
+            assertThat(dto.getCompilationTimelineEntries().get(0).getNmethod()).isNull();
             assertThat(dto.getCompilationTimelineEntries().get(1).isTaskFailed()).isFalse();
-            assertThat(dto.getCompilationTimelineEntries().get(1).isEmitted()).isTrue();
+            assertThat(dto.getCompilationTimelineEntries().get(1).getNmethod()).isNotNull();
         }
 
         @Test
@@ -199,7 +199,7 @@ class MethodInfoMapperTest {
 
             assertThat(info.isEmitted()).isFalse();
             assertThat(dto.getCompilationTimelineEntries()).hasSize(1);
-            assertThat(dto.getCompilationTimelineEntries().get(0).isEmitted()).isTrue();
+            assertThat(dto.getCompilationTimelineEntries().get(0).getNmethod()).isNotNull();
         }
     }
 
@@ -219,11 +219,10 @@ class MethodInfoMapperTest {
             assertThat(dto.getCompileId()).isNull();
             assertThat(dto.getFailureReason()).isNull();
             assertThat(dto.isTaskFailed()).isFalse();
-            assertThat(dto.isEmitted()).isFalse();
+            assertThat(dto.getNmethod()).isNull();
             assertThat(dto.getQueued()).isNull();
             assertThat(dto.getTask()).isNull();
             assertThat(dto.getTaskDone()).isNull();
-            assertThat(dto.getNmethod()).isNull();
         }
 
         @Test
@@ -252,7 +251,6 @@ class MethodInfoMapperTest {
             assertThat(dto.getNmethod()).isNotNull();
             assertThat(dto.getNmethod().getStampSeconds()).isNull();
 
-            assertThat(dto.isEmitted()).isTrue();
             assertThat(dto.isTaskFailed()).isFalse();
         }
 
@@ -295,7 +293,6 @@ class MethodInfoMapperTest {
             assertThat(dto.getCompileId()).isEqualTo("test_compile_id");
             assertThat(dto.getFailureReason()).isEqualTo(S_REASON_STALE_TASK);
             assertThat(dto.isTaskFailed()).isTrue();
-            assertThat(dto.isEmitted()).isTrue();
 
             assertThat(dto.getQueued()).isNotNull();
             assertThat(dto.getQueued().getAttributes()).containsExactlyEntriesOf(Map.of("key", "value"));
@@ -349,7 +346,6 @@ class MethodInfoMapperTest {
             assertThat(nmethodOnly.getQueued()).isNull();
             assertThat(nmethodOnly.getTask()).isNull();
             assertThat(nmethodOnly.getTaskDone()).isNull();
-            assertThat(nmethodOnly.isEmitted()).isTrue();
         }
 
         @Test
@@ -481,7 +477,7 @@ class MethodInfoMapperTest {
                 CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
 
                 assertThat(dto.isTaskFailed()).isFalse();
-                assertThat(dto.isEmitted()).isTrue();
+                assertThat(dto.getNmethod()).isNotNull();
             }
         }
 
@@ -541,7 +537,7 @@ class MethodInfoMapperTest {
 
                 CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
 
-                assertThat(dto.isEmitted()).isFalse();
+                assertThat(dto.getNmethod()).isNull();
             }
         }
     }

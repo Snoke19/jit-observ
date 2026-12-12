@@ -4,6 +4,7 @@ import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.analysis.model.methods.*;
 import com.observe.domain.analysis.model.methods.Compiler;
+import com.observe.domain.session.mapper.MethodInfoMapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -763,8 +764,7 @@ class CompiledMethodsExtractorTest {
         assertThat(entry.getTask().getStampSeconds()).isNull();
         assertThat(entry.getNmethod().getStampSeconds()).isNull();
         assertThat(entry.isEmitted()).isTrue();
-        assertThat(com.observe.domain.session.mapper.MethodInfoMapper.INSTANCE.toTimelineEntryDto(entry).isEmitted())
-            .isTrue();
+        assertThat(MethodInfoMapper.INSTANCE.toTimelineEntryDto(entry).getNmethod()).isNotNull();
     }
 
     @Test

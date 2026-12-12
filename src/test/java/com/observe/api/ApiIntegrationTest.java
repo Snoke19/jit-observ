@@ -824,8 +824,7 @@ class ApiIntegrationTest {
         assertThat(detail.get("methodId").asText()).isEqualTo(compute.get("methodId").asText());
         assertThat(UUID.fromString(detail.get("methodId").asText()).toString()).isEqualTo(compute.get("methodId").asText());
         JsonNode timelineEntry = detail.get("compilationTimelineEntries").get(0);
-        assertThat(timelineEntry.size()).isEqualTo(8);
-        assertThat(timelineEntry.get("emitted").asBoolean()).isTrue();
+        assertThat(timelineEntry.size()).isEqualTo(7);
         assertThat(timelineEntry.get("taskFailed").asBoolean()).isFalse();
         assertThat(timelineEntry.get("failureReason").isNull()).isTrue();
 
@@ -910,7 +909,7 @@ class ApiIntegrationTest {
         assertThat(nullableDetail.get("firstSourceLine").isNull()).isTrue();
         assertThat(nullableDetail.get("lastSourceLine").isNull()).isTrue();
         JsonNode nullableTimelineEntry = nullableDetail.get("compilationTimelineEntries").get(0);
-        assertThat(nullableTimelineEntry.size()).isEqualTo(8);
+        assertThat(nullableTimelineEntry.size()).isEqualTo(7);
         assertThat(nullableTimelineEntry.get("taskFailed").asBoolean()).isTrue();
         assertThat(nullableTimelineEntry.get("nmethod").isNull()).isTrue();
     }
@@ -950,10 +949,8 @@ class ApiIntegrationTest {
         JsonNode staleEntry = timelineEntry(hashCode, "2");
         assertThat(staleEntry.get("taskFailed").asBoolean()).isTrue();
         assertThat(staleEntry.get("failureReason").asText()).isEqualTo("stale task");
-        assertThat(staleEntry.get("emitted").asBoolean()).isFalse();
 
         JsonNode emittedEntry = timelineEntry(hashCode, "1");
-        assertThat(emittedEntry.get("emitted").asBoolean()).isTrue();
         assertThat(emittedEntry.get("taskFailed").asBoolean()).isFalse();
 
         JsonNode failedEntry = timelineEntry(methodDetail(methodsPath, methodByName(report, "toString")), "3");
