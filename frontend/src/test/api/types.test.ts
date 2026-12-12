@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {CompiledMethodsReportSchema} from '@/lib/api/types.ts';
+import {CompilationTimelineEntrySchema, CompiledMethodsReportSchema} from '@/lib/api/types.ts';
 
 describe('CompiledMethodsReportSchema', () => {
     it('accepts sparse enum-keyed compilation counts', () => {
@@ -8,6 +8,7 @@ describe('CompiledMethodsReportSchema', () => {
             compilationCount: 1,
             emittedCount: 1,
             failedCount: 0,
+            staleCount: 0,
             compilersCount: {C2: 1},
             compilationKindsCount: {},
             levelsCount: {LEVEL_4: 1},
@@ -24,6 +25,7 @@ describe('CompiledMethodsReportSchema', () => {
             compilationCount: 0,
             emittedCount: 0,
             failedCount: 0,
+            staleCount: 0,
             compilersCount: {GRAAL: 1},
             compilationKindsCount: {},
             levelsCount: {},
@@ -40,11 +42,13 @@ describe('CompiledMethodsReportSchema', () => {
             compilationCount: 0,
             emittedCount: 0,
             failedCount: 0,
+            staleCount: 0,
             compilersCount: {},
             compilationKindsCount: {},
             levelsCount: {},
             nativeBytesKnown: 0,
             methods: [{
+                methodId: 'method-unknown',
                 compileId: null,
                 signature: null,
                 methodName: 'unknown',
@@ -61,6 +65,51 @@ describe('CompiledMethodsReportSchema', () => {
                 totalCompiles: 0,
                 compilerCounts: [],
             }],
+        });
+
+        expect(result.success).toBe(true);
+    });
+});
+
+describe('CompilationTimelineEntrySchema', () => {
+    const base = {
+        compileId: '1',
+        failureReason: null,
+        taskFailed: false,
+        stale: false,
+        queued: null,
+        task: null,
+        taskDone: null,
+        nmethod: null,
+    };
+
+    it('accepts stage-specific nested lifecycle objects', () => {
+        const result = CompilationTimelineEntrySchema.safeParse({
+            ...base,
+            emitted: true,
+            queued: {
+                attributes: {count: '500'},
+                stampSeconds: 0.1,
+                level: 'LEVEL_3',
+            },
+            task: {
+                attributes: {count: '3500'},
+                stampSeconds: 0.105,
+                compiler: 'C2',
+                level: 'LEVEL_4',
+                compilationKind: 'OSR',
+            },
+            taskDone: {
+                attributes: {success: '1', nmsize: '256'},
+                stampSeconds: 0.112,
+            },
+            nmethod: {
+                attributes: {address: '0x1000', entry: '0x1040'},
+                stampSeconds: 0.11,
+                compiler: 'C2',
+                level: 'LEVEL_4',
+                compilationKind: 'OSR',
+            },
         });
 
         expect(result.success).toBe(true);

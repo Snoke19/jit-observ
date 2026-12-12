@@ -7,9 +7,16 @@ import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
 import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
 import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
-import com.observe.domain.session.dto.*;
+import com.observe.domain.session.dto.SessionListResponse;
+import com.observe.domain.session.dto.SessionParseInfo;
+import com.observe.domain.session.dto.SessionResponse;
+import com.observe.domain.session.dto.SessionSummaryResponse;
+import com.observe.domain.session.dto.methods.MethodInfoDto;
+import com.observe.domain.session.dto.methods.MethodsGeneralDto;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
+import com.observe.domain.session.mapper.MethodInfoMapper;
+import com.observe.domain.session.mapper.MethodsGeneralMapper;
 import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
@@ -130,7 +137,21 @@ public class SessionService {
         return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
     }
 
-    public MethodsInfoDto findReportMethods(String workspaceId, String sessionId, String packageFilter, String search) {
+    public MethodInfoDto getMethodById(String workspaceId, String sessionId, UUID methodId) {
+        Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
+
+        CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
+        if (compiledMethodsInfo == null) throw new ReportFileNotFoundException(sessionId);
+
+        CompiledMethodInfo info = compiledMethodsInfo.getMethods().stream()
+            .filter(data -> methodId.equals(data.getMethodId()))
+            .findFirst()
+            .orElseThrow(() -> new MethodNotFoundException(methodId.toString()));
+
+        return MethodInfoMapper.INSTANCE.toDto(info);
+    }
+
+    public MethodsGeneralDto findReportMethods(String workspaceId, String sessionId, String packageFilter, String search) {
         Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
 
         CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
@@ -154,35 +175,51 @@ public class SessionService {
 
         CompiledMethodsInfo scoped = CompiledMethodsInfo.of(matched);
 
-        return MethodsInfoDto.builder()
-            .compiledMemberCount(scoped.getCompiledMemberCount())
-            .compilationCount(scoped.getCompilationCount())
-            .emittedCount(scoped.getEmittedCount())
-            .failedCount(scoped.getFailedCount())
-            .compilersCount(scoped.getCompilers())
-            .compilationKindsCount(scoped.getCompilationKinds())
-            .levelsCount(scoped.getLevelsCount())
-            .nativeBytesKnown(scoped.getNativeBytesKnown())
-            .methods(matched.stream().map(method ->
-                    MethodDto.builder()
-                        .compileId(method.getLastCompileId())
-                        .methodName(method.getMemberName())
-                        .signature(method.getClassSignature())
-                        .returnTypeName(SimpleTypeNames.simple(method.getReturnTypeName()))
-                        .paramTypeNames(SimpleTypeNames.simpleAll(method.getParamTypeNames()))
-                        .lastCompiler(method.getLastCompiler())
-                        .lastCompilationKind(method.getLastCompilationKind())
-                        .lastLevel(method.getLastLevel())
-                        .iicount(method.getLastiicount())
-                        .nativeSize(method.getLastNativeSize())
-                        .totalCompiles(method.getCompilerCountsSum())
-                        .compilerCounts(method.getCompilerCounts())
-                        .queuedSeconds(method.getLastQueuedSeconds())
-                        .compileStartSeconds(method.getLastCompileStartSeconds())
-                        .methodEmitSeconds(method.getLastCompileEmitSeconds())
-                        .build()
-                ).toList()
-            ).build();
+        return MethodsGeneralMapper.INSTANCE.toDto(scoped);
+    }
+
+    private static String packageNameOf(String classSignature) {
+        int lastDot = classSignature.lastIndexOf('.');
+        return lastDot > 0 ? classSignature.substring(0, lastDot) : null;
+    }
+
+    /**
+     * Counts the methods of a session per package, including every ancestor
+     * package prefix ({@code com}, {@code com.demo}, {@code com.demo.service}) so
+     * the UI can show a hierarchical filter.
+     */
+    public Map<String, Integer> findMethodPackages(String workspaceId, String sessionId) {
+        Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
+
+        CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
+        if (compiledMethodsInfo == null) {
+            throw new ReportFileNotFoundException(sessionId);
+        }
+
+        Map<String, Integer> counts = new HashMap<>();
+
+        for (CompiledMethodInfo method : compiledMethodsInfo.getMethods()) {
+
+            if (method.getClassSignature() == null) {
+                continue;
+            }
+
+            String methodPackage = packageNameOf(method.getClassSignature());
+            if (methodPackage == null) {
+                continue;
+            }
+
+            int dot = methodPackage.indexOf('.');
+
+            while (dot != -1) {
+                counts.merge(methodPackage.substring(0, dot), 1, Integer::sum);
+                dot = methodPackage.indexOf('.', dot + 1);
+            }
+
+            counts.merge(methodPackage, 1, Integer::sum);
+        }
+
+        return counts;
     }
 
     public AnalysisReport findAnalysisReport(Session session, String sessionId) {

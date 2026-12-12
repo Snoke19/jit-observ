@@ -2,8 +2,8 @@ package com.observe.workspace.repository;
 
 import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
-import com.observe.domain.workspace.dto.WorkspaceDto;
 import com.observe.domain.workspace.model.Workspace;
+import com.observe.domain.workspace.model.WorkspaceSummary;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
@@ -74,11 +74,11 @@ public class WorkspaceRepositoryFindAllTest {
         saveSession(second.id().toString(), Instant.parse("2026-01-01T00:00:00Z"));
         saveSession(second.id().toString(), Instant.parse("2026-01-02T00:00:00Z"));
 
-        List<WorkspaceDto> all = workspaceRepository.findAll();
+        List<WorkspaceSummary> all = workspaceRepository.findAll();
 
-        assertThat(all).extracting(WorkspaceDto::id).containsExactly(first.id(), second.id());
-        assertThat(all).extracting(WorkspaceDto::sessionCount).containsExactly(0, 2);
-        assertThat(all).isSortedAccordingTo(Comparator.comparing(WorkspaceDto::createdAt).thenComparing(WorkspaceDto::id));
+        assertThat(all).extracting(WorkspaceSummary::id).containsExactly(first.id(), second.id());
+        assertThat(all).extracting(WorkspaceSummary::sessionCount).containsExactly(0, 2);
+        assertThat(all).isSortedAccordingTo(Comparator.comparing(WorkspaceSummary::createdAt).thenComparing(WorkspaceSummary::id));
     }
 
     @Test
@@ -92,7 +92,7 @@ public class WorkspaceRepositoryFindAllTest {
         );
 
         assertThat(workspaceRepository.findAll())
-            .extracting(WorkspaceDto::id)
+            .extracting(WorkspaceSummary::id)
             .containsExactly(wholeSecond.id(), fractional.id());
     }
 

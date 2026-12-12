@@ -20,7 +20,7 @@ export type SessionState = z.infer<typeof SessionStateSchema>;
 export const SessionStatusSchema = z.enum(["OK", "WARN", "ERROR"]);
 export type SessionStatus = z.infer<typeof SessionStatusSchema>;
 
-export const ErrorCodeSchema = z.enum(["WORKSPACE_NOT_FOUND", "SESSION_NOT_FOUND", "SESSION_NOT_PENDING", "INVALID_REQUEST", "PAYLOAD_TOO_LARGE", "INVALID_LOG", "REPORT_READ_FAILED", "STORAGE_ERROR", "WORKSPACE_NAME_CONFLICT", "INTERNAL_ERROR"]);
+export const ErrorCodeSchema = z.enum(["WORKSPACE_NOT_FOUND", "SESSION_NOT_FOUND", "SESSION_NOT_PENDING", "METHOD_NOT_FOUND", "INVALID_REQUEST", "PAYLOAD_TOO_LARGE", "INVALID_LOG", "REPORT_READ_FAILED", "STORAGE_ERROR", "WORKSPACE_NAME_CONFLICT", "INTERNAL_ERROR"]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
 export const WorkspaceSummarySchema = z.object({
@@ -118,6 +118,7 @@ export const CompilerCompilationCountSchema = z.object({
 export type CompilerCompilationCount = z.infer<typeof CompilerCompilationCountSchema>;
 
 export const CompiledMethodSchema = z.object({
+    methodId: text,
     compileId: text.nullable(),
     signature: text.nullable(),
     methodName: text,
@@ -141,6 +142,7 @@ export const CompiledMethodsReportSchema = z.object({
     compilationCount: num,
     emittedCount: num,
     failedCount: num,
+    staleCount: num,
     compilersCount: z.partialRecord(CompilerSchema, num),
     compilationKindsCount: z.partialRecord(CompilationKindSchema, num),
     levelsCount: z.partialRecord(LevelSchema, num),
@@ -149,19 +151,70 @@ export const CompiledMethodsReportSchema = z.object({
 });
 export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
 
+export const CompilationQueuedInfoSchema = z.object({
+    attributes: z.record(text, text).optional(),
+    stampSeconds: num.nullable(),
+    level: LevelSchema.nullable(),
+});
+
+export const CompilationTaskInfoSchema = z.object({
+    attributes: z.record(text, text).optional(),
+    stampSeconds: num.nullable(),
+    compiler: CompilerSchema.nullable(),
+    level: LevelSchema.nullable(),
+    compilationKind: CompilationKindSchema.nullable(),
+});
+
+export const CompilationTaskDoneInfoSchema = z.object({
+    attributes: z.record(text, text).optional(),
+    stampSeconds: num.nullable().optional(),
+});
+
+export const CompilationNmethodInfoSchema = z.object({
+    attributes: z.record(text, text).optional(),
+    stampSeconds: num.nullable(),
+    compiler: CompilerSchema.nullable(),
+    level: LevelSchema.nullable(),
+    compilationKind: CompilationKindSchema.nullable(),
+});
+
+export const CompilationTimelineEntrySchema = z.object({
+    compileId: text.nullable(),
+    failureReason: text.nullable(),
+    taskFailed: flag,
+    queued: CompilationQueuedInfoSchema.nullable(),
+    task: CompilationTaskInfoSchema.nullable(),
+    taskDone: CompilationTaskDoneInfoSchema.nullable(),
+    nmethod: CompilationNmethodInfoSchema.nullable(),
+}).transform(entry => ({
+    ...entry,
+    installed: entry.nmethod !== null,
+}));
+
+export type CompilationTimelineEntry = z.infer<typeof CompilationTimelineEntrySchema>;
+
+export const CompiledMethodInfoSchema = z.object({
+    methodId: text,
+    methodName: text,
+    signature: text.nullable(),
+    returnTypeName: text.nullable(),
+    paramTypeNames: strings.nullable(),
+    modifiers: text.nullable(),
+    constructor: flag,
+    bytecodeSizeBytes: num.nullable(),
+    bytecodeInstructionCount: num.nullable(),
+    exceptionHandlerCount: num.nullable(),
+    lineTableEntryCount: num.nullable(),
+    firstSourceLine: num.nullable(),
+    lastSourceLine: num.nullable(),
+    compilationTimelineEntries: CompilationTimelineEntrySchema.array(),
+});
+export type CompiledMethodInfo = z.infer<typeof CompiledMethodInfoSchema>;
+
 export const MethodPackageCountsSchema = z.record(text, num);
 export type MethodPackageCounts = z.infer<typeof MethodPackageCountsSchema>;
 
 export type PackageOption = { name: string; count: number };
-
-export const HealthStatusSchema = z.enum(["UP", "DOWN"]);
-
-export const HealthSchema = z.object({
-    status: HealthStatusSchema,
-    database: HealthStatusSchema,
-    storage: HealthStatusSchema,
-});
-export type Health = z.infer<typeof HealthSchema>;
 
 export const ErrorBodySchema = z.object({
     code: ErrorCodeSchema,

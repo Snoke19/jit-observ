@@ -217,7 +217,6 @@ The complete API contract is maintained in [`openapi.yaml`](openapi.yaml).
 
 | Resource                                 | Responsibility                                            |
 |------------------------------------------|-----------------------------------------------------------|
-| `/api/health`                            | Application health check.                                 |
 | `/api/workspaces`                        | Create, list, retrieve, and manage workspaces.            |
 | `/api/workspaces/{workspaceId}/sessions` | Create and manage analysis sessions.                      |
 | Session report endpoints                 | Retrieve parser information and compiled-method analysis. |
@@ -316,12 +315,6 @@ To configure the backend URL, create `frontend/.env.local`:
 
 ```env
 VITE_API_BASE_URL=http://localhost:8080
-```
-
-### 4. Verify the backend
-
-```bash
-curl -fsS http://localhost:8080/api/health
 ```
 
 List available workspaces:

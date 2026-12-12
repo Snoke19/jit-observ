@@ -23,7 +23,7 @@ import java.util.List;
  *       end-of-log tag, classes registered during parsing;</li>
  *   <li>the parse-time listeners and the request configuration — the
  *       {@link com.observe.domain.analysis.parser.ParseCollector} diagnostics and
- *       the {@code SessionParserConfigurer.ResolvedLocations}, handed to the
+ *       the {@code ParserConfigurer.ResolvedLocations}, handed to the
  *       builder after parsing because they are established before/while the
  *       builder runs.</li>
  * </ul>
@@ -231,7 +231,7 @@ public class ParserInfo {
     /**
      * Server-side class locations configured for this parse via the request's
      * {@code classLocations} field plus discovered class-dump directories under
-     * the artifacts directory ({@code SessionParserConfigurer.ResolvedLocations
+     * the artifacts directory ({@code ParserConfigurer.ResolvedLocations
      * .classLocations()}, already validated, resolved and deduplicated). These
      * are the locations JITWatch was told to resolve application bytecode from
      * on the analysis server. Empty when none were configured — which usually
@@ -244,7 +244,7 @@ public class ParserInfo {
      * Server-side source locations configured for this parse via the request's
      * {@code sourceLocations} field plus the JDK {@code src.zip}, when the
      * optional JDK-source enrichment found one
-     * ({@code SessionParserConfigurer.ResolvedLocations.sourceLocations()}).
+     * ({@code ParserConfigurer.ResolvedLocations.sourceLocations()}).
      * Empty when none were configured — source viewing is simply unavailable,
      * which is not a parse failure and does not warn on its own: source lookup
      * is opt-in. Only when JDK sources were requested but could not be
@@ -254,7 +254,7 @@ public class ParserInfo {
 
     /**
      * Warnings generated while resolving the parser configuration for this
-     * parse ({@code SessionParserConfigurer.ResolvedLocations.warnings()}),
+     * parse ({@code ParserConfigurer.ResolvedLocations.warnings()}),
      * e.g. "No class locations were configured..." or "JDK sources requested,
      * but no readable src.zip was found...". These describe the analysis
      * configuration, not the parse, and are kept in their own list so their

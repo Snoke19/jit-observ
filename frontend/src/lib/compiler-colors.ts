@@ -2,6 +2,8 @@ import type {CompilationKind} from '@/lib/api/types/compilationKind.ts';
 import {COMPILATION_KIND_LABELS} from '@/lib/api/types/compilationKind.ts';
 import type {Compiler} from '@/lib/api/types/compiler.ts';
 import {COMPILER_LABELS} from '@/lib/api/types/compiler.ts';
+import type {CompilationTimelineEntry} from "./api/types";
+import {compilerOf} from "./compilation.ts";
 
 /**
  * Central color mapping for compiler / compilation-kind classification.
@@ -22,9 +24,6 @@ import {COMPILER_LABELS} from '@/lib/api/types/compiler.ts';
  * - UNLOADED is a shared muted cool-gray regardless of compiler; UNKNOWN
  *   is the shared neutral outline; a compilation with neither a compiler
  *   nor a kind (queued-only, failed, unrecognized compiler) is quiet gray.
- * - STALE_TASK is a lifecycle state, not a compiler: a stale task never
- *   emitted, so it can never carry a kind. It gets the shared warm-gray
- *   state treatment, deliberately far from destructive/warning semantics.
  *
  * Classification colors never encode importance: the deep step is darker
  * (not brighter/more saturated), and no family reuses the success,
@@ -57,7 +56,7 @@ export type ClassificationEvent = {
 };
 
 type Family = 'c1' | 'c2' | 'stub' | 'aot' | null;
-type Treatment = 'tint' | 'deep' | 'outline' | 'muted' | 'stale' | 'plain';
+type Treatment = 'tint' | 'deep' | 'outline' | 'muted' | 'plain';
 
 type Resolution = {
     family: Family;
@@ -84,23 +83,6 @@ const KIND_TITLES: Record<CompilationKind, string> = {
  * and UNKNOWN ignore it because they are shared treatments.
  */
 function resolve(compiler: Compiler | null, kind: CompilationKind | null): Resolution {
-    if (compiler === 'STALE_TASK') {
-        // Domain invariant, guaranteed structurally by the extraction path:
-        // Compiler.classify assigns STALE_TASK only when nothing was emitted,
-        // and the kind is read from the <nmethod> record only (JITWatch's
-        // Compilation.getCompiledAttributes) — so STALE_TASK always arrives
-        // with a null kind, whatever the queued tags carried. Proven by
-        // CompiledMethodsExtractorTest#test_stale_task_never_carries_a_compilation_kind.
-        // The mapping still ignores any kind here on purpose: the defensive
-        // pin in compiler-colors.test.ts keeps that fallback explicit.
-        return {
-            family: null,
-            treatment: 'stale',
-            label: COMPILER_LABELS.STALE_TASK,
-            title: 'Stale task — queued compilation made obsolete before it emitted',
-        };
-    }
-
     switch (kind) {
         case 'UNLOADED':
             return {
@@ -193,6 +175,11 @@ const OUTLINE_CLASSES: Record<Exclude<Family, null>, string> = {
 
 const NEUTRAL_OUTLINE_CLASS = 'border text-muted-foreground';
 
+export function visibleCompilerBadge(entry: CompilationTimelineEntry) {
+    const compiler = compilerOf(entry);
+    return compiler ? classificationBadge(compiler, null) : null;
+}
+
 /** Pill classes + label for one classification value. */
 export function classificationBadge(compiler: Compiler | null, kind: CompilationKind | null): ClassificationBadge {
     const {family, treatment, label, title} = resolve(compiler, kind);
@@ -205,8 +192,6 @@ export function classificationBadge(compiler: Compiler | null, kind: Compilation
             return {className: family ? OUTLINE_CLASSES[family] : NEUTRAL_OUTLINE_CLASS, label, title};
         case 'muted':
             return {className: 'bg-compiler-unloaded/12 text-compiler-unloaded', label, title};
-        case 'stale':
-            return {className: 'bg-compiler-stale/12 text-compiler-stale', label, title};
         case 'plain':
             return {className: 'bg-muted/50 text-muted-foreground', label, title};
     }
@@ -222,9 +207,6 @@ export function classificationBadge(compiler: Compiler | null, kind: Compilation
  * compiler OSR gets the quiet unclassified neutral treatment.
  */
 export function kindBadge(kind: CompilationKind, compiler?: Compiler | null): ClassificationBadge {
-    if (compiler === 'STALE_TASK') {
-        return classificationBadge('STALE_TASK', kind);
-    }
 
     if (kind === 'OSR') {
         if (compiler === 'C1' || compiler === 'C2') {
@@ -250,8 +232,6 @@ export function kindBadge(kind: CompilationKind, compiler?: Compiler | null): Cl
             return {className: family ? OUTLINE_CLASSES[family] : NEUTRAL_OUTLINE_CLASS, label, title};
         case 'muted':
             return {className: 'bg-compiler-unloaded/12 text-compiler-unloaded', label, title};
-        case 'stale':
-            return {className: 'bg-compiler-stale/12 text-compiler-stale', label, title};
         case 'plain':
             return {className: 'bg-muted/50 text-muted-foreground', label, title};
     }
@@ -299,8 +279,6 @@ export function classificationEvent(compiler: Compiler | null, kind: Compilation
             };
         case 'muted':
             return {className: 'bg-compiler-unloaded', label};
-        case 'stale':
-            return {className: 'bg-compiler-stale', label};
         case 'plain':
             return {className: 'bg-muted-foreground', label};
     }

@@ -16,9 +16,12 @@ import SessionWorkbenchErrorBoundary from '@/features/workbench/overview/Session
 import {SESSION_ROUTE_ID, sessionLoader, type SessionLoaderData,} from '@/features/workbench/overview/sessionLoader.ts';
 import {OverviewSection} from '@/features/workbench/overview/views/OverviewSection.tsx';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
+import MethodDetailsSection from '@/features/workbench/methods/details/MethodDetailsSection.tsx';
 import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
+import MethodDetailsErrorBoundary from '@/features/workbench/methods/details/MethodDetailsErrorBoundary.tsx';
 
-import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
+import {METHODS_ROUTE_ID, methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
+import {methodLoader, type MethodLoaderData} from '@/features/workbench/methods/details/methodLoader.ts';
 
 /**
  * Route tree:
@@ -113,12 +116,30 @@ export function appRoutes(): RouteObject[] {
                                                 },
                                                 {
                                                     path: 'methods',
+                                                    id: METHODS_ROUTE_ID,
                                                     loader: methodsLoader,
                                                     Component: MethodsSection,
                                                     ErrorBoundary: MethodsErrorBoundary,
                                                     handle: {
-                                                        breadcrumb: {label: 'Compiled Methods'},
+                                                        breadcrumb: {
+                                                            label: 'Compiled Methods',
+                                                            to: '/workspaces/:workspaceId/sessions/:sessionId/methods',
+                                                            preserveSearch: true,
+                                                        },
                                                     } satisfies BreadcrumbHandle,
+                                                    children: [
+                                                        {
+                                                            path: ':methodId',
+                                                            loader: methodLoader,
+                                                            Component: MethodDetailsSection,
+                                                            ErrorBoundary: MethodDetailsErrorBoundary,
+                                                            handle: {
+                                                                breadcrumb: {
+                                                                    label: (data) => data?.method.methodName ?? null,
+                                                                },
+                                                            } satisfies BreadcrumbHandle<MethodLoaderData>,
+                                                        },
+                                                    ],
                                                 },
                                             ],
                                         },

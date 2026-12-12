@@ -24,6 +24,7 @@ public final class ApiErrors {
         routes.exception(WorkspaceMissingException.class, ApiErrors::handleWorkspaceMissing);
         routes.exception(WorkspaceConflictException.class, ApiErrors::handleWorkspaceConflict);
         routes.exception(SessionNotFoundException.class, ApiErrors::handleSessionMissing);
+        routes.exception(MethodNotFoundException.class, ApiErrors::handleMethodMissing);
         routes.exception(InvalidLogFileException.class, ApiErrors::handleInvalidLog);
         routes.exception(StorageFailedException.class, ApiErrors::handleStorageFailed);
         routes.exception(PersistenceException.class, ApiErrors::handlePersistenceException);
@@ -49,6 +50,11 @@ public final class ApiErrors {
     private static void handleSessionMissing(SessionNotFoundException e, Context ctx) {
         log.debug("Session not found [SESSION_NOT_FOUND]: {}", e.getMessage(), e);
         ctx.status(404).json(ApiError.of(SESSION_NOT_FOUND, "Session not found"));
+    }
+
+    private static void handleMethodMissing(MethodNotFoundException e, Context ctx) {
+        log.debug("Method not found [METHOD_NOT_FOUND]: {}", e.getMessage(), e);
+        ctx.status(404).json(ApiError.of(METHOD_NOT_FOUND, "Method not found"));
     }
 
     private static void handleInvalidLog(InvalidLogFileException e, Context ctx) {

@@ -1,20 +1,16 @@
 package com.observe.domain.analysis.model.methods;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/**
- * One compilation of one method, as recorded by the log: the attributes of its
- * {@code task_queued}, {@code task}, {@code nmethod} and {@code task_done} tags,
- * flattened into scalars. {@code status} is the classification of those facts
- * (queued, compiling, emitted, failed) computed once when the entry is built.
- *
- * <p>Plain report data — built by {@code CompiledMethodsExtractor}, never from
- * a JITWatch type.</p>
- */
-@Data
+import java.util.Map;
+
+import static com.chrisnewland.jitwatch.core.JITWatchConstants.S_REASON_STALE_TASK;
+
+@Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -22,28 +18,99 @@ public class CompilationEntry {
 
     private String compileId;
 
-    private Compiler compiler;
-    private CompilationKind compilationKind;
+    private QueuedInfo queued;
+    private TaskInfo task;
+    private TaskDoneInfo taskDone;
+    private NmethodInfo nmethod;
 
-    private Level level;
-
-    private Integer nativeSize;
-    private Long iicount;
-
-    private Double queuedSeconds;
-    private Double startSeconds;
-    private Double emitSeconds;
-
-    private boolean emitted;
-    private boolean finished;
-    private boolean failed;
-    private Boolean success;
-
-    public boolean isOsr() {
-        return compilationKind == CompilationKind.OSR;
+    @Getter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class QueuedInfo {
+        private Map<String, String> attributes;
+        private Double stampSeconds;
+        private Level level;
+        private Long iicount;
+        private Compiler compiler;
     }
 
-    public boolean isC2n() {
-        return compilationKind == CompilationKind.C2N;
+    @Getter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TaskInfo {
+        private Map<String, String> attributes;
+        private Double stampSeconds;
+        private Compiler compiler;
+        private Level level;
+        private CompilationKind compilationKind;
+        private Long iicount;
+        private String failureReason;
+
+        @JsonIgnore
+        public boolean isStale() {
+            return S_REASON_STALE_TASK.equals(getFailureReason());
+        }
+    }
+
+    @Getter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TaskDoneInfo {
+        private Map<String, String> attributes;
+        private Double stampSeconds;
+        private Boolean success;
+        private Long nativeSize;
+
+        @JsonIgnore
+        public Boolean isTaskFailed() {
+            return Boolean.FALSE.equals(getSuccess());
+        }
+    }
+
+    @Getter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class NmethodInfo {
+        private Map<String, String> attributes;
+        private Double stampSeconds;
+        private Compiler compiler;
+        private Level level;
+        private CompilationKind compilationKind;
+
+        @JsonIgnore
+        public boolean isC2n() {
+            return CompilationKind.C2N.equals(getCompilationKind());
+        }
+
+        @JsonIgnore
+        public boolean isOsr() {
+            return CompilationKind.OSR.equals(getCompilationKind());
+        }
+    }
+
+    @JsonIgnore
+    public Level getLevel() {
+        if (nmethod != null) return levelFrom(nmethod.getLevel(), nmethod.getCompiler());
+        if (queued != null) return levelFrom(queued.getLevel(), queued.getCompiler());
+        return null;
+    }
+
+    private static Level levelFrom(Level explicitLevel, Compiler compiler) {
+        if (explicitLevel != null) return explicitLevel;
+        return Compiler.C2.equals(compiler) ? Level.LEVEL_4 : null;
+    }
+
+    @JsonIgnore
+    public boolean isEmitted() {
+        return nmethod != null;
+    }
+
+    @JsonIgnore
+    public boolean isFinished() {
+        return taskDone != null;
     }
 }

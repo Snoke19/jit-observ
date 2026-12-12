@@ -1,7 +1,7 @@
 package com.observe.domain.workspace;
 
 import com.observe.domain.session.file_store.SessionFileStore;
-import com.observe.domain.workspace.dto.WorkspaceDto;
+import com.observe.domain.workspace.dto.WorkspaceResponse;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.exception.WorkspaceConflictException;
@@ -29,10 +29,10 @@ public class WorkspaceService {
     @NonNull
     private final WorkspaceRepository workspaceRepository;
 
-    public WorkspaceDto create(String name, String description) {
+    public WorkspaceResponse create(String name, String description) {
         try {
             Workspace created = workspaceRepository.save(Workspace.of(UUID.randomUUID(), name, description, Instant.now()));
-            return toDto(created, 0);
+            return new WorkspaceResponse(created, 0);
         } catch (PersistenceConstraintViolationException e) {
             if (e.getType() == PersistenceConstraintViolationException.Type.UNIQUE) {
                 throw new WorkspaceConflictException("Workspace name already exists: " + name, e);
@@ -41,11 +41,13 @@ public class WorkspaceService {
         }
     }
 
-    public List<WorkspaceDto> findAll() {
-        return workspaceRepository.findAll();
+    public List<WorkspaceResponse> findAll() {
+        return workspaceRepository.findAll().stream()
+            .map(WorkspaceResponse::new)
+            .toList();
     }
 
-    public WorkspaceDto update(String workspaceId, String name, String description) {
+    public WorkspaceResponse update(String workspaceId, String name, String description) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         String id = workspaceId.toLowerCase(Locale.ROOT);
 
@@ -63,7 +65,7 @@ public class WorkspaceService {
             throw e;
         }
 
-        return toDto(updated, workspaceRepository.countSessionsByWorkspaceId(id));
+        return new WorkspaceResponse(updated, workspaceRepository.countSessionsByWorkspaceId(id));
     }
 
     public void deleteById(String workspaceId) {
@@ -89,9 +91,5 @@ public class WorkspaceService {
                 log.warn("Workspace deleted but session file cleanup failed: workspaceId={}, sessionId={}", workspaceId, sessionId, e);
             }
         }
-    }
-
-    private WorkspaceDto toDto(Workspace workspace, int sessionCount) {
-        return new WorkspaceDto(workspace.id(), workspace.name(), workspace.description(), workspace.createdAt(), sessionCount);
     }
 }
