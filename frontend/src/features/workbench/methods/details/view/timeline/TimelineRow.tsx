@@ -12,9 +12,11 @@ import {
     queuedSeconds,
     validSeconds,
 } from './model/geometry.ts';
-import {ROW_HEIGHT_PX} from "@/features/workbench/methods/details/view/timeline/model/constants.ts";
+import {ROW_HEIGHT_PX} from '@/features/workbench/methods/details/view/timeline/model/constants.ts';
 
 const BAR_HEIGHT = 'h-1.5';
+const MIN_QUEUE_WAIT_WIDTH_PX = 3;
+const MIN_EXECUTION_WIDTH_PX = 3;
 
 type TimelineRowProps = {
     attemptKey: string;
@@ -31,7 +33,14 @@ const OUTCOME_RING: Record<'failed' | 'normal', string> = {
 };
 
 export const TimelineRow = memo(
-    function TimelineRow({attemptKey, compilation, selected, onSelect, timeScale, timelineWidthPx}: TimelineRowProps) {
+    function TimelineRow({
+                             attemptKey,
+                             compilation,
+                             selected,
+                             onSelect,
+                             timeScale,
+                             timelineWidthPx,
+                         }: TimelineRowProps) {
         const select = () => onSelect(attemptKey);
 
         const queuedAt = queuedSeconds(compilation);
@@ -40,6 +49,46 @@ export const TimelineRow = memo(
 
         const queueWait = computeInterval(queuedAt, startedAt, timeScale, timelineWidthPx);
         const execution = computeInterval(startedAt, emittedAt, timeScale, timelineWidthPx);
+
+        const executionPx = execution
+            ? {
+                startPx: execution.startPx,
+                widthPx: Math.max(
+                    0,
+                    Math.min(
+                        Math.max(execution.widthPx, MIN_EXECUTION_WIDTH_PX),
+                        timelineWidthPx - execution.startPx,
+                    ),
+                ),
+            }
+            : null;
+
+        const queuedTime = validSeconds(queuedAt);
+        const startedTime = validSeconds(startedAt);
+
+        const queueWaitPx = (() => {
+            if (!execution || queuedTime === null || startedTime === null) {
+                return queueWait;
+            }
+
+            if (queuedTime > startedTime) {
+                return queueWait;
+            }
+
+            if (queueWait && queueWait.widthPx >= MIN_QUEUE_WAIT_WIDTH_PX) {
+                return queueWait;
+            }
+
+            const widthPx = Math.min(
+                MIN_QUEUE_WAIT_WIDTH_PX,
+                execution.startPx,
+            );
+
+            return {
+                startPx: execution.startPx - widthPx,
+                widthPx,
+            };
+        })();
 
         const fallbackTimestamp =
             validSeconds(queuedAt) ??
@@ -73,28 +122,28 @@ export const TimelineRow = memo(
                 style={{height: ROW_HEIGHT_PX}}
                 data-outcome={statusKey}
             >
-                {queueWait && (
+                {queueWaitPx && (
                     <div
                         data-phase="queue-wait"
                         className={cn('absolute top-1/2 -translate-y-1/2 rounded-sm bg-warning/45', BAR_HEIGHT,)}
                         style={{
-                            left: queueWait.startPx,
-                            width: queueWait.widthPx,
+                            left: queueWaitPx.startPx,
+                            width: queueWaitPx.widthPx,
                         }}
                     />
                 )}
 
-                {execution && (
+                {executionPx && executionPx.widthPx > 0 && (
                     <div data-phase="execution"
                          className={cn('absolute top-1/2 -translate-y-1/2 rounded-sm', outcomeClass, BAR_HEIGHT,)}
                          style={{
-                             left: execution.startPx,
-                             width: execution.widthPx,
+                             left: executionPx.startPx,
+                             width: executionPx.widthPx,
                          }}
                     />
                 )}
 
-                {!queueWait && !execution && markerPx !== null && (
+                {!queueWaitPx && !executionPx && markerPx !== null && (
                     <div data-phase="marker"
                          className={cn('absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full', outcomeClass)}
                          style={{left: markerPx}}

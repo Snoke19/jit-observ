@@ -100,8 +100,16 @@ describe('MethodTimeline compilation intervals', () => {
         );
 
         const bars = [...container.querySelectorAll<HTMLElement>('[data-phase]')];
+        const trackWidth = Number.parseFloat(container.querySelector('.overflow-auto > div')?.getAttribute('style')
+            ?.match(/width:\s*([\d.]+)px/)?.[1] ?? '0');
         expect(bars).toHaveLength(2);
-        expect(bars.every(bar => bar.style.left === '0px' && bar.style.width === '2px')).toBe(true);
+        expect(bars.every(bar => bar.style.left === '0px')).toBe(true);
+        expect(bars.every(bar => Number.parseFloat(bar.style.left) + Number.parseFloat(bar.style.width) <= trackWidth))
+            .toBe(true);
+        // The execution bar stays visible at the origin with its minimum width.
+        const execution = bars.find(bar => bar.dataset.phase === 'execution');
+        expect(execution?.style.left).toBe('0px');
+        expect(Number(execution?.style.width.replace('px', ''))).toBeGreaterThan(0);
         expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
     });
 

@@ -155,15 +155,15 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
     const stageGroups: StageGroup[] = [
         {key: 'queued', title: 'Queued', fields: stageFields(compilation.queued)},
         {key: 'task', title: 'Task', fields: stageFields(compilation.task)},
-        {key: 'taskDone', title: 'Task Done', fields: stageFields(compilation.taskDone)},
         {key: 'nmethod', title: 'Nmethod', fields: stageFields(compilation.nmethod)},
+        {key: 'taskDone', title: 'Task Done', fields: stageFields(compilation.taskDone)},
     ].filter(group => group.fields.length > 0);
 
     const timelineStages: TimelineStage[] = [
         {key: 'queued', label: 'Queued', present: Boolean(compilation.queued?.attributes)},
         {key: 'task', label: 'Task', present: Boolean(compilation.task?.attributes)},
-        {key: 'taskDone', label: 'Task Done', present: Boolean(compilation.taskDone?.attributes)},
         {key: 'nmethod', label: 'Nmethod', present: Boolean(compilation.nmethod?.attributes)},
+        {key: 'taskDone', label: 'Task Done', present: Boolean(compilation.taskDone?.attributes)},
     ];
 
     return (
