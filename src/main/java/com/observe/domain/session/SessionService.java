@@ -3,6 +3,7 @@ package com.observe.domain.session;
 import com.observe.domain.analysis.SessionAnalysis;
 import com.observe.domain.analysis.SessionAnalysisResult;
 import com.observe.domain.analysis.model.AnalysisReport;
+import com.observe.domain.analysis.model.CompilationTimelineEvent;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
 import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
@@ -149,6 +150,14 @@ public class SessionService {
             .orElseThrow(() -> new MethodNotFoundException(methodId.toString()));
 
         return MethodInfoMapper.INSTANCE.toDto(info);
+    }
+
+    public List<CompilationTimelineEvent> findCompilationTimeline(String workspaceId, String sessionId) {
+        Session session = find(sessionId, workspaceId)
+            .orElseThrow(() -> new SessionNotFoundException(sessionId));
+
+        List<CompilationTimelineEvent> timeline = findAnalysisReport(session, sessionId).getCompilationTimeline();
+        return timeline == null ? List.of() : timeline;
     }
 
     public MethodsGeneralDto findReportMethods(String workspaceId, String sessionId, String packageFilter, String search) {

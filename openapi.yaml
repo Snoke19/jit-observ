@@ -25,11 +25,11 @@ info:
     unknown but well-formed workspace id still answers 200 with an empty list
     and a null workspaceName on the session list endpoint.
     UUID path ids are matched case-insensitively.
-    NOTE: nested session operations (deletion, parser-info, methods) are
-    scoped to the owning workspace; referencing another workspace's
-    session returns 404. There is no single-session GET endpoint: use the
-    workspace session list for summaries, or the full session responses from
-    creation and upload.
+    NOTE: nested session operations (deletion, parser-info, methods,
+    compilation-timeline) are scoped to the owning workspace; referencing
+    another workspace's session returns 404. There is no single-session GET
+    endpoint: use the workspace session list for summaries, or the full
+    session responses from creation and upload.
     Any endpoint may answer 500 with `STORAGE_ERROR` (persistence failure) or
     `INTERNAL_ERROR` (unexpected failure); the body is always the Error object.
     Workspace create/update answer 409 `WORKSPACE_NAME_CONFLICT` when the name
@@ -39,7 +39,9 @@ info:
     by an earlier application version still load; clients consume only the JSON
     resources below and must not depend on the on-disk layout. A report written
     by a version that did not build a section has that section null, which the
-    parser-info and methods endpoints answer with 404 REPORT_READ_FAILED.
+    parser-info and methods endpoints answer with 404 REPORT_READ_FAILED; the
+    compilation-timeline endpoint answers an empty array for a missing
+    timeline section.
     The stored report file is capped at 64 MiB; a larger file is treated as
     unreadable (422 REPORT_READ_FAILED).
     CORS: every path also accepts OPTIONS (preflight) and answers 204 with no
@@ -68,7 +70,7 @@ tags:
     description: >
       One uploaded JIT log each, created and parsed synchronously by a single
       create-and-upload request. Nested operations (delete, parser-info,
-      methods) are scoped to the owning workspace.
+      methods, compilation-timeline) are scoped to the owning workspace.
 paths:
   /api/workspaces:
     get:
@@ -507,8 +509,9 @@ paths:
         session that belongs to another workspace, answers 404 SESSION_NOT_FOUND.
         Deleting an existing session in an unknown workspace also answers 404
         SESSION_NOT_FOUND; the workspace itself is not checked separately.
-        Once deleted, parser-info and methods answer 404 SESSION_NOT_FOUND for
-        that id; the log can be re-uploaded only as a new session. A
+        Once deleted, parser-info, methods and compilation-timeline answer 404
+        SESSION_NOT_FOUND for that id; the log can be re-uploaded only as a new
+        session. A
         filesystem cleanup failure is logged but does not change the 204
         response. The response has no body.
       responses:
@@ -1040,6 +1043,122 @@ paths:
             another workspace; REPORT_READ_FAILED when the session exists but
             is not DONE, has no report file, or the readable report has no
             compiled-methods section.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+                reportMissing:
+                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
+        '422':
+          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unreadable:
+                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/compilation-timeline:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCompilationTimeline
+      tags: [ Sessions ]
+      summary: Get the session-wide compilation timeline
+      description: >
+        Returns every observed HotSpot queue and emitted-nmethod event of the
+        session as a bare array, chronologically sorted. QUEUE events are
+        retained even when they never produce an nmethod; NMETHOD events are
+        retained even when no matching QUEUE event exists. Events are never
+        deduplicated and no lifecycle stage is inferred, so recompilations
+        (C1 then C2) and failed or unfinished attempts all appear. TASK and
+        C2N records are not timeline events.
+        `sequence` is the zero-based position in the returned array.
+        `timestampSeconds` is the stamp of the event's lifecycle tag in
+        JVM-uptime seconds, preserving its fractional precision; equal
+        timestamps keep the order in which JITWatch emitted the events.
+        `methodId` is the compiled-methods method id and is null when the member
+        could not be resolved. `compileId`, `compiler`, `compilationKind`,
+        `level` and `osrBci` come from the event's own lifecycle tag, falling
+        back to another stage of the same compilation when its own tag lacks
+        the attribute, and stay null when the log did not record them. `osrBci`
+        is set only for a compilation identified as OSR and is never inferred.
+        The response is empty for a log that recorded no queue or nmethod
+        event, and for a report written by an application version that did not
+        build the timeline section.
+        Lookup is scoped to the owning workspace, and both ids are matched
+        case-insensitively. Answers 400 INVALID_REQUEST when either path id is
+        malformed. Answers 404 SESSION_NOT_FOUND when the session does not
+        exist or belongs to another workspace. Answers 404 REPORT_READ_FAILED
+        when the session exists but is not DONE (PENDING, RUNNING, or FAILED)
+        or has no report file on disk. Answers 422 REPORT_READ_FAILED when a
+        report file exists but cannot be read or deserialized (including a
+        stored report larger than 64 MiB). Reports are JSON documents and are
+        not migrated: the only recovery for an unreadable report is to delete
+        the session and upload the log again.
+      responses:
+        '200':
+          description: >
+            Chronological QUEUE/NMETHOD events; empty when the log recorded
+            none.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CompilationTimelineEvent'
+              examples:
+                basic:
+                  summary: A queued C1 compilation and its emitted nmethod
+                  value:
+                    - sequence: 0
+                      type: QUEUE
+                      timestampSeconds: 0.1
+                      methodId: 44444444-4444-4444-4444-444444444444
+                      compileId: '42'
+                      compiler: C1
+                      compilationKind: null
+                      level: LEVEL_3
+                      osrBci: null
+                    - sequence: 1
+                      type: NMETHOD
+                      timestampSeconds: 0.11
+                      methodId: 44444444-4444-4444-4444-444444444444
+                      compileId: '42'
+                      compiler: C1
+                      compilationKind: null
+                      level: LEVEL_3
+                      osrBci: null
+                osr:
+                  summary: An OSR compilation carrying its bytecode index
+                  value:
+                    - sequence: 0
+                      type: QUEUE
+                      timestampSeconds: 2.5
+                      methodId: 55555555-5555-5555-5555-555555555555
+                      compileId: '43'
+                      compiler: C2
+                      compilationKind: OSR
+                      level: LEVEL_4
+                      osrBci: 48
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: >
+            SESSION_NOT_FOUND when the session does not exist or belongs to
+            another workspace; REPORT_READ_FAILED when the session exists but
+            is not DONE or has no report file.
           content:
             application/json:
               schema:
@@ -1841,6 +1960,78 @@ components:
         - firstSourceLine
         - lastSourceLine
         - compilationTimelineEntries
+    CompilationTimelineEvent:
+      type: object
+      description: >
+        One QUEUE or NMETHOD event on the session-wide compilation timeline.
+        Events are sorted chronologically and never deduplicated; a queue event
+        without a matching nmethod and an nmethod without a queue event are
+        both kept.
+      properties:
+        sequence:
+          type: integer
+          description: >
+            Zero-based position in the chronologically sorted timeline; equal
+            timestamps keep their original callback order.
+        type:
+          type: string
+          description: >
+            Lifecycle event kind. TASK and C2N records are not timeline events.
+          enum: [ QUEUE, NMETHOD ]
+        timestampSeconds:
+          type: number
+          format: double
+          description: >
+            Stamp of the event's lifecycle tag in JVM-uptime seconds, with its
+            original fractional precision. Log-relative, not wall-clock.
+        methodId:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            Compiled-methods method id; null when the member could not be
+            resolved.
+        compileId:
+          type: string
+          nullable: true
+          description: compile_id of the compilation; null when no stage recorded it.
+        compiler:
+          allOf:
+            - $ref: '#/components/schemas/Compiler'
+          nullable: true
+          description: >
+            Compiler tier from this event's stage, falling back to another
+            stage of the same compilation.
+        compilationKind:
+          allOf:
+            - $ref: '#/components/schemas/CompilationKind'
+          nullable: true
+          description: >
+            Kind from this event's stage, falling back to another stage of the
+            same compilation; null when no stage recorded a value.
+        level:
+          allOf:
+            - $ref: '#/components/schemas/Level'
+          nullable: true
+          description: >
+            Compilation tier from this event's stage, falling back to another
+            stage of the same compilation; null when not recorded.
+        osrBci:
+          type: integer
+          nullable: true
+          description: >
+            On-stack replacement bytecode index. Set only for a compilation
+            identified as OSR whose log evidence carries a BCI; never inferred.
+      required:
+        - sequence
+        - type
+        - timestampSeconds
+        - methodId
+        - compileId
+        - compiler
+        - compilationKind
+        - level
+        - osrBci
     CompilationTimelineEntry:
       type: object
       description: >

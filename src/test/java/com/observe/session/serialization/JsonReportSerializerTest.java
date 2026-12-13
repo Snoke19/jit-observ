@@ -1,6 +1,7 @@
 package com.observe.session.serialization;
 
 import com.observe.domain.analysis.model.AnalysisReport;
+import com.observe.domain.analysis.model.CompilationTimelineEvent;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.model.methods.*;
 import com.observe.domain.analysis.model.methods.Compiler;
@@ -379,6 +380,62 @@ class JsonReportSerializerTest {
             CompilationEntry restoredFailedEntry = restoredMethod.getCompilations().get(1);
             assertThat(restoredFailedEntry.getTask().isStale()).isTrue();
             assertThat(restoredMethod.getLastFailureReason()).isEqualTo("stale task");
+        }
+    }
+
+    @Nested
+    @DisplayName("compilation timeline")
+    class CompilationTimeline {
+
+        @Test
+        void test_timeline_events_survive_the_round_trip() throws IOException {
+            CompilationTimelineEvent event = CompilationTimelineEvent.builder()
+                .sequence(3)
+                .type(CompilationTimelineEvent.Type.NMETHOD)
+                .timestampSeconds(1.25)
+                .methodId(METHOD_ID)
+                .compileId("7")
+                .compiler(Compiler.C1)
+                .compilationKind(CompilationKind.OSR)
+                .level(Level.LEVEL_3)
+                .osrBci(42)
+                .build();
+
+            AnalysisReport original = AnalysisReport.builder()
+                .compilationTimeline(List.of(event))
+                .build();
+
+            AnalysisReport restored = roundTrip(original);
+
+            assertThat(restored.getCompilationTimeline()).hasSize(1);
+            CompilationTimelineEvent restoredEvent = restored.getCompilationTimeline().get(0);
+            assertThat(restoredEvent.getSequence()).isEqualTo(3);
+            assertThat(restoredEvent.getType()).isEqualTo(CompilationTimelineEvent.Type.NMETHOD);
+            assertThat(restoredEvent.getTimestampSeconds()).isEqualTo(1.25);
+            assertThat(restoredEvent.getMethodId()).isEqualTo(METHOD_ID);
+            assertThat(restoredEvent.getCompileId()).isEqualTo("7");
+            assertThat(restoredEvent.getCompiler()).isEqualTo(Compiler.C1);
+            assertThat(restoredEvent.getCompilationKind()).isEqualTo(CompilationKind.OSR);
+            assertThat(restoredEvent.getLevel()).isEqualTo(Level.LEVEL_3);
+            assertThat(restoredEvent.getOsrBci()).isEqualTo(42);
+        }
+
+        @Test
+        void test_a_report_without_a_timeline_reads_as_an_empty_timeline() throws IOException {
+            String legacyJson = """
+                {
+                  "parserInfo": {
+                    "logFile": "legacy.log"
+                  }
+                }
+                """;
+
+            AnalysisReport restored = serializer.read(
+                new ByteArrayInputStream(legacyJson.getBytes(StandardCharsets.UTF_8))
+            );
+
+            assertThat(restored).isNotNull();
+            assertThat(restored.getCompilationTimeline()).isNotNull().isEmpty();
         }
     }
 

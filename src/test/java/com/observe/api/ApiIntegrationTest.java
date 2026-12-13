@@ -296,6 +296,10 @@ class ApiIntegrationTest {
         return "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info";
     }
 
+    private static String compilationTimelinePath(String workspaceId, String sessionId) {
+        return "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/compilation-timeline";
+    }
+
     private static void awaitDirectoryContents(Path directory, Set<Path> expected, WatchService watcher) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         Set<Path> actual = filesIn(directory);
@@ -409,6 +413,7 @@ class ApiIntegrationTest {
     void malformed_path_ids_are_rejected() throws Exception {
         assertError(get("/workspaces/not-a-uuid/sessions"), 400, "INVALID_REQUEST");
         assertError(get("/workspaces/not-a-uuid/sessions/not-a-uuid/parser-info"), 400, "INVALID_REQUEST");
+        assertError(get("/workspaces/not-a-uuid/sessions/not-a-uuid/compilation-timeline"), 400, "INVALID_REQUEST");
         assertError(delete("/workspaces/not-a-uuid/sessions/not-a-uuid"), 400, "INVALID_REQUEST");
         assertError(delete("/workspaces/not-a-uuid"), 400, "INVALID_REQUEST");
         assertError(
@@ -956,6 +961,114 @@ class ApiIntegrationTest {
         JsonNode failedEntry = timelineEntry(methodDetail(methodsPath, methodByName(report, "toString")), "3");
         assertThat(failedEntry.get("taskFailed").asBoolean()).isTrue();
         assertThat(failedEntry.get("failureReason").asText()).isEqualTo("not compilable");
+    }
+
+    @Test
+    @DisplayName("compilation-timeline returns chronological QUEUE/NMETHOD events with stable method ids")
+    void compilation_timeline_returns_chronological_events() throws Exception {
+        String workspaceId = createWorkspace("timeline-" + UUID.randomUUID());
+
+        byte[] log = Files.readAllBytes(Path.of(
+            Objects.requireNonNull(getClass().getResource("/hotspot-stale-compilation.log")).toURI()));
+
+        String sessionId = createSessionAndUpload(workspaceId, log, "hotspot.log", "timeline");
+
+        JsonNode timeline = jsonBody(get(compilationTimelinePath(workspaceId, sessionId)));
+
+        assertThat(timeline.isArray()).isTrue();
+        assertThat(timeline).hasSize(4);
+
+        assertThat(timeline.get(0).get("sequence").asInt()).isZero();
+        assertThat(timeline.get(0).get("type").asText()).isEqualTo("QUEUE");
+        assertThat(timeline.get(0).get("timestampSeconds").asDouble()).isEqualTo(0.1);
+        assertThat(timeline.get(0).get("compileId").asText()).isEqualTo("1");
+        assertThat(timeline.get(0).get("level").asText()).isEqualTo("LEVEL_3");
+        assertThat(timeline.get(0).get("compiler").asText()).isEqualTo("C1");
+        assertThat(timeline.get(0).get("osrBci").isNull()).isTrue();
+
+        assertThat(timeline.get(1).get("sequence").asInt()).isEqualTo(1);
+        assertThat(timeline.get(1).get("type").asText()).isEqualTo("NMETHOD");
+        assertThat(timeline.get(1).get("timestampSeconds").asDouble()).isEqualTo(0.11);
+        assertThat(timeline.get(1).get("compileId").asText()).isEqualTo("1");
+        assertThat(timeline.get(1).get("compiler").asText()).isEqualTo("C1");
+
+        // Failed recompilation of the same method and a failed compilation of
+        // a second method stay on the timeline: they are observed queue events.
+        assertThat(timeline.get(2).get("type").asText()).isEqualTo("QUEUE");
+        assertThat(timeline.get(2).get("compileId").asText()).isEqualTo("2");
+        assertThat(timeline.get(3).get("type").asText()).isEqualTo("QUEUE");
+        assertThat(timeline.get(3).get("compileId").asText()).isEqualTo("3");
+        assertThat(timeline.get(3).get("compiler").isNull()).isTrue();
+
+        double previous = -1.0;
+        for (JsonNode event : timeline) {
+            double timestamp = event.get("timestampSeconds").asDouble();
+            assertThat(timestamp).isGreaterThanOrEqualTo(previous);
+            previous = timestamp;
+        }
+
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+        JsonNode report = jsonBody(get(methodsPath));
+        String hashCodeId = methodByName(report, "hashCode").get("methodId").asText();
+        String toStringId = methodByName(report, "toString").get("methodId").asText();
+
+        for (JsonNode event : timeline) {
+            String expectedMethodId = "3".equals(event.get("compileId").asText()) ? toStringId : hashCodeId;
+            assertThat(event.get("methodId").asText()).isEqualTo(expectedMethodId);
+        }
+
+        assertThat(get(methodsPath + "/" + hashCodeId).statusCode()).isEqualTo(200);
+        assertThat(get(methodsPath + "/" + toStringId).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("compilation-timeline is empty when the log has no compilation events")
+    void compilation_timeline_is_empty_without_events() throws Exception {
+        String workspaceId = createWorkspace("timeline-empty-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "empty"
+        );
+
+        JsonNode timeline = jsonBody(get(compilationTimelinePath(workspaceId, sessionId)));
+
+        assertThat(timeline.isArray()).isTrue();
+        assertThat(timeline).isEmpty();
+    }
+
+    @Test
+    @DisplayName("compilation-timeline of an unknown session answers SESSION_NOT_FOUND")
+    void compilation_timeline_of_an_unknown_session_is_rejected() throws Exception {
+        String workspaceId = createWorkspace("timeline-missing-" + UUID.randomUUID());
+
+        assertError(
+            get(compilationTimelinePath(workspaceId, UUID.randomUUID().toString())),
+            404,
+            "SESSION_NOT_FOUND"
+        );
+    }
+
+    @Test
+    @DisplayName("a legacy report without a timeline section answers an empty timeline")
+    void compilation_timeline_of_a_legacy_report_is_empty() throws Exception {
+        String workspaceId = createWorkspace("timeline-legacy-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "legacy"
+        );
+
+        Files.writeString(reportPath(sessionId), "{\"parserInfo\":{\"logFile\":\"legacy.log\"}}");
+
+        JsonNode timeline = jsonBody(get(compilationTimelinePath(workspaceId, sessionId)));
+
+        assertThat(timeline.isArray()).isTrue();
+        assertThat(timeline).isEmpty();
     }
 
     @Test
