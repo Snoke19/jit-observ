@@ -1091,7 +1091,8 @@ paths:
         JVM-uptime seconds, preserving its fractional precision; equal
         timestamps keep the order in which JITWatch emitted the events.
         `method` is the compiled method this event belongs to (its
-        compiled-methods `methodId` and member `name`); it is null when the
+        compiled-methods `methodId` and display `name`: the full method
+        signature, e.g. `int com.example.Foo.bar(int)`); it is null when the
         event's member could not be resolved to a compiled method.
         `compiler`, `compilationKind` and `level` come from the event's
         own lifecycle stage only: a QUEUE event reads its `task_queued` tag
@@ -2023,7 +2024,9 @@ components:
       description: >
         Reference to the compiled method a timeline event belongs to: the
         compiled-methods method id (for linking to the method detail) and the
-        member name as recorded in the compiled-methods report.
+        full method signature (return type, declaring class, member name and
+        parameter types, as shown in the methods list). Parts the report did
+        not record are omitted.
       properties:
         methodId:
           type: string
@@ -2033,8 +2036,12 @@ components:
           type: string
           nullable: true
           description: >
-            Member name as recorded in the compiled-methods report; null when
-            the resolved method carried none.
+            Full method signature for display, e.g. `int com.example.Foo.bar(int)`:
+            return type (when recorded), declaring class and member name, and
+            the parameter list in parentheses (when recorded; `()` for a
+            no-arg method). Null when the resolved method carried no class or
+            member name. Reports written before this field carried the full
+            signature may carry only `class.member` or the bare member name.
       required:
         - methodId
         - name

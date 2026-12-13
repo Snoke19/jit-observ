@@ -127,18 +127,34 @@ public final class CompilationTimelineExtractor {
                         method.getClassSignature(),
                         method.getMemberName(),
                         method.getReturnTypeName(),
-                        parameterTypes == null
-                            ? List.of()
-                            : Arrays.asList(parameterTypes.clone())
+                        copyOf(parameterTypes)
                     );
 
                     index.putIfAbsent(key, CompilationTimelineEvent.MethodRef.builder()
                         .methodId(method.getMethodId())
-                        .name(method.getMemberName())
+                        .name(displayName(method))
                         .build());
                 }
             }
             this.refsBySignature = index;
+        }
+
+        private static String displayName(CompiledMethodInfo method) {
+            String memberName = method.getMemberName();
+            String classSignature = method.getClassSignature();
+
+            if (memberName == null || memberName.isBlank()) return classSignature;
+
+            String qualified = classSignature == null || classSignature.isBlank() ?
+                memberName : classSignature + "." + memberName;
+
+            String[] parameterTypes = method.getParamTypeNames();
+            String withParams = parameterTypes == null ?
+                qualified : qualified + "(" + String.join(", ", parameterTypes) + ")";
+
+            String returnType = method.getReturnTypeName();
+            return returnType == null || returnType.isBlank() ?
+                withParams : returnType + " " + withParams;
         }
 
         private CompilationTimelineEvent.MethodRef resolve(IMetaMember member) {
@@ -147,16 +163,22 @@ public final class CompilationTimelineExtractor {
             return refsByMember.computeIfAbsent(member, this::lookup).orElse(null);
         }
 
+        private static List<String> copyOf(String[] parameterTypes) {
+            return parameterTypes == null ? List.of() : List.copyOf(Arrays.asList(parameterTypes));
+        }
+
         private Optional<CompilationTimelineEvent.MethodRef> lookup(IMetaMember member) {
             try {
                 String className = member.getMetaClass() == null ? null : member.getMetaClass().getFullyQualifiedName();
                 String[] parameterTypes = member.getParamTypeNames();
+
                 MethodKey key = new MethodKey(
                     className,
                     member.getMemberName(),
                     member.getReturnTypeName(),
-                    parameterTypes == null ? List.of() : Arrays.asList(parameterTypes)
+                    copyOf(parameterTypes)
                 );
+
                 return Optional.ofNullable(refsBySignature.get(key));
             } catch (RuntimeException unresolvedMember) {
                 return Optional.empty();

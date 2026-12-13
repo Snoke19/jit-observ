@@ -85,7 +85,7 @@ describe('levelBadge', () => {
 
     it('keeps the level rungs distinct from every compiler family treatment', () => {
         const compilerClasses = new Set<string>();
-        for (const compiler of ['C1', 'C2', 'STALE_TASK'] as const) {
+        for (const compiler of ['C1', 'C2'] as const) {
             compilerClasses.add(classificationBadge(compiler, null).className);
         }
         for (const level of [Level.LEVEL_1, Level.LEVEL_2, Level.LEVEL_3, Level.LEVEL_4]) {

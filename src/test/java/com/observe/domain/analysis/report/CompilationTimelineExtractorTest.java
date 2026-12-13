@@ -104,7 +104,8 @@ class CompilationTimelineExtractorTest {
         assertThat(queue.getTimestampSeconds()).isEqualTo(1.0);
         assertThat(queue.getMethod()).isNotNull();
         assertThat(queue.getMethod().getMethodId()).isEqualTo(methodId);
-        assertThat(queue.getMethod().getName()).isEqualTo(MEMBER_NAME);
+        assertThat(queue.getMethod().getName())
+            .isEqualTo(RETURN_TYPE + " " + CLASS_NAME + "." + MEMBER_NAME + "(" + String.join(", ", PARAMS) + ")");
         assertThat(queue.getCompiler()).isEqualTo(Compiler.C1);
         assertThat(queue.getCompilationKind()).isEqualTo(CompilationKind.OSR);
         assertThat(queue.getLevel()).isEqualTo(Level.LEVEL_3);
@@ -116,6 +117,127 @@ class CompilationTimelineExtractorTest {
         assertThat(nmethod.getCompiler()).isEqualTo(Compiler.C1);
         assertThat(nmethod.getCompilationKind()).isEqualTo(CompilationKind.OSR);
         assertThat(nmethod.getLevel()).isEqualTo(Level.LEVEL_3);
+    }
+
+    @Test
+    void a_report_method_without_a_class_signature_never_matches() {
+        Compilation compilation = compilation(
+            0,
+            "stamp='1.000' compile_id='1'",
+            null
+        );
+        IMetaMember member = member(compilation);
+
+        CompiledMethodInfo memberOnly = CompiledMethodInfo.builder()
+            .methodId(UUID.randomUUID())
+            .memberName(MEMBER_NAME)
+            .returnTypeName(RETURN_TYPE)
+            .paramTypeNames(PARAMS)
+            .build();
+
+        // Resolution needs the full signature, so a class-less report entry
+        // cannot claim the event (and its name is never borrowed).
+        assertThat(CompilationTimelineExtractor.extract(
+            List.of(event("1.000", EventType.QUEUE, member)),
+            methods(memberOnly)
+        ).get(0).getMethod()).isNull();
+    }
+
+    @Test
+    void display_name_comes_from_the_report_method_even_when_member_metadata_differs() {
+        // The event member is a stub whose metadata resolves to the same
+        // signature key, but the display name must be built from the report's
+        // CompiledMethodInfo (class + member), not from the timeline member.
+        Compilation compilation = compilation(
+            0,
+            "stamp='1.000' compile_id='1'",
+            null
+        );
+        IMetaMember member = member(compilation);
+
+        CompiledMethodInfo reportMethod = CompiledMethodInfo.builder()
+            .methodId(UUID.randomUUID())
+            .classSignature(CLASS_NAME)
+            .memberName(MEMBER_NAME)
+            .returnTypeName(RETURN_TYPE)
+            .paramTypeNames(PARAMS)
+            .build();
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(event("1.000", EventType.QUEUE, member)),
+            methods(reportMethod)
+        );
+
+        assertThat(timeline.get(0).getMethod()).isNotNull();
+        assertThat(timeline.get(0).getMethod().getName())
+            .isEqualTo(RETURN_TYPE + " " + CLASS_NAME + "." + MEMBER_NAME + "(" + String.join(", ", PARAMS) + ")");
+    }
+
+    @Test
+    void display_name_omits_unknown_return_type_and_parameters() {
+        Compilation compilation = compilation(
+            0,
+            "stamp='1.000' compile_id='1'",
+            null
+        );
+        // Member and report entry agree on a signature key with no return
+        // type and no parameter list: neither may be invented in the name.
+        IMetaMember member = mock(IMetaMember.class);
+        MetaClass metaClass = mock(MetaClass.class);
+        when(metaClass.getFullyQualifiedName()).thenReturn(CLASS_NAME);
+        when(member.getMetaClass()).thenReturn(metaClass);
+        when(member.getMemberName()).thenReturn(MEMBER_NAME);
+        when(member.getReturnTypeName()).thenReturn(null);
+        when(member.getParamTypeNames()).thenReturn(null);
+        when(member.getCompilations()).thenReturn(List.of(compilation));
+
+        CompiledMethodInfo sparse = CompiledMethodInfo.builder()
+            .methodId(UUID.randomUUID())
+            .classSignature(CLASS_NAME)
+            .memberName(MEMBER_NAME)
+            .build();
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(event("1.000", EventType.QUEUE, member)),
+            methods(sparse)
+        );
+
+        assertThat(timeline.get(0).getMethod().getName())
+            .isEqualTo(CLASS_NAME + "." + MEMBER_NAME);
+    }
+
+    @Test
+    void display_name_is_the_class_signature_when_the_member_name_is_blank() {
+        Compilation compilation = compilation(
+            0,
+            "stamp='1.000' compile_id='1'",
+            null
+        );
+        // Member with no member name but the same class/params/return as the
+        // report entry below, so the signature key still matches.
+        IMetaMember member = mock(IMetaMember.class);
+        MetaClass metaClass = mock(MetaClass.class);
+        when(metaClass.getFullyQualifiedName()).thenReturn(CLASS_NAME);
+        when(member.getMetaClass()).thenReturn(metaClass);
+        when(member.getMemberName()).thenReturn(null);
+        when(member.getReturnTypeName()).thenReturn(RETURN_TYPE);
+        when(member.getParamTypeNames()).thenReturn(PARAMS);
+        when(member.getCompilations()).thenReturn(List.of(compilation));
+
+        CompiledMethodInfo classOnly = CompiledMethodInfo.builder()
+            .methodId(UUID.randomUUID())
+            .classSignature(CLASS_NAME)
+            .returnTypeName(RETURN_TYPE)
+            .paramTypeNames(PARAMS)
+            .build();
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(event("1.000", EventType.QUEUE, member)),
+            methods(classOnly)
+        );
+
+        assertThat(timeline.get(0).getMethod()).isNotNull();
+        assertThat(timeline.get(0).getMethod().getName()).isEqualTo(CLASS_NAME);
     }
 
     @Test
@@ -205,7 +327,7 @@ class CompilationTimelineExtractorTest {
             0, "stamp='1.000' compile_id='1' compiler='c1' level='3'", null
         ));
         IMetaMember second = member(compilation(
-            0, "stamp='1.000' compile_id='2' compiler='c1' level='3'", null
+            0, "stamp='1.000' compile_id='2' compiler='c2' level='4'", null
         ));
 
         List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
@@ -216,10 +338,117 @@ class CompilationTimelineExtractorTest {
             null
         );
 
-        assertThat(timeline).extracting(CompilationTimelineEvent::getCompiler)
-            .containsExactly(Compiler.C1, Compiler.C1);
+        // Distinct levels prove the original callback order survived the sort.
+        assertThat(timeline).extracting(CompilationTimelineEvent::getLevel)
+            .containsExactly(Level.LEVEL_4, Level.LEVEL_3);
         assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampSeconds)
             .containsExactly(1.0, 1.0);
+    }
+
+    @Test
+    void preserves_fractional_stage_stamps_and_matches_within_the_same_second() {
+        // Both JITWatch event stamps truncate to 1000ms, and the member lists
+        // the later compilation first: matching must follow the precise
+        // stage-tag stamps, not list order or the truncated event stamp.
+        Compilation late = compilation(
+            1,
+            "stamp='1.900' compile_id='2' level='4'",
+            "stamp='1.950' compile_id='2' level='4'"
+        );
+        Compilation early = compilation(
+            0,
+            "stamp='1.100' compile_id='1' level='3'",
+            "stamp='1.200' compile_id='1' level='3'"
+        );
+        IMetaMember member = member(late, early);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(
+                event("1.950", EventType.NMETHOD_C1, member),
+                event("1.100", EventType.QUEUE, member),
+                event("1.200", EventType.NMETHOD_C1, member),
+                event("1.900", EventType.QUEUE, member)
+            ),
+            null
+        );
+
+        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampSeconds)
+            .containsExactly(1.1, 1.2, 1.9, 1.95);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getLevel)
+            .containsExactly(Level.LEVEL_3, Level.LEVEL_3, Level.LEVEL_4, Level.LEVEL_4);
+    }
+
+    @Test
+    void unusable_stage_stamp_falls_back_without_borrowing_metadata() {
+        Compilation compilation = compilation(
+            0,
+            "compile_id='1' level='3'",
+            "stamp='not-a-number' compile_id='1' compiler='c2' level='4'"
+        );
+        IMetaMember member = member(compilation);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(
+                event("1.732", EventType.QUEUE, member),
+                event("2.250", EventType.NMETHOD_C2, member)
+            ),
+            null
+        );
+
+        // Without a usable stage stamp the compilation cannot be matched to
+        // its events by stamp (JITWatch reports 0 for it), so the events fall
+        // back to the truncated whole-second event stamp and keep null
+        // metadata instead of borrowing another attempt's values.
+        assertThat(timeline.get(0).getTimestampSeconds()).isEqualTo(1.0);
+        assertThat(timeline.get(0).getLevel()).isNull();
+        assertThat(timeline.get(1).getTimestampSeconds()).isEqualTo(2.0);
+        assertThat(timeline.get(1).getCompiler()).isNull();
+        assertThat(timeline.get(1).getLevel()).isNull();
+    }
+
+    @Test
+    void event_without_a_matching_compilation_keeps_no_stage_metadata() {
+        Compilation unrelated = compilation(
+            0,
+            "stamp='5.000' compile_id='9' compiler='c2' level='4'",
+            "stamp='5.100' compile_id='9' compiler='c2' level='4'"
+        );
+        IMetaMember member = member(unrelated);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(
+                event("1.400", EventType.QUEUE, member),
+                event("1.600", EventType.NMETHOD_C2, member)
+            ),
+            null
+        );
+
+        // No compilation matches the events' stamps: timestamps come from
+        // the events themselves and nothing is borrowed from the unrelated
+        // compilation at 5s.
+        assertThat(timeline).hasSize(2);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampSeconds)
+            .containsExactly(1.0, 1.0);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getCompiler)
+            .containsNull();
+        assertThat(timeline).extracting(CompilationTimelineEvent::getLevel)
+            .containsNull();
+    }
+
+    @Test
+    void event_for_a_member_without_compilations_is_retained_with_fallback_stamp() {
+        IMetaMember member = member();
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(event("3.900", EventType.NMETHOD_C1, member)),
+            null
+        );
+
+        assertThat(timeline).hasSize(1);
+        assertThat(timeline.get(0).getTimestampSeconds()).isEqualTo(3.0);
+        assertThat(timeline.get(0).getMethod()).isNull();
+        assertThat(timeline.get(0).getCompiler()).isNull();
+        assertThat(timeline.get(0).getLevel()).isNull();
     }
 
     @Test

@@ -980,7 +980,8 @@ class ApiIntegrationTest {
 
         assertThat(timeline.get(0).get("type").asText()).isEqualTo("QUEUE");
         assertThat(timeline.get(0).get("timestampSeconds").asDouble()).isEqualTo(0.1);
-        assertThat(timeline.get(0).get("method").get("name").asText()).isEqualTo("hashCode");
+        assertThat(timeline.get(0).get("method").get("name").asText())
+            .isEqualTo("int java.lang.String.hashCode()");
         assertThat(timeline.get(0).get("level").asText()).isEqualTo("LEVEL_3");
         // The task_queued tag carries no compiler; it is only known once the
         // compilation runs (see the NMETHOD event below).

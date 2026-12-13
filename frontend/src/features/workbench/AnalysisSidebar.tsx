@@ -1,5 +1,5 @@
 import {NavLink} from 'react-router';
-import {Braces, ChartNoAxesCombined, type LucideIcon} from 'lucide-react';
+import {Activity, Braces, ChartNoAxesCombined, type LucideIcon} from 'lucide-react';
 import {cn} from 'cn';
 import {sessionPath} from '@/features/sessions/sessionPath.ts';
 import {ANALYSIS_SECTIONS, type AnalysisSection, sectionHref} from './analysis-sections.ts';
@@ -12,6 +12,7 @@ type AnalysisSidebarProps = {
 
 const SECTION_ICONS: Record<string, LucideIcon> = {
     overview: ChartNoAxesCombined,
+    timeline: Activity,
     methods: Braces,
 };
 
@@ -49,7 +50,7 @@ function SectionLink({section, base}: { section: AnalysisSection; base: string }
                          isActive && 'bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground',
                      )
                  }>
-            <Icon size={15}/>
+            <Icon size={15} className="shrink-0"/>
             <span className="text-sm whitespace-nowrap">{section.label}</span>
         </NavLink>
     );

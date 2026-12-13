@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {CompilationTimelineEventType} from "@/lib/api/types/compilationTimelineEventType.ts";
 import {Compiler} from "@/lib/api/types/compiler.ts";
 import {CompilationKind} from "@/lib/api/types/compilationKind.ts";
 import {LogFormat} from "@/lib/api/types/logFormat.ts";
@@ -150,6 +151,25 @@ export const CompiledMethodsReportSchema = z.object({
     methods: CompiledMethodSchema.array(),
 });
 export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
+
+export const CompilationTimelineMethodRefSchema = z.object({
+    methodId: text,
+    name: text.nullable(),
+});
+export type CompilationTimelineMethodRef = z.infer<typeof CompilationTimelineMethodRefSchema>;
+
+export const CompilationTimelineEventTypeSchema = z.enum(Object.values(CompilationTimelineEventType));
+
+export const CompilationTimelineEventSchema = z.object({
+    type: CompilationTimelineEventTypeSchema,
+    timestampSeconds: num.nullable(),
+    method: CompilationTimelineMethodRefSchema.nullable(),
+    compiler: CompilerSchema.nullable(),
+    compilationKind: CompilationKindSchema.nullable(),
+    level: LevelSchema.nullable(),
+});
+export type CompilationTimelineEvent = z.infer<typeof CompilationTimelineEventSchema>;
+export const CompilationTimelineEventArraySchema = z.array(CompilationTimelineEventSchema);
 
 export const CompilationQueuedInfoSchema = z.object({
     attributes: z.record(text, text).optional(),

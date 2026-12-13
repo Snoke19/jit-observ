@@ -10,7 +10,7 @@ function names(methods: { methodName: string }[]): string[] {
 describe('useMethodsSort', () => {
     it('sorts by the last compilation state c1 -> c2 -> unknown', () => {
         const {result} = renderHook(() => useMethodsSort([
-            seedMethod({methodName: 'unknown', lastCompiler: 'STALE_TASK'}),
+            seedMethod({methodName: 'unknown', lastCompiler: null}),
             seedMethod({methodName: 'c2', lastCompiler: 'C2'}),
             seedMethod({methodName: 'c1', lastCompiler: 'C1'}),
         ]));

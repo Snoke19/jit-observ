@@ -131,6 +131,18 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
             }],
         }));
     }
+    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/compilation-timeline')) {
+        return Promise.resolve(jsonResponse([
+            {
+                type: 'QUEUE', timestampSeconds: 0.1, method: {methodId: 'method-1', name: 'work'},
+                compiler: 'C2', compilationKind: 'OSR', level: 'LEVEL_4',
+            },
+            {
+                type: 'NMETHOD', timestampSeconds: 0.2, method: {methodId: 'method-1', name: 'work'},
+                compiler: 'C2', compilationKind: 'OSR', level: 'LEVEL_4',
+            },
+        ]));
+    }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods-packages')) {
         return Promise.resolve(jsonResponse({}));
     }
@@ -781,6 +793,18 @@ describe('routes', () => {
         expect(
             fetchMock.mock.calls.some(([url]) => String(url).endsWith('/sessions/sess-1/methods')),
         ).toBe(true);
+    });
+
+    it('renders the compilation timeline section from a direct URL', async () => {
+        renderRoute('/workspaces/ws-1/sessions/sess-1/compilation-timeline');
+
+        expect(await screen.findByRole('heading', {name: 'Compilation Timeline'})).not.toBeNull();
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/compilation-timeline')).toBe(1);
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods')).toBe(0);
+
+        const sidebar = screen.getByRole('complementary', {name: 'Session analysis'});
+        expect(within(sidebar).getByRole('link', {name: 'Compilation Timeline'})).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/compilation-timeline');
     });
 
     it('derives the breadcrumb trail from the matched routes', async () => {
