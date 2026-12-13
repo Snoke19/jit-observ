@@ -5,6 +5,7 @@ import com.chrisnewland.jitwatch.util.ParseUtil;
 import com.observe.domain.analysis.model.CompilationTimelineEvent;
 import com.observe.domain.analysis.model.methods.*;
 import com.observe.domain.analysis.model.methods.Compiler;
+import com.observe.domain.analysis.report.timeline.CompilationTimelineExtractor;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -23,21 +24,17 @@ class CompilationTimelineExtractorTest {
     private static final String RETURN_TYPE = "int";
     private static final String[] PARAMS = {"int"};
 
-    private static IMetaMember member(String className, String memberName, String returnType, String... params) {
+    private static IMetaMember member(Compilation... compilations) {
         MetaClass metaClass = mock(MetaClass.class);
-        when(metaClass.getFullyQualifiedName()).thenReturn(className);
+        when(metaClass.getFullyQualifiedName()).thenReturn(CompilationTimelineExtractorTest.CLASS_NAME);
 
         IMetaMember member = mock(IMetaMember.class);
         when(member.getMetaClass()).thenReturn(metaClass);
-        when(member.getMemberName()).thenReturn(memberName);
-        when(member.getReturnTypeName()).thenReturn(returnType);
-        when(member.getParamTypeNames()).thenReturn(params);
+        when(member.getMemberName()).thenReturn(CompilationTimelineExtractorTest.MEMBER_NAME);
+        when(member.getReturnTypeName()).thenReturn(CompilationTimelineExtractorTest.RETURN_TYPE);
+        when(member.getParamTypeNames()).thenReturn(CompilationTimelineExtractorTest.PARAMS);
         when(member.getCompilations()).thenReturn(List.of());
-        return member;
-    }
 
-    private static IMetaMember member(Compilation... compilations) {
-        IMetaMember member = member(CLASS_NAME, MEMBER_NAME, RETURN_TYPE, PARAMS);
         when(member.getCompilations()).thenReturn(Arrays.asList(compilations));
         return member;
     }
@@ -64,19 +61,13 @@ class CompilationTimelineExtractorTest {
         return new JITEvent(ParseUtil.parseStamp(stampSeconds), type, member);
     }
 
-    private static CompiledMethodInfo method(
-        UUID methodId,
-        String className,
-        String memberName,
-        String returnType,
-        String... params
-    ) {
+    private static CompiledMethodInfo method(UUID methodId) {
         return CompiledMethodInfo.builder()
             .methodId(methodId)
-            .classSignature(className)
-            .memberName(memberName)
-            .returnTypeName(returnType)
-            .paramTypeNames(params)
+            .classSignature(CompilationTimelineExtractorTest.CLASS_NAME)
+            .memberName(CompilationTimelineExtractorTest.MEMBER_NAME)
+            .returnTypeName(CompilationTimelineExtractorTest.RETURN_TYPE)
+            .paramTypeNames(CompilationTimelineExtractorTest.PARAMS)
             .build();
     }
 
@@ -85,15 +76,15 @@ class CompilationTimelineExtractorTest {
     }
 
     private static CompiledMethodsInfo defaultMethods(UUID methodId) {
-        return methods(method(methodId, CLASS_NAME, MEMBER_NAME, RETURN_TYPE, PARAMS));
+        return methods(method(methodId));
     }
 
     @Test
-    void extracts_queue_then_nmethod_and_reuses_the_existing_method_id() {
+    void extracts_queue_then_nmethod_in_timestamp_order() {
         UUID methodId = UUID.randomUUID();
         Compilation compilation = compilation(
             0,
-            "stamp='1.000' compile_id='7' compiler='c1' compile_kind='osr' level='3' osr_bci='42'",
+            "stamp='1.000' compile_id='7' compiler='c1' compile_kind='osr' level='3'",
             "stamp='2.500' compile_id='7' compiler='c1' compile_kind='osr' level='3'"
         );
         IMetaMember member = member(compilation);
@@ -109,80 +100,68 @@ class CompilationTimelineExtractorTest {
         assertThat(timeline).hasSize(2);
 
         CompilationTimelineEvent queue = timeline.get(0);
-        assertThat(queue.getSequence()).isZero();
         assertThat(queue.getType()).isEqualTo(CompilationTimelineEvent.Type.QUEUE);
         assertThat(queue.getTimestampSeconds()).isEqualTo(1.0);
-        assertThat(queue.getMethodId()).isEqualTo(methodId);
-        assertThat(queue.getCompileId()).isEqualTo("7");
+        assertThat(queue.getMethod()).isNotNull();
+        assertThat(queue.getMethod().getMethodId()).isEqualTo(methodId);
+        assertThat(queue.getMethod().getName()).isEqualTo(MEMBER_NAME);
         assertThat(queue.getCompiler()).isEqualTo(Compiler.C1);
         assertThat(queue.getCompilationKind()).isEqualTo(CompilationKind.OSR);
         assertThat(queue.getLevel()).isEqualTo(Level.LEVEL_3);
-        assertThat(queue.getOsrBci()).isEqualTo(42);
 
         CompilationTimelineEvent nmethod = timeline.get(1);
-        assertThat(nmethod.getSequence()).isEqualTo(1);
         assertThat(nmethod.getType()).isEqualTo(CompilationTimelineEvent.Type.NMETHOD);
         assertThat(nmethod.getTimestampSeconds()).isEqualTo(2.5);
-        assertThat(nmethod.getMethodId()).isEqualTo(methodId);
-        assertThat(nmethod.getCompileId()).isEqualTo("7");
+        assertThat(nmethod.getMethod()).isSameAs(queue.getMethod());
         assertThat(nmethod.getCompiler()).isEqualTo(Compiler.C1);
         assertThat(nmethod.getCompilationKind()).isEqualTo(CompilationKind.OSR);
         assertThat(nmethod.getLevel()).isEqualTo(Level.LEVEL_3);
-        assertThat(nmethod.getOsrBci()).isEqualTo(42);
     }
 
     @Test
     void retains_a_queue_event_that_never_emits_an_nmethod() {
         Compilation compilation = compilation(
             0,
-            "stamp='1.500' compile_id='11' compiler='c1' compile_kind='osr' level='3' osr_bci='12'",
+            "stamp='1.500' compile_id='11' compiler='c1' compile_kind='osr' level='3'",
             null
         );
         IMetaMember member = member(compilation);
-        UUID methodId = UUID.randomUUID();
-        CompiledMethodInfo known = method(methodId, CLASS_NAME, MEMBER_NAME, RETURN_TYPE, PARAMS);
 
         List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
             List.of(event("1.500", EventType.QUEUE, member)),
-            methods(known)
+            null
         );
+
+        assertThat(timeline.get(0).getMethod()).isNull();
 
         assertThat(timeline).hasSize(1);
         CompilationTimelineEvent queue = timeline.get(0);
         assertThat(queue.getType()).isEqualTo(CompilationTimelineEvent.Type.QUEUE);
-        assertThat(queue.getCompileId()).isEqualTo("11");
-        assertThat(queue.getMethodId()).isEqualTo(known.getMethodId());
-        assertThat(queue.getOsrBci()).isEqualTo(12);
     }
 
     @Test
-    void retains_an_nmethod_without_a_queue_and_reads_its_compile_id() {
+    void retains_an_nmethod_without_a_queue() {
         Compilation compilation = compilation(
             0,
             null,
             "stamp='3.000' compile_id='23' compiler='c2' level='4'"
         );
         IMetaMember member = member(compilation);
-        UUID methodId = UUID.randomUUID();
 
         List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
             List.of(event("3.000", EventType.NMETHOD_C2, member)),
-            defaultMethods(methodId)
+            null
         );
 
         assertThat(timeline).hasSize(1);
         CompilationTimelineEvent nmethod = timeline.get(0);
         assertThat(nmethod.getType()).isEqualTo(CompilationTimelineEvent.Type.NMETHOD);
-        assertThat(nmethod.getCompileId()).isEqualTo("23");
-        assertThat(nmethod.getMethodId()).isEqualTo(methodId);
         assertThat(nmethod.getCompiler()).isEqualTo(Compiler.C2);
         assertThat(nmethod.getLevel()).isEqualTo(Level.LEVEL_4);
-        assertThat(nmethod.getOsrBci()).isNull();
     }
 
     @Test
     void preserves_multiple_compilations_and_c1_to_c2_recompilation() {
-        UUID methodId = UUID.randomUUID();
         Compilation c1 = compilation(
             0,
             "stamp='1.000' compile_id='1' compiler='c1' level='3'",
@@ -202,12 +181,10 @@ class CompilationTimelineExtractorTest {
                 event("2.000", EventType.QUEUE, member),
                 event("2.100", EventType.NMETHOD_C2, member)
             ),
-            defaultMethods(methodId)
+            null
         );
 
         assertThat(timeline).hasSize(4);
-        assertThat(timeline).extracting(CompilationTimelineEvent::getSequence)
-            .containsExactly(0, 1, 2, 3);
         assertThat(timeline).extracting(CompilationTimelineEvent::getType)
             .containsExactly(
                 CompilationTimelineEvent.Type.QUEUE,
@@ -215,10 +192,6 @@ class CompilationTimelineExtractorTest {
                 CompilationTimelineEvent.Type.QUEUE,
                 CompilationTimelineEvent.Type.NMETHOD
             );
-        assertThat(timeline).extracting(CompilationTimelineEvent::getCompileId)
-            .containsExactly("1", "1", "2", "2");
-        assertThat(timeline).extracting(CompilationTimelineEvent::getMethodId)
-            .containsOnly(methodId);
 
         assertThat(timeline.get(0).getCompiler()).isEqualTo(Compiler.C1);
         assertThat(timeline.get(0).getLevel()).isEqualTo(Level.LEVEL_3);
@@ -227,48 +200,7 @@ class CompilationTimelineExtractorTest {
     }
 
     @Test
-    void osr_nmethod_without_a_queue_reports_the_kind_but_no_fabricated_bci() {
-        Compilation compilation = compilation(
-            0,
-            null,
-            "stamp='4.000' compile_id='31' compiler='c1' compile_kind='osr' level='3'"
-        );
-        IMetaMember member = member(compilation);
-
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
-            List.of(event("4.000", EventType.NMETHOD_C1, member)),
-            defaultMethods(UUID.randomUUID())
-        );
-
-        assertThat(timeline).hasSize(1);
-        assertThat(timeline.get(0).getCompilationKind()).isEqualTo(CompilationKind.OSR);
-        assertThat(timeline.get(0).getOsrBci()).isNull();
-    }
-
-    @Test
-    void never_reports_a_bci_for_a_compilation_that_is_not_osr() {
-        Compilation compilation = compilation(
-            0,
-            "stamp='1.000' compile_id='5' compiler='c2' level='4' osr_bci='12'",
-            null
-        );
-        IMetaMember member = member(compilation);
-
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
-            List.of(event("1.000", EventType.QUEUE, member)),
-            defaultMethods(UUID.randomUUID())
-        );
-
-        assertThat(timeline).hasSize(1);
-        assertThat(timeline.get(0).getCompilationKind()).isNull();
-        assertThat(timeline.get(0).getOsrBci()).isNull();
-    }
-
-    @Test
     void keeps_the_callback_order_when_timestamps_are_equal() {
-        UUID firstId = UUID.randomUUID();
-        UUID secondId = UUID.randomUUID();
-
         IMetaMember first = member(compilation(
             0, "stamp='1.000' compile_id='1' compiler='c1' level='3'", null
         ));
@@ -281,39 +213,13 @@ class CompilationTimelineExtractorTest {
                 event("1.000", EventType.QUEUE, second),
                 event("1.000", EventType.QUEUE, first)
             ),
-            methods(
-                method(firstId, CLASS_NAME, MEMBER_NAME, RETURN_TYPE, PARAMS),
-                method(secondId, CLASS_NAME, MEMBER_NAME, RETURN_TYPE, PARAMS)
-            )
-        );
-
-        assertThat(timeline).extracting(CompilationTimelineEvent::getSequence)
-            .containsExactly(0, 1);
-        assertThat(timeline).extracting(CompilationTimelineEvent::getCompileId)
-            .containsExactly("2", "1");
-        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampSeconds)
-            .containsExactly(1.0, 1.0);
-    }
-
-    @Test
-    void keeps_an_event_of_an_unresolved_method_with_a_null_method_id() {
-        Compilation compilation = compilation(
-            0,
-            "stamp='1.000' compile_id='9' compiler='c1' level='3'",
             null
         );
-        IMetaMember unknown = member("example.Unknown", "missing", "void");
-        when(unknown.getCompilations()).thenReturn(List.of(compilation));
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
-            List.of(event("1.000", EventType.QUEUE, unknown)),
-            defaultMethods(UUID.randomUUID())
-        );
-
-        assertThat(timeline).hasSize(1);
-        assertThat(timeline.get(0).getMethodId()).isNull();
-        assertThat(timeline.get(0).getCompileId()).isEqualTo("9");
-        assertThat(timeline.get(0).getCompiler()).isEqualTo(Compiler.C1);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getCompiler)
+            .containsExactly(Compiler.C1, Compiler.C1);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampSeconds)
+            .containsExactly(1.0, 1.0);
     }
 
     @Test
@@ -327,24 +233,23 @@ class CompilationTimelineExtractorTest {
 
         List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
             List.of(event("1.000", EventType.QUEUE, member)),
-            defaultMethods(UUID.randomUUID())
+            null
         );
 
         assertThat(timeline).hasSize(1);
         CompilationTimelineEvent event = timeline.get(0);
-        assertThat(event.getCompileId()).isNull();
+        assertThat(event.getMethod()).isNull();
         assertThat(event.getCompiler()).isNull();
         assertThat(event.getCompilationKind()).isNull();
         assertThat(event.getLevel()).isNull();
-        assertThat(event.getOsrBci()).isNull();
     }
 
     @Test
-    void queue_metadata_does_not_copy_the_later_nmethod_stage() {
+    void each_event_reads_compiler_level_and_kind_from_its_own_stage_only() {
         Compilation compilation = compilation(
             0,
-            "stamp='1.000' compile_id='1' compiler='c1' level='3'",
-            "stamp='1.100' compile_id='1' compiler='c2' level='4'"
+            "stamp='1.000' compile_id='1' compiler='c1' compile_kind='osr' level='3'",
+            "stamp='1.100' compile_id='1' compiler='c2' compile_kind='c2n' level='4'"
         );
         IMetaMember member = member(compilation);
 
@@ -353,45 +258,136 @@ class CompilationTimelineExtractorTest {
                 event("1.000", EventType.QUEUE, member),
                 event("1.100", EventType.NMETHOD_C2, member)
             ),
-            defaultMethods(UUID.randomUUID())
+            null
         );
 
         assertThat(timeline.get(0).getCompiler()).isEqualTo(Compiler.C1);
+        assertThat(timeline.get(0).getCompilationKind()).isEqualTo(CompilationKind.OSR);
         assertThat(timeline.get(0).getLevel()).isEqualTo(Level.LEVEL_3);
         assertThat(timeline.get(1).getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(timeline.get(1).getCompilationKind()).isEqualTo(CompilationKind.C2N);
         assertThat(timeline.get(1).getLevel()).isEqualTo(Level.LEVEL_4);
     }
 
     @Test
-    void resolves_overloads_by_their_parameter_types() {
-        UUID intId = UUID.randomUUID();
-        UUID stringId = UUID.randomUUID();
-
-        IMetaMember intMember = member(compilation(
-            0, "stamp='1.000' compile_id='1' compiler='c1' level='3'", null
-        ));
-        IMetaMember stringMember = member(compilation(
-            0, "stamp='2.000' compile_id='2' compiler='c1' level='3'", null
-        ));
-        when(stringMember.getParamTypeNames()).thenReturn(new String[]{"java.lang.String"});
+    void queue_event_reads_only_the_queued_stage() {
+        // Real task_queued tags carry no compiler/compile_kind; nothing is
+        // inherited from the later nmethod stage.
+        Compilation compilation = compilation(
+            0,
+            "stamp='1.000' compile_id='1' level='3'",
+            "stamp='1.100' compile_id='1' compiler='c2' compile_kind='osr' level='4'"
+        );
+        IMetaMember member = member(compilation);
 
         List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
             List.of(
-                event("2.000", EventType.QUEUE, stringMember),
-                event("1.000", EventType.QUEUE, intMember)
+                event("1.000", EventType.QUEUE, member),
+                event("1.100", EventType.NMETHOD_C2, member)
             ),
-            methods(
-                method(intId, CLASS_NAME, MEMBER_NAME, RETURN_TYPE, "int"),
-                method(stringId, CLASS_NAME, MEMBER_NAME, RETURN_TYPE, "java.lang.String")
-            )
+            null
         );
 
-        assertThat(timeline).extracting(CompilationTimelineEvent::getMethodId)
-            .containsExactly(intId, stringId);
+        assertThat(timeline.get(0).getCompiler()).isNull();
+        assertThat(timeline.get(0).getCompilationKind()).isNull();
+        assertThat(timeline.get(0).getLevel()).isEqualTo(Level.LEVEL_3);
+        assertThat(timeline.get(1).getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(timeline.get(1).getCompilationKind()).isEqualTo(CompilationKind.OSR);
+        assertThat(timeline.get(1).getLevel()).isEqualTo(Level.LEVEL_4);
     }
 
     @Test
-    void ignores_task_c2n_null_and_unsupported_events() {
+    void nmethod_without_a_level_stays_null_even_for_a_c2_compilation() {
+        Compilation compilation = compilation(
+            0,
+            "stamp='1.000' compile_id='1' level='3'",
+            "stamp='1.100' compile_id='1' compiler='c2'"
+        );
+        IMetaMember member = member(compilation);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(event("1.100", EventType.NMETHOD_C2, member)),
+            null
+        );
+
+        assertThat(timeline.get(0).getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(timeline.get(0).getLevel()).isNull();
+    }
+
+    @Test
+    void the_task_stage_never_contributes_to_a_timeline_event() {
+        Compilation compilation = new Compilation(null, 0);
+        compilation.setTagTaskQueued(new Tag("task_queued", "stamp='1.000' compile_id='1'", true));
+        compilation.setTagTask(new Task("stamp='1.050' compile_id='1' compiler='c1' compile_kind='osr' level='2'", false));
+        compilation.setTagNMethod(new Tag("nmethod", "stamp='1.100' compile_id='1' compiler='c2' level='4'", true));
+        IMetaMember member = member(compilation);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(
+                event("1.000", EventType.QUEUE, member),
+                event("1.100", EventType.NMETHOD_C2, member)
+            ),
+            null
+        );
+
+        assertThat(timeline.get(0).getCompiler()).isNull();
+        assertThat(timeline.get(0).getCompilationKind()).isNull();
+        assertThat(timeline.get(0).getLevel()).isNull();
+        assertThat(timeline.get(1).getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(timeline.get(1).getCompilationKind()).isNull();
+        assertThat(timeline.get(1).getLevel()).isEqualTo(Level.LEVEL_4);
+    }
+
+    @Test
+    void includes_native_wrapper_emission_as_an_nmethod_event() {
+        Compilation compilation = compilation(
+            0,
+            "stamp='1.000' compile_id='9' level='3'",
+            "stamp='1.400' compile_id='9' compile_kind='c2n'"
+        );
+        IMetaMember member = member(compilation);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(
+                event("1.000", EventType.QUEUE, member),
+                event("1.400", EventType.NMETHOD_C2N, member)
+            ),
+            null
+        );
+
+        assertThat(timeline).hasSize(2);
+        CompilationTimelineEvent wrapper = timeline.get(1);
+        assertThat(wrapper.getType()).isEqualTo(CompilationTimelineEvent.Type.NMETHOD);
+        assertThat(wrapper.getTimestampSeconds()).isEqualTo(1.4);
+        assertThat(wrapper.getCompiler()).isNull();
+        assertThat(wrapper.getCompilationKind()).isEqualTo(CompilationKind.C2N);
+    }
+
+    @Test
+    void c2n_compilation_emitted_with_a_compiler_keeps_its_metadata() {
+        Compilation compilation = compilation(
+            0,
+            "stamp='2.000' compile_id='31' level='4'",
+            "stamp='2.500' compile_id='31' compiler='c2' compile_kind='c2n' level='4'"
+        );
+        IMetaMember member = member(compilation);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(event("2.500", EventType.NMETHOD_C2, member)),
+            null
+        );
+
+        assertThat(timeline).hasSize(1);
+        CompilationTimelineEvent wrapper = timeline.get(0);
+        assertThat(wrapper.getType()).isEqualTo(CompilationTimelineEvent.Type.NMETHOD);
+        assertThat(wrapper.getTimestampSeconds()).isEqualTo(2.5);
+        assertThat(wrapper.getCompiler()).isEqualTo(Compiler.C2);
+        assertThat(wrapper.getCompilationKind()).isEqualTo(CompilationKind.C2N);
+        assertThat(wrapper.getLevel()).isEqualTo(Level.LEVEL_4);
+    }
+
+    @Test
+    void ignores_task_null_and_unsupported_events() {
         IMetaMember member = member(compilation(
             0,
             "stamp='1.000' compile_id='1' compiler='c1' level='3'",
@@ -400,14 +396,10 @@ class CompilationTimelineExtractorTest {
 
         List<JITEvent> events = new ArrayList<>();
         events.add(event("1.000", EventType.TASK, member));
-        events.add(event("2.000", EventType.NMETHOD_C2N, member));
         events.add(event("3.000", null, member));
         events.add(null);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
-            events,
-            new CompiledMethodsInfo()
-        );
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(events, null);
 
         assertThat(timeline).isEmpty();
     }

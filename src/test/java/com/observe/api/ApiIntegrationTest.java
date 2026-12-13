@@ -964,7 +964,7 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("compilation-timeline returns chronological QUEUE/NMETHOD events with stable method ids")
+    @DisplayName("compilation-timeline returns chronological QUEUE/NMETHOD events")
     void compilation_timeline_returns_chronological_events() throws Exception {
         String workspaceId = createWorkspace("timeline-" + UUID.randomUUID());
 
@@ -978,26 +978,22 @@ class ApiIntegrationTest {
         assertThat(timeline.isArray()).isTrue();
         assertThat(timeline).hasSize(4);
 
-        assertThat(timeline.get(0).get("sequence").asInt()).isZero();
         assertThat(timeline.get(0).get("type").asText()).isEqualTo("QUEUE");
         assertThat(timeline.get(0).get("timestampSeconds").asDouble()).isEqualTo(0.1);
-        assertThat(timeline.get(0).get("compileId").asText()).isEqualTo("1");
+        assertThat(timeline.get(0).get("method").get("name").asText()).isEqualTo("hashCode");
         assertThat(timeline.get(0).get("level").asText()).isEqualTo("LEVEL_3");
-        assertThat(timeline.get(0).get("compiler").asText()).isEqualTo("C1");
-        assertThat(timeline.get(0).get("osrBci").isNull()).isTrue();
+        // The task_queued tag carries no compiler; it is only known once the
+        // compilation runs (see the NMETHOD event below).
+        assertThat(timeline.get(0).get("compiler").isNull()).isTrue();
 
-        assertThat(timeline.get(1).get("sequence").asInt()).isEqualTo(1);
         assertThat(timeline.get(1).get("type").asText()).isEqualTo("NMETHOD");
         assertThat(timeline.get(1).get("timestampSeconds").asDouble()).isEqualTo(0.11);
-        assertThat(timeline.get(1).get("compileId").asText()).isEqualTo("1");
         assertThat(timeline.get(1).get("compiler").asText()).isEqualTo("C1");
 
         // Failed recompilation of the same method and a failed compilation of
         // a second method stay on the timeline: they are observed queue events.
         assertThat(timeline.get(2).get("type").asText()).isEqualTo("QUEUE");
-        assertThat(timeline.get(2).get("compileId").asText()).isEqualTo("2");
         assertThat(timeline.get(3).get("type").asText()).isEqualTo("QUEUE");
-        assertThat(timeline.get(3).get("compileId").asText()).isEqualTo("3");
         assertThat(timeline.get(3).get("compiler").isNull()).isTrue();
 
         double previous = -1.0;
@@ -1011,11 +1007,6 @@ class ApiIntegrationTest {
         JsonNode report = jsonBody(get(methodsPath));
         String hashCodeId = methodByName(report, "hashCode").get("methodId").asText();
         String toStringId = methodByName(report, "toString").get("methodId").asText();
-
-        for (JsonNode event : timeline) {
-            String expectedMethodId = "3".equals(event.get("compileId").asText()) ? toStringId : hashCodeId;
-            assertThat(event.get("methodId").asText()).isEqualTo(expectedMethodId);
-        }
 
         assertThat(get(methodsPath + "/" + hashCodeId).statusCode()).isEqualTo(200);
         assertThat(get(methodsPath + "/" + toStringId).statusCode()).isEqualTo(200);

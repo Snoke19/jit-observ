@@ -1078,22 +1078,27 @@ paths:
       summary: Get the session-wide compilation timeline
       description: >
         Returns every observed HotSpot queue and emitted-nmethod event of the
-        session as a bare array, chronologically sorted. QUEUE events are
+        session as a bare array, chronologically sorted — the same event set
+        JITWatch's own Compilations Timeline plots. QUEUE events are
         retained even when they never produce an nmethod; NMETHOD events are
         retained even when no matching QUEUE event exists. Events are never
         deduplicated and no lifecycle stage is inferred, so recompilations
-        (C1 then C2) and failed or unfinished attempts all appear. TASK and
-        C2N records are not timeline events.
-        `sequence` is the zero-based position in the returned array.
+        (C1 then C2) and failed or unfinished attempts all appear. Native
+        wrapper emissions appear as NMETHOD events (compilationKind C2N,
+        compiler null unless the nmethod tag recorded one). TASK records are
+        not timeline events.
         `timestampSeconds` is the stamp of the event's lifecycle tag in
         JVM-uptime seconds, preserving its fractional precision; equal
         timestamps keep the order in which JITWatch emitted the events.
-        `methodId` is the compiled-methods method id and is null when the member
-        could not be resolved. `compileId`, `compiler`, `compilationKind`,
-        `level` and `osrBci` come from the event's own lifecycle tag, falling
-        back to another stage of the same compilation when its own tag lacks
-        the attribute, and stay null when the log did not record them. `osrBci`
-        is set only for a compilation identified as OSR and is never inferred.
+        `method` is the compiled method this event belongs to (its
+        compiled-methods `methodId` and member `name`); it is null when the
+        event's member could not be resolved to a compiled method.
+        `compiler`, `compilationKind` and `level` come from the event's
+        own lifecycle stage only: a QUEUE event reads its `task_queued` tag
+        (real queue tags record no compiler or compile_kind, so those stay
+        null), an NMETHOD event reads its `nmethod` tag. No other stage is
+        consulted and the `task` tag never contributes. Values stay null
+        when that stage did not record them.
         The response is empty for a log that recorded no queue or nmethod
         event, and for a report written by an application version that did not
         build the timeline section.
@@ -1122,36 +1127,33 @@ paths:
                 basic:
                   summary: A queued C1 compilation and its emitted nmethod
                   value:
-                    - sequence: 0
-                      type: QUEUE
+                    - type: QUEUE
                       timestampSeconds: 0.1
-                      methodId: 44444444-4444-4444-4444-444444444444
-                      compileId: '42'
-                      compiler: C1
+                      method: { methodId: 44444444-4444-4444-4444-444444444444, name: hashCode }
+                      compiler: null
                       compilationKind: null
                       level: LEVEL_3
-                      osrBci: null
-                    - sequence: 1
-                      type: NMETHOD
+                    - type: NMETHOD
                       timestampSeconds: 0.11
-                      methodId: 44444444-4444-4444-4444-444444444444
-                      compileId: '42'
+                      method: { methodId: 44444444-4444-4444-4444-444444444444, name: hashCode }
                       compiler: C1
                       compilationKind: null
                       level: LEVEL_3
-                      osrBci: null
                 osr:
-                  summary: An OSR compilation carrying its bytecode index
+                  summary: An OSR compilation (kind/level from each event's own stage)
                   value:
-                    - sequence: 0
-                      type: QUEUE
+                    - type: QUEUE
                       timestampSeconds: 2.5
-                      methodId: 55555555-5555-5555-5555-555555555555
-                      compileId: '43'
+                      method: { methodId: 55555555-5555-5555-5555-555555555555, name: loop }
+                      compiler: null
+                      compilationKind: OSR
+                      level: LEVEL_4
+                    - type: NMETHOD
+                      timestampSeconds: 2.6
+                      method: { methodId: 55555555-5555-5555-5555-555555555555, name: loop }
                       compiler: C2
                       compilationKind: OSR
                       level: LEVEL_4
-                      osrBci: 48
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -1787,32 +1789,30 @@ components:
             - $ref: '#/components/schemas/Compiler'
           nullable: true
           description: >
-            Aggregate compiler classification of the last compilation, resolved
-            from the recognized compiler attribute on its <task> record first,
-            then its <nmethod> record. Stage-specific values stay on the
-            timeline entry. Null when neither stage carries a recognized c1/c2
-            compiler.
+            Compiler tier of the last compilation's <nmethod> record; null
+            when that record is absent or carries no recognized c1/c2
+            compiler. Stage-specific values stay on the timeline entry.
         lastCompilationKind:
           allOf:
             - $ref: '#/components/schemas/CompilationKind'
           nullable: true
           description: >
-            Aggregate kind of the last compilation, resolved from its <task>
-            and <nmethod> records: a recognized task kind wins, a recognized
-            nmethod kind is used when the task kind is null or UNKNOWN, and an
-            explicit UNKNOWN is preserved when neither stage is recognized.
-            Null only when neither stage carries a compile_kind attribute
-            (ordinary C1/C2 compilations).
+            Compilation kind of the last compilation's <nmethod> record;
+            null when that record is absent or carries no compile_kind
+            attribute (ordinary C1/C2 compilations), UNKNOWN when present
+            but unrecognized.
         lastLevel:
           allOf:
             - $ref: '#/components/schemas/Level'
           nullable: true
           description: >
-            Aggregate HotSpot tier of the last compilation: the explicit
-            <nmethod> level, then the <task> level, then the <task_queued>
-            level. A recognized c2 compilation without an explicit level is
-            reported as LEVEL_4. Null when the log carries neither a level nor
-            a c2 compiler; out-of-range values are ignored.
+            HotSpot tier of the last compilation: the explicit <nmethod>
+            level when an nmethod record exists, otherwise the
+            <task_queued> level; the <task> level never contributes. A
+            recognized c2 compiler on the consulted record without an
+            explicit level is reported as LEVEL_4. Null when the log carries
+            neither a level nor a c2 compiler; out-of-range values are
+            ignored.
         iicount:
           type: integer
           format: int64
@@ -1968,15 +1968,11 @@ components:
         without a matching nmethod and an nmethod without a queue event are
         both kept.
       properties:
-        sequence:
-          type: integer
-          description: >
-            Zero-based position in the chronologically sorted timeline; equal
-            timestamps keep their original callback order.
         type:
           type: string
           description: >
-            Lifecycle event kind. TASK and C2N records are not timeline events.
+            Lifecycle event kind. TASK records are not timeline events;
+            native wrapper (C2N) emissions are NMETHOD events.
           enum: [ QUEUE, NMETHOD ]
         timestampSeconds:
           type: number
@@ -1984,54 +1980,64 @@ components:
           description: >
             Stamp of the event's lifecycle tag in JVM-uptime seconds, with its
             original fractional precision. Log-relative, not wall-clock.
-        methodId:
-          type: string
-          format: uuid
+        method:
+          allOf:
+            - $ref: '#/components/schemas/CompilationTimelineMethod'
           nullable: true
           description: >
-            Compiled-methods method id; null when the member could not be
-            resolved.
-        compileId:
-          type: string
-          nullable: true
-          description: compile_id of the compilation; null when no stage recorded it.
+            The compiled method this event belongs to (its compiled-methods
+            method id and member name); null when the member could not be
+            resolved to a compiled method.
         compiler:
           allOf:
             - $ref: '#/components/schemas/Compiler'
           nullable: true
           description: >
-            Compiler tier from this event's stage, falling back to another
-            stage of the same compilation.
+            Compiler tier from this event's own lifecycle tag (`task_queued`
+            for QUEUE, `nmethod` for NMETHOD); no other stage is consulted.
         compilationKind:
           allOf:
             - $ref: '#/components/schemas/CompilationKind'
           nullable: true
           description: >
-            Kind from this event's stage, falling back to another stage of the
-            same compilation; null when no stage recorded a value.
+            Compilation kind from this event's own lifecycle tag
+            (`task_queued` for QUEUE, `nmethod` for NMETHOD); null when that
+            stage recorded no compile_kind.
         level:
           allOf:
             - $ref: '#/components/schemas/Level'
           nullable: true
           description: >
-            Compilation tier from this event's stage, falling back to another
-            stage of the same compilation; null when not recorded.
-        osrBci:
-          type: integer
-          nullable: true
-          description: >
-            On-stack replacement bytecode index. Set only for a compilation
-            identified as OSR whose log evidence carries a BCI; never inferred.
+            Compilation tier from this event's own lifecycle tag
+            (`task_queued` for QUEUE, `nmethod` for NMETHOD); null when that
+            stage recorded no level. No C2-to-LEVEL_4 inference is applied.
       required:
-        - sequence
         - type
         - timestampSeconds
-        - methodId
-        - compileId
+        - method
         - compiler
         - compilationKind
         - level
-        - osrBci
+    CompilationTimelineMethod:
+      type: object
+      description: >
+        Reference to the compiled method a timeline event belongs to: the
+        compiled-methods method id (for linking to the method detail) and the
+        member name as recorded in the compiled-methods report.
+      properties:
+        methodId:
+          type: string
+          format: uuid
+          description: Compiled-methods method id.
+        name:
+          type: string
+          nullable: true
+          description: >
+            Member name as recorded in the compiled-methods report; null when
+            the resolved method carried none.
+      required:
+        - methodId
+        - name
     CompilationTimelineEntry:
       type: object
       description: >
@@ -2146,8 +2152,9 @@ components:
           nullable: true
           description: >
             compile_kind from <task>; null when absent, UNKNOWN when present
-            but unrecognized. Kept as parsed; the aggregate compilationKind
-            prefers a recognized value from this stage.
+            but unrecognized. Kept as parsed; the aggregate fields
+            (lastCompilationKind, CompilerCompilationCount.compilationKind)
+            read the <nmethod> record instead.
       required:
         - attributes
         - stampSeconds
@@ -2197,8 +2204,9 @@ components:
           nullable: true
           description: >
             compile_kind from <nmethod>; null when absent, UNKNOWN when present
-            but unrecognized. Kept as parsed; the aggregate compilationKind
-            falls back to a recognized value from this stage.
+            but unrecognized. Kept as parsed; the aggregate fields
+            (lastCompilationKind, CompilerCompilationCount.compilationKind)
+            read this record.
       required:
         - attributes
         - stampSeconds
@@ -2222,10 +2230,9 @@ components:
             - $ref: '#/components/schemas/CompilationKind'
           nullable: true
           description: >
-            Aggregate compilation kind for the attempt (task, then nmethod).
-            Null when neither stage carries a compile_kind attribute; UNKNOWN
-            when at least one stage carries an unrecognized value and no stage
-            is recognized.
+            Compilation kind of the attempt's <nmethod> record; null when
+            the attempt emitted no nmethod or that record carries no
+            compile_kind attribute; UNKNOWN when present but unrecognized.
       required:
         - compiler
         - compilationKind
@@ -2241,9 +2248,12 @@ components:
       description: >
         Kind of compilation, mapped case-insensitively from the compile_kind
         attribute on the <task> or <nmethod> record (unloaded, osr, c2n, c2i,
-        a, ap, cnt). Aggregate fields resolve a recognized <task> value first,
-        then a recognized <nmethod> value. Null means no stage carries the
-        attribute; UNKNOWN means a value was present but is not recognized.
+        a, ap, cnt). Timeline events and aggregate fields
+        (lastCompilationKind, CompilerCompilationCount.compilationKind) read
+        the <nmethod> record (timeline QUEUE events read <task_queued>);
+        <task> values surface only on the stage-specific timeline-entry
+        fields. Null means the consulted record carries no compile_kind;
+        UNKNOWN means a value was present but is not recognized.
         Stage-specific fields keep their own parsed value.
       enum: [ UNLOADED, OSR, C2N, C2I, AOT, AOT_PRELOAD, CONTINUATION_NATIVE, UNKNOWN ]
     Level:

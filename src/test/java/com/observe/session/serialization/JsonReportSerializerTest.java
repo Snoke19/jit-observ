@@ -390,15 +390,15 @@ class JsonReportSerializerTest {
         @Test
         void test_timeline_events_survive_the_round_trip() throws IOException {
             CompilationTimelineEvent event = CompilationTimelineEvent.builder()
-                .sequence(3)
                 .type(CompilationTimelineEvent.Type.NMETHOD)
                 .timestampSeconds(1.25)
-                .methodId(METHOD_ID)
-                .compileId("7")
+                .method(CompilationTimelineEvent.MethodRef.builder()
+                    .methodId(METHOD_ID)
+                    .name("work")
+                    .build())
                 .compiler(Compiler.C1)
                 .compilationKind(CompilationKind.OSR)
                 .level(Level.LEVEL_3)
-                .osrBci(42)
                 .build();
 
             AnalysisReport original = AnalysisReport.builder()
@@ -409,15 +409,14 @@ class JsonReportSerializerTest {
 
             assertThat(restored.getCompilationTimeline()).hasSize(1);
             CompilationTimelineEvent restoredEvent = restored.getCompilationTimeline().get(0);
-            assertThat(restoredEvent.getSequence()).isEqualTo(3);
             assertThat(restoredEvent.getType()).isEqualTo(CompilationTimelineEvent.Type.NMETHOD);
             assertThat(restoredEvent.getTimestampSeconds()).isEqualTo(1.25);
-            assertThat(restoredEvent.getMethodId()).isEqualTo(METHOD_ID);
-            assertThat(restoredEvent.getCompileId()).isEqualTo("7");
+            assertThat(restoredEvent.getMethod()).isNotNull();
+            assertThat(restoredEvent.getMethod().getMethodId()).isEqualTo(METHOD_ID);
+            assertThat(restoredEvent.getMethod().getName()).isEqualTo("work");
             assertThat(restoredEvent.getCompiler()).isEqualTo(Compiler.C1);
             assertThat(restoredEvent.getCompilationKind()).isEqualTo(CompilationKind.OSR);
             assertThat(restoredEvent.getLevel()).isEqualTo(Level.LEVEL_3);
-            assertThat(restoredEvent.getOsrBci()).isEqualTo(42);
         }
 
         @Test
