@@ -6,6 +6,7 @@ import {
     countTimestampTies,
     createElapsedTickFormatter,
     elapsedAxisUnit,
+    hasAnyValidTimestamp,
     markerKind,
     pointsForMethod,
     summarizeTimeline,
@@ -96,6 +97,38 @@ describe('buildTimelinePoints', () => {
 
         expect(points.map(point => point.event)).toEqual([early, late]);
         expect(points.map(point => point.count)).toEqual([1, 2]);
+    });
+});
+
+describe('hasAnyValidTimestamp', () => {
+    it('returns false for an empty event list', () => {
+        expect(hasAnyValidTimestamp([])).toBe(false);
+    });
+
+    it('returns false when every timestamp is unusable', () => {
+        expect(hasAnyValidTimestamp([
+            event(0, CompilationTimelineEventType.QUEUE, {timestampSeconds: null}),
+            event(Number.NaN, CompilationTimelineEventType.NMETHOD),
+            event(-1, CompilationTimelineEventType.NMETHOD),
+        ])).toBe(false);
+    });
+
+    it('treats a zero timestamp as valid', () => {
+        expect(hasAnyValidTimestamp([event(0, CompilationTimelineEventType.QUEUE)])).toBe(true);
+    });
+
+    it('finds a usable timestamp among unusable ones', () => {
+        expect(hasAnyValidTimestamp([
+            event(0, CompilationTimelineEventType.QUEUE, {timestampSeconds: null}),
+            event(1.5, CompilationTimelineEventType.NMETHOD),
+        ])).toBe(true);
+    });
+
+    it('returns false for infinite timestamps', () => {
+        expect(hasAnyValidTimestamp([
+            event(Number.POSITIVE_INFINITY, CompilationTimelineEventType.QUEUE),
+            event(Number.NEGATIVE_INFINITY, CompilationTimelineEventType.NMETHOD),
+        ])).toBe(false);
     });
 });
 
