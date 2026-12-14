@@ -49,6 +49,11 @@ export function buildTimelinePoints(events: readonly CompilationTimelineEvent[])
     return points;
 }
 
+/** Whether any event carries a usable timestamp, without building points. */
+export function hasAnyValidTimestamp(events: readonly CompilationTimelineEvent[]): boolean {
+    return events.some(event => plotTimestamp(event) !== null);
+}
+
 function plotTimestamp(event: CompilationTimelineEvent): number | null {
     const value = event.timestampSeconds;
     return value !== null && Number.isFinite(value) && value >= 0 ? value : null;

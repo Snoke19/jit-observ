@@ -1,5 +1,4 @@
 import {cleanup, render, screen, within} from '@testing-library/react';
-import {MemoryRouter, Route, Routes} from 'react-router';
 import {afterEach, describe, expect, it} from 'vitest';
 import {CompilationTimelineView} from '@/features/workbench/compilation-timeline/view/CompilationTimelineView.tsx';
 import type {CompilationTimelineEvent} from '@/lib/api/types.ts';
@@ -51,16 +50,7 @@ const mixedEvents: CompilationTimelineEvent[] = [
 ];
 
 function renderView(timelineEvents: CompilationTimelineEvent[]) {
-    return render(
-        <MemoryRouter initialEntries={['/workspaces/ws-1/sessions/sess-1/compilation-timeline']}>
-            <Routes>
-                <Route
-                    path="/workspaces/:workspaceId/sessions/:sessionId/compilation-timeline"
-                    element={<CompilationTimelineView events={timelineEvents}/>}
-                />
-            </Routes>
-        </MemoryRouter>,
-    );
+    return render(<CompilationTimelineView events={timelineEvents}/>);
 }
 
 function metricValue(container: HTMLElement, label: string): string | null {

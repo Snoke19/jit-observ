@@ -1,6 +1,6 @@
 import {useMemo} from 'react';
 import type {CompilationTimelineEvent} from '@/lib/api/types.ts';
-import {buildTimelinePoints, summarizeTimeline} from '../model/timeline.ts';
+import {hasAnyValidTimestamp, summarizeTimeline} from '../model/timeline.ts';
 import {TimelineSummary} from './TimelineSummary.tsx';
 
 type CompilationTimelineViewProps = {
@@ -9,7 +9,7 @@ type CompilationTimelineViewProps = {
 
 export function CompilationTimelineView({events}: CompilationTimelineViewProps) {
     const summary = useMemo(() => summarizeTimeline(events), [events]);
-    const hasValidTimestamps = useMemo(() => buildTimelinePoints(events).length > 0, [events]);
+    const hasValidTimestamps = useMemo(() => hasAnyValidTimestamp(events), [events]);
 
     return (
         <section className="flex min-h-0 flex-col gap-4">
