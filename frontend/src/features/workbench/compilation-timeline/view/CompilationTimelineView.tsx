@@ -9,6 +9,7 @@ type CompilationTimelineViewProps = {
 
 export function CompilationTimelineView({events}: CompilationTimelineViewProps) {
     const points = useMemo(() => buildTimelinePoints(events), [events]);
+    const droppedCount = events.length - points.length;
 
     return (
         <section className="flex min-h-0 flex-col gap-4">
@@ -24,11 +25,21 @@ export function CompilationTimelineView({events}: CompilationTimelineViewProps) 
             {points.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-border px-6 py-12 text-center">
                     <p className="text-sm text-muted-foreground">
-                        No compilation events with a valid timestamp to plot for this session.
+                        {events.length === 0
+                            ? 'No compilation events recorded for this session.'
+                            : 'No compilation events with a valid timestamp to plot for this session.'}
                     </p>
                 </div>
             ) : (
-                <CompilationTimelineChart points={points}/>
+                <>
+                    {droppedCount > 0 && (
+                        <p className="text-xs text-muted-foreground">
+                            {droppedCount} event{droppedCount === 1 ? '' : 's'} without a valid
+                            timestamp {droppedCount === 1 ? 'was' : 'were'} excluded.
+                        </p>
+                    )}
+                    <CompilationTimelineChart points={points}/>
+                </>
             )}
         </section>
     );

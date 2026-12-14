@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import type {CompilationTimelineEvent} from '@/lib/api/types.ts';
-import {axisMax, buildTimelinePoints, niceAxisMax} from '@/features/workbench/compilation-timeline/model/timeline.ts';
+import {buildTimelinePoints} from '@/features/workbench/compilation-timeline/model/timeline.ts';
 
 function event(
     type: CompilationTimelineEvent['type'],
@@ -111,51 +111,6 @@ describe('buildTimelinePoints', () => {
         // The caller's array is not reordered by the sort.
         expect(events.map(e => e.timestampSeconds))
             .toEqual([3, null, 1, 1, Number.NaN, 2, -1]);
-    });
-
-    describe('niceAxisMax', () => {
-        it('returns the next two-significant-figure step at or above the value', () => {
-            expect(niceAxisMax(1536)).toBe(1600);
-            expect(niceAxisMax(10.21)).toBe(11);
-            expect(niceAxisMax(0.94)).toBe(0.94);
-            expect(niceAxisMax(1500)).toBe(1500);
-            expect(niceAxisMax(1499)).toBe(1500);
-            expect(niceAxisMax(11)).toBe(11);
-            expect(niceAxisMax(3)).toBe(3);
-            expect(niceAxisMax(0.04)).toBe(0.04);
-            expect(niceAxisMax(999)).toBe(1000);
-        });
-
-        it('returns 1 for non-positive or non-finite values', () => {
-            expect(niceAxisMax(0)).toBe(1);
-            expect(niceAxisMax(-5)).toBe(1);
-            expect(niceAxisMax(Number.NaN)).toBe(1);
-            expect(niceAxisMax(Number.POSITIVE_INFINITY)).toBe(1);
-        });
-    });
-
-    describe('axisMax', () => {
-        it('rounds the axis ceiling up to a two-significant-figure number above the last point', () => {
-            expect(axisMax(1536)).toBe(1600);
-            expect(axisMax(10.21)).toBe(11);
-            expect(axisMax(0.94)).toBe(0.95);
-            expect(axisMax(999)).toBe(1000);
-        });
-
-        it('nudges an exact rounded value up one step so the last point stays off the edge', () => {
-            expect(axisMax(1500)).toBe(1600);
-            expect(axisMax(10)).toBe(11);
-            expect(axisMax(5)).toBe(5.1);
-            expect(axisMax(1)).toBe(1.1);
-            expect(axisMax(0.5)).toBe(0.51);
-        });
-
-        it('returns 1 for non-positive or non-finite values', () => {
-            expect(axisMax(0)).toBe(1);
-            expect(axisMax(-1)).toBe(1);
-            expect(axisMax(Number.NaN)).toBe(1);
-            expect(axisMax(Number.POSITIVE_INFINITY)).toBe(1);
-        });
     });
 
 });

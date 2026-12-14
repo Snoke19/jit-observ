@@ -1,11 +1,19 @@
 import {cleanup, render, screen} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import type {EChartsOption} from 'echarts';
 import {CompilationTimelineView} from '@/features/workbench/compilation-timeline/view/CompilationTimelineView.tsx';
-import {PLOT_PADDING_RIGHT_PX} from '@/features/workbench/methods/details/view/timeline/model/constants.ts';
 import type {CompilationTimelineEvent} from '@/lib/api/types.ts';
 
-const VIEWPORT_WIDTH = 1000;
-const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+const chart = vi.hoisted(() => ({
+    setOption: vi.fn(),
+    resize: vi.fn(),
+    dispose: vi.fn(),
+}));
+
+vi.mock('echarts/core', () => ({
+    init: () => chart,
+    use: vi.fn(),
+}));
 
 function event(
     type: CompilationTimelineEvent['type'],
@@ -27,53 +35,48 @@ function nmethod(timestampSeconds: number, compileId: string): CompilationTimeli
     return event('NMETHOD', timestampSeconds, compileId);
 }
 
-function linePath(container: HTMLElement): SVGPathElement {
-    const path = container.querySelector<SVGPathElement>('[data-line]');
-    if (!path) throw new Error('expected a line path');
-    return path;
+function capturedOption(): EChartsOption {
+    const option = chart.setOption.mock.calls.at(-1)?.[0] as EChartsOption | undefined;
+    if (!option) throw new Error('expected the chart to receive an option');
+    return option;
 }
 
-function xAxis(container: HTMLElement): HTMLElement {
-    const axis = container.querySelector<HTMLElement>('[data-axis="x"]');
-    if (!axis) throw new Error('expected the x axis');
-    return axis;
+function seriesData(option: EChartsOption): unknown[] {
+    const series = Array.isArray(option.series) ? option.series[0] : option.series;
+    return (series as { data?: unknown[] }).data ?? [];
 }
 
-function xLabels(container: HTMLElement): string[] {
-    return [...xAxis(container).querySelectorAll('span')].map(span => span.textContent ?? '');
+function onlySeries(option: EChartsOption): { showSymbol?: unknown; large?: unknown; sampling?: unknown } {
+    const series = option.series;
+    const first = Array.isArray(series) ? series[0] : series;
+    if (!first) throw new Error('expected a chart series');
+    return first as { showSymbol?: unknown; large?: unknown; sampling?: unknown };
 }
 
-function xPositions(container: HTMLElement): number[] {
-    return [...xAxis(container).querySelectorAll<HTMLElement>('[style]')]
-        .map(element => Number.parseFloat(element.style.left))
-        .filter(Number.isFinite);
+function tooltipFormatter(option: EChartsOption): (params: unknown) => string {
+    const tooltip = option.tooltip as { formatter?: (params: unknown) => string } | undefined;
+    if (!tooltip?.formatter) throw new Error('expected a tooltip formatter');
+    return tooltip.formatter;
 }
 
-function yLabels(): string[] {
-    return [...screen.getByRole('img').querySelectorAll('[data-axis="y"] text')]
-        .map(text => text.textContent ?? '');
+function formatTooltip(option: EChartsOption, x: number): string {
+    return tooltipFormatter(option)([{value: [x, 0]}]);
 }
 
-function yCoordinates(path: SVGPathElement): number[] {
-    return [...(path.getAttribute('d') ?? '').matchAll(/[ML][-\d.]+,([-\d.]+)/g)].map(match => Number(match[1]));
+function eventRows(html: string): number[] {
+    return [...html.matchAll(/Event ([\d,]+)/g)].map(match =>
+        Number(match[1].replaceAll(',', '')),
+    );
 }
 
 beforeEach(() => {
+    chart.setOption.mockClear();
     vi.stubGlobal('ResizeObserver', undefined);
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-        configurable: true,
-        get: () => VIEWPORT_WIDTH,
-    });
 });
 
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
-    if (clientWidthDescriptor) {
-        Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidthDescriptor);
-    } else {
-        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
-    }
 });
 
 describe('CompilationTimelineView', () => {
@@ -83,126 +86,170 @@ describe('CompilationTimelineView', () => {
         expect(screen.getByRole('heading', {name: 'Compilation Timeline'})).toBeTruthy();
     });
 
-    it('draws one data line with both axes', () => {
-        const {container} = render(<CompilationTimelineView events={[
-            nmethod(0, '9'),
-            nmethod(10, '2'),
-            nmethod(20, '5'),
+    it('plots chronological indexes as [timestamp, index] series data', () => {
+        render(<CompilationTimelineView events={[
+            nmethod(1, '9'),
+            event('QUEUE', 2, '2'),
+            nmethod(3, '5'),
         ]}/>);
 
-        const svg = screen.getByRole('img', {name: /JIT compilation events/});
-
-        expect(svg.querySelectorAll('[data-line]')).toHaveLength(1);
-        expect(xLabels(container).length).toBeGreaterThan(0);
-        expect(yLabels().length).toBeGreaterThan(0);
-        expect(svg.querySelectorAll('circle, rect')).toHaveLength(0);
-        expect(svg.innerHTML).not.toContain('NaN');
-        expect(xAxis(container).innerHTML).not.toContain('NaN');
+        expect(seriesData(capturedOption())).toEqual([[1, 1], [2, 2], [3, 3]]);
     });
 
-    it('labels the x axis with unit-aware session timestamps', () => {
-        const {container} = render(<CompilationTimelineView events={[
-            nmethod(0, '9'),
-            nmethod(10, '2'),
-            nmethod(20, '5'),
+    it('keeps every point that shares a timestamp', () => {
+        render(<CompilationTimelineView events={[
+            event('QUEUE', 1.25, '12'),
+            nmethod(1.25, '13'),
+            nmethod(1.3, '14'),
         ]}/>);
 
-        const labels = xLabels(container);
-        console.log('X LABELS ' + JSON.stringify(labels));
-
-        expect(labels).toContain('0 s');
-        expect(labels).toContain('10 s');
-        expect(labels).toContain('20 s');
-        expect(labels.every(label => /^[\d,.]+ (ms|s|min)$/.test(label))).toBe(true);
+        const data = seriesData(capturedOption());
+        expect(data).toHaveLength(3);
+        expect(data[0]).toEqual([1.25, 1]);
+        expect(data[1]).toEqual([1.25, 2]);
     });
 
-    it('places the x axis ticks on the same time scale as the line', () => {
-        const {container} = render(<CompilationTimelineView events={[
-            nmethod(0, '9'),
-            nmethod(10, '2'),
-            nmethod(20, '5'),
-        ]}/>);
-
-        const positions = xPositions(container);
-
-        expect(Math.min(...positions)).toBe(0);
-        expect(Math.max(...positions)).toBe(VIEWPORT_WIDTH - PLOT_PADDING_RIGHT_PX);
-    });
-
-    it('labels the y axis with integral event indexes, not compile ids', () => {
+    it('pads the y axis above the last point', () => {
         render(<CompilationTimelineView events={[
             nmethod(0, '9'),
             nmethod(10, '2'),
             nmethod(20, '5'),
         ]}/>);
 
-        expect(yLabels()).toEqual(['1', '2', '3']);
+        const yAxis = capturedOption().yAxis as { max?: unknown };
+        expect(yAxis.max).toBe(5);
     });
 
-    it('plots the chronological event index, not the compile id', () => {
-        const {container} = render(<CompilationTimelineView events={[
-            nmethod(1, '9'),
-            event('QUEUE', 2, '2'),
-            nmethod(3, '5'),
+    it('pads the y axis by five percent for a large event count', () => {
+        render(<CompilationTimelineView events={
+                                            Array.from({length: 200}, (_, index) => nmethod(index * 0.5, String(index + 1)))
+                                        }/>);
+
+        const option = capturedOption();
+        const yAxis = option.yAxis as { max?: unknown };
+        expect(yAxis.max).toBe(210);
+        expect(seriesData(option)).toHaveLength(200);
+    });
+
+    it('formats axis labels from the chart formatters', () => {
+        render(<CompilationTimelineView events={[
+            nmethod(0, '9'),
+            nmethod(90, '2'),
         ]}/>);
 
-        const [first, second, third] = yCoordinates(linePath(container));
+        const option = capturedOption();
+        const xAxis = option.xAxis as { max?: unknown; axisLabel?: { formatter?: (value: number) => string } };
+        const yAxis = option.yAxis as { axisLabel?: { formatter?: (value: number) => string } };
 
-        expect(third).toBeLessThan(second);
-        expect(second).toBeLessThan(first);
+        expect(xAxis.max).toBe('dataMax');
+        expect(xAxis.axisLabel?.formatter?.(0)).toBe('0 s');
+        expect(xAxis.axisLabel?.formatter?.(90)).toBe('1.5 min');
+        expect(yAxis.axisLabel?.formatter?.(1)).toBe('1');
+        expect(yAxis.axisLabel?.formatter?.(1234)).toBe('1,234');
     });
 
-    it('keeps every point that shares a timestamp', () => {
-        const {container} = render(<CompilationTimelineView events={[
-            event('QUEUE', 1.25, '12'),
-            nmethod(1.25, '13'),
-            nmethod(1.3, '14'),
+    it('shows symbols only up to eighty points', () => {
+        const {rerender} = render(<CompilationTimelineView events={[
+            nmethod(0, '1'),
+            nmethod(1, '2'),
         ]}/>);
 
-        const d = linePath(container).getAttribute('d') ?? '';
+        expect(onlySeries(capturedOption()).showSymbol).toBe(true);
 
-        expect(d.match(/L/g)).toHaveLength(2);
-        expect(d).toMatch(/^M([\d.]+),[\d.]+L\1,/);
+        rerender(<CompilationTimelineView events={
+                                              Array.from({length: 81}, (_, index) => nmethod(index, String(index + 1)))
+                                          }/>);
+
+        expect(onlySeries(capturedOption()).showSymbol).toBe(false);
     });
 
-    it('shows a single event with its axes as a visible point', () => {
-        const {container} = render(<CompilationTimelineView events={[event('QUEUE', 60, '7')]}/>);
-
-        const path = linePath(container);
-        const labels = xLabels(container);
-
-        expect(path.getAttribute('d')).toMatch(/^M[-\d.]+,[-\d.]+Z$/);
-        expect(path.getAttribute('stroke-linecap')).toBe('round');
-        expect(labels).toContain('0 s');
-        expect(labels).toContain('60 s');
-        expect(yLabels()).toEqual(['1']);
-    });
-
-    it('supports a zero timestamp', () => {
-        const {container} = render(<CompilationTimelineView events={[
-            event('QUEUE', 0, '7'),
-            nmethod(30, '8'),
+    it('enables large mode with lttb sampling for more than two thousand points', () => {
+        const {rerender} = render(<CompilationTimelineView events={[
+            nmethod(0, '1'),
+            nmethod(1, '2'),
         ]}/>);
 
-        const d = linePath(container).getAttribute('d') ?? '';
+        let series = onlySeries(capturedOption());
+        expect(series.large).toBe(false);
+        expect(series.sampling).toBeUndefined();
 
-        expect(d).toMatch(/^M0,/);
-        expect(xLabels(container)).toContain('0 s');
-        expect(d).not.toContain('NaN');
+        rerender(<CompilationTimelineView events={
+                                              Array.from({length: 2001}, (_, index) => nmethod(index, String(index + 1)))
+                                          }/>);
+
+        series = onlySeries(capturedOption());
+        expect(series.large).toBe(true);
+        expect(series.sampling).toBe('lttb');
     });
 
-    it('keeps index ticks integral and sparse for a large event count', () => {
-        const {container} = render(<CompilationTimelineView events={
-                                                                Array.from({length: 200}, (_, index) => nmethod(index * 0.5, String(index + 1)))
-                                                            }/>);
+    it('lists at most ten events and reports overflow for many events at one timestamp', () => {
+        const events: CompilationTimelineEvent[] = Array.from({length: 25}, (_, index) =>
+            nmethod(5, String(index + 1)),
+        );
+        render(<CompilationTimelineView events={events}/>);
 
-        const labels = yLabels();
+        const html = formatTooltip(capturedOption(), 5);
 
-        expect(labels.length).toBeGreaterThan(1);
-        expect(labels.length).toBeLessThanOrEqual(8);
-        expect(labels.every(label => /^\d[\d,]*$/.test(label))).toBe(true);
-        expect(linePath(container).getAttribute('d')?.match(/L/g)).toHaveLength(199);
-        expect(xLabels(container).every(label => /^[\d,.]+ (ms|s|min)$/.test(label))).toBe(true);
+        expect(html).toContain('5 s');
+        expect(html).toContain('25 events at this time');
+        expect(eventRows(html)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        expect(html).toContain('…and 15 more');
+        expect(html).not.toContain('Event 11');
+    });
+
+    it('shows no summary or overflow line for a single event at a timestamp', () => {
+        render(<CompilationTimelineView events={[event('QUEUE', 60, '7')]}/>);
+
+        const html = formatTooltip(capturedOption(), 60);
+
+        expect(html).toContain('1 min');
+        expect(eventRows(html)).toEqual([1]);
+        expect(html).not.toContain('events at this time');
+        expect(html).not.toContain('more');
+    });
+
+    it('only lists events at the hovered timestamp', () => {
+        render(<CompilationTimelineView events={[
+            nmethod(1, '1'),
+            nmethod(2, '2'),
+            nmethod(2, '3'),
+            nmethod(3, '4'),
+        ]}/>);
+
+        const html = formatTooltip(capturedOption(), 2);
+
+        expect(html).toContain('2 s');
+        expect(html).toContain('2 events at this time');
+        expect(eventRows(html)).toEqual([2, 3]);
+        expect(html).not.toContain('more');
+    });
+
+    it('returns an empty tooltip for values without plotted points', () => {
+        render(<CompilationTimelineView events={[nmethod(1, '1')]}/>);
+
+        const format = tooltipFormatter(capturedOption());
+        expect(format([{value: [999, 1]}])).toBe('');
+        expect(format([{value: 'not-an-array'}])).toBe('');
+        expect(format([])).toBe('');
+    });
+
+    it('notes dropped events in plural form', () => {
+        render(<CompilationTimelineView events={[
+            nmethod(1, '1'),
+            event('QUEUE', null, '2'),
+            event('NMETHOD', Number.NaN, '3'),
+        ]}/>);
+
+        expect(screen.getByText('2 events without a valid timestamp were excluded.')).toBeTruthy();
+    });
+
+    it('notes a dropped event in singular form', () => {
+        render(<CompilationTimelineView events={[
+            nmethod(1, '1'),
+            event('QUEUE', null, '2'),
+        ]}/>);
+
+        expect(screen.getByText('1 event without a valid timestamp was excluded.')).toBeTruthy();
     });
 
     it('shows an empty state when no event has a valid timestamp', () => {
@@ -212,7 +259,14 @@ describe('CompilationTimelineView', () => {
         ]}/>);
 
         expect(screen.getByText('No compilation events with a valid timestamp to plot for this session.')).toBeTruthy();
-        expect(container.querySelector('svg')).toBeNull();
-        expect(container.querySelector('[data-axis="x"]')).toBeNull();
+        expect(container.querySelector('[role="img"]')).toBeNull();
+        expect(chart.setOption).not.toHaveBeenCalled();
+    });
+
+    it('shows a recorded-empty state for an empty session', () => {
+        render(<CompilationTimelineView events={[]}/>);
+
+        expect(screen.getByText('No compilation events recorded for this session.')).toBeTruthy();
+        expect(chart.setOption).not.toHaveBeenCalled();
     });
 });

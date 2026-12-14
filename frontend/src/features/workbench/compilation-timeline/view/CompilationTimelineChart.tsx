@@ -1,18 +1,19 @@
 import {LineChart} from 'echarts/charts';
-import {GridComponent, TooltipComponent} from 'echarts/components';
+import {DataZoomComponent, GridComponent, TooltipComponent} from 'echarts/components';
 import type {EChartsType} from 'echarts/core';
 import {init, use as registerComponents} from 'echarts/core';
 import {SVGRenderer} from 'echarts/renderers';
-import {useEffect, useMemo, useRef} from 'react';
 import type {EChartsOption} from 'echarts';
+import {useEffect, useMemo, useRef} from 'react';
 import {chartTheme} from '@/lib/chart-theme.ts';
 import {formatCount, formatSeconds} from '@/lib/format.ts';
 import type {TimelinePoint} from '../model/timeline.ts';
 
-registerComponents([LineChart, GridComponent, TooltipComponent, SVGRenderer]);
+registerComponents([LineChart, GridComponent, TooltipComponent, SVGRenderer, DataZoomComponent]);
 
 const SYMBOL_LIMIT = 80;
 const LARGE_DATASET_THRESHOLD = 2000;
+const MAX_TOOLTIP_EVENTS = 10;
 
 export function CompilationTimelineChart({points}: { points: readonly TimelinePoint[] }) {
     const elementRef = useRef<HTMLDivElement>(null);
@@ -22,37 +23,84 @@ export function CompilationTimelineChart({points}: { points: readonly TimelinePo
         const theme = chartTheme();
         const isLargeDataset = points.length > LARGE_DATASET_THRESHOLD;
 
+        const lineColor = theme.line;
+        const borderColor = theme.border;
+        const mutedColor = theme.muted;
+        const surfaceColor = theme.surface;
+        const textColor = theme.text;
+
         const lastPoint = points.at(-1);
-        const maxData = lastPoint?.index ?? 0;
+        const maxIndex = lastPoint?.index ?? 0;
+        const yAxisMax = maxIndex + Math.max(2, Math.ceil(maxIndex * 0.05));
+
+        const pointsByTimestamp = new Map<number, TimelinePoint[]>();
+        for (const point of points) {
+            const atTimestamp = pointsByTimestamp.get(point.timestamp);
+            if (atTimestamp) {
+                atTimestamp.push(point);
+            } else {
+                pointsByTimestamp.set(point.timestamp, [point]);
+            }
+        }
 
         return {
             animation: true,
             animationDuration: 450,
             animationEasing: 'cubicOut',
-            color: theme.line ? [theme.line] : undefined,
+            color: lineColor ? [lineColor] : undefined,
             textStyle: {fontFamily: theme.fontFamily},
 
             grid: {
-                left: 0,
-                right: 20,
-                top: 20,
-                bottom: 60
+                containLabel: true,
+                left: 15,
+                right: 25,
+                top: 16,
+                bottom: 90
             },
 
             tooltip: {
                 trigger: 'axis',
                 confine: true,
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
+                backgroundColor: surfaceColor, borderColor,
                 borderWidth: 1,
                 padding: [8, 12],
-                textStyle: {color: theme.text, fontFamily: theme.fontFamily, fontSize: 12},
-                axisPointer: {type: 'line', lineStyle: {color: theme.border, type: 'dashed', width: 1}},
+                textStyle: {color: textColor, fontFamily: theme.fontFamily, fontSize: 12},
+                axisPointer: {
+                    type: 'line',
+                    lineStyle: {color: borderColor, type: 'dashed', width: 1},
+                },
                 formatter: params => {
-                    const [item] = Array.isArray(params) ? params : [params];
-                    const [timestamp, index] = item.value as [number, number];
-                    return `<div style="font-weight:600">${formatSeconds(timestamp)}</div>`
-                        + `<div style="color:${theme.muted ?? 'inherit'}">Event ${formatCount(index)}</div>`;
+                    const items = Array.isArray(params) ? params : [params];
+                    const first = items[0];
+                    if (!first) return '';
+
+                    const value = first.value;
+                    if (!Array.isArray(value) || value.length < 2) return '';
+
+                    const x = value[0];
+                    if (typeof x !== 'number' || !Number.isFinite(x)) return '';
+
+                    const eventsAtTime = pointsByTimestamp.get(x) ?? [];
+                    if (eventsAtTime.length === 0) return '';
+
+                    const listed = eventsAtTime.slice(0, MAX_TOOLTIP_EVENTS);
+                    const overflow = eventsAtTime.length - listed.length;
+
+                    const header = `<div style="font-weight:600;margin-bottom:2px">${formatSeconds(x)}</div>`;
+                    const summary = eventsAtTime.length > 1
+                        ? `<div style="color:${mutedColor};font-size:11px;margin-bottom:2px">` +
+                        `${formatCount(eventsAtTime.length)} events at this time</div>`
+                        : '';
+                    const rows = listed
+                        .map(point =>
+                            `<div style="color:${mutedColor}">Event ${formatCount(point.index)}</div>`,
+                        )
+                        .join('');
+                    const more = overflow > 0
+                        ? `<div style="color:${mutedColor}">…and ${formatCount(overflow)} more</div>`
+                        : '';
+
+                    return header + summary + rows + more;
                 },
             },
 
@@ -60,11 +108,12 @@ export function CompilationTimelineChart({points}: { points: readonly TimelinePo
                 type: 'value',
                 name: 'JVM uptime',
                 nameLocation: 'middle',
-                nameTextStyle: {color: theme.muted, fontSize: 10},
+                nameGap: 32,
+                nameTextStyle: {color: mutedColor, fontSize: 11},
                 max: 'dataMax',
-                splitLine: {lineStyle: {color: theme.border, type: 'dashed'}},
+                splitLine: {lineStyle: {color: borderColor, type: 'dashed'}},
                 axisLabel: {
-                    color: theme.muted,
+                    color: mutedColor,
                     fontSize: 11,
                     hideOverlap: true,
                     margin: 12,
@@ -75,13 +124,15 @@ export function CompilationTimelineChart({points}: { points: readonly TimelinePo
             yAxis: {
                 type: 'value',
                 name: 'Compilation events',
-                nameLocation: 'center',
-                nameTextStyle: {color: theme.muted, fontSize: 10},
-                max: maxData + 35,
+                nameLocation: 'middle',
+                nameGap: 48,
+                nameRotate: 90,
+                nameTextStyle: {color: mutedColor, fontSize: 11},
+                max: yAxisMax,
                 minInterval: 1,
-                splitLine: {lineStyle: {color: theme.border, type: 'dashed'}},
+                splitLine: {lineStyle: {color: borderColor, type: 'dashed'}},
                 axisLabel: {
-                    color: theme.muted,
+                    color: mutedColor,
                     fontSize: 11,
                     hideOverlap: true,
                     margin: 12,
@@ -93,15 +144,52 @@ export function CompilationTimelineChart({points}: { points: readonly TimelinePo
                 {
                     name: 'JIT events',
                     type: 'line',
+                    step: 'end',
                     data: points.map(point => [point.timestamp, point.index]),
                     showSymbol: points.length <= SYMBOL_LIMIT,
                     symbol: 'circle',
                     symbolSize: 5,
-                    itemStyle: {borderColor: theme.surface, borderWidth: 1},
+                    itemStyle: {
+                        borderColor: surfaceColor,
+                        borderWidth: 1,
+                    },
                     lineStyle: {width: 2},
+                    areaStyle: {opacity: 0.12},
                     emphasis: {scale: 1.8},
+                    connectNulls: false,
                     large: isLargeDataset,
                     sampling: isLargeDataset ? 'lttb' : undefined,
+                },
+            ],
+
+            dataZoom: [
+                {
+                    type: 'inside',
+                    xAxisIndex: 0,
+                    filterMode: 'none',
+                    zoomOnMouseWheel: true,
+                    moveOnMouseMove: true,
+                    moveOnMouseWheel: false,
+                },
+                {
+                    type: 'slider',
+                    xAxisIndex: 0,
+                    height: 32,
+                    bottom: 20,
+                    borderColor,
+                    backgroundColor: 'transparent',
+                    fillerColor: 'transparent',
+                    handleStyle: {color: lineColor ?? borderColor},
+                    moveHandleStyle: {color: borderColor},
+                    textStyle: {color: mutedColor, fontSize: 10},
+                    dataBackground: {
+                        lineStyle: {color: borderColor, opacity: 0.6},
+                        areaStyle: {color: borderColor, opacity: 0.15},
+                    },
+                    selectedDataBackground: {
+                        lineStyle: {color: lineColor ?? borderColor, opacity: 0.8},
+                        areaStyle: {color: lineColor ?? borderColor, opacity: 0.2},
+                    },
                 },
             ],
         };
@@ -131,8 +219,6 @@ export function CompilationTimelineChart({points}: { points: readonly TimelinePo
     }, [option]);
 
     return (
-        <div ref={elementRef}
-             role="img"
-             className="h-150 min-h-0 w-full rounded-xl bg-card"/>
+        <div ref={elementRef} role="img" className="h-150 min-h-0 w-full rounded-xl bg-card"/>
     );
 }

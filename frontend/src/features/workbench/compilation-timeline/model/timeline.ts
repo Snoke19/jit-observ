@@ -1,15 +1,18 @@
 import type {CompilationTimelineEvent} from '@/lib/api/types.ts';
 
-/** One JIT event: X is its timestamp, Y its one-based chronological position. */
+/** One JIT event: X is its timestamp, Y is its one-based chronological position. */
 export type TimelinePoint = {
     readonly timestamp: number;
     readonly index: number;
 };
 
 /**
- * Every valid timeline event as a (timestamp, event index) point, sorted by
- * time. QUEUE and NMETHOD events both count. The sort is stable, so events
- * with an equal timestamp keep their API order.
+ * Build timeline points from raw events.
+ *
+ * - Events without a finite, non-negative timestamp are dropped.
+ * - Points are ordered by timestamp ascending.
+ * - Events that share a timestamp keep their original API order (sort is stable).
+ * - `index` is one-based and reflects the chronological position after sorting.
  */
 export function buildTimelinePoints(events: readonly CompilationTimelineEvent[]): TimelinePoint[] {
     return events
@@ -19,8 +22,9 @@ export function buildTimelinePoints(events: readonly CompilationTimelineEvent[])
 }
 
 function hasValidTimestamp(event: CompilationTimelineEvent): event is CompilationTimelineEvent & {
-    timestampSeconds: number
+    timestampSeconds: number;
 } {
-    const timestamp = event.timestampSeconds;
-    return timestamp !== null && Number.isFinite(timestamp) && timestamp >= 0;
+    return event.timestampSeconds !== null
+        && Number.isFinite(event.timestampSeconds)
+        && event.timestampSeconds >= 0;
 }
