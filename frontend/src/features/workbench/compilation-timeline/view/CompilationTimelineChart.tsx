@@ -12,7 +12,6 @@ import type {TimelinePoint} from '../model/timeline.ts';
 registerComponents([LineChart, GridComponent, TooltipComponent, SVGRenderer, DataZoomComponent]);
 
 const SYMBOL_LIMIT = 80;
-const LARGE_DATASET_THRESHOLD = 2000;
 const MAX_TOOLTIP_EVENTS = 10;
 
 export function CompilationTimelineChart({points}: { points: readonly TimelinePoint[] }) {
@@ -21,7 +20,6 @@ export function CompilationTimelineChart({points}: { points: readonly TimelinePo
 
     const option = useMemo<EChartsOption>(() => {
         const theme = chartTheme();
-        const isLargeDataset = points.length > LARGE_DATASET_THRESHOLD;
 
         const lineColor = theme.line;
         const borderColor = theme.border;
@@ -128,6 +126,7 @@ export function CompilationTimelineChart({points}: { points: readonly TimelinePo
                 nameGap: 48,
                 nameRotate: 90,
                 nameTextStyle: {color: mutedColor, fontSize: 11},
+                min: 0,
                 max: yAxisMax,
                 minInterval: 1,
                 splitLine: {lineStyle: {color: borderColor, type: 'dashed'}},
@@ -157,8 +156,7 @@ export function CompilationTimelineChart({points}: { points: readonly TimelinePo
                     areaStyle: {opacity: 0.12},
                     emphasis: {scale: 1.8},
                     connectNulls: false,
-                    large: isLargeDataset,
-                    sampling: isLargeDataset ? 'lttb' : undefined,
+                    sampling: 'none',
                 },
             ],
 

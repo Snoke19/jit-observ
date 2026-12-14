@@ -734,4 +734,78 @@ class CompilationTimelineExtractorTest {
         assertThat(CompilationTimelineExtractor.extract(List.of(), null)).isEmpty();
         assertThat(CompilationTimelineExtractor.extract(null, null)).isEmpty();
     }
+
+    @Test
+    void matched_event_uses_the_stamp_completed_stage_time() {
+        // JITWatch matches by the stamp_completed-aware stage stamp; the
+        // emitted timeline time must be that same matched stamp, never the
+        // plain `stamp` attribute or the whole-second event stamp.
+        Compilation compilation = compilation(
+            0,
+            "stamp='1.100' stamp_completed='1.900' compile_id='5' level='3'",
+            "stamp='2.100' stamp_completed='2.900' compile_id='5' compiler='c1' level='3'"
+        );
+        IMetaMember member = member(compilation);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(
+                event("1.900", EventType.QUEUE, member),
+                event("2.900", EventType.NMETHOD_C1, member)
+            ),
+            null
+        );
+
+        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampSeconds)
+            .containsExactly(1.9, 2.9);
+    }
+
+    @Test
+    void task_events_never_become_timeline_events_even_when_matched() {
+        Compilation compilation = compilation(
+            0,
+            "stamp='1.000' compile_id='1' level='3'",
+            "stamp='1.500' compile_id='1' compiler='c1' level='3'"
+        );
+        IMetaMember member = member(compilation);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(
+                event("1.000", EventType.QUEUE, member),
+                event("1.250", EventType.TASK, member),
+                event("1.500", EventType.NMETHOD_C1, member)
+            ),
+            null
+        );
+
+        assertThat(timeline).hasSize(2);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getType)
+            .containsExactly(
+                CompilationTimelineEvent.Type.QUEUE,
+                CompilationTimelineEvent.Type.NMETHOD
+            );
+    }
+
+    @Test
+    void events_sharing_a_timestamp_and_compile_id_are_both_retained() {
+        Compilation compilation = compilation(
+            0,
+            "stamp='1.000' compile_id='7' level='3'",
+            "stamp='1.000' compile_id='7' compiler='c1' level='3'"
+        );
+        IMetaMember member = member(compilation);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(
+                event("1.000", EventType.QUEUE, member),
+                event("1.000", EventType.NMETHOD_C1, member)
+            ),
+            null
+        );
+
+        assertThat(timeline).hasSize(2);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getCompileId)
+            .containsExactly("7", "7");
+        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampSeconds)
+            .containsExactly(1.0, 1.0);
+    }
 }

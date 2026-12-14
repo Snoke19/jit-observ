@@ -113,4 +113,30 @@ describe('buildTimelinePoints', () => {
             .toEqual([3, null, 1, 1, Number.NaN, 2, -1]);
     });
 
+    it('preserves API order for events that share a timestamp', () => {
+        // Stable sort: equal timestamps keep their input order positively
+        // identifiable by compile id, never reordered or deduplicated.
+        const points = buildTimelinePoints([
+            event('QUEUE', 1, 'first'),
+            event('NMETHOD', 1, 'second'),
+            event('QUEUE', 1, 'third'),
+            event('NMETHOD', 0.5, 'earlier'),
+        ]);
+
+        expect(points.map(point => point.timestamp)).toEqual([0.5, 1, 1, 1]);
+        expect(points.map(point => point.index)).toEqual([1, 2, 3, 4]);
+    });
+
+    it('produces one point per valid event in a large mixed dataset', () => {
+        const events = Array.from({length: 5000}, (_, index) =>
+            event(index % 2 === 0 ? 'QUEUE' : 'NMETHOD', index, String(index % 7)));
+        const points = buildTimelinePoints(events);
+
+        expect(points).toHaveLength(5000);
+        expect(points.at(-1)).toEqual({timestamp: 4999, index: 5000});
+        expect(points.map(point => point.index)).toEqual(
+            Array.from({length: 5000}, (_, index) => index + 1),
+        );
+    });
+
 });

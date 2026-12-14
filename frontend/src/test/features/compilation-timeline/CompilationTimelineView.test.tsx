@@ -46,11 +46,20 @@ function seriesData(option: EChartsOption): unknown[] {
     return (series as { data?: unknown[] }).data ?? [];
 }
 
-function onlySeries(option: EChartsOption): { showSymbol?: unknown; large?: unknown; sampling?: unknown } {
+function onlySeries(option: EChartsOption): {
+    showSymbol?: unknown;
+    large?: unknown;
+    sampling?: unknown;
+    step?: unknown
+} {
     const series = option.series;
     const first = Array.isArray(series) ? series[0] : series;
     if (!first) throw new Error('expected a chart series');
-    return first as { showSymbol?: unknown; large?: unknown; sampling?: unknown };
+    return first as { showSymbol?: unknown; large?: unknown; sampling?: unknown; step?: unknown };
+}
+
+function axisBounds(option: EChartsOption, axis: 'xAxis' | 'yAxis'): { min?: unknown; max?: unknown } {
+    return option[axis] as { min?: unknown; max?: unknown };
 }
 
 function tooltipFormatter(option: EChartsOption): (params: unknown) => string {
@@ -116,7 +125,8 @@ describe('CompilationTimelineView', () => {
             nmethod(20, '5'),
         ]}/>);
 
-        const yAxis = capturedOption().yAxis as { max?: unknown };
+        const yAxis = axisBounds(capturedOption(), 'yAxis');
+        expect(yAxis.min).toBe(0);
         expect(yAxis.max).toBe(5);
     });
 
@@ -126,9 +136,33 @@ describe('CompilationTimelineView', () => {
                                         }/>);
 
         const option = capturedOption();
-        const yAxis = option.yAxis as { max?: unknown };
+        const yAxis = axisBounds(option, 'yAxis');
         expect(yAxis.max).toBe(210);
         expect(seriesData(option)).toHaveLength(200);
+    });
+
+    it('pads the x axis proportionally with a one-second minimum and starts at zero', () => {
+        const {rerender} = render(<CompilationTimelineView events={[nmethod(0, '1'), nmethod(90, '2')]}/>);
+
+        let xAxis = axisBounds(capturedOption(), 'xAxis');
+        expect(xAxis.min).toBe(0);
+        expect(xAxis.max).toBeCloseTo(94.5, 9);
+
+        rerender(<CompilationTimelineView events={[nmethod(0, '1'), nmethod(0.5, '2')]}/>);
+
+        xAxis = axisBounds(capturedOption(), 'xAxis');
+        expect(xAxis.min).toBe(0);
+        expect(xAxis.max).toBeCloseTo(1.5, 9);
+    });
+
+    it('pads both axes for a single-event session', () => {
+        render(<CompilationTimelineView events={[event('QUEUE', 4, '7')]}/>);
+
+        const option = capturedOption();
+        expect(axisBounds(option, 'xAxis').min).toBe(0);
+        expect(axisBounds(option, 'xAxis').max).toBeCloseTo(5, 9);
+        expect(axisBounds(option, 'yAxis').min).toBe(0);
+        expect(axisBounds(option, 'yAxis').max).toBe(3);
     });
 
     it('formats axis labels from the chart formatters', () => {
@@ -138,10 +172,8 @@ describe('CompilationTimelineView', () => {
         ]}/>);
 
         const option = capturedOption();
-        const xAxis = option.xAxis as { max?: unknown; axisLabel?: { formatter?: (value: number) => string } };
+        const xAxis = option.xAxis as { axisLabel?: { formatter?: (value: number) => string } };
         const yAxis = option.yAxis as { axisLabel?: { formatter?: (value: number) => string } };
-
-        expect(xAxis.max).toBe('dataMax');
         expect(xAxis.axisLabel?.formatter?.(0)).toBe('0 s');
         expect(xAxis.axisLabel?.formatter?.(90)).toBe('1.5 min');
         expect(yAxis.axisLabel?.formatter?.(1)).toBe('1');
@@ -163,23 +195,48 @@ describe('CompilationTimelineView', () => {
         expect(onlySeries(capturedOption()).showSymbol).toBe(false);
     });
 
-    it('enables large mode with lttb sampling for more than two thousand points', () => {
+    it('keeps every point of a large dataset without lossy sampling', () => {
         const {rerender} = render(<CompilationTimelineView events={[
             nmethod(0, '1'),
             nmethod(1, '2'),
         ]}/>);
 
         let series = onlySeries(capturedOption());
-        expect(series.large).toBe(false);
-        expect(series.sampling).toBeUndefined();
+        expect(series.large).toBeUndefined();
+        expect(series.sampling).toBe('none');
+        expect(series.step).toBe('end');
 
         rerender(<CompilationTimelineView events={
                                               Array.from({length: 2001}, (_, index) => nmethod(index, String(index + 1)))
                                           }/>);
 
         series = onlySeries(capturedOption());
-        expect(series.large).toBe(true);
-        expect(series.sampling).toBe('lttb');
+        expect(series.large).toBeUndefined();
+        expect(series.sampling).toBe('none');
+
+        const data = seriesData(capturedOption());
+        expect(data).toHaveLength(2001);
+        expect(data[0]).toEqual([0, 1]);
+        expect(data[2000]).toEqual([2000, 2001]);
+        expect(new Set(data.map(point => (point as number[])[1])).size).toBe(2001);
+    });
+
+    it('configures horizontal inside and slider zoom without touching the y axis', () => {
+        render(<CompilationTimelineView events={[nmethod(0, '1'), nmethod(10, '2')]}/>);
+
+        const dataZoom = capturedOption().dataZoom as Array<Record<string, unknown>>;
+        expect(dataZoom).toEqual([
+            expect.objectContaining({
+                type: 'inside',
+                xAxisIndex: 0,
+                filterMode: 'none',
+                zoomOnMouseWheel: true,
+                moveOnMouseMove: true,
+                moveOnMouseWheel: false,
+            }),
+            expect.objectContaining({type: 'slider', xAxisIndex: 0}),
+        ]);
+        expect(dataZoom.every(zoom => zoom.yAxisIndex === undefined)).toBe(true);
     });
 
     it('lists at most ten events and reports overflow for many events at one timestamp', () => {
@@ -230,7 +287,11 @@ describe('CompilationTimelineView', () => {
         const format = tooltipFormatter(capturedOption());
         expect(format([{value: [999, 1]}])).toBe('');
         expect(format([{value: 'not-an-array'}])).toBe('');
+        expect(format([{value: [1]}])).toBe('');
+        expect(format([{value: [Number.NaN, 1]}])).toBe('');
+        expect(format({value: [1, 1]})).toContain('Event 1');
         expect(format([])).toBe('');
+        expect(format(undefined)).toBe('');
     });
 
     it('notes dropped events in plural form', () => {
