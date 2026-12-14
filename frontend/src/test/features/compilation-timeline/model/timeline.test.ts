@@ -1,225 +1,161 @@
 import {describe, expect, it} from 'vitest';
 import type {CompilationTimelineEvent} from '@/lib/api/types.ts';
-import {CompilationTimelineEventType} from '@/lib/api/types/compilationTimelineEventType.ts';
-import {
-    buildTimelinePoints,
-    countTimestampTies,
-    createElapsedTickFormatter,
-    elapsedAxisUnit,
-    hasAnyValidTimestamp,
-    markerKind,
-    pointsForMethod,
-    summarizeTimeline,
-} from '@/features/workbench/compilation-timeline/model/timeline.ts';
-
-const methodRef = (methodId: string) => ({methodId, name: methodId});
+import {axisMax, buildTimelinePoints, niceAxisMax} from '@/features/workbench/compilation-timeline/model/timeline.ts';
 
 function event(
-    timestampSeconds: number,
     type: CompilationTimelineEvent['type'],
-    overrides: Partial<CompilationTimelineEvent> = {},
+    timestampSeconds: number | null,
+    compileId: string | null = null,
 ): CompilationTimelineEvent {
     return {
         type,
         timestampSeconds,
-        compileId: null,
+        compileId,
         method: null,
         compiler: null,
         compilationKind: null,
         level: null,
-        ...overrides,
     };
 }
 
 describe('buildTimelinePoints', () => {
-    // The API contract guarantees chronological order (see openapi.yaml), so
-    // the builder only filters unusable timestamps and assigns counts; the
-    // fixtures below are already in server order.
-    it('increments the cumulative count once per event, in arrival order', () => {
-        const nmethodAt1 = event(1, CompilationTimelineEventType.NMETHOD);
-        const queueAt2 = event(2, CompilationTimelineEventType.QUEUE);
-        const queueAt3 = event(3, CompilationTimelineEventType.QUEUE);
-        const points = buildTimelinePoints([nmethodAt1, queueAt2, queueAt3]);
-
-        expect(points.map(point => point.timestamp)).toEqual([1, 2, 3]);
-        expect(points.map(point => point.count)).toEqual([1, 2, 3]);
-        expect(points.map(point => point.event)).toEqual([nmethodAt1, queueAt2, queueAt3]);
+    it('includes queue events', () => {
+        expect(buildTimelinePoints([event('QUEUE', 1, '7')])).toEqual([{timestamp: 1, index: 1}]);
     });
 
-    it('keeps arrival order for equal timestamps', () => {
-        const nmethod = event(1.5, CompilationTimelineEventType.NMETHOD);
-        const queue = event(1.5, CompilationTimelineEventType.QUEUE);
-        const points = buildTimelinePoints([nmethod, queue]);
-
-        expect(points.map(point => point.event)).toEqual([nmethod, queue]);
-        expect(points.map(point => point.count)).toEqual([1, 2]);
+    it('includes nmethod events', () => {
+        expect(buildTimelinePoints([event('NMETHOD', 2, '7')])).toEqual([{timestamp: 2, index: 1}]);
     });
 
-    it('indexes every point so callers never need a linear search', () => {
-        const points = buildTimelinePoints([
-            event(1, CompilationTimelineEventType.QUEUE),
-            event(2, CompilationTimelineEventType.QUEUE),
-            event(3, CompilationTimelineEventType.NMETHOD),
+    it('sorts events chronologically', () => {
+        expect(buildTimelinePoints([
+            event('NMETHOD', 3, '9'),
+            event('QUEUE', 1, '2'),
+            event('NMETHOD', 2, '5'),
+        ])).toEqual([
+            {timestamp: 1, index: 1},
+            {timestamp: 2, index: 2},
+            {timestamp: 3, index: 3},
         ]);
-
-        expect(points.map(point => point.index)).toEqual([0, 1, 2]);
-        expect(points.every((point, index) => point.count === index + 1)).toBe(true);
     });
 
-    it('preserves sub-second timestamps inside one second', () => {
-        const early = event(1.1, CompilationTimelineEventType.QUEUE);
-        const mid = event(1.5, CompilationTimelineEventType.NMETHOD);
-        const late = event(1.9, CompilationTimelineEventType.NMETHOD);
-        const points = buildTimelinePoints([early, mid, late]);
-
-        expect(points.map(point => point.event)).toEqual([early, mid, late]);
-        expect(points.map(point => point.timestamp)).toEqual([1.1, 1.5, 1.9]);
+    it('keeps every event that shares a timestamp', () => {
+        expect(buildTimelinePoints([
+            event('NMETHOD', 1.25, '12'),
+            event('QUEUE', 1.25, '13'),
+            event('NMETHOD', 1.3, '14'),
+        ])).toEqual([
+            {timestamp: 1.25, index: 1},
+            {timestamp: 1.25, index: 2},
+            {timestamp: 1.3, index: 3},
+        ]);
     });
 
-    it('builds a cumulative series for a large event collection', () => {
-        const events = Array.from({length: 20_000}, (_, index) => event(index, index % 2 ? CompilationTimelineEventType.NMETHOD : CompilationTimelineEventType.QUEUE));
+    it('numbers points sequentially instead of using compile ids', () => {
+        expect(buildTimelinePoints([
+            event('NMETHOD', 1, '900'),
+            event('QUEUE', 2, '3'),
+        ])).toEqual([
+            {timestamp: 1, index: 1},
+            {timestamp: 2, index: 2},
+        ]);
+    });
+
+    it('drops events with a missing or invalid timestamp', () => {
+        expect(buildTimelinePoints([
+            event('QUEUE', 0, '1'),
+            event('QUEUE', null, '2'),
+            event('NMETHOD', Number.NaN, '3'),
+            event('NMETHOD', -1, '4'),
+            event('NMETHOD', Number.POSITIVE_INFINITY, '5'),
+            event('NMETHOD', Number.NEGATIVE_INFINITY, '6'),
+        ])).toEqual([{timestamp: 0, index: 1}]);
+    });
+
+    it('returns an empty array for empty input', () => {
+        expect(buildTimelinePoints([])).toEqual([]);
+    });
+
+    it('does not discard events that share a compile id', () => {
+        expect(buildTimelinePoints([
+            event('QUEUE', 1, '7'),
+            event('NMETHOD', 2, '7'),
+            event('NMETHOD', 3, '7'),
+        ])).toEqual([
+            {timestamp: 1, index: 1},
+            {timestamp: 2, index: 2},
+            {timestamp: 3, index: 3},
+        ]);
+    });
+
+    it('satisfies the point invariants for a mixed timeline', () => {
+        const events = [
+            event('NMETHOD', 3, '5'),
+            event('QUEUE', null, 'x'),
+            event('NMETHOD', 1, '5'),
+            event('QUEUE', 1, '6'),
+            event('NMETHOD', Number.NaN, '7'),
+            event('NMETHOD', 2, '5'),
+            event('QUEUE', -1, '8'),
+        ];
         const points = buildTimelinePoints(events);
 
-        expect(points).toHaveLength(20_000);
-        expect(points[0].count).toBe(1);
-        expect(points[19_999].count).toBe(20_000);
-        expect(points[19_999].timestamp).toBe(19_999);
+        // Every valid input event produces exactly one point.
+        expect(points).toHaveLength(4);
+
+        // Timestamps are non-decreasing; indexes strictly increase from 1.
+        const timestamps = points.map(point => point.timestamp);
+        expect(timestamps).toEqual([...timestamps].sort((a, b) => a - b));
+        expect(points.map(point => point.index)).toEqual(points.map((_, index) => index + 1));
+
+        // The caller's array is not reordered by the sort.
+        expect(events.map(e => e.timestampSeconds))
+            .toEqual([3, null, 1, 1, Number.NaN, 2, -1]);
     });
 
-    it('leaves events without a usable timestamp out of the plotted series', () => {
-        const early = event(0.5, CompilationTimelineEventType.QUEUE);
-        const late = event(2, CompilationTimelineEventType.NMETHOD);
-        const points = buildTimelinePoints([
-            early,
-            event(0, CompilationTimelineEventType.NMETHOD, {timestampSeconds: null}),
-            event(0, CompilationTimelineEventType.NMETHOD, {timestampSeconds: -1}),
-            late,
-        ]);
+    describe('niceAxisMax', () => {
+        it('returns the next two-significant-figure step at or above the value', () => {
+            expect(niceAxisMax(1536)).toBe(1600);
+            expect(niceAxisMax(10.21)).toBe(11);
+            expect(niceAxisMax(0.94)).toBe(0.94);
+            expect(niceAxisMax(1500)).toBe(1500);
+            expect(niceAxisMax(1499)).toBe(1500);
+            expect(niceAxisMax(11)).toBe(11);
+            expect(niceAxisMax(3)).toBe(3);
+            expect(niceAxisMax(0.04)).toBe(0.04);
+            expect(niceAxisMax(999)).toBe(1000);
+        });
 
-        expect(points.map(point => point.event)).toEqual([early, late]);
-        expect(points.map(point => point.count)).toEqual([1, 2]);
-    });
-});
-
-describe('hasAnyValidTimestamp', () => {
-    it('returns false for an empty event list', () => {
-        expect(hasAnyValidTimestamp([])).toBe(false);
-    });
-
-    it('returns false when every timestamp is unusable', () => {
-        expect(hasAnyValidTimestamp([
-            event(0, CompilationTimelineEventType.QUEUE, {timestampSeconds: null}),
-            event(Number.NaN, CompilationTimelineEventType.NMETHOD),
-            event(-1, CompilationTimelineEventType.NMETHOD),
-        ])).toBe(false);
+        it('returns 1 for non-positive or non-finite values', () => {
+            expect(niceAxisMax(0)).toBe(1);
+            expect(niceAxisMax(-5)).toBe(1);
+            expect(niceAxisMax(Number.NaN)).toBe(1);
+            expect(niceAxisMax(Number.POSITIVE_INFINITY)).toBe(1);
+        });
     });
 
-    it('treats a zero timestamp as valid', () => {
-        expect(hasAnyValidTimestamp([event(0, CompilationTimelineEventType.QUEUE)])).toBe(true);
+    describe('axisMax', () => {
+        it('rounds the axis ceiling up to a two-significant-figure number above the last point', () => {
+            expect(axisMax(1536)).toBe(1600);
+            expect(axisMax(10.21)).toBe(11);
+            expect(axisMax(0.94)).toBe(0.95);
+            expect(axisMax(999)).toBe(1000);
+        });
+
+        it('nudges an exact rounded value up one step so the last point stays off the edge', () => {
+            expect(axisMax(1500)).toBe(1600);
+            expect(axisMax(10)).toBe(11);
+            expect(axisMax(5)).toBe(5.1);
+            expect(axisMax(1)).toBe(1.1);
+            expect(axisMax(0.5)).toBe(0.51);
+        });
+
+        it('returns 1 for non-positive or non-finite values', () => {
+            expect(axisMax(0)).toBe(1);
+            expect(axisMax(-1)).toBe(1);
+            expect(axisMax(Number.NaN)).toBe(1);
+            expect(axisMax(Number.POSITIVE_INFINITY)).toBe(1);
+        });
     });
 
-    it('finds a usable timestamp among unusable ones', () => {
-        expect(hasAnyValidTimestamp([
-            event(0, CompilationTimelineEventType.QUEUE, {timestampSeconds: null}),
-            event(1.5, CompilationTimelineEventType.NMETHOD),
-        ])).toBe(true);
-    });
-
-    it('returns false for infinite timestamps', () => {
-        expect(hasAnyValidTimestamp([
-            event(Number.POSITIVE_INFINITY, CompilationTimelineEventType.QUEUE),
-            event(Number.NEGATIVE_INFINITY, CompilationTimelineEventType.NMETHOD),
-        ])).toBe(false);
-    });
-});
-
-describe('countTimestampTies', () => {
-    it('counts how many points share each timestamp in one pass', () => {
-        const points = buildTimelinePoints([
-            event(1.5, CompilationTimelineEventType.QUEUE),
-            event(1.5, CompilationTimelineEventType.NMETHOD),
-            event(2, CompilationTimelineEventType.QUEUE),
-            event(1.5, CompilationTimelineEventType.QUEUE),
-        ]);
-
-        const ties = countTimestampTies(points);
-
-        expect(ties.get(1.5)).toBe(3);
-        expect(ties.get(2)).toBe(1);
-        expect(ties.get(9)).toBeUndefined();
-    });
-});
-
-describe('pointsForMethod', () => {
-    const runQueue = event(1, CompilationTimelineEventType.QUEUE, {method: methodRef('method-1')});
-    const otherNmethod = event(1.5, CompilationTimelineEventType.NMETHOD, {method: methodRef('method-2')});
-    const runNmethod = event(2, CompilationTimelineEventType.NMETHOD, {method: methodRef('method-1')});
-    const unresolved = event(3, CompilationTimelineEventType.NMETHOD);
-    const points = buildTimelinePoints([runQueue, otherNmethod, runNmethod, unresolved]);
-
-    it('returns only the selected method points, in plotted order', () => {
-        expect(pointsForMethod(points, 'method-1').map(point => point.event))
-            .toEqual([runQueue, runNmethod]);
-        expect(pointsForMethod(points, 'method-2').map(point => point.event))
-            .toEqual([otherNmethod]);
-    });
-
-    it('never matches unresolved events or an unknown method', () => {
-        expect(pointsForMethod(points, null)).toEqual([]);
-        expect(pointsForMethod(points, 'method-99')).toEqual([]);
-        // Each point keeps its global cumulative count, so markers land on
-        // the global line rather than a per-method count.
-        expect(pointsForMethod(points, 'method-1').map(point => point.count)).toEqual([1, 3]);
-    });
-});
-
-describe('markerKind', () => {
-    it('classifies queued events and compilers without inferring one', () => {
-        expect(markerKind(event(0, CompilationTimelineEventType.QUEUE, {compiler: 'C2'}))).toBe('queue');
-        expect(markerKind(event(0, CompilationTimelineEventType.NMETHOD, {compiler: 'C1'}))).toBe('c1');
-        expect(markerKind(event(0, CompilationTimelineEventType.NMETHOD, {compiler: 'C2'}))).toBe('c2');
-        expect(markerKind(event(0, CompilationTimelineEventType.NMETHOD))).toBe('other');
-    });
-});
-
-describe('summarizeTimeline', () => {
-    it('counts each event, keeps queue and nmethod separate, and counts OSR nmethods', () => {
-        const summary = summarizeTimeline([
-            event(0, CompilationTimelineEventType.QUEUE, {compiler: 'C1'}),
-            event(1, CompilationTimelineEventType.NMETHOD, {compiler: 'C1', compilationKind: 'OSR'}),
-            event(2, CompilationTimelineEventType.NMETHOD, {compiler: 'C2'}),
-            event(3, CompilationTimelineEventType.NMETHOD),
-        ]);
-
-        expect(summary).toEqual({total: 4, queue: 1, nmethod: 3, c1: 1, c2: 1, osr: 1});
-    });
-
-    it('does not count a compiler carried only by a queue event', () => {
-        const summary = summarizeTimeline([event(0, CompilationTimelineEventType.QUEUE, {compiler: 'C2'})]);
-
-        expect(summary.c1).toBe(0);
-        expect(summary.c2).toBe(0);
-    });
-});
-
-describe('elapsedAxisUnit', () => {
-    it('names the unit the tick formatter prints', () => {
-        expect(elapsedAxisUnit(0.05)).toBe('seconds');
-        expect(elapsedAxisUnit(45)).toBe('seconds');
-        expect(elapsedAxisUnit(90)).toBe('min:sec');
-        expect(elapsedAxisUnit(3_700)).toBe('hr:min:sec');
-    });
-});
-
-describe('createElapsedTickFormatter', () => {
-    it('adds sub-second precision while zoomed in', () => {
-        expect(createElapsedTickFormatter(0.05)(0.125)).toBe('0.125 s');
-        expect(createElapsedTickFormatter(5)(2.5)).toBe('2.5 s');
-    });
-
-    it('switches to whole-minute and hour clocks for long sessions', () => {
-        expect(createElapsedTickFormatter(30)(30)).toBe('30 s');
-        expect(createElapsedTickFormatter(90)(90)).toBe('1:30');
-        expect(createElapsedTickFormatter(3_700)(3_700)).toBe('1:01:40');
-    });
 });
