@@ -102,6 +102,8 @@ class CompilationTimelineExtractorTest {
         CompilationTimelineEvent queue = timeline.get(0);
         assertThat(queue.getType()).isEqualTo(CompilationTimelineEvent.Type.QUEUE);
         assertThat(queue.getTimestampSeconds()).isEqualTo(1.0);
+        assertThat(queue.getCompileId()).isEqualTo("7");
+        assertThat(compilation.getCompileID()).isEqualTo("7");
         assertThat(queue.getMethod()).isNotNull();
         assertThat(queue.getMethod().getMethodId()).isEqualTo(methodId);
         assertThat(queue.getMethod().getName())
@@ -113,6 +115,7 @@ class CompilationTimelineExtractorTest {
         CompilationTimelineEvent nmethod = timeline.get(1);
         assertThat(nmethod.getType()).isEqualTo(CompilationTimelineEvent.Type.NMETHOD);
         assertThat(nmethod.getTimestampSeconds()).isEqualTo(2.5);
+        assertThat(nmethod.getCompileId()).isEqualTo("7");
         assertThat(nmethod.getMethod()).isSameAs(queue.getMethod());
         assertThat(nmethod.getCompiler()).isEqualTo(Compiler.C1);
         assertThat(nmethod.getCompilationKind()).isEqualTo(CompilationKind.OSR);
@@ -322,6 +325,98 @@ class CompilationTimelineExtractorTest {
     }
 
     @Test
+    void compile_ids_distinguish_multiple_attempts_of_the_same_method() {
+        Compilation c1 = compilation(
+            0,
+            "stamp='1.000' compile_id='1' compiler='c1' level='3'",
+            "stamp='1.100' compile_id='1' compiler='c1' level='3'"
+        );
+        Compilation c2 = compilation(
+            1,
+            "stamp='2.000' compile_id='2' compiler='c2' level='4'",
+            "stamp='2.100' compile_id='2' compiler='c2' level='4'"
+        );
+        IMetaMember member = member(c1, c2);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(
+                event("1.000", EventType.QUEUE, member),
+                event("1.100", EventType.NMETHOD_C1, member),
+                event("2.000", EventType.QUEUE, member),
+                event("2.100", EventType.NMETHOD_C2, member)
+            ),
+            null
+        );
+
+        assertThat(timeline).extracting(CompilationTimelineEvent::getCompileId)
+            .containsExactly("1", "1", "2", "2");
+    }
+
+    @Test
+    void compile_id_comes_from_the_compilation_entity_not_the_nmethod_tag() {
+        // The nmethod tag's compile_id differs on purpose: the entity's
+        // compileID is authoritative and is never re-read from a stage tag.
+        Compilation compilation = compilation(
+            0,
+            "stamp='1.000' compile_id='7' level='3'",
+            "stamp='1.100' compile_id='999' level='3'"
+        );
+        IMetaMember member = member(compilation);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(
+                event("1.000", EventType.QUEUE, member),
+                event("1.100", EventType.NMETHOD_C1, member)
+            ),
+            null
+        );
+
+        assertThat(timeline).extracting(CompilationTimelineEvent::getCompileId)
+            .containsExactly("7", "7");
+    }
+
+    @Test
+    void compile_id_stays_null_when_the_compilation_carries_none() {
+        Compilation compilation = compilation(
+            0,
+            "stamp='1.000' level='3'",
+            "stamp='1.100' compile_id='9' level='3'"
+        );
+        IMetaMember member = member(compilation);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(
+                event("1.000", EventType.QUEUE, member),
+                event("1.100", EventType.NMETHOD_C1, member)
+            ),
+            null
+        );
+
+        // No compile_id on the queued tag means the entity has none either;
+        // the nmethod tag's value is not consulted as a fallback.
+        assertThat(timeline).extracting(CompilationTimelineEvent::getCompileId)
+            .containsNull();
+    }
+
+    @Test
+    void compile_id_stays_null_when_the_event_matches_no_compilation() {
+        Compilation unrelated = compilation(
+            0,
+            "stamp='5.000' compile_id='9' compiler='c2' level='4'",
+            "stamp='5.100' compile_id='9' compiler='c2' level='4'"
+        );
+        IMetaMember member = member(unrelated);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+            List.of(event("1.400", EventType.QUEUE, member)),
+            null
+        );
+
+        // The unrelated attempt's id is not borrowed for an unmatched event.
+        assertThat(timeline.get(0).getCompileId()).isNull();
+    }
+
+    @Test
     void keeps_the_callback_order_when_timestamps_are_equal() {
         IMetaMember first = member(compilation(
             0, "stamp='1.000' compile_id='1' compiler='c1' level='3'", null
@@ -468,6 +563,7 @@ class CompilationTimelineExtractorTest {
         assertThat(timeline).hasSize(1);
         CompilationTimelineEvent event = timeline.get(0);
         assertThat(event.getMethod()).isNull();
+        assertThat(event.getCompileId()).isNull();
         assertThat(event.getCompiler()).isNull();
         assertThat(event.getCompilationKind()).isNull();
         assertThat(event.getLevel()).isNull();

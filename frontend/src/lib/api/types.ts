@@ -163,6 +163,7 @@ export const CompilationTimelineEventTypeSchema = z.enum(Object.values(Compilati
 export const CompilationTimelineEventSchema = z.object({
     type: CompilationTimelineEventTypeSchema,
     timestampSeconds: num.nullable(),
+    compileId: text.nullable(),
     method: CompilationTimelineMethodRefSchema.nullable(),
     compiler: CompilerSchema.nullable(),
     compilationKind: CompilationKindSchema.nullable(),

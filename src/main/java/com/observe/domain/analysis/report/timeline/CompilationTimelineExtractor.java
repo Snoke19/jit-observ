@@ -66,6 +66,7 @@ public final class CompilationTimelineExtractor {
         return CompilationTimelineEvent.builder()
             .type(type)
             .timestampSeconds(timestampSeconds)
+            .compileId(compilation == null ? null : compilation.getCompileID())
             .method(method)
             .compiler(Compiler.classify(TagValues.string(stage, ATTR_COMPILER)))
             .compilationKind(CompilationKind.from(TagValues.string(stage, ATTR_COMPILE_KIND)))

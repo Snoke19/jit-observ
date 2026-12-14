@@ -5,6 +5,7 @@ import {compilationTimelineLoader} from '@/features/workbench/compilation-timeli
 const events = [{
     type: 'QUEUE',
     timestampSeconds: 0.125,
+    compileId: '7',
     method: {methodId: 'method-1', name: 'run'},
     compiler: 'C2',
     compilationKind: 'OSR',

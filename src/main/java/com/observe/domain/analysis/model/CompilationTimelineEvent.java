@@ -18,6 +18,7 @@ public class CompilationTimelineEvent {
 
     private Type type;
     private Double timestampSeconds;
+    private String compileId;
     private MethodRef method;
     private Compiler compiler;
     private CompilationKind compilationKind;

@@ -1981,6 +1981,17 @@ components:
           description: >
             Stamp of the event's lifecycle tag in JVM-uptime seconds, with its
             original fractional precision. Log-relative, not wall-clock.
+        compileId:
+          type: string
+          nullable: true
+          description: >
+            HotSpot compile_id of the compilation attempt this event belongs
+            to, taken from the compilation entity the event was matched to;
+            the compiled-methods entry for the same attempt carries the same
+            value. The QUEUE and NMETHOD events of one attempt carry the same
+            value; distinct attempts of one method carry distinct values. Null
+            when the event matched no compilation or that compilation carries
+            no compile_id.
         method:
           allOf:
             - $ref: '#/components/schemas/CompilationTimelineMethod'
@@ -2015,6 +2026,7 @@ components:
       required:
         - type
         - timestampSeconds
+        - compileId
         - method
         - compiler
         - compilationKind

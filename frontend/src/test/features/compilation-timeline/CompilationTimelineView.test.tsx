@@ -7,6 +7,7 @@ const events: CompilationTimelineEvent[] = [
     {
         type: 'QUEUE',
         timestampSeconds: 0.1,
+        compileId: '7',
         method: {methodId: 'method-1', name: 'run'},
         compiler: 'C2',
         compilationKind: 'OSR',
@@ -15,6 +16,7 @@ const events: CompilationTimelineEvent[] = [
     {
         type: 'NMETHOD',
         timestampSeconds: 0.2,
+        compileId: '7',
         method: {methodId: 'method-1', name: 'run'},
         compiler: 'C2',
         compilationKind: 'OSR',
@@ -26,6 +28,7 @@ const mixedEvents: CompilationTimelineEvent[] = [
     {
         type: 'QUEUE',
         timestampSeconds: 0.1,
+        compileId: '5',
         method: {methodId: 'method-1', name: 'run'},
         compiler: null,
         compilationKind: null,
@@ -34,6 +37,7 @@ const mixedEvents: CompilationTimelineEvent[] = [
     {
         type: 'NMETHOD',
         timestampSeconds: 0.15,
+        compileId: '6',
         method: {methodId: 'method-2', name: 'parse'},
         compiler: 'C1',
         compilationKind: null,
@@ -42,6 +46,7 @@ const mixedEvents: CompilationTimelineEvent[] = [
     {
         type: 'NMETHOD',
         timestampSeconds: 0.2,
+        compileId: null,
         method: {methodId: 'method-1', name: 'run'},
         compiler: 'C2',
         compilationKind: null,
@@ -106,6 +111,7 @@ describe('CompilationTimelineView', () => {
             {
                 type: 'QUEUE',
                 timestampSeconds: null,
+                compileId: '7',
                 method: {methodId: 'method-1', name: 'run'},
                 compiler: null,
                 compilationKind: null,
@@ -114,6 +120,7 @@ describe('CompilationTimelineView', () => {
             {
                 type: 'NMETHOD',
                 timestampSeconds: Number.NaN,
+                compileId: '7',
                 method: {methodId: 'method-1', name: 'run'},
                 compiler: 'C2',
                 compilationKind: null,

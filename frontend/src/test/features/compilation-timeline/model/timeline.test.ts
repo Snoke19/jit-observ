@@ -22,6 +22,7 @@ function event(
     return {
         type,
         timestampSeconds,
+        compileId: null,
         method: null,
         compiler: null,
         compilationKind: null,
