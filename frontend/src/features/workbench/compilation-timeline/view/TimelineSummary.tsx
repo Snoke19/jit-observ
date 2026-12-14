@@ -13,7 +13,7 @@ export function TimelineSummary({summary}: TimelineSummaryProps) {
             <Metric label="NMETHOD" value={summary.nmethod} detail="code emitted"/>
             <Metric label="C1" value={summary.c1} detail="emitted by C1" accent="text-compiler-c1"/>
             <Metric label="C2" value={summary.c2} detail="emitted by C2" accent="text-compiler-c2"/>
-            {summary.osr > 0 && <Metric label="OSR" value={summary.osr} detail="on-stack replacement"/>}
+            <Metric label="OSR" value={summary.osr} detail="on-stack replacement"/>
         </dl>
     );
 }
