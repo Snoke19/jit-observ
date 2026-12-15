@@ -59,14 +59,17 @@ export function MethodSelector({state, value, onChange, onOpen}: MethodSelectorP
                 >
                     <ComboboxInput aria-label="Method" placeholder={placeholder} showClear/>
                     <ComboboxContent>
+                        {state.kind === 'loading' && (
+                            <div className="w-full px-2 py-1.5 text-center text-sm text-muted-foreground">
+                                Loading methods…
+                            </div>
+                        )}
                         {state.kind === 'ready' && <ComboboxEmpty>No methods found.</ComboboxEmpty>}
                         <ComboboxList>
                             {option => (
                                 <ComboboxItem key={option.value}
                                               value={option}
-                                              className="min-h-10 items-start whitespace-normal py-2
-                                              hover:bg-accent hover:text-accent-foreground
-                                              ">
+                                              className="min-h-10 items-start whitespace-normal border-b border-border py-2.5 last:border-b-0">
                                     <MethodSignatureDisplay returnTypeName={option.returnTypeName}
                                                             paramTypeNames={option.paramTypeNames}
                                                             methodName={option.methodName}

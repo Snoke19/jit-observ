@@ -161,6 +161,9 @@ describe('CompilationTimelineSection', () => {
 
         expect(await screen.findByRole('option', {name: /<init>\(\)/})).not.toBeNull();
         expect(screen.queryByRole('option', {name: /compute/})).toBeNull();
+
+        fireEvent.change(selector, {target: {value: 'zzz-no-match'}});
+        expect(await screen.findByText('No methods found.')).not.toBeNull();
     });
 
     it('drops the selected method when navigating to another session', async () => {
@@ -196,6 +199,9 @@ describe('CompilationTimelineSection', () => {
         openOptions(selector);
 
         expect(await screen.findByPlaceholderText('Loading methods…')).not.toBeNull();
+        // The open dropdown shows the loading message, not the empty-state message.
+        expect(await screen.findByText('Loading methods…')).not.toBeNull();
+        expect(screen.queryByText('No methods found.')).toBeNull();
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
