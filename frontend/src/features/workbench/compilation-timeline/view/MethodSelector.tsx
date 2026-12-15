@@ -43,7 +43,7 @@ export function MethodSelector({state, value, onChange, onOpen}: MethodSelectorP
 
     const unavailable = state.kind === 'error';
     const placeholder = state.kind === 'loading'
-        ? 'Loading methods…'
+        ? 'Loading methods...'
         : unavailable ? 'Methods unavailable' : 'Search methods…';
 
     return (
