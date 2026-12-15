@@ -60,8 +60,8 @@ export function MethodSelector({state, value, onChange, onOpen}: MethodSelectorP
                     <ComboboxInput aria-label="Method" placeholder={placeholder} showClear/>
                     <ComboboxContent>
                         {state.kind === 'loading' && (
-                            <div className="w-full px-2 py-1.5 text-center text-sm text-muted-foreground">
-                                Loading methods…
+                            <div role="status" className="w-full px-2 py-1.5 text-center text-sm text-muted-foreground">
+                                Loading methods...
                             </div>
                         )}
                         {state.kind === 'ready' && <ComboboxEmpty>No methods found.</ComboboxEmpty>}
