@@ -37,10 +37,18 @@ function CompilationTimelineReport({events}: CompilationTimelineReportProps) {
     const [selectedMethodId, setSelectedMethodId] = useState('');
     const [optionsRequested, setOptionsRequested] = useState(false);
     const optionsState = useMethodOptions(workspaceId, sessionId, optionsRequested);
+    const selectedMethod = optionsState.kind === 'ready'
+        ? optionsState.options.find(option => option.methodId === selectedMethodId) ?? null
+        : null;
+    const selectedMethodHref = selectedMethod
+        ? `/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/${encodeURIComponent(selectedMethod.methodId)}`
+        : null;
 
     return (
         <CompilationTimelineView
             events={events}
+            selectedMethod={selectedMethod}
+            selectedMethodHref={selectedMethodHref}
             methodSelector={
                 <MethodSelector state={optionsState} value={selectedMethodId} onChange={setSelectedMethodId}
                                 onOpen={() => setOptionsRequested(true)}/>

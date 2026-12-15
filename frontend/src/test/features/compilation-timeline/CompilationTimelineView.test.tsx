@@ -1,8 +1,9 @@
 import {cleanup, render, screen} from '@testing-library/react';
+import {MemoryRouter} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {EChartsOption} from 'echarts';
 import {CompilationTimelineView} from '@/features/workbench/compilation-timeline/view/CompilationTimelineView.tsx';
-import type {CompilationTimelineEvent} from '@/lib/api/types.ts';
+import type {CompilationTimelineEvent, MethodOption} from '@/lib/api/types.ts';
 
 const chart = vi.hoisted(() => ({
     setOption: vi.fn(),
@@ -33,6 +34,25 @@ function event(
 
 function nmethod(timestampSeconds: number, compileId: string): CompilationTimelineEvent {
     return event('NMETHOD', timestampSeconds, compileId);
+}
+
+// Attaches a bare method ref (no name/signature, so no method block renders)
+// so the event is eligible for a tooltip when `methodId` is selected.
+function withMethod(item: CompilationTimelineEvent, methodId = 'm-1'): CompilationTimelineEvent {
+    return {
+        ...item,
+        method: {methodId, methodName: null, signature: null, returnTypeName: null, paramTypeNames: null},
+    };
+}
+
+function selectedMethod(methodId: string): MethodOption {
+    return {
+        methodId,
+        methodName: 'work',
+        signature: 'example.Sample',
+        returnTypeName: null,
+        paramTypeNames: null,
+    };
 }
 
 function capturedOption(): EChartsOption {
@@ -69,8 +89,61 @@ function tooltipFormatter(option: EChartsOption): (params: unknown) => string {
     return tooltip.formatter;
 }
 
+type SeriesLike = {
+    name?: unknown;
+    type?: unknown;
+    data?: unknown[];
+    tooltip?: { trigger?: unknown; formatter?: (params: unknown) => string }
+};
+
+function allSeries(option: EChartsOption): SeriesLike[] {
+    const series = option.series;
+    return (Array.isArray(series) ? series : series ? [series] : []) as SeriesLike[];
+}
+
+function selectedSeries(option: EChartsOption): SeriesLike | undefined {
+    return allSeries(option).find(series => series.type === 'scatter');
+}
+
+function itemCoordinates(item: unknown): unknown[] {
+    if (Array.isArray(item)) return item;
+    if (item && typeof item === 'object' && 'value' in item) return (item as { value: unknown[] }).value;
+    return [];
+}
+
+function selectedSeriesCoordinates(option: EChartsOption): unknown[] {
+    return (selectedSeries(option)?.data ?? []).map(itemCoordinates);
+}
+
+function formatScatterItem(option: EChartsOption, dataIndex: number): string {
+    const scatter = selectedSeries(option);
+    if (!scatter) throw new Error('expected a selected-method scatter series');
+    const item = scatter.data?.[dataIndex];
+    const formatter = scatter.tooltip?.formatter ?? tooltipFormatter(option);
+    return formatter({
+        seriesType: 'scatter',
+        seriesName: scatter.name,
+        seriesIndex: allSeries(option).indexOf(scatter),
+        dataIndex,
+        data: item,
+        value: itemCoordinates(item),
+    });
+}
+
 function formatTooltip(option: EChartsOption, x: number): string {
-    return tooltipFormatter(option)([{value: [x, 0]}]);
+    const scatter = selectedSeries(option);
+    const dataIndex = (scatter?.data ?? []).findIndex(item => itemCoordinates(item)[0] === x);
+    if (dataIndex >= 0) return formatScatterItem(option, dataIndex);
+
+    // No highlighted dot at this timestamp: hover reaches only the global line.
+    return tooltipFormatter(option)({
+        seriesType: 'line',
+        seriesName: 'JIT events',
+        seriesIndex: 0,
+        dataIndex: 0,
+        value: [x, 0],
+        data: [x, 0],
+    });
 }
 
 function eventRows(html: string): number[] {
@@ -94,6 +167,78 @@ describe('CompilationTimelineView', () => {
         render(<CompilationTimelineView events={[]}/>);
 
         expect(screen.getByRole('heading', {name: 'Compilation Timeline'})).toBeTruthy();
+    });
+
+    it('shows no selected method card when nothing is selected', () => {
+        render(<CompilationTimelineView events={[]} selectedMethod={null} selectedMethodHref={null}/>);
+
+        expect(screen.queryByRole('link')).toBeNull();
+        expect(screen.queryByText(/selected method/i)).toBeNull();
+    });
+
+    it('shows the selected method as a context card link below the heading', () => {
+        render(
+            <MemoryRouter>
+                <CompilationTimelineView
+                    events={[]}
+                    selectedMethod={{
+                        methodId: 'm-1',
+                        methodName: 'compute',
+                        signature: 'com.demo.Alpha',
+                        returnTypeName: 'int',
+                        paramTypeNames: ['int'],
+                    }}
+                    selectedMethodHref="/workspaces/ws-1/sessions/sess-1/methods/m-1"
+                />
+            </MemoryRouter>,
+        );
+
+        const link = screen.getByRole('link', {name: /compute/});
+        expect(link.getAttribute('href')).toBe('/workspaces/ws-1/sessions/sess-1/methods/m-1');
+        // Card chrome: subtle border/muted background, stronger on hover, visible focus ring.
+        expect(link.className).toContain('rounded-lg');
+        expect(link.className).toContain('border-border');
+        expect(link.className).toContain('bg-muted/50');
+        expect(link.className).toContain('hover:bg-muted');
+        expect(link.className).toContain('hover:border-muted-foreground/40');
+        expect(link.className).toContain('focus-visible:ring-2');
+        expect(link.className).toContain('focus-visible:ring-ring');
+        expect(link.className).toContain('max-w-full');
+        expect(screen.getByText(/selected method/i, {selector: 'p'})).toBeTruthy();
+        expect(screen.getByText('View method details')).toBeTruthy();
+        // Code icon and ArrowUpRight indicator are decorative SVGs inside the card.
+        expect(link.querySelectorAll('svg')).toHaveLength(2);
+        expect(link.textContent).toContain('int');
+        expect(link.textContent).toContain('compute(int)');
+        expect(link.textContent).toContain('com.demo.');
+        expect(link.textContent).toContain('Alpha');
+        const heading = screen.getByRole('heading', {name: 'Compilation Timeline'});
+        expect(heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('removes the selected method card when the selection is cleared', () => {
+        const selectedMethod = {
+            methodId: 'm-1',
+            methodName: 'compute',
+            signature: 'com.demo.Alpha',
+            returnTypeName: 'int',
+            paramTypeNames: ['int'],
+        };
+        const {rerender} = render(
+            <MemoryRouter>
+                <CompilationTimelineView events={[]} selectedMethod={selectedMethod}
+                                         selectedMethodHref="/workspaces/ws-1/sessions/sess-1/methods/m-1"/>
+            </MemoryRouter>,
+        );
+        expect(screen.getByRole('link', {name: /compute/})).toBeTruthy();
+
+        rerender(
+            <MemoryRouter>
+                <CompilationTimelineView events={[]} selectedMethod={null} selectedMethodHref={null}/>
+            </MemoryRouter>,
+        );
+
+        expect(screen.queryByRole('link')).toBeNull();
     });
 
     it('plots chronological indexes as [timestamp, index] series data', () => {
@@ -254,23 +399,31 @@ describe('CompilationTimelineView', () => {
         expect(dataZoom.every(zoom => zoom.yAxisIndex === undefined)).toBe(true);
     });
 
-    it('lists at most ten events and reports overflow for many events at one timestamp', () => {
+    it('shows only the exact hovered event when many selected events share a timestamp', () => {
         const events: CompilationTimelineEvent[] = Array.from({length: 25}, (_, index) =>
-            nmethod(5, String(index + 1)),
+            withMethod(nmethod(5, String(index + 1))),
         );
-        render(<CompilationTimelineView events={events}/>);
+        render(<CompilationTimelineView events={events} selectedMethod={selectedMethod('m-1')}/>);
 
-        const html = formatTooltip(capturedOption(), 5);
+        expect(selectedSeriesCoordinates(capturedOption())).toHaveLength(25);
 
-        expect(html).toContain('5 s');
-        expect(html).toContain('25 events at this time');
-        expect(eventRows(html)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-        expect(html).toContain('…and 15 more');
-        expect(html).not.toContain('Event 11');
+        const firstHtml = formatScatterItem(capturedOption(), 0);
+        expect(firstHtml).toContain('5 s');
+        expect(eventRows(firstHtml)).toEqual([1]);
+        expect(firstHtml).not.toContain('events at this time');
+        expect(firstHtml).not.toContain('more');
+        expect(firstHtml).not.toContain('Event 2');
+
+        const laterHtml = formatScatterItem(capturedOption(), 24);
+        expect(eventRows(laterHtml)).toEqual([25]);
+        expect(laterHtml).toContain('Compile ID: 25');
+        expect(laterHtml).not.toContain('Compile ID: 1');
+        expect(laterHtml).not.toContain('Event 1');
     });
 
     it('shows no summary or overflow line for a single event at a timestamp', () => {
-        render(<CompilationTimelineView events={[event('QUEUE', 60, '7')]}/>);
+        render(<CompilationTimelineView events={[withMethod(event('QUEUE', 60, '7'))]}
+                                        selectedMethod={selectedMethod('m-1')}/>);
 
         const html = formatTooltip(capturedOption(), 60);
 
@@ -280,31 +433,148 @@ describe('CompilationTimelineView', () => {
         expect(html).not.toContain('more');
     });
 
-    it('only lists events at the hovered timestamp', () => {
+    it('only lists the exact event at the hovered timestamp', () => {
         render(<CompilationTimelineView events={[
-            nmethod(1, '1'),
-            nmethod(2, '2'),
-            nmethod(2, '3'),
-            nmethod(3, '4'),
-        ]}/>);
+            withMethod(nmethod(1, '1')),
+            withMethod(nmethod(2, '2')),
+            withMethod(nmethod(2, '3')),
+            withMethod(nmethod(3, '4')),
+        ]} selectedMethod={selectedMethod('m-1')}/>);
 
         const html = formatTooltip(capturedOption(), 2);
 
         expect(html).toContain('2 s');
-        expect(html).toContain('2 events at this time');
-        expect(eventRows(html)).toEqual([2, 3]);
+        expect(eventRows(html)).toEqual([2]);
+        expect(html).not.toContain('events at this time');
+        expect(html).not.toContain('Event 3');
         expect(html).not.toContain('more');
+
+        const secondHtml = formatScatterItem(capturedOption(), 2);
+        expect(eventRows(secondHtml)).toEqual([3]);
+        expect(secondHtml).toContain('Compile ID: 3');
+        expect(secondHtml).not.toContain('Event 2');
+    });
+
+    it('shows tooltips only for the selected method and keeps every point plotted', () => {
+        const events = [
+            withMethod(nmethod(1, '1'), 'm-a'),
+            withMethod(nmethod(2, '2'), 'm-b'),
+            withMethod(nmethod(3, '3'), 'm-a'),
+            event('QUEUE', 4, '4'),
+        ];
+        const {rerender} = render(<CompilationTimelineView events={events}/>);
+
+        // No selection: no tooltip anywhere, but every event stays on the timeline.
+        expect(formatTooltip(capturedOption(), 1)).toBe('');
+        expect(formatTooltip(capturedOption(), 2)).toBe('');
+        expect(seriesData(capturedOption())).toEqual([[1, 1], [2, 2], [3, 3], [4, 4]]);
+
+        rerender(<CompilationTimelineView events={events} selectedMethod={selectedMethod('m-a')}/>);
+
+        expect(formatTooltip(capturedOption(), 1)).toContain('Event 1');
+        expect(formatTooltip(capturedOption(), 2)).toBe('');
+        expect(formatTooltip(capturedOption(), 3)).toContain('Event 3');
+        expect(formatTooltip(capturedOption(), 4)).toBe('');
+        expect(seriesData(capturedOption())).toEqual([[1, 1], [2, 2], [3, 3], [4, 4]]);
+
+        rerender(<CompilationTimelineView events={events} selectedMethod={selectedMethod('m-b')}/>);
+
+        expect(formatTooltip(capturedOption(), 1)).toBe('');
+        expect(formatTooltip(capturedOption(), 2)).toContain('Event 2');
+        expect(formatTooltip(capturedOption(), 3)).toBe('');
+        expect(seriesData(capturedOption())).toEqual([[1, 1], [2, 2], [3, 3], [4, 4]]);
+
+        // Selection cleared: tooltips are disabled again.
+        rerender(<CompilationTimelineView events={events} selectedMethod={null}/>);
+
+        expect(formatTooltip(capturedOption(), 1)).toBe('');
+        expect(formatTooltip(capturedOption(), 2)).toBe('');
+        expect(seriesData(capturedOption())).toEqual([[1, 1], [2, 2], [3, 3], [4, 4]]);
+    });
+
+    it('highlights only the selected method dots and removes them when cleared', () => {
+        const events = [
+            withMethod(nmethod(1, '1'), 'm-a'),
+            withMethod(nmethod(2, '2'), 'm-b'),
+            withMethod(nmethod(1, '3'), 'm-a'),
+            event('QUEUE', 4, '4'),
+        ];
+        const {rerender} = render(<CompilationTimelineView events={events}/>);
+
+        // No selection: global line only, no highlighted dots.
+        expect(allSeries(capturedOption()).map(series => series.type)).toEqual(['line']);
+        expect(selectedSeries(capturedOption())).toBeUndefined();
+        expect(seriesData(capturedOption())).toEqual([[1, 1], [1, 2], [2, 3], [4, 4]]);
+
+        rerender(<CompilationTimelineView events={events} selectedMethod={selectedMethod('m-a')}/>);
+
+        const option = capturedOption();
+        const scatter = selectedSeries(option);
+        expect(scatter?.type).toBe('scatter');
+        expect(allSeries(option).filter(series => series.type === 'scatter')).toHaveLength(1);
+        // Only m-a events (indexes 1 and 2 after chronological sorting), at their exact coordinates.
+        expect(selectedSeriesCoordinates(option)).toEqual([[1, 1], [1, 2]]);
+        expect(seriesData(option)).toEqual([[1, 1], [1, 2], [2, 3], [4, 4]]);
+        expect(scatter?.tooltip?.trigger).toBe('item');
+        expect((option.tooltip as { trigger?: unknown }).trigger).toBe('item');
+        expect(chart.setOption.mock.calls.at(-1)?.[1]).toEqual({replaceMerge: ['series']});
+
+        rerender(<CompilationTimelineView events={events} selectedMethod={null}/>);
+
+        // No scatter series in the option, and replaceMerge drops the stale one from ECharts.
+        expect(selectedSeries(capturedOption())).toBeUndefined();
+        expect(allSeries(capturedOption()).map(series => series.type)).toEqual(['line']);
+        expect(chart.setOption.mock.calls.at(-1)?.[1]).toEqual({replaceMerge: ['series']});
+        expect(seriesData(capturedOption())).toEqual([[1, 1], [1, 2], [2, 3], [4, 4]]);
+        expect(formatTooltip(capturedOption(), 1)).toBe('');
+    });
+
+    it('does not show another method event sharing the hovered timestamp', () => {
+        const events = [
+            withMethod(nmethod(5, '45'), 'm-a'),
+            withMethod(nmethod(5, '42'), 'm-b'),
+        ];
+        render(<CompilationTimelineView events={events} selectedMethod={selectedMethod('m-a')}/>);
+
+        const html = formatScatterItem(capturedOption(), 0);
+        expect(eventRows(html)).toEqual([1]);
+        expect(html).toContain('Compile ID: 45');
+        expect(html).not.toContain('Compile ID: 42');
+        expect(html).not.toContain('Event 2');
+
+        // Hovering the global-only dot for the other method yields no selected-method tooltip.
+        const globalHtml = tooltipFormatter(capturedOption())({
+            seriesType: 'line',
+            seriesName: 'JIT events',
+            seriesIndex: 0,
+            dataIndex: 1,
+            value: [5, 2],
+            data: [5, 2],
+        });
+        expect(globalHtml).toBe('');
+
+        // A scatter param carrying another method's point is rejected by the methodId guard.
+        const staleHtml = tooltipFormatter(capturedOption())({
+            seriesType: 'scatter',
+            seriesName: 'Selected method',
+            seriesIndex: 1,
+            dataIndex: 1,
+            value: [5, 2],
+            data: {value: [5, 2], point: {timestamp: 5, index: 2, event: events[1]}},
+        });
+        expect(staleHtml).toBe('');
     });
 
     it('returns an empty tooltip for values without plotted points', () => {
-        render(<CompilationTimelineView events={[nmethod(1, '1')]}/>);
+        render(<CompilationTimelineView events={[withMethod(nmethod(1, '1'))]}
+                                        selectedMethod={selectedMethod('m-1')}/>);
 
         const format = tooltipFormatter(capturedOption());
         expect(format([{value: [999, 1]}])).toBe('');
         expect(format([{value: 'not-an-array'}])).toBe('');
         expect(format([{value: [1]}])).toBe('');
         expect(format([{value: [Number.NaN, 1]}])).toBe('');
-        expect(format({value: [1, 1]})).toContain('Event 1');
+        expect(format({seriesName: 'Selected method', dataIndex: 0, value: [1, 1]})).toContain('Event 1');
         expect(format([])).toBe('');
         expect(format(undefined)).toBe('');
     });
@@ -364,19 +634,28 @@ describe('CompilationTimelineView', () => {
             compilationKind: 'OSR',
         };
         const events = [queued, emitted, event('QUEUE', 6, '46')];
-        render(<CompilationTimelineView events={events}/>);
+        const {rerender} = render(<CompilationTimelineView events={events}
+                                                           selectedMethod={selectedMethod('m-queued')}/>);
+
+        const queuedHtml = formatTooltip(capturedOption(), 5);
+
+        expect(queuedHtml).toContain('5 s');
+        expect(queuedHtml).toContain('Event 1');
+        expect(queuedHtml).toContain('QUEUE');
+        expect(queuedHtml).toContain('title="double java.lang.Math.min(double, double)"');
+        expect(queuedHtml).toContain('>min</span>');
+        expect(queuedHtml).toContain('>java.lang.</span>');
+        expect(queuedHtml).toContain('>Math</span>');
+        expect(queuedHtml).toContain('Compile ID: 45');
+        expect(queuedHtml).not.toContain('2 events at this time');
+        expect(queuedHtml).not.toContain('Event 2');
+        expect(queuedHtml).not.toContain('Compile ID: 42');
+
+        rerender(<CompilationTimelineView events={events} selectedMethod={selectedMethod('m-emitted')}/>);
 
         const html = formatTooltip(capturedOption(), 5);
 
         expect(html).toContain('5 s');
-        expect(html).toContain('2 events at this time');
-        expect(html).toContain('Event 1');
-        expect(html).toContain('QUEUE');
-        expect(html).toContain('title="double java.lang.Math.min(double, double)"');
-        expect(html).toContain('>min</span>');
-        expect(html).toContain('>java.lang.</span>');
-        expect(html).toContain('>Math</span>');
-        expect(html).toContain('Compile ID: 45');
         expect(html).toContain('Event 2');
         expect(html).toContain('NMETHOD');
         expect(html).toContain('title="int java.lang.String.indexOf(int)"');
@@ -386,6 +665,7 @@ describe('CompilationTimelineView', () => {
         expect(html).toContain('C2');
         expect(html).toContain('OSR');
         expect(html).toContain('L4');
+        expect(html).not.toContain('Event 1');
         expect(html).not.toContain('46');
 
         expect(html).toContain('bg-compiler-c2/10 text-compiler-c2');
@@ -408,7 +688,7 @@ describe('CompilationTimelineView', () => {
                 paramTypeNames: null,
             },
         };
-        render(<CompilationTimelineView events={[sparse]}/>);
+        render(<CompilationTimelineView events={[sparse]} selectedMethod={selectedMethod('m-sparse')}/>);
 
         const html = formatTooltip(capturedOption(), 5);
 
@@ -432,7 +712,7 @@ describe('CompilationTimelineView', () => {
                 paramTypeNames: [],
             },
         };
-        render(<CompilationTimelineView events={[noArgs]}/>);
+        render(<CompilationTimelineView events={[noArgs]} selectedMethod={selectedMethod('m-no-args')}/>);
 
         const html = formatTooltip(capturedOption(), 5);
 
@@ -463,7 +743,8 @@ describe('CompilationTimelineView', () => {
             },
         };
         const events = [constructorEvent, classOnly];
-        render(<CompilationTimelineView events={events}/>);
+        const {rerender} = render(<CompilationTimelineView events={events}
+                                                           selectedMethod={selectedMethod('m-ctor')}/>);
 
         const constructorHtml = formatTooltip(capturedOption(), 5);
         // Without the class both constructors would read `<init>(int)` alike.
@@ -472,6 +753,8 @@ describe('CompilationTimelineView', () => {
         expect(constructorHtml).toContain('>Worker</span>');
         expect(constructorHtml).toContain('&lt;init&gt;');
         expect(constructorHtml).not.toContain('>Sample</span>');
+
+        rerender(<CompilationTimelineView events={events} selectedMethod={selectedMethod('m-class-only')}/>);
 
         const classOnlyHtml = formatTooltip(capturedOption(), 6);
         expect(classOnlyHtml).toContain('title="example.Sample"');
@@ -492,7 +775,7 @@ describe('CompilationTimelineView', () => {
                 paramTypeNames: ['int'],
             },
         };
-        render(<CompilationTimelineView events={[constructorEvent]}/>);
+        render(<CompilationTimelineView events={[constructorEvent]} selectedMethod={selectedMethod('m-ctor')}/>);
 
         const html = formatTooltip(capturedOption(), 5);
 
@@ -511,7 +794,7 @@ describe('CompilationTimelineView', () => {
                 paramTypeNames: ['long'],
             },
         };
-        render(<CompilationTimelineView events={[fragmentsOnly]}/>);
+        render(<CompilationTimelineView events={[fragmentsOnly]} selectedMethod={selectedMethod('m-fragments')}/>);
 
         const html = formatTooltip(capturedOption(), 5);
 
@@ -520,7 +803,8 @@ describe('CompilationTimelineView', () => {
     });
 
     it('omits absent optional tooltip metadata instead of rendering placeholders', () => {
-        render(<CompilationTimelineView events={[event('QUEUE', 60, '')]}/>);
+        render(<CompilationTimelineView events={[withMethod(event('QUEUE', 60, ''))]}
+                                        selectedMethod={selectedMethod('m-1')}/>);
 
         const html = formatTooltip(capturedOption(), 60);
 
@@ -543,7 +827,7 @@ describe('CompilationTimelineView', () => {
                 paramTypeNames: null,
             },
         };
-        render(<CompilationTimelineView events={[hostile]}/>);
+        render(<CompilationTimelineView events={[hostile]} selectedMethod={selectedMethod('m-hostile')}/>);
 
         const html = formatTooltip(capturedOption(), 5);
 

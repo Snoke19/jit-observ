@@ -92,6 +92,10 @@ function renderSection(loader: () => CompilationTimelineLoaderData) {
                 Component: CompilationTimelineSection,
                 errorElement: <div>Route Error</div>,
             },
+            {
+                path: '/workspaces/:workspaceId/sessions/:sessionId/methods/:methodId',
+                Component: () => <div>Method Details Stub</div>,
+            },
         ],
         {initialEntries: ['/workspaces/ws-1/sessions/sess-1/compilation-timeline']},
     );
@@ -133,6 +137,7 @@ describe('CompilationTimelineSection', () => {
         const selector = await screen.findByLabelText('Method') as HTMLInputElement;
         expect(fetchMock).not.toHaveBeenCalled();
         expect(clearButton(selector)).toBeNull();
+        expect(screen.queryByRole('link', {name: /compute/})).toBeNull();
 
         openOptions(selector);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(optionsUrl, expect.anything()));
@@ -143,11 +148,40 @@ describe('CompilationTimelineSection', () => {
         fireEvent.click(computeOption);
 
         await waitFor(() => expect(selector.value).toContain('compute'));
+        const methodLink = await screen.findByRole('link', {name: /compute/});
+        expect(methodLink.getAttribute('href')).toBe('/workspaces/ws-1/sessions/sess-1/methods/m-1');
+        expect(methodLink.textContent).toContain('int');
+        expect(methodLink.textContent).toContain('compute(int)');
+        expect(methodLink.textContent).toContain('com.demo.');
+        expect(methodLink.textContent).toContain('Alpha');
+        expect(methodLink.textContent).toContain('Selected method');
+        expect(methodLink.textContent).toContain('View method details');
+        // The link sits directly below the heading, before the chart.
+        const heading = screen.getByRole('heading', {name: 'Compilation Timeline'});
+        expect(heading.compareDocumentPosition(methodLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
         fireEvent.click(clearButton(selector)!);
 
         await waitFor(() => expect(selector.value).toBe(''));
+        expect(screen.queryByRole('link', {name: /compute/})).toBeNull();
         expect(clearButton(selector)).toBeNull();
         expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('navigates to method details when the selected method card is clicked', async () => {
+        const {router} = renderSection(() => ({kind: 'report', events}));
+
+        const selector = await screen.findByLabelText('Method') as HTMLInputElement;
+        openOptions(selector);
+        fireEvent.click(await screen.findByRole('option', {name: /compute\(int\)/}));
+        const card = await screen.findByRole('link', {name: /compute/});
+
+        // Clicking the card interior (its label), not a nested control, navigates.
+        fireEvent.click(screen.getByText(/selected method/i, {selector: 'p'}));
+
+        expect(await screen.findByText('Method Details Stub')).toBeTruthy();
+        expect(router.state.location.pathname).toBe('/workspaces/ws-1/sessions/sess-1/methods/m-1');
+        expect(card.getAttribute('href')).toBe('/workspaces/ws-1/sessions/sess-1/methods/m-1');
     });
 
     it('filters the combobox options as the user types', async () => {
@@ -198,9 +232,9 @@ describe('CompilationTimelineSection', () => {
 
         openOptions(selector);
 
-        expect(await screen.findByPlaceholderText('Loading methods...')).not.toBeNull();
+        expect(await screen.findByPlaceholderText('Loading methods\u2026')).not.toBeNull();
         // The open dropdown shows the loading message, not the empty-state message.
-        expect(await screen.findByText('Loading methods...')).not.toBeNull();
+        expect(await screen.findByText('Loading methods\u2026')).not.toBeNull();
         expect(screen.queryByText('No methods found.')).toBeNull();
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
