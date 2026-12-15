@@ -1,9 +1,64 @@
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {EChartsOption} from 'echarts';
 import {CompilationTimelineView} from '@/features/workbench/compilation-timeline/view/CompilationTimelineView.tsx';
 import type {CompilationTimelineEvent, MethodOption} from '@/lib/api/types.ts';
+import {toSrgb as toSrgbExpected} from '@/lib/chart-theme.ts';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+
+const indexCss = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+
+function tokenValue(selector: string, name: string): string {
+    const start = indexCss.indexOf(`${selector} {`);
+    const end = indexCss.indexOf('\n}', start);
+    const match = new RegExp(`${name.replaceAll('-', '\\-')}\\s*:\\s*([^;]+);`).exec(indexCss.slice(start, end));
+    if (!match) throw new Error(`expected ${name} in the ${selector} block of index.css`);
+    return match[1].trim();
+}
+
+const LIGHT_CHART_1 = tokenValue(':root', '--chart-1');
+const LIGHT_CHART_3 = tokenValue(':root', '--chart-3');
+const LIGHT_CARD = tokenValue(':root', '--card');
+const DARK_CHART_1 = tokenValue('.dark', '--chart-1');
+const DARK_CHART_3 = tokenValue('.dark', '--chart-3');
+const DARK_CARD = tokenValue('.dark', '--card');
+
+/**
+ * Injects the actual `:root` and `.dark` token rules from index.css so theme
+ * tests exercise real CSS cascade (toggling `.dark`) instead of inline-style
+ * overrides, which would mask the stylesheet rules. Caller removes it.
+ */
+function installIndexCssTokenStyles(): HTMLStyleElement {
+    const rule = (selector: string): string => {
+        const start = indexCss.indexOf(`${selector} {`);
+        const end = indexCss.indexOf('\n}', start);
+        if (start < 0 || end < 0) throw new Error(`expected the ${selector} block in index.css`);
+        return indexCss.slice(start, end + 2);
+    };
+    const style = document.createElement('style');
+    style.textContent = `${rule(':root')}\n${rule('.dark')}`;
+    document.head.append(style);
+    return style;
+}
+
+// WCAG relative luminance of an sRGB color string from `toSrgb`.
+function relativeLuminance(srgb: string): number {
+    const match = /^rgba?\((\d+), (\d+), (\d+)(?:, [\d.]+)?\)$/.exec(srgb);
+    if (!match) throw new Error(`expected an rgb() color, got: ${srgb}`);
+    const linear = [match[1], match[2], match[3]].map(channel => {
+        const value = Number(channel) / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastRatio(first: string, second: string): number {
+    const a = relativeLuminance(first);
+    const b = relativeLuminance(second);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
 
 const chart = vi.hoisted(() => ({
     setOption: vi.fn(),
@@ -71,12 +126,26 @@ function onlySeries(option: EChartsOption): {
     large?: unknown;
     sampling?: unknown;
     step?: unknown;
-    areaStyle?: unknown
+    areaStyle?: unknown;
+    lineStyle?: unknown;
+    symbolSize?: unknown;
+    emphasis?: unknown;
+    tooltip?: unknown;
 } {
     const series = option.series;
     const first = Array.isArray(series) ? series[0] : series;
     if (!first) throw new Error('expected a chart series');
-    return first as { showSymbol?: unknown; large?: unknown; sampling?: unknown; step?: unknown; areaStyle?: unknown };
+    return first as {
+        showSymbol?: unknown;
+        large?: unknown;
+        sampling?: unknown;
+        step?: unknown;
+        areaStyle?: unknown;
+        lineStyle?: unknown;
+        symbolSize?: unknown;
+        emphasis?: unknown;
+        tooltip?: unknown
+    };
 }
 
 function axisBounds(option: EChartsOption, axis: 'xAxis' | 'yAxis'): { min?: unknown; max?: unknown } {
@@ -93,6 +162,8 @@ type SeriesLike = {
     name?: unknown;
     type?: unknown;
     data?: unknown[];
+    symbolSize?: unknown;
+    itemStyle?: unknown;
     tooltip?: { trigger?: unknown; formatter?: (params: unknown) => string }
 };
 
@@ -305,14 +376,132 @@ describe('CompilationTimelineView', () => {
         expect(axisBounds(option, 'yAxis').max).toBe(3);
     });
 
-    it('draws an animated step line with area fill', () => {
+    it('draws a step line with area fill and no animation', () => {
         render(<CompilationTimelineView events={[nmethod(0, '1'), nmethod(1, '2')]}/>);
 
         const option = capturedOption();
-        expect(option.animation).toBe(true);
-        expect(option.animationDuration).toBe(450);
-        expect(option.animationEasing).toBe('cubicOut');
-        expect(onlySeries(option).areaStyle).toEqual({opacity: 0.12});
+        expect(option.animation).toBe(false);
+        expect(option.animationDuration).toBeUndefined();
+        expect(option.animationEasing).toBeUndefined();
+        expect(onlySeries(option).emphasis).toBeUndefined();
+        expect(onlySeries(option).tooltip).toEqual({show: false});
+        expect(onlySeries(option).areaStyle).toEqual(expect.objectContaining({opacity: 0.08}));
+    });
+
+    it('styles the global line, grid, tooltip and zoom from the semantic chart tokens', () => {
+        const root = document.documentElement;
+        root.style.setProperty('--chart-1', 'oklch(0.68 0.09 250)');
+        root.style.setProperty('--chart-3', LIGHT_CHART_3);
+        root.style.setProperty('--border', 'oklch(0.89 0.006 255)');
+        root.style.setProperty('--card', LIGHT_CARD);
+        root.style.setProperty('--muted-foreground', 'oklch(0.5 0.01 255)');
+        root.style.setProperty('--foreground', 'oklch(0.24 0.008 255)');
+        try {
+            render(<CompilationTimelineView events={[withMethod(nmethod(0, '1'))]}
+                                            selectedMethod={selectedMethod('m-1')}/>);
+
+            const option = capturedOption();
+            const line = toSrgbExpected('oklch(0.68 0.09 250)');
+            expect(option.color).toEqual([line]);
+            expect(onlySeries(option).lineStyle).toEqual({color: line, width: 2.5});
+            expect(onlySeries(option).areaStyle).toEqual({color: line, opacity: 0.08});
+            expect(onlySeries(option).symbolSize).toBe(5);
+
+            const scatter = selectedSeries(option);
+            expect(scatter?.symbolSize).toBe(10);
+            expect(scatter?.itemStyle).toEqual({
+                color: toSrgbExpected(LIGHT_CHART_3),
+                borderColor: toSrgbExpected(LIGHT_CARD),
+                borderWidth: 2,
+            });
+
+            const xAxis = option.xAxis as Record<string, { show?: unknown }>;
+            const yAxis = option.yAxis as {
+                axisLine?: { show?: unknown };
+                axisTick?: { show?: unknown };
+                splitLine?: { lineStyle?: unknown };
+                axisLabel?: { color?: unknown; fontSize?: unknown };
+            };
+            expect(xAxis.axisLine?.show).toBe(false);
+            expect(xAxis.axisTick?.show).toBe(false);
+            expect(xAxis.splitLine?.show).toBe(false);
+            expect(yAxis.axisLine?.show).toBe(false);
+            expect(yAxis.axisTick?.show).toBe(false);
+            expect(yAxis.splitLine?.lineStyle).toEqual({
+                color: toSrgbExpected('oklch(0.89 0.006 255)'),
+                type: 'dashed'
+            });
+            expect(yAxis.axisLabel?.fontSize).toBe(11);
+
+            const tooltip = option.tooltip as {
+                backgroundColor?: unknown;
+                borderRadius?: unknown;
+                extraCssText?: unknown
+            };
+            expect(tooltip.backgroundColor).toBe(toSrgbExpected(LIGHT_CARD));
+            expect(tooltip.borderRadius).toBe(8);
+            expect(tooltip.extraCssText).toContain('box-shadow: none');
+
+            const zoom = (option.dataZoom as Array<Record<string, unknown>>)[1];
+            expect(zoom.fillerColor).toBe(toSrgbExpected('oklch(0.68 0.09 250)', 0.08));
+            expect(zoom.handleStyle).toEqual({color: toSrgbExpected('oklch(0.5 0.01 255)')});
+            expect(zoom.textStyle).toEqual({color: toSrgbExpected('oklch(0.5 0.01 255)'), fontSize: 11});
+        } finally {
+            for (const name of ['--chart-1', '--chart-3', '--border', '--card', '--muted-foreground', '--foreground']) {
+                root.style.removeProperty(name);
+            }
+        }
+    });
+
+    it('rebuilds the chart option when the theme class changes', async () => {
+        const root = document.documentElement;
+        const style = installIndexCssTokenStyles();
+        try {
+            render(<CompilationTimelineView events={[nmethod(0, '1'), nmethod(1, '2')]}/>);
+            expect(capturedOption().color).toEqual([toSrgbExpected(LIGHT_CHART_1)]);
+
+            root.classList.add('dark');
+
+            await waitFor(() => {
+                expect(capturedOption().color).toEqual([toSrgbExpected(DARK_CHART_1)]);
+            });
+        } finally {
+            root.classList.remove('dark');
+            style.remove();
+        }
+    });
+
+    it('uses the dark chart-3 highlight and card border after a theme switch', async () => {
+        const root = document.documentElement;
+        const style = installIndexCssTokenStyles();
+        try {
+            render(<CompilationTimelineView events={[withMethod(nmethod(0, '1'))]}
+                                            selectedMethod={selectedMethod('m-1')}/>);
+            expect(selectedSeries(capturedOption())?.itemStyle).toEqual({
+                color: toSrgbExpected(LIGHT_CHART_3),
+                borderColor: toSrgbExpected(LIGHT_CARD),
+                borderWidth: 2,
+            });
+
+            root.classList.add('dark');
+
+            await waitFor(() => {
+                expect(selectedSeries(capturedOption())?.itemStyle).toEqual({
+                    color: toSrgbExpected(DARK_CHART_3),
+                    borderColor: toSrgbExpected(DARK_CARD),
+                    borderWidth: 2,
+                });
+            });
+        } finally {
+            root.classList.remove('dark');
+            style.remove();
+        }
+    });
+
+    it('keeps the selected marker highlight at at least 3:1 against the card in both themes', () => {
+        // WCAG 1.4.11 non-text contrast for the marker fill on its card surface.
+        expect(contrastRatio(toSrgbExpected(LIGHT_CHART_3), toSrgbExpected(LIGHT_CARD))).toBeGreaterThanOrEqual(3);
+        expect(contrastRatio(toSrgbExpected(DARK_CHART_3), toSrgbExpected(DARK_CARD))).toBeGreaterThanOrEqual(3);
     });
 
     it('formats axis labels from the chart formatters', () => {
@@ -574,7 +763,14 @@ describe('CompilationTimelineView', () => {
         expect(format([{value: 'not-an-array'}])).toBe('');
         expect(format([{value: [1]}])).toBe('');
         expect(format([{value: [Number.NaN, 1]}])).toBe('');
-        expect(format({seriesName: 'Selected method', dataIndex: 0, value: [1, 1]})).toContain('Event 1');
+        expect(format({
+            seriesName: 'Selected method',
+            dataIndex: 0,
+            value: [1, 1],
+            data: {value: [1, 1], point: {timestamp: 1, index: 1, event: withMethod(nmethod(1, '1'))}},
+        })).toContain('Event 1');
+        // No carried point: the resolver must not guess by index or timestamp.
+        expect(format({seriesName: 'Selected method', dataIndex: 0, value: [1, 1]})).toBe('');
         expect(format([])).toBe('');
         expect(format(undefined)).toBe('');
     });

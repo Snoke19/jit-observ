@@ -4,7 +4,7 @@ import type {EChartsType} from 'echarts/core';
 import {init, use as registerComponents} from 'echarts/core';
 import {SVGRenderer} from 'echarts/renderers';
 import type {EChartsOption} from 'echarts';
-import {useEffect, useMemo, useRef} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {chartTheme} from '@/lib/chart-theme.ts';
 import {formatCount, formatSeconds} from '@/lib/format.ts';
 import type {TimelinePoint} from '../model/timeline.ts';
@@ -30,16 +30,6 @@ function isTimelinePoint(value: unknown): value is TimelinePoint {
         && typeof point.event === 'object';
 }
 
-function pointFromDataItem(data: unknown): TimelinePoint | undefined {
-    if (isTimelinePoint(data)) return data;
-    if (!data || typeof data !== 'object') return undefined;
-    const item = data as { point?: unknown; timelinePoint?: unknown; raw?: unknown };
-    if (isTimelinePoint(item.point)) return item.point;
-    if (isTimelinePoint(item.timelinePoint)) return item.timelinePoint;
-    if (isTimelinePoint(item.raw)) return item.raw;
-    return undefined;
-}
-
 type CompilationTimelineChartProps = {
     points: readonly TimelinePoint[];
     selectedMethodId?: string | null;
@@ -48,8 +38,18 @@ type CompilationTimelineChartProps = {
 export function CompilationTimelineChart({points, selectedMethodId}: CompilationTimelineChartProps) {
     const elementRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<EChartsType | null>(null);
+    // chartTheme() reads computed styles once per option build; bump on a
+    // theme switch (`.dark` on <html>) so the option is rebuilt with fresh tokens.
+    const [themeRevision, setThemeRevision] = useState(0);
+
+    useEffect(() => {
+        const observer = new MutationObserver(() => setThemeRevision(revision => revision + 1));
+        observer.observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
+        return () => observer.disconnect();
+    }, []);
 
     const option = useMemo<EChartsOption>(() => {
+        void themeRevision;
         const theme = chartTheme();
 
         const lineColor = theme.line;
@@ -65,32 +65,16 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
         const selectedPoints = selectedMethodId ?
             points.filter(point => point.event.method?.methodId === selectedMethodId) : [];
 
+        // Scatter items carry the original point as `data.point`; resolve from
+        // there (never by timestamp, which events can share) and let the
+        // methodId check in formatSelectedTooltip reject stale/other points.
         const resolveSelectedPoint = (params: unknown): TimelinePoint | undefined => {
-            const candidates = Array.isArray(params) ? params : [params];
-            for (const candidate of candidates) {
-                if (!candidate || typeof candidate !== 'object') continue;
+            if (!params || typeof params !== 'object' || Array.isArray(params)) return undefined;
 
-                const param = candidate as {
-                    seriesName?: unknown;
-                    dataIndex?: unknown;
-                    data?: unknown;
-                };
+            const param = params as { seriesName?: unknown; data?: { point?: unknown } };
+            if (param.seriesName !== SELECTED_SERIES_NAME) return undefined;
 
-                if (param.seriesName !== SELECTED_SERIES_NAME) continue;
-
-                const carried = pointFromDataItem(param.data);
-                if (carried) {
-                    return carried;
-                }
-
-                if (typeof param.dataIndex === 'number' && Number.isInteger(param.dataIndex)) {
-                    const byIndex = selectedPoints[param.dataIndex];
-                    if (byIndex) {
-                        return byIndex;
-                    }
-                }
-            }
-            return undefined;
+            return isTimelinePoint(param.data?.point) ? param.data.point : undefined;
         };
 
         const formatSelectedTooltip = (params: unknown): string => {
@@ -100,9 +84,7 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
         };
 
         return {
-            animation: true,
-            animationDuration: 450,
-            animationEasing: 'cubicOut',
+            animation: false,
             color: lineColor ? [lineColor] : undefined,
             textStyle: {fontFamily: theme.fontFamily},
 
@@ -117,10 +99,11 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
             tooltip: {
                 trigger: 'item',
                 confine: true,
-                extraCssText: 'max-width: min(420px, calc(100vw - 32px)); overflow-wrap: anywhere; white-space: normal;',
+                extraCssText: 'max-width: min(420px, calc(100vw - 32px)); overflow-wrap: anywhere; white-space: normal; box-shadow: none;',
                 backgroundColor: surfaceColor,
                 borderColor,
                 borderWidth: 1,
+                borderRadius: 8,
                 padding: [8, 12],
                 textStyle: {color: textColor, fontFamily: theme.fontFamily, fontSize: 12},
                 formatter: formatSelectedTooltip,
@@ -133,7 +116,7 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
                 nameGap: 32,
                 nameTextStyle: {color: mutedColor, fontSize: 11},
                 max: 'dataMax',
-                splitLine: {lineStyle: {color: borderColor, type: 'dashed'}},
+                splitLine: {show: false},
                 axisLabel: {
                     color: mutedColor,
                     fontSize: 11,
@@ -173,12 +156,12 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
                     symbol: 'circle',
                     symbolSize: 5,
                     itemStyle: {
+                        color: lineColor,
                         borderColor: surfaceColor,
                         borderWidth: 1,
                     },
-                    lineStyle: {width: 2},
-                    areaStyle: {opacity: 0.12},
-                    emphasis: {scale: 1.8},
+                    lineStyle: {color: lineColor, width: 2.5},
+                    areaStyle: {color: lineColor, opacity: 0.08},
                     connectNulls: false,
                     sampling: 'none',
                     tooltip: {show: false},
@@ -192,13 +175,13 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
                         point,
                     })),
                     symbol: 'circle',
-                    symbolSize: 11,
+                    symbolSize: 10,
                     itemStyle: {
                         color: theme.highlight ?? lineColor,
                         borderColor: surfaceColor,
-                        borderWidth: 1.5,
+                        borderWidth: 2,
                     },
-                    emphasis: {scale: 1.3},
+                    emphasis: {scale: 1.2},
                     tooltip: {
                         trigger: 'item' as const,
                         formatter: formatSelectedTooltip,
@@ -223,22 +206,24 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
                     bottom: 20,
                     borderColor,
                     backgroundColor: 'transparent',
-                    fillerColor: 'transparent',
-                    handleStyle: {color: lineColor ?? borderColor},
+                    fillerColor: theme.lineFaint ?? 'transparent',
+                    handleStyle: {color: mutedColor ?? borderColor},
                     moveHandleStyle: {color: borderColor},
-                    textStyle: {color: mutedColor, fontSize: 10},
+                    textStyle: {color: mutedColor, fontSize: 11},
                     dataBackground: {
                         lineStyle: {color: borderColor, opacity: 0.6},
                         areaStyle: {color: borderColor, opacity: 0.15},
                     },
                     selectedDataBackground: {
-                        lineStyle: {color: lineColor ?? borderColor, opacity: 0.8},
-                        areaStyle: {color: lineColor ?? borderColor, opacity: 0.2},
+                        lineStyle: {color: lineColor ?? borderColor, opacity: 0.6},
+                        areaStyle: theme.lineFaint
+                            ? {color: theme.lineFaint, opacity: 1}
+                            : {color: lineColor ?? borderColor, opacity: 0.08},
                     },
                 },
             ],
         };
-    }, [points, selectedMethodId]);
+    }, [points, selectedMethodId, themeRevision]);
 
     useEffect(() => {
         const element = elementRef.current;

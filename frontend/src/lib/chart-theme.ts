@@ -6,6 +6,7 @@
 
 export type ChartTheme = {
     readonly line: string | undefined;
+    readonly lineFaint: string | undefined;
     readonly highlight: string | undefined;
     readonly text: string | undefined;
     readonly muted: string | undefined;
@@ -14,15 +15,15 @@ export type ChartTheme = {
     readonly fontFamily: string | undefined;
 };
 
-const OKLCH_PATTERN = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)$/i;
+const OKLCH_PATTERN = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+)(%)?)?\s*\)$/i;
 
 /**
  * Converts an `oklch()` color to `rgb()`/`rgba()`. Other formats pass through
  * unchanged, including the alpha suffix of `oklch(L C H / A)`.
  *
- * shortcut: percentage alpha (`/ 50%`) and `none` components fall through
- * unconverted, which zrender cannot parse; the tokens in `index.css` never
- * use them.
+ * shortcut: `none` components fall through unconverted, which zrender cannot
+ * parse; the tokens in `index.css` never use them. Percentage alpha (used by
+ * the dark `--border`) is converted to a fraction.
  */
 export function toSrgb(color: string, alpha?: number): string {
     const match = OKLCH_PATTERN.exec(color.trim());
@@ -43,7 +44,8 @@ export function toSrgb(color: string, alpha?: number): string {
         -0.0041960863 * long - 0.7034186147 * medium + 1.7076147010 * short,
     ].map(linear => Math.round(255 * encodeSrgb(linear)));
 
-    const opacity = alpha ?? (match[4] === undefined ? 1 : Number(match[4]));
+    const tokenAlpha = match[4] === undefined ? 1 : Number(match[4]) / (match[5] ? 100 : 1);
+    const opacity = alpha ?? tokenAlpha;
     return opacity < 1
         ? `rgba(${channels.join(', ')}, ${opacity})`
         : `rgb(${channels.join(', ')})`;
@@ -64,6 +66,7 @@ export function chartTheme(): ChartTheme {
 
     return {
         line: token('--chart-1'),
+        lineFaint: token('--chart-1', 0.08),
         highlight: token('--chart-3'),
         text: token('--foreground'),
         muted: token('--muted-foreground'),

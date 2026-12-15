@@ -15,6 +15,11 @@ describe('toSrgb', () => {
         expect(toSrgb('oklch(0 0 0)')).toBe('rgb(0, 0, 0)');
     });
 
+    it('converts a percentage alpha suffix to a fraction', () => {
+        expect(toSrgb('oklch(1 0 0 / 12%)')).toBe('rgba(255, 255, 255, 0.12)');
+        expect(toSrgb('oklch(0.68 0.09 250 / 50%)', 0.25)).toBe('rgba(109, 157, 206, 0.25)');
+    });
+
     it('applies an alpha override', () => {
         expect(toSrgb('oklch(1 0 0)', 0.25)).toBe('rgba(255, 255, 255, 0.25)');
         expect(toSrgb('oklch(1 0 0)', 0)).toBe('rgba(255, 255, 255, 0)');
@@ -34,6 +39,7 @@ describe('chartTheme', () => {
         const theme = chartTheme();
 
         expect(theme.line).toBe('rgb(109, 157, 206)');
+        expect(theme.lineFaint).toBe('rgba(109, 157, 206, 0.08)');
         expect(theme.fontFamily).toBe('mono, monospace');
     });
 
