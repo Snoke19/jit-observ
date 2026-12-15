@@ -1,5 +1,9 @@
 import {describe, expect, it} from 'vitest';
-import {CompilationTimelineEntrySchema, CompiledMethodsReportSchema} from '@/lib/api/types.ts';
+import {
+    CompilationTimelineEntrySchema,
+    CompilationTimelineEventArraySchema,
+    CompiledMethodsReportSchema
+} from '@/lib/api/types.ts';
 
 describe('CompiledMethodsReportSchema', () => {
     it('accepts sparse enum-keyed compilation counts', () => {
@@ -113,5 +117,36 @@ describe('CompilationTimelineEntrySchema', () => {
         });
 
         expect(result.success).toBe(true);
+    });
+});
+
+describe('CompilationTimelineEventArraySchema', () => {
+    const baseEvent = {
+        type: 'QUEUE',
+        timestampSeconds: 0.125,
+        compileId: '7',
+        compiler: 'C2',
+        compilationKind: 'OSR',
+        level: 'LEVEL_4',
+    };
+
+    it('rejects missing structured method parts, matching the contract', () => {
+        // The backend always writes all four fields (null when unrecorded);
+        // an absent field is a contract violation, not an old payload.
+        const result = CompilationTimelineEventArraySchema.safeParse([{
+            ...baseEvent,
+            method: {methodId: 'method-1', name: 'run'},
+        }]);
+
+        expect(result.success).toBe(false);
+    });
+
+    it('still rejects wrong-typed structured method parts', () => {
+        const result = CompilationTimelineEventArraySchema.safeParse([{
+            ...baseEvent,
+            method: {methodId: 'method-1', methodName: 42},
+        }]);
+
+        expect(result.success).toBe(false);
     });
 });

@@ -8,11 +8,13 @@ import {useEffect, useMemo, useRef} from 'react';
 import {chartTheme} from '@/lib/chart-theme.ts';
 import {formatCount, formatSeconds} from '@/lib/format.ts';
 import type {TimelinePoint} from '../model/timeline.ts';
+import {
+    compilationTimelineTooltipHtml
+} from "@/features/workbench/compilation-timeline/view/compilation-timeline-tooltip.ts";
 
 registerComponents([LineChart, GridComponent, TooltipComponent, SVGRenderer, DataZoomComponent]);
 
 const SYMBOL_LIMIT = 80;
-const MAX_TOOLTIP_EVENTS = 10;
 
 export function CompilationTimelineChart({points}: { points: readonly TimelinePoint[] }) {
     const elementRef = useRef<HTMLDivElement>(null);
@@ -59,6 +61,7 @@ export function CompilationTimelineChart({points}: { points: readonly TimelinePo
             tooltip: {
                 trigger: 'axis',
                 confine: true,
+                extraCssText: 'max-width: min(420px, calc(100vw - 32px)); overflow-wrap: anywhere; white-space: normal;',
                 backgroundColor: surfaceColor, borderColor,
                 borderWidth: 1,
                 padding: [8, 12],
@@ -78,27 +81,7 @@ export function CompilationTimelineChart({points}: { points: readonly TimelinePo
                     const x = value[0];
                     if (typeof x !== 'number' || !Number.isFinite(x)) return '';
 
-                    const eventsAtTime = pointsByTimestamp.get(x) ?? [];
-                    if (eventsAtTime.length === 0) return '';
-
-                    const listed = eventsAtTime.slice(0, MAX_TOOLTIP_EVENTS);
-                    const overflow = eventsAtTime.length - listed.length;
-
-                    const header = `<div style="font-weight:600;margin-bottom:2px">${formatSeconds(x)}</div>`;
-                    const summary = eventsAtTime.length > 1
-                        ? `<div style="color:${mutedColor};font-size:11px;margin-bottom:2px">` +
-                        `${formatCount(eventsAtTime.length)} events at this time</div>`
-                        : '';
-                    const rows = listed
-                        .map(point =>
-                            `<div style="color:${mutedColor}">Event ${formatCount(point.index)}</div>`,
-                        )
-                        .join('');
-                    const more = overflow > 0
-                        ? `<div style="color:${mutedColor}">…and ${formatCount(overflow)} more</div>`
-                        : '';
-
-                    return header + summary + rows + more;
+                    return compilationTimelineTooltipHtml(x, pointsByTimestamp.get(x) ?? [], mutedColor);
                 },
             },
 

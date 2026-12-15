@@ -133,29 +133,14 @@ public final class CompilationTimelineExtractor {
 
                     index.putIfAbsent(key, CompilationTimelineEvent.MethodRef.builder()
                         .methodId(method.getMethodId())
-                        .name(displayName(method))
+                        .methodName(method.getMemberName())
+                        .signature(method.getClassSignature())
+                        .returnTypeName(method.getReturnTypeName())
+                        .paramTypeNames(method.getParamTypeNames())
                         .build());
                 }
             }
             this.refsBySignature = index;
-        }
-
-        private static String displayName(CompiledMethodInfo method) {
-            String memberName = method.getMemberName();
-            String classSignature = method.getClassSignature();
-
-            if (memberName == null || memberName.isBlank()) return classSignature;
-
-            String qualified = classSignature == null || classSignature.isBlank() ?
-                memberName : classSignature + "." + memberName;
-
-            String[] parameterTypes = method.getParamTypeNames();
-            String withParams = parameterTypes == null ?
-                qualified : qualified + "(" + String.join(", ", parameterTypes) + ")";
-
-            String returnType = method.getReturnTypeName();
-            return returnType == null || returnType.isBlank() ?
-                withParams : returnType + " " + withParams;
         }
 
         private CompilationTimelineEvent.MethodRef resolve(IMetaMember member) {

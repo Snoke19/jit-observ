@@ -20,44 +20,56 @@ function event(
 
 describe('buildTimelinePoints', () => {
     it('includes queue events', () => {
-        expect(buildTimelinePoints([event('QUEUE', 1, '7')])).toEqual([{timestamp: 1, index: 1}]);
+        const queued = event('QUEUE', 1, '7');
+        expect(buildTimelinePoints([queued])).toEqual([{timestamp: 1, index: 1, event: queued}]);
     });
 
     it('includes nmethod events', () => {
-        expect(buildTimelinePoints([event('NMETHOD', 2, '7')])).toEqual([{timestamp: 2, index: 1}]);
+        const emitted = event('NMETHOD', 2, '7');
+        expect(buildTimelinePoints([emitted])).toEqual([{timestamp: 2, index: 1, event: emitted}]);
+    });
+
+    it('retains the original event object on every point', () => {
+        const events = [event('NMETHOD', 3, '9'), event('QUEUE', 1, '2')];
+        const points = buildTimelinePoints(events);
+
+        expect(points.map(point => point.event)).toEqual([events[1], events[0]]);
     });
 
     it('sorts events chronologically', () => {
-        expect(buildTimelinePoints([
+        const events = [
             event('NMETHOD', 3, '9'),
             event('QUEUE', 1, '2'),
             event('NMETHOD', 2, '5'),
-        ])).toEqual([
-            {timestamp: 1, index: 1},
-            {timestamp: 2, index: 2},
-            {timestamp: 3, index: 3},
+        ];
+        expect(buildTimelinePoints(events)).toEqual([
+            {timestamp: 1, index: 1, event: events[1]},
+            {timestamp: 2, index: 2, event: events[2]},
+            {timestamp: 3, index: 3, event: events[0]},
         ]);
     });
 
     it('keeps every event that shares a timestamp', () => {
-        expect(buildTimelinePoints([
+        const events = [
             event('NMETHOD', 1.25, '12'),
             event('QUEUE', 1.25, '13'),
             event('NMETHOD', 1.3, '14'),
-        ])).toEqual([
-            {timestamp: 1.25, index: 1},
-            {timestamp: 1.25, index: 2},
-            {timestamp: 1.3, index: 3},
+        ];
+        expect(buildTimelinePoints(events)).toEqual([
+            {timestamp: 1.25, index: 1, event: events[0]},
+            {timestamp: 1.25, index: 2, event: events[1]},
+            {timestamp: 1.3, index: 3, event: events[2]},
         ]);
     });
 
     it('numbers points sequentially instead of using compile ids', () => {
-        expect(buildTimelinePoints([
+        const events = [
             event('NMETHOD', 1, '900'),
             event('QUEUE', 2, '3'),
-        ])).toEqual([
-            {timestamp: 1, index: 1},
-            {timestamp: 2, index: 2},
+        ];
+        expect(buildTimelinePoints(events)).toEqual([
+            {timestamp: 1, index: 1, event: events[0]},
+            {timestamp: 2, index: 2, event: events[1]},
         ]);
     });
 
@@ -69,7 +81,7 @@ describe('buildTimelinePoints', () => {
             event('NMETHOD', -1, '4'),
             event('NMETHOD', Number.POSITIVE_INFINITY, '5'),
             event('NMETHOD', Number.NEGATIVE_INFINITY, '6'),
-        ])).toEqual([{timestamp: 0, index: 1}]);
+        ])).toEqual([{timestamp: 0, index: 1, event: expect.objectContaining({compileId: '1'})}]);
     });
 
     it('returns an empty array for empty input', () => {
@@ -77,14 +89,15 @@ describe('buildTimelinePoints', () => {
     });
 
     it('does not discard events that share a compile id', () => {
-        expect(buildTimelinePoints([
+        const events = [
             event('QUEUE', 1, '7'),
             event('NMETHOD', 2, '7'),
             event('NMETHOD', 3, '7'),
-        ])).toEqual([
-            {timestamp: 1, index: 1},
-            {timestamp: 2, index: 2},
-            {timestamp: 3, index: 3},
+        ];
+        expect(buildTimelinePoints(events)).toEqual([
+            {timestamp: 1, index: 1, event: events[0]},
+            {timestamp: 2, index: 2, event: events[1]},
+            {timestamp: 3, index: 3, event: events[2]},
         ]);
     });
 
@@ -133,7 +146,7 @@ describe('buildTimelinePoints', () => {
         const points = buildTimelinePoints(events);
 
         expect(points).toHaveLength(5000);
-        expect(points.at(-1)).toEqual({timestamp: 4999, index: 5000});
+        expect(points.at(-1)).toEqual({timestamp: 4999, index: 5000, event: events[4999]});
         expect(points.map(point => point.index)).toEqual(
             Array.from({length: 5000}, (_, index) => index + 1),
         );

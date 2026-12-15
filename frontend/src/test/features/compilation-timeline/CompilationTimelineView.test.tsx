@@ -50,12 +50,13 @@ function onlySeries(option: EChartsOption): {
     showSymbol?: unknown;
     large?: unknown;
     sampling?: unknown;
-    step?: unknown
+    step?: unknown;
+    areaStyle?: unknown
 } {
     const series = option.series;
     const first = Array.isArray(series) ? series[0] : series;
     if (!first) throw new Error('expected a chart series');
-    return first as { showSymbol?: unknown; large?: unknown; sampling?: unknown; step?: unknown };
+    return first as { showSymbol?: unknown; large?: unknown; sampling?: unknown; step?: unknown; areaStyle?: unknown };
 }
 
 function axisBounds(option: EChartsOption, axis: 'xAxis' | 'yAxis'): { min?: unknown; max?: unknown } {
@@ -141,28 +142,32 @@ describe('CompilationTimelineView', () => {
         expect(seriesData(option)).toHaveLength(200);
     });
 
-    it('pads the x axis proportionally with a one-second minimum and starts at zero', () => {
+    it('leaves the x axis maximum at dataMax without artificial padding', () => {
         const {rerender} = render(<CompilationTimelineView events={[nmethod(0, '1'), nmethod(90, '2')]}/>);
 
-        let xAxis = axisBounds(capturedOption(), 'xAxis');
-        expect(xAxis.min).toBe(0);
-        expect(xAxis.max).toBeCloseTo(94.5, 9);
+        expect(axisBounds(capturedOption(), 'xAxis').max).toBe('dataMax');
 
         rerender(<CompilationTimelineView events={[nmethod(0, '1'), nmethod(0.5, '2')]}/>);
 
-        xAxis = axisBounds(capturedOption(), 'xAxis');
-        expect(xAxis.min).toBe(0);
-        expect(xAxis.max).toBeCloseTo(1.5, 9);
+        expect(axisBounds(capturedOption(), 'xAxis').max).toBe('dataMax');
     });
 
-    it('pads both axes for a single-event session', () => {
+    it('pads the y axis for a single-event session', () => {
         render(<CompilationTimelineView events={[event('QUEUE', 4, '7')]}/>);
 
         const option = capturedOption();
-        expect(axisBounds(option, 'xAxis').min).toBe(0);
-        expect(axisBounds(option, 'xAxis').max).toBeCloseTo(5, 9);
         expect(axisBounds(option, 'yAxis').min).toBe(0);
         expect(axisBounds(option, 'yAxis').max).toBe(3);
+    });
+
+    it('draws an animated step line with area fill', () => {
+        render(<CompilationTimelineView events={[nmethod(0, '1'), nmethod(1, '2')]}/>);
+
+        const option = capturedOption();
+        expect(option.animation).toBe(true);
+        expect(option.animationDuration).toBe(450);
+        expect(option.animationEasing).toBe('cubicOut');
+        expect(onlySeries(option).areaStyle).toEqual({opacity: 0.12});
     });
 
     it('formats axis labels from the chart formatters', () => {
@@ -219,6 +224,16 @@ describe('CompilationTimelineView', () => {
         expect(data[0]).toEqual([0, 1]);
         expect(data[2000]).toEqual([2000, 2001]);
         expect(new Set(data.map(point => (point as number[])[1])).size).toBe(2001);
+    });
+
+    it('caps the tooltip width so long method names wrap instead of overflowing', () => {
+        render(<CompilationTimelineView events={[nmethod(0, '1'), nmethod(10, '2')]}/>);
+
+        const tooltip = capturedOption().tooltip as { extraCssText?: unknown };
+        expect(tooltip.extraCssText).toContain('max-width: min(420px');
+        expect(tooltip.extraCssText).toContain('overflow-wrap: anywhere');
+        // Overrides ECharts' hard-coded `white-space: nowrap` on the tooltip.
+        expect(tooltip.extraCssText).toContain('white-space: normal');
     });
 
     it('configures horizontal inside and slider zoom without touching the y axis', () => {
@@ -322,6 +337,216 @@ describe('CompilationTimelineView', () => {
         expect(screen.getByText('No compilation events with a valid timestamp to plot for this session.')).toBeTruthy();
         expect(container.querySelector('[role="img"]')).toBeNull();
         expect(chart.setOption).not.toHaveBeenCalled();
+    });
+
+    it('shows type, method, compile id and classification in the tooltip', () => {
+        const queued: CompilationTimelineEvent = {
+            ...event('QUEUE', 5, '45'),
+            method: {
+                methodId: 'm-queued',
+                methodName: 'min',
+                signature: 'java.lang.Math',
+                returnTypeName: 'double',
+                paramTypeNames: ['double', 'double'],
+            },
+        };
+        const emitted: CompilationTimelineEvent = {
+            ...event('NMETHOD', 5, '42'),
+            method: {
+                methodId: 'm-emitted',
+                methodName: 'indexOf',
+                signature: 'java.lang.String',
+                returnTypeName: 'int',
+                paramTypeNames: ['int'],
+            },
+            compiler: 'C2',
+            level: 'LEVEL_4',
+            compilationKind: 'OSR',
+        };
+        render(<CompilationTimelineView events={[queued, emitted, event('QUEUE', 6, '46')]}/>);
+
+        const html = formatTooltip(capturedOption(), 5);
+
+        expect(html).toContain('5 s');
+        expect(html).toContain('2 events at this time');
+        expect(html).toContain('Event 1');
+        expect(html).toContain('QUEUE');
+        expect(html).toContain('title="double java.lang.Math.min(double, double)"');
+        expect(html).toContain('>min</span>');
+        expect(html).toContain('>java.lang.</span>');
+        expect(html).toContain('>Math</span>');
+        expect(html).toContain('>String</span>');
+        expect(html).toContain('Compile ID: 45');
+        expect(html).toContain('Event 2');
+        expect(html).toContain('NMETHOD');
+        expect(html).toContain('>indexOf</span>');
+        expect(html).toContain('Compile ID: 42');
+        expect(html).toContain('C2');
+        expect(html).toContain('OSR');
+        expect(html).toContain('L4');
+        expect(html).not.toContain('46');
+
+        expect(html).toContain('bg-compiler-c2/10 text-compiler-c2');
+        expect(html).toContain('bg-compiler-c2-deep/10 text-compiler-c2-deep');
+        expect(html).toContain('bg-level-4/10 text-level-4');
+        expect(html).toContain('class="text-sig-method font-semibold"');
+        expect(html).toContain('text-sig-package');
+        expect(html).toContain('text-sig-class font-medium');
+        expect(html).not.toContain('>Level 4<');
+    });
+
+    it('does not invent a no-arg signature when the parameter list is unknown', () => {
+        const sparse: CompilationTimelineEvent = {
+            ...event('QUEUE', 5, '45'),
+            method: {
+                methodId: 'm-sparse',
+                methodName: 'work',
+                signature: 'example.Sample',
+                returnTypeName: null,
+                paramTypeNames: null,
+            },
+        };
+        render(<CompilationTimelineView events={[sparse]}/>);
+
+        const html = formatTooltip(capturedOption(), 5);
+
+        expect(html).toContain('title="example.Sample.work"');
+        expect(html).toContain('>example.</span>');
+        expect(html).toContain('>Sample</span>');
+        expect(html).not.toContain('work()');
+        expect(html).toContain('>work</span>');
+        expect(html).not.toContain('>(</span>');
+        expect(html).not.toContain('>)</span>');
+    });
+
+    it('renders empty parentheses for a known-empty parameter list', () => {
+        const noArgs: CompilationTimelineEvent = {
+            ...event('QUEUE', 5, '45'),
+            method: {
+                methodId: 'm-no-args',
+                methodName: 'work',
+                signature: 'example.Sample',
+                returnTypeName: null,
+                paramTypeNames: [],
+            },
+        };
+        render(<CompilationTimelineView events={[noArgs]}/>);
+
+        const html = formatTooltip(capturedOption(), 5);
+
+        expect(html).toContain('title="example.Sample.work()"');
+        expect(html).toContain('>(</span>');
+        expect(html).toContain('>)</span>');
+    });
+
+    it('qualifies constructors and class-only members with the declaring class', () => {
+        const constructorEvent: CompilationTimelineEvent = {
+            ...event('QUEUE', 5, '45'),
+            method: {
+                methodId: 'm-ctor',
+                methodName: '<init>',
+                signature: 'com.example.Worker',
+                returnTypeName: null,
+                paramTypeNames: ['int'],
+            },
+        };
+        const classOnly: CompilationTimelineEvent = {
+            ...event('NMETHOD', 6, '46'),
+            method: {
+                methodId: 'm-class-only',
+                methodName: null,
+                signature: 'example.Sample',
+                returnTypeName: null,
+                paramTypeNames: null,
+            },
+        };
+        render(<CompilationTimelineView events={[constructorEvent, classOnly]}/>);
+
+        const constructorHtml = formatTooltip(capturedOption(), 5);
+        // Without the class both constructors would read `<init>(int)` alike.
+        expect(constructorHtml).toContain('title="com.example.Worker.&lt;init&gt;(int)"');
+        expect(constructorHtml).toContain('>com.example.</span>');
+        expect(constructorHtml).toContain('>Worker</span>');
+        expect(constructorHtml).toContain('&lt;init&gt;');
+
+        const classOnlyHtml = formatTooltip(capturedOption(), 6);
+        expect(classOnlyHtml).toContain('title="example.Sample"');
+        expect(classOnlyHtml).toContain('>example.</span>');
+        expect(classOnlyHtml).toContain('>Sample</span>');
+    });
+
+    it('shows no return type for constructors recorded with one', () => {
+        // Timeline refs have no constructor flag; the <init> name is the marker,
+        // so a stray return type must not leak into the title.
+        const constructorEvent: CompilationTimelineEvent = {
+            ...event('QUEUE', 5, '45'),
+            method: {
+                methodId: 'm-ctor',
+                methodName: '<init>',
+                signature: 'com.example.Worker',
+                returnTypeName: 'void',
+                paramTypeNames: ['int'],
+            },
+        };
+        render(<CompilationTimelineView events={[constructorEvent]}/>);
+
+        const html = formatTooltip(capturedOption(), 5);
+
+        expect(html).toContain('title="com.example.Worker.&lt;init&gt;(int)"');
+        expect(html).not.toContain('void');
+    });
+
+    it('omits the method block when neither member name nor declaring class was recorded', () => {
+        const fragmentsOnly: CompilationTimelineEvent = {
+            ...event('QUEUE', 5, '45'),
+            method: {
+                methodId: 'm-fragments',
+                methodName: null,
+                signature: null,
+                returnTypeName: 'int',
+                paramTypeNames: ['long'],
+            },
+        };
+        render(<CompilationTimelineView events={[fragmentsOnly]}/>);
+
+        const html = formatTooltip(capturedOption(), 5);
+
+        expect(html).not.toContain('title="int');
+        expect(html).not.toContain('>(long)</span>');
+    });
+
+    it('omits absent optional tooltip metadata instead of rendering placeholders', () => {
+        render(<CompilationTimelineView events={[event('QUEUE', 60, '')]}/>);
+
+        const html = formatTooltip(capturedOption(), 60);
+
+        expect(html).toContain('Event 1');
+        expect(html).toContain('QUEUE');
+        expect(html).not.toContain('Compile ID');
+        expect(html).not.toContain('null');
+        expect(html).not.toContain('undefined');
+        expect(html).not.toContain('N/A');
+    });
+
+    it('escapes dynamic tooltip text before inserting it into HTML', () => {
+        const hostile: CompilationTimelineEvent = {
+            ...event('NMETHOD', 5, '<script>alert(1)</script>'),
+            method: {
+                methodId: 'm-hostile',
+                methodName: '<img src=x onerror="alert(1)">',
+                signature: null,
+                returnTypeName: null,
+                paramTypeNames: null,
+            },
+        };
+        render(<CompilationTimelineView events={[hostile]}/>);
+
+        const html = formatTooltip(capturedOption(), 5);
+
+        expect(html).not.toContain('<script>');
+        expect(html).not.toContain('<img');
+        expect(html).toContain('&lt;img src=x onerror=');
+        expect(html).toContain('Compile ID: &lt;script&gt;alert(1)&lt;/script&gt;');
     });
 
     it('shows a recorded-empty state for an empty session', () => {

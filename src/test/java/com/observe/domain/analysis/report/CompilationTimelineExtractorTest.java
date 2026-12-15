@@ -106,8 +106,10 @@ class CompilationTimelineExtractorTest {
         assertThat(compilation.getCompileID()).isEqualTo("7");
         assertThat(queue.getMethod()).isNotNull();
         assertThat(queue.getMethod().getMethodId()).isEqualTo(methodId);
-        assertThat(queue.getMethod().getName())
-            .isEqualTo(RETURN_TYPE + " " + CLASS_NAME + "." + MEMBER_NAME + "(" + String.join(", ", PARAMS) + ")");
+        assertThat(queue.getMethod().getMethodName()).isEqualTo(MEMBER_NAME);
+        assertThat(queue.getMethod().getSignature()).isEqualTo(CLASS_NAME);
+        assertThat(queue.getMethod().getReturnTypeName()).isEqualTo(RETURN_TYPE);
+        assertThat(queue.getMethod().getParamTypeNames()).containsExactly(PARAMS);
         assertThat(queue.getCompiler()).isEqualTo(Compiler.C1);
         assertThat(queue.getCompilationKind()).isEqualTo(CompilationKind.OSR);
         assertThat(queue.getLevel()).isEqualTo(Level.LEVEL_3);
@@ -139,7 +141,7 @@ class CompilationTimelineExtractorTest {
             .build();
 
         // Resolution needs the full signature, so a class-less report entry
-        // cannot claim the event (and its name is never borrowed).
+        // cannot claim the event (and its fields are never borrowed).
         assertThat(CompilationTimelineExtractor.extract(
             List.of(event("1.000", EventType.QUEUE, member)),
             methods(memberOnly)
@@ -147,10 +149,10 @@ class CompilationTimelineExtractorTest {
     }
 
     @Test
-    void display_name_comes_from_the_report_method_even_when_member_metadata_differs() {
+    void method_fields_come_from_the_report_method_even_when_member_metadata_differs() {
         // The event member is a stub whose metadata resolves to the same
-        // signature key, but the display name must be built from the report's
-        // CompiledMethodInfo (class + member), not from the timeline member.
+        // signature key, but the method fields must come from the report's
+        // CompiledMethodInfo, not from the timeline member.
         Compilation compilation = compilation(
             0,
             "stamp='1.000' compile_id='1'",
@@ -172,19 +174,21 @@ class CompilationTimelineExtractorTest {
         );
 
         assertThat(timeline.get(0).getMethod()).isNotNull();
-        assertThat(timeline.get(0).getMethod().getName())
-            .isEqualTo(RETURN_TYPE + " " + CLASS_NAME + "." + MEMBER_NAME + "(" + String.join(", ", PARAMS) + ")");
+        assertThat(timeline.get(0).getMethod().getMethodName()).isEqualTo(MEMBER_NAME);
+        assertThat(timeline.get(0).getMethod().getSignature()).isEqualTo(CLASS_NAME);
+        assertThat(timeline.get(0).getMethod().getReturnTypeName()).isEqualTo(RETURN_TYPE);
+        assertThat(timeline.get(0).getMethod().getParamTypeNames()).containsExactly(PARAMS);
     }
 
     @Test
-    void display_name_omits_unknown_return_type_and_parameters() {
+    void unspecified_method_fields_stay_null_instead_of_being_invented() {
         Compilation compilation = compilation(
             0,
             "stamp='1.000' compile_id='1'",
             null
         );
         // Member and report entry agree on a signature key with no return
-        // type and no parameter list: neither may be invented in the name.
+        // type and no parameter list: neither may be invented for the ref.
         IMetaMember member = mock(IMetaMember.class);
         MetaClass metaClass = mock(MetaClass.class);
         when(metaClass.getFullyQualifiedName()).thenReturn(CLASS_NAME);
@@ -205,8 +209,10 @@ class CompilationTimelineExtractorTest {
             methods(sparse)
         );
 
-        assertThat(timeline.get(0).getMethod().getName())
-            .isEqualTo(CLASS_NAME + "." + MEMBER_NAME);
+        assertThat(timeline.get(0).getMethod().getMethodName()).isEqualTo(MEMBER_NAME);
+        assertThat(timeline.get(0).getMethod().getSignature()).isEqualTo(CLASS_NAME);
+        assertThat(timeline.get(0).getMethod().getReturnTypeName()).isNull();
+        assertThat(timeline.get(0).getMethod().getParamTypeNames()).isNull();
     }
 
     @Test
@@ -240,7 +246,8 @@ class CompilationTimelineExtractorTest {
         );
 
         assertThat(timeline.get(0).getMethod()).isNotNull();
-        assertThat(timeline.get(0).getMethod().getName()).isEqualTo(CLASS_NAME);
+        assertThat(timeline.get(0).getMethod().getMethodName()).isNull();
+        assertThat(timeline.get(0).getMethod().getSignature()).isEqualTo(CLASS_NAME);
     }
 
     @Test

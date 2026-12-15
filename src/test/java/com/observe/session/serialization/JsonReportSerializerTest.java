@@ -394,7 +394,10 @@ class JsonReportSerializerTest {
                 .timestampSeconds(1.25)
                 .method(CompilationTimelineEvent.MethodRef.builder()
                     .methodId(METHOD_ID)
-                    .name("work")
+                    .methodName("work")
+                    .signature("example.Sample")
+                    .returnTypeName("int")
+                    .paramTypeNames(new String[]{"int", "long"})
                     .build())
                 .compiler(Compiler.C1)
                 .compilationKind(CompilationKind.OSR)
@@ -413,7 +416,10 @@ class JsonReportSerializerTest {
             assertThat(restoredEvent.getTimestampSeconds()).isEqualTo(1.25);
             assertThat(restoredEvent.getMethod()).isNotNull();
             assertThat(restoredEvent.getMethod().getMethodId()).isEqualTo(METHOD_ID);
-            assertThat(restoredEvent.getMethod().getName()).isEqualTo("work");
+            assertThat(restoredEvent.getMethod().getMethodName()).isEqualTo("work");
+            assertThat(restoredEvent.getMethod().getSignature()).isEqualTo("example.Sample");
+            assertThat(restoredEvent.getMethod().getReturnTypeName()).isEqualTo("int");
+            assertThat(restoredEvent.getMethod().getParamTypeNames()).containsExactly("int", "long");
             assertThat(restoredEvent.getCompiler()).isEqualTo(Compiler.C1);
             assertThat(restoredEvent.getCompilationKind()).isEqualTo(CompilationKind.OSR);
             assertThat(restoredEvent.getLevel()).isEqualTo(Level.LEVEL_3);

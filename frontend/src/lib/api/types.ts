@@ -154,7 +154,10 @@ export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
 
 export const CompilationTimelineMethodRefSchema = z.object({
     methodId: text,
-    name: text.nullable(),
+    methodName: text.nullable(),
+    signature: text.nullable(),
+    returnTypeName: text.nullable(),
+    paramTypeNames: text.array().nullable()
 });
 export type CompilationTimelineMethodRef = z.infer<typeof CompilationTimelineMethodRefSchema>;
 

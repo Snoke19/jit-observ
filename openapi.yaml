@@ -1091,9 +1091,12 @@ paths:
         JVM-uptime seconds, preserving its fractional precision; equal
         timestamps keep the order in which JITWatch emitted the events.
         `method` is the compiled method this event belongs to (its
-        compiled-methods `methodId` and display `name`: the full method
-        signature, e.g. `int com.example.Foo.bar(int)`); it is null when the
-        event's member could not be resolved to a compiled method.
+        compiled-methods `methodId`, member name, declaring class, return type
+        and parameter types); it is null when the
+        event's member could not be resolved to a compiled method. Sessions
+        uploaded before these structured parts existed lose the method name
+        and parameters — their reports recorded only a combined display
+        string, which is ignored on read; re-upload the log to restore them.
         `compiler`, `compilationKind` and `level` come from the event's
         own lifecycle stage only: a QUEUE event reads its `task_queued` tag
         (real queue tags record no compiler or compile_kind, so those stay
@@ -1130,13 +1133,13 @@ paths:
                   value:
                     - type: QUEUE
                       timestampSeconds: 0.1
-                      method: { methodId: 44444444-4444-4444-4444-444444444444, name: hashCode }
+                      method: { methodId: 44444444-4444-4444-4444-444444444444, methodName: hashCode, signature: java.lang.String, returnTypeName: int, paramTypeNames: [ ] }
                       compiler: null
                       compilationKind: null
                       level: LEVEL_3
                     - type: NMETHOD
                       timestampSeconds: 0.11
-                      method: { methodId: 44444444-4444-4444-4444-444444444444, name: hashCode }
+                      method: { methodId: 44444444-4444-4444-4444-444444444444, methodName: hashCode, signature: java.lang.String, returnTypeName: int, paramTypeNames: [ ] }
                       compiler: C1
                       compilationKind: null
                       level: LEVEL_3
@@ -1145,13 +1148,13 @@ paths:
                   value:
                     - type: QUEUE
                       timestampSeconds: 2.5
-                      method: { methodId: 55555555-5555-5555-5555-555555555555, name: loop }
+                      method: { methodId: 55555555-5555-5555-5555-555555555555, methodName: loop, signature: com.example.Worker, returnTypeName: long, paramTypeNames: [ int ] }
                       compiler: null
                       compilationKind: OSR
                       level: LEVEL_4
                     - type: NMETHOD
                       timestampSeconds: 2.6
-                      method: { methodId: 55555555-5555-5555-5555-555555555555, name: loop }
+                      method: { methodId: 55555555-5555-5555-5555-555555555555, methodName: loop, signature: com.example.Worker, returnTypeName: long, paramTypeNames: [ int ] }
                       compiler: C2
                       compilationKind: OSR
                       level: LEVEL_4
@@ -1998,7 +2001,8 @@ components:
           nullable: true
           description: >
             The compiled method this event belongs to (its compiled-methods
-            method id and member name); null when the member could not be
+            method id, member name, declaring class, return type and parameter
+            types); null when the member could not be
             resolved to a compiled method.
         compiler:
           allOf:
@@ -2036,27 +2040,46 @@ components:
       description: >
         Reference to the compiled method a timeline event belongs to: the
         compiled-methods method id (for linking to the method detail) and the
-        full method signature (return type, declaring class, member name and
-        parameter types, as shown in the methods list). Parts the report did
-        not record are omitted.
+        member's structured name parts (declaring class, member name, return
+        type and parameter types, as shown in the methods list), so clients
+        compose a display signature without re-parsing a formatted string.
+        Fields the resolution did not record stay null. Sessions uploaded
+        before these structured parts existed lose the method name and
+        parameters — their reports recorded only a combined display string,
+        which is ignored on read; re-upload the log to restore them.
       properties:
         methodId:
           type: string
           format: uuid
           description: Compiled-methods method id.
-        name:
+        methodName:
+          type: string
+          nullable: true
+          description: Member name (no class, parameter or return types); null when unrecorded.
+        signature:
+          type: string
+          nullable: true
+          description: Declaring class fully-qualified name; null for metadata-only members.
+        returnTypeName:
           type: string
           nullable: true
           description: >
-            Full method signature for display, e.g. `int com.example.Foo.bar(int)`:
-            return type (when recorded), declaring class and member name, and
-            the parameter list in parentheses (when recorded; `()` for a
-            no-arg method). Null when the resolved method carried no class or
-            member name. Reports written before this field carried the full
-            signature may carry only `class.member` or the bare member name.
+            Parsed return type name, retaining package qualifiers; null when
+            type metadata is unavailable.
+        paramTypeNames:
+          type: array
+          nullable: true
+          description: >
+            Parsed parameter type names in declaration order, retaining package
+            qualifiers; null when type metadata is unavailable.
+          items:
+            type: string
       required:
         - methodId
-        - name
+        - methodName
+        - signature
+        - returnTypeName
+        - paramTypeNames
     CompilationTimelineEntry:
       type: object
       description: >

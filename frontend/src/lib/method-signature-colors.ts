@@ -46,3 +46,12 @@ const SIGNATURE_CLASSES: Record<MethodSignaturePart, string> = {
 export function methodSignatureClass(part: MethodSignaturePart): string {
     return SIGNATURE_CLASSES[part];
 }
+
+export type ClassNameParts = { packageName: string; simpleName: string };
+
+export function splitClassName(signature: string): ClassNameParts | null {
+    const lastDot = signature.lastIndexOf('.');
+    return lastDot >= 0
+        ? {packageName: signature.slice(0, lastDot + 1), simpleName: signature.slice(lastDot + 1)}
+        : null;
+}

@@ -31,7 +31,10 @@ public class CompilationTimelineEvent {
     public static class MethodRef {
 
         private UUID methodId;
-        private String name;
+        private String methodName;
+        private String signature;
+        private String returnTypeName;
+        private String[] paramTypeNames;
     }
 
     public enum Type {

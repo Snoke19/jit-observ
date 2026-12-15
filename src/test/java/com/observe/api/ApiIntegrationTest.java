@@ -980,8 +980,15 @@ class ApiIntegrationTest {
 
         assertThat(timeline.get(0).get("type").asText()).isEqualTo("QUEUE");
         assertThat(timeline.get(0).get("timestampSeconds").asDouble()).isEqualTo(0.1);
-        assertThat(timeline.get(0).get("method").get("name").asText())
-            .isEqualTo("int java.lang.String.hashCode()");
+        JsonNode method = timeline.get(0).get("method");
+        assertThat(method.get("methodName").asText()).isEqualTo("hashCode");
+        assertThat(method.get("signature").asText()).isEqualTo("java.lang.String");
+        assertThat(method.get("returnTypeName").asText()).isEqualTo("int");
+        // The JSON node is Iterable, so isEmpty() passes for null too; the
+        // documented shape is an array, and [] distinguishes "no arguments"
+        // from null ("parameters unknown").
+        assertThat(method.get("paramTypeNames").isArray()).isTrue();
+        assertThat(method.get("paramTypeNames")).isEmpty();
         assertThat(timeline.get(0).get("level").asText()).isEqualTo("LEVEL_3");
         // The task_queued tag carries no compiler; it is only known once the
         // compilation runs (see the NMETHOD event below).

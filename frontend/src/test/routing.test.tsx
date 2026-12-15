@@ -134,11 +134,29 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/compilation-timeline')) {
         return Promise.resolve(jsonResponse([
             {
-                type: 'QUEUE', timestampSeconds: 0.1, compileId: '3', method: {methodId: 'method-1', name: 'work'},
+                type: 'QUEUE',
+                timestampSeconds: 0.1,
+                compileId: '3',
+                method: {
+                    methodId: 'method-1',
+                    methodName: 'work',
+                    signature: null,
+                    returnTypeName: null,
+                    paramTypeNames: null
+                },
                 compiler: 'C2', compilationKind: 'OSR', level: 'LEVEL_4',
             },
             {
-                type: 'NMETHOD', timestampSeconds: 0.2, compileId: '3', method: {methodId: 'method-1', name: 'work'},
+                type: 'NMETHOD',
+                timestampSeconds: 0.2,
+                compileId: '3',
+                method: {
+                    methodId: 'method-1',
+                    methodName: 'work',
+                    signature: null,
+                    returnTypeName: null,
+                    paramTypeNames: null
+                },
                 compiler: 'C2', compilationKind: 'OSR', level: 'LEVEL_4',
             },
         ]));

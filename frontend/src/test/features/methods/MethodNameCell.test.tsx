@@ -56,13 +56,13 @@ describe('MethodNameCell signature styling', () => {
         expect(screen.getByText('String').className).toBe('text-sig-type');
     });
 
-    it('renders the method when type metadata is missing', () => {
+    it('omits the parentheses when the parameter list is unknown', () => {
         renderCell({returnTypeName: null, paramTypeNames: null});
 
         expect(screen.getByText('compute')).not.toBeNull();
         expect(screen.queryByText('null')).toBeNull();
-        expect(screen.getByText('(')).not.toBeNull();
-        expect(screen.getByText(')')).not.toBeNull();
+        expect(screen.queryByText('(')).toBeNull();
+        expect(screen.queryByText(')')).toBeNull();
     });
 
     it('styles the declaring class with the secondary neutral token, distinguished by weight', () => {
@@ -82,6 +82,20 @@ describe('MethodNameCell signature styling', () => {
             expect(screen.getByText(punct).className).toBe('text-sig-punctuation');
         }
         expect(screen.getByText(/└─/).className).toBe('text-sig-punctuation');
+    });
+
+    it('hides the constructor return type and builds its title with the shared formatter', () => {
+        renderCell({methodName: '<init>', returnTypeName: 'void', paramTypeNames: ['int']});
+
+        expect(screen.getByText('<init>').closest('[title]')!.getAttribute('title')).toBe('<init>(int)');
+        expect(screen.queryByText('void')).toBeNull();
+    });
+
+    it('omits the invented parameter list from the title and cell when parameters are unknown', () => {
+        renderCell({paramTypeNames: null});
+
+        expect(screen.getByText('compute').closest('[title]')!.getAttribute('title')).toBe('int compute');
+        expect(screen.queryByText('(')).toBeNull();
     });
 
     it('keeps the signature tooltip and kind chip behavior intact', () => {
