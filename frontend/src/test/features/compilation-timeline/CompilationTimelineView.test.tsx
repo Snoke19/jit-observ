@@ -339,7 +339,7 @@ describe('CompilationTimelineView', () => {
         expect(chart.setOption).not.toHaveBeenCalled();
     });
 
-    it('shows type, method, compile id and classification in the tooltip', () => {
+    it('renders type, method, compile id and classification for each event', () => {
         const queued: CompilationTimelineEvent = {
             ...event('QUEUE', 5, '45'),
             method: {
@@ -363,7 +363,8 @@ describe('CompilationTimelineView', () => {
             level: 'LEVEL_4',
             compilationKind: 'OSR',
         };
-        render(<CompilationTimelineView events={[queued, emitted, event('QUEUE', 6, '46')]}/>);
+        const events = [queued, emitted, event('QUEUE', 6, '46')];
+        render(<CompilationTimelineView events={events}/>);
 
         const html = formatTooltip(capturedOption(), 5);
 
@@ -375,10 +376,11 @@ describe('CompilationTimelineView', () => {
         expect(html).toContain('>min</span>');
         expect(html).toContain('>java.lang.</span>');
         expect(html).toContain('>Math</span>');
-        expect(html).toContain('>String</span>');
         expect(html).toContain('Compile ID: 45');
         expect(html).toContain('Event 2');
         expect(html).toContain('NMETHOD');
+        expect(html).toContain('title="int java.lang.String.indexOf(int)"');
+        expect(html).toContain('>String</span>');
         expect(html).toContain('>indexOf</span>');
         expect(html).toContain('Compile ID: 42');
         expect(html).toContain('C2');
@@ -460,7 +462,8 @@ describe('CompilationTimelineView', () => {
                 paramTypeNames: null,
             },
         };
-        render(<CompilationTimelineView events={[constructorEvent, classOnly]}/>);
+        const events = [constructorEvent, classOnly];
+        render(<CompilationTimelineView events={events}/>);
 
         const constructorHtml = formatTooltip(capturedOption(), 5);
         // Without the class both constructors would read `<init>(int)` alike.
@@ -468,6 +471,7 @@ describe('CompilationTimelineView', () => {
         expect(constructorHtml).toContain('>com.example.</span>');
         expect(constructorHtml).toContain('>Worker</span>');
         expect(constructorHtml).toContain('&lt;init&gt;');
+        expect(constructorHtml).not.toContain('>Sample</span>');
 
         const classOnlyHtml = formatTooltip(capturedOption(), 6);
         expect(classOnlyHtml).toContain('title="example.Sample"');

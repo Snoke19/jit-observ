@@ -6,6 +6,7 @@
 
 export type ChartTheme = {
     readonly line: string | undefined;
+    readonly highlight: string | undefined;
     readonly text: string | undefined;
     readonly muted: string | undefined;
     readonly border: string | undefined;
@@ -63,6 +64,7 @@ export function chartTheme(): ChartTheme {
 
     return {
         line: token('--chart-1'),
+        highlight: token('--chart-3'),
         text: token('--foreground'),
         muted: token('--muted-foreground'),
         border: token('--border'),

@@ -152,6 +152,16 @@ export const CompiledMethodsReportSchema = z.object({
 });
 export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
 
+export const MethodOptionSchema = z.object({
+    methodId: text,
+    methodName: text,
+    signature: text.nullable(),
+    returnTypeName: text.nullable(),
+    paramTypeNames: strings.nullable(),
+});
+export type MethodOption = z.infer<typeof MethodOptionSchema>;
+export const MethodOptionArraySchema = z.array(MethodOptionSchema);
+
 export const CompilationTimelineMethodRefSchema = z.object({
     methodId: text,
     methodName: text.nullable(),
