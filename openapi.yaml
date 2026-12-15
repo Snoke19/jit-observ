@@ -863,6 +863,83 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/methods/options:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getMethodOptions
+      tags: [ Sessions ]
+      summary: Get lightweight identity options for every compiled method
+      description: >
+        Returns one entry per compiled method with only the fields a method
+        selector needs: the method id plus the member's structured name parts.
+        Entries keep the report's own order (declaring class, then member name),
+        and `methodId` is the stable identifier accepted by the method-detail
+        endpoint. Nothing is filtered, searched or paginated. Unlike the methods
+        list, the type names retain their package qualifiers, exactly as stored
+        in the report.
+        Lookup is scoped to the owning workspace, and both ids are matched
+        case-insensitively. Answers 400 INVALID_REQUEST when either path id is
+        malformed. Answers 404 SESSION_NOT_FOUND when the session does not
+        exist or belongs to another workspace. Answers 404 REPORT_READ_FAILED
+        when the session exists but is not DONE, has no report file on disk, or
+        the readable report has no compiled-methods section (reports written
+        before this section existed). Answers 422 REPORT_READ_FAILED when a
+        report file exists but cannot be read or deserialized (including a
+        stored report larger than 64 MiB).
+      responses:
+        '200':
+          description: >
+            The method options in report order. Always an array; empty when the
+            report lists no compiled methods.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MethodOption'
+              examples:
+                basic:
+                  value:
+                    - methodId: 44444444-4444-4444-4444-444444444444
+                      methodName: bar
+                      signature: com.example.Foo
+                      returnTypeName: int
+                      paramTypeNames: [ long ]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: >
+            SESSION_NOT_FOUND when the session does not exist or belongs to
+            another workspace; REPORT_READ_FAILED when the session exists but
+            is not DONE, has no report file, or the readable report has no
+            compiled-methods section.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+                reportMissing:
+                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
+        '422':
+          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unreadable:
+                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/workspaces/{workspaceId}/sessions/{sessionId}/methods/{methodId}:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
@@ -1706,6 +1783,46 @@ components:
         type: integer
         description: Number of compiled methods the package token would match.
         minimum: 1
+    MethodOption:
+      type: object
+      description: >
+        Mirrors MethodOptionDto: the identity fields of one compiled method,
+        used to populate a method selector without downloading the full
+        compiled-methods report. `methodId` is the stable identifier accepted by
+        the method-detail endpoint; the remaining fields are the same structured
+        name parts the timeline events carry.
+      properties:
+        methodId:
+          type: string
+          format: uuid
+          description: Compiled-methods method id.
+        methodName:
+          type: string
+          description: Member name (no class, parameter or return types).
+        signature:
+          type: string
+          nullable: true
+          description: Declaring class fully-qualified name; null for metadata-only members.
+        returnTypeName:
+          type: string
+          nullable: true
+          description: >
+            Parsed return type name, retaining package qualifiers; null when
+            type metadata is unavailable.
+        paramTypeNames:
+          type: array
+          nullable: true
+          description: >
+            Parsed parameter type names in declaration order, retaining package
+            qualifiers; null when type metadata is unavailable.
+          items:
+            type: string
+      required:
+        - methodId
+        - methodName
+        - signature
+        - returnTypeName
+        - paramTypeNames
     CompiledMethod:
       type: object
       description: >

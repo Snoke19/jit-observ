@@ -761,7 +761,72 @@ class ApiIntegrationTest {
 
         String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
         assertError(get(methodsPath), 404, "REPORT_READ_FAILED");
+        assertError(get(methodsPath + "/options"), 404, "REPORT_READ_FAILED");
         assertError(get(methodsPath.replace("/methods", "/methods-packages")), 404, "REPORT_READ_FAILED");
+    }
+
+    @Test
+    @DisplayName("methods/options returns only the identity fields of every compiled method")
+    void methods_options_return_lightweight_method_identity() throws Exception {
+        String workspaceId = createWorkspace("method-options-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "options"
+        );
+
+        CompiledMethodsInfo info = new CompiledMethodsInfo();
+        compiledMethod(info, "com.demo.service.Alpha", "compute", "1", "java.util.List", new String[]{"java.lang.String", "int"});
+        compiledMethod(info, "com.demo.service.impl.Beta", "<init>", "2", "void", new String[]{});
+
+        json.writeValue(reportPath(sessionId).toFile(), AnalysisReport.builder().compiledMethodsInfo(info).build());
+
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+        JsonNode options = jsonBody(get(methodsPath + "/options"));
+
+        assertThat(options.isArray()).isTrue();
+        assertThat(options).hasSize(2);
+
+        JsonNode alpha = options.get(0);
+        assertThat(alpha.get("methodName").asText()).isEqualTo("compute");
+        assertThat(alpha.get("signature").asText()).isEqualTo("com.demo.service.Alpha");
+        assertThat(alpha.get("returnTypeName").asText()).isEqualTo("java.util.List");
+        assertThat(alpha.get("paramTypeNames")).hasSize(2);
+        assertThat(alpha.get("paramTypeNames").get(0).asText()).isEqualTo("java.lang.String");
+        assertThat(alpha.get("paramTypeNames").get(1).asText()).isEqualTo("int");
+
+        Set<String> fields = new HashSet<>();
+        alpha.fieldNames().forEachRemaining(fields::add);
+        assertThat(fields).containsExactlyInAnyOrder(
+            "methodId", "methodName", "signature", "returnTypeName", "paramTypeNames");
+
+        // The option id is the stable identifier of the method-detail endpoint.
+        assertThat(get(methodsPath + "/" + alpha.get("methodId").asText()).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("methods/options is an empty array when the report lists no methods")
+    void methods_options_are_empty_without_methods() throws Exception {
+        String workspaceId = createWorkspace("method-options-empty-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "options-empty"
+        );
+
+        json.writeValue(
+            reportPath(sessionId).toFile(),
+            AnalysisReport.builder().compiledMethodsInfo(new CompiledMethodsInfo()).build()
+        );
+
+        JsonNode options = jsonBody(get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods/options"));
+
+        assertThat(options.isArray()).isTrue();
+        assertThat(options).isEmpty();
     }
 
     private static JsonNode methodByName(JsonNode report, String methodName) {

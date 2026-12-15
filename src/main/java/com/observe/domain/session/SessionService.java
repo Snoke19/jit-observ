@@ -13,6 +13,7 @@ import com.observe.domain.session.dto.SessionParseInfo;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.dto.SessionSummaryResponse;
 import com.observe.domain.session.dto.methods.MethodInfoDto;
+import com.observe.domain.session.dto.methods.MethodOptionDto;
 import com.observe.domain.session.dto.methods.MethodsGeneralDto;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
@@ -229,6 +230,29 @@ public class SessionService {
         }
 
         return counts;
+    }
+
+    /**
+     * Identity fields of every compiled method, in the report's order, for
+     * clients that only need to list and identify methods.
+     */
+    public List<MethodOptionDto> findMethodOptions(String workspaceId, String sessionId) {
+        Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
+
+        CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
+        if (compiledMethodsInfo == null) {
+            throw new ReportFileNotFoundException(sessionId);
+        }
+
+        return compiledMethodsInfo.getMethods().stream()
+            .map(method -> MethodOptionDto.builder()
+                .methodId(method.getMethodId().toString())
+                .methodName(method.getMemberName())
+                .signature(method.getClassSignature())
+                .returnTypeName(method.getReturnTypeName())
+                .paramTypeNames(method.getParamTypeNames())
+                .build())
+            .toList();
     }
 
     public AnalysisReport findAnalysisReport(Session session, String sessionId) {
