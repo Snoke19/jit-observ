@@ -1,5 +1,5 @@
 import {Fragment} from 'react';
-import {generatePath, Link, useMatches} from 'react-router';
+import {generatePath, Link, useLocation, useMatches} from 'react-router';
 import {
     Breadcrumb,
     BreadcrumbItem,
@@ -13,6 +13,7 @@ export type BreadcrumbHandle<TData = unknown> = {
     breadcrumb: {
         label: string | ((data: TData | undefined) => string | null);
         to?: string;
+        preserveSearch?: boolean;
     };
 };
 
@@ -31,19 +32,21 @@ type Crumb = {
 
 export function RouteBreadcrumb() {
     const matches = useMatches();
+    const location = useLocation();
     const crumbs: Crumb[] = [];
 
     for (const match of matches) {
         if (!isBreadcrumbHandle(match.handle)) continue;
 
-        const {label: labelSource, to} = match.handle.breadcrumb;
+        const {label: labelSource, to, preserveSearch} = match.handle.breadcrumb;
         const label = typeof labelSource === 'function' ? labelSource(match.data) : labelSource;
         if (!label) continue;
 
+        const path = to ? generatePath(to, match.params) : undefined;
         crumbs.push({
             id: match.id,
             label,
-            to: to ? generatePath(to, match.params) : undefined,
+            to: path ? `${path}${preserveSearch ? location.search : ''}` : undefined,
         });
     }
 
@@ -57,7 +60,8 @@ export function RouteBreadcrumb() {
                     return (
                         <Fragment key={crumb.id}>
                             {index > 0 && (
-                                <BreadcrumbSeparator className={separatorClassName}>/</BreadcrumbSeparator>
+                                <BreadcrumbSeparator
+                                    className={separatorClassName}>/</BreadcrumbSeparator>
                             )}
                             <BreadcrumbItem>
                                 {isCurrent ? (
@@ -96,5 +100,6 @@ function isBreadcrumbHandle(handle: unknown): handle is BreadcrumbHandle {
         return false;
     }
 
-    return !('to' in breadcrumb) || typeof breadcrumb.to === 'string';
+    return (!('to' in breadcrumb) || typeof breadcrumb.to === 'string')
+        && (!('preserveSearch' in breadcrumb) || typeof breadcrumb.preserveSearch === 'boolean');
 }

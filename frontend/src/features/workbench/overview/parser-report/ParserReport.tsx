@@ -20,19 +20,9 @@ type StatItemProps = {
 }
 
 export function ParserReport({info}: { info: ParserInfo }) {
-    const parseErrorItems = info.parseErrors.length > 0
-        ? info.parseErrors
-        : info.hasParseError
-            ? ['The parser reported a parse error, but no error details were provided.']
-            : [];
+    const parseErrorItems = getParseErrorItems(info);
 
     const totalClassifiedLines = info.totalClassifiedLines;
-    const errorCount = parseErrorItems.length;
-    const configWarningCount = info.configurationWarnings.length;
-    const parserWarningCount = info.parserWarnings.length;
-    const hasErrors = errorCount > 0;
-    const hasHiddenClassWarning = info.hiddenClassWarningNeeded || Boolean(info.hiddenClassWarning);
-    const hasDiagnostics = hasErrors || configWarningCount > 0 || parserWarningCount > 0 || hasHiddenClassWarning || info.parserMessages.length > 0;
     const applicationPackage = info.mainClass && info.mainClass.lastIndexOf('.') >= 0 ?
         info.mainClass.slice(0, info.mainClass.lastIndexOf('.')) : null;
 
@@ -41,7 +31,7 @@ export function ParserReport({info}: { info: ParserInfo }) {
             <Separator/>
             <ReportSection title="At a glance"
                            description="Parser health and the shape of the classified log before the detailed lists.">
-                <ParserHealth info={info} hasErrors={hasErrors}/>
+                <ParserHealth info={info} hasErrors={parseErrorItems.length > 0}/>
 
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     <StatItem
@@ -74,47 +64,7 @@ export function ParserReport({info}: { info: ParserInfo }) {
             </ReportSection>
 
             <Separator/>
-            <ReportSection title="Diagnostics"
-                           description="Configuration limitations, parser warnings and parse errors are kept separate so their origins stay distinguishable.">
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                    <StatItem label="Parse errors" value={formatNumber(errorCount)}/>
-                    <StatItem label="Configuration warnings" value={formatNumber(configWarningCount)}/>
-                    <StatItem label="Parser warnings" value={formatNumber(parserWarningCount)}/>
-                    <StatItem label="Parser messages" value={formatNumber(info.parserMessages.length)}/>
-                </div>
-
-                {hasHiddenClassWarning && (
-                    <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs leading-relaxed text-warning">
-                        <TriangleAlert size={16} className="mt-0.5 shrink-0"/>
-                        <span>
-                            Warning: {info.hiddenClassWarning || 'A hidden-class warning was reported for this log.'}
-                        </span>
-                    </p>
-                )}
-
-                {hasDiagnostics ? (
-                    <div className="flex flex-col gap-4">
-                        {errorCount > 0 && (
-                            <InfoList label="Parse errors" items={parseErrorItems} tone="error"/>
-                        )}
-                        {configWarningCount > 0 && (
-                            <InfoList label="Configuration warnings" items={info.configurationWarnings} tone="warning"/>
-                        )}
-                        {parserWarningCount > 0 && (
-                            <InfoList label="Parser warnings" items={info.parserWarnings} tone="warning"/>
-                        )}
-                        {info.parserMessages.length > 0 && (
-                            <InfoList label="Parser messages" items={info.parserMessages}/>
-                        )}
-                    </div>
-                ) : (
-                    <p className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-xs text-success">
-                        <CheckCircle2 size={16} className="shrink-0"/>
-                        No diagnostics were reported. A clean parse does not imply the analysis is
-                        complete — check the configuration and location sections below.
-                    </p>
-                )}
-            </ReportSection>
+            <DiagnosticsSection info={info} parseErrorItems={parseErrorItems}/>
 
             <Separator/>
             <ReportSection title="Log source and JVM"
@@ -185,6 +135,65 @@ export function ParserReport({info}: { info: ParserInfo }) {
     );
 }
 
+function getParseErrorItems(info: ParserInfo): string[] {
+    if (info.parseErrors.length > 0) return info.parseErrors;
+    return info.hasParseError
+        ? ['The parser reported a parse error, but no error details were provided.']
+        : [];
+}
+
+function DiagnosticsSection({info, parseErrorItems}: { info: ParserInfo; parseErrorItems: string[] }) {
+    const errorCount = parseErrorItems.length;
+    const configWarningCount = info.configurationWarnings.length;
+    const parserWarningCount = info.parserWarnings.length;
+    const hasHiddenClassWarning = info.hiddenClassWarningNeeded || Boolean(info.hiddenClassWarning);
+    const hasDiagnostics = errorCount > 0 || configWarningCount > 0 || parserWarningCount > 0 ||
+        hasHiddenClassWarning || info.parserMessages.length > 0;
+
+    return (
+        <ReportSection title="Diagnostics"
+                       description="Configuration limitations, parser warnings and parse errors are kept separate so their origins stay distinguishable.">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <StatItem label="Parse errors" value={formatNumber(errorCount)}/>
+                <StatItem label="Configuration warnings" value={formatNumber(configWarningCount)}/>
+                <StatItem label="Parser warnings" value={formatNumber(parserWarningCount)}/>
+                <StatItem label="Parser messages" value={formatNumber(info.parserMessages.length)}/>
+            </div>
+
+            {hasHiddenClassWarning && (
+                <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs leading-relaxed text-warning">
+                    <TriangleAlert size={16} className="mt-0.5 shrink-0"/>
+                    <span>
+                        Warning: {info.hiddenClassWarning || 'A hidden-class warning was reported for this log.'}
+                    </span>
+                </p>
+            )}
+
+            {hasDiagnostics ? (
+                <div className="flex flex-col gap-4">
+                    {errorCount > 0 && (
+                        <InfoList label="Parse errors" items={parseErrorItems} tone="error"/>
+                    )}
+                    {configWarningCount > 0 && (
+                        <InfoList label="Configuration warnings" items={info.configurationWarnings} tone="warning"/>
+                    )}
+                    {parserWarningCount > 0 && (
+                        <InfoList label="Parser warnings" items={info.parserWarnings} tone="warning"/>
+                    )}
+                    {info.parserMessages.length > 0 && (
+                        <InfoList label="Parser messages" items={info.parserMessages}/>
+                    )}
+                </div>
+            ) : (
+                <p className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-xs text-success">
+                    <CheckCircle2 size={16} className="shrink-0"/>
+                    No diagnostics were reported. A clean parse does not imply the analysis is
+                    complete — check the configuration and location sections below.
+                </p>
+            )}
+        </ReportSection>
+    );
+}
 
 function StatItem({icon: Icon, label, value, detail}: StatItemProps) {
     return (

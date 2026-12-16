@@ -1,7 +1,11 @@
 import {apiFetch} from './client';
 import {
+    type CompiledMethodInfo,
+    CompiledMethodInfoSchema,
     type CompiledMethodsReport,
     CompiledMethodsReportSchema,
+    type MethodOption,
+    MethodOptionArraySchema,
     type MethodPackageCounts,
     MethodPackageCountsSchema,
     type PackageOption
@@ -29,9 +33,28 @@ export function getCompiledMethods(workspaceId: string,
     );
 }
 
+export function getCompiledMethod(workspaceId: string,
+                                  sessionId: string,
+                                  methodId: string,
+                                  signal?: AbortSignal): Promise<CompiledMethodInfo> {
+    return apiFetch(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/${encodeURIComponent(methodId)}`,
+        CompiledMethodInfoSchema,
+        {signal},
+    );
+}
+
+export function getMethodOptions(workspaceId: string, sessionId: string, signal?: AbortSignal): Promise<MethodOption[]> {
+    return apiFetch(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/options`,
+        MethodOptionArraySchema,
+        {signal},
+    );
+}
+
 export async function getMethodPackages(workspaceId: string, sessionId: string, signal?: AbortSignal): Promise<PackageOption[]> {
     const counts: MethodPackageCounts = await apiFetch(
-        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/packages`,
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods-packages`,
         MethodPackageCountsSchema,
         {signal},
     );

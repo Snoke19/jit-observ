@@ -1,6 +1,5 @@
 package com.observe.server;
 
-import com.observe.domain.session.MethodFilter;
 import com.observe.domain.session.SessionController;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.file_store.SessionFileStore;
@@ -15,8 +14,6 @@ import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
 import com.observe.shared.persistence.sqlite.SqliteDataSource;
 import com.observe.shared.persistence.sqlite.SqliteTransactionManager;
-import com.observe.system.HealthController;
-import com.observe.system.HealthService;
 import io.javalin.config.RoutesConfig;
 import lombok.extern.slf4j.Slf4j;
 
@@ -30,7 +27,6 @@ public final class ApplicationContext {
 
     private final SessionController sessionController;
     private final WorkspaceController workspaceController;
-    private final HealthController healthController;
     private final SessionFileStore sessionFileStore;
     private final ExclusiveFileLock databaseLock;
 
@@ -63,11 +59,9 @@ public final class ApplicationContext {
                 workspaceRepository
             );
             WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
-            MethodFilter methodFilter = new MethodFilter(sessionService);
 
-            this.sessionController = new SessionController(sessionService, methodFilter);
+            this.sessionController = new SessionController(sessionService);
             this.workspaceController = new WorkspaceController(workspaceService);
-            this.healthController = new HealthController(new HealthService(jdbc, store));
         } catch (SQLException | IOException | RuntimeException | Error exception) {
             if (store != null) {
                 try {
@@ -96,7 +90,6 @@ public final class ApplicationContext {
     public void registerRoutes(RoutesConfig routes) {
         sessionController.register(routes);
         workspaceController.register(routes);
-        healthController.register(routes);
     }
 
     private static void reconcile(SessionRepository sessions, SessionFileStore store, JsonReportSerializer serializer) {

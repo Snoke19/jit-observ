@@ -1,10 +1,10 @@
 package com.observe.session.serialization;
 
 import com.observe.domain.analysis.model.AnalysisReport;
+import com.observe.domain.analysis.model.CompilationTimelineEvent;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.model.methods.*;
 import com.observe.domain.analysis.model.methods.Compiler;
-import com.observe.domain.session.dto.MethodDto;
 import com.observe.domain.session.serialization.JsonReportSerializer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -15,12 +15,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("JavaReportSerializer round-trip")
 class JsonReportSerializerTest {
+
+    private static final UUID METHOD_ID = UUID.fromString("7f2c5ad8-5cc4-4d86-b53b-92dc75432a10");
 
     private final JsonReportSerializer serializer = new JsonReportSerializer();
 
@@ -282,35 +285,162 @@ class JsonReportSerializerTest {
     class CompiledMethods {
 
         @Test
-        void test_compiler_counts_survive_the_round_trip() throws IOException {
-            CompiledMethodsInfo compiledMethodsInfo = new CompiledMethodsInfo();
+        void test_method_id_is_non_null_and_has_no_setter() {
+            assertThatThrownBy(() -> CompiledMethodInfo.builder().methodId(null).build())
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("methodId");
+            assertThat(java.util.Arrays.stream(CompiledMethodInfo.class.getMethods())
+                .noneMatch(method -> "setMethodId".equals(method.getName()))).isTrue();
+        }
+
+        @Test
+        void test_generated_method_id_survives_new_report_round_trip() throws IOException {
             CompiledMethodInfo method = CompiledMethodInfo.builder()
                 .classSignature("com.observe.probe.Events")
                 .memberName("compiled")
                 .returnTypeName("int")
                 .paramTypeNames(new String[]{"int"})
-                .emittedCount(1)
                 .build();
-            method.addCompilation(CompilationEntry.builder()
+            UUID methodId = method.getMethodId();
+            CompiledMethodsInfo methods = CompiledMethodsInfo.of(List.of(method));
+
+            CompiledMethodInfo restored = roundTrip(
+                AnalysisReport.builder().compiledMethodsInfo(methods).build()
+            ).getCompiledMethodsInfo().getMethods().get(0);
+
+            assertThat(restored.getMethodId()).isEqualTo(methodId);
+        }
+
+        @Test
+        void test_compilation_tags_and_derived_data_survive_the_round_trip() throws IOException {
+            CompiledMethodsInfo compiledMethodsInfo = new CompiledMethodsInfo();
+            CompiledMethodInfo method = CompiledMethodInfo.builder()
+                .methodId(METHOD_ID)
+                .classSignature("com.observe.probe.Events")
+                .memberName("compiled")
+                .returnTypeName("int")
+                .paramTypeNames(new String[]{"int"})
+                .build();
+
+            CompilationEntry emittedEntry = CompilationEntry.builder()
                 .compileId("1")
-                .compiler(Compiler.C2)
-                .compilationKind(CompilationKind.UNKNOWN)
-                .emitted(true)
-                .level(Level.LEVEL_4)
-                .nativeSize(256)
-                .iicount(10000L)
+                .queued(CompilationEntry.QueuedInfo.builder()
+                    .stampSeconds(1.0)
+                    .iicount(10000L)
+                    .build())
+                .task(CompilationEntry.TaskInfo.builder()
+                    .stampSeconds(2.0)
+                    .build())
+                .nmethod(CompilationEntry.NmethodInfo.builder()
+                    .attributes(java.util.Map.of("entry", "0xabc"))
+                    .stampSeconds(3.0)
+                    .compiler(Compiler.C2)
+                    .compilationKind(CompilationKind.UNKNOWN)
+                    .level(Level.LEVEL_4)
+                    .build())
+                .taskDone(CompilationEntry.TaskDoneInfo.builder()
+                    .success(true)
+                    .nativeSize(256L)
+                    .build())
+                .build();
+            method.addCompilation(emittedEntry);
+
+            method.addCompilation(CompilationEntry.builder()
+                .compileId("2")
+                .task(CompilationEntry.TaskInfo.builder()
+                    .stampSeconds(5.0)
+                    .failureReason("stale task")
+                    .build())
+                .taskDone(CompilationEntry.TaskDoneInfo.builder()
+                    .success(false)
+                    .build())
                 .build());
-            compiledMethodsInfo.getMethods().add(method);
+            compiledMethodsInfo.addMethod(method);
 
             AnalysisReport original = AnalysisReport.builder().compiledMethodsInfo(compiledMethodsInfo).build();
 
             AnalysisReport restored = roundTrip(original);
 
             assertThat(restored.getCompiledMethodsInfo().getMethods()).hasSize(1);
-            assertThat(restored.getCompiledMethodsInfo().getMethods().get(0).getCompilerCounts()).hasSize(1);
-            MethodDto.CompilerCompilationCount compilerCount = restored.getCompiledMethodsInfo().getMethods().get(0).getCompilerCounts().get(0);
+            CompiledMethodInfo restoredMethod = restored.getCompiledMethodsInfo().getMethods().get(0);
+            assertThat(restoredMethod.getMethodId()).isEqualTo(METHOD_ID);
+            assertThat(restoredMethod.getCompilerCounts()).hasSize(2);
+            CompilerCompilationCount compilerCount = restoredMethod.getCompilerCounts().get(0);
             assertThat(compilerCount.compiler()).isEqualTo(Compiler.C2);
             assertThat(compilerCount.compilationKind()).isEqualTo(CompilationKind.UNKNOWN);
+
+            CompilationEntry restoredEmittedEntry = restoredMethod.getCompilations().get(0);
+            assertThat(restoredMethod.getEmittedCount()).isEqualTo(1);
+            assertThat(restoredMethod.isEmitted()).isTrue();
+            assertThat(restoredEmittedEntry.isEmitted()).isTrue();
+            assertThat(restoredEmittedEntry.getQueued().getIicount()).isEqualTo(10000L);
+            assertThat(restoredEmittedEntry.getTaskDone().getNativeSize()).isEqualTo(256L);
+            assertThat(restoredEmittedEntry.getTaskDone().getSuccess()).isTrue();
+
+            CompilationEntry restoredFailedEntry = restoredMethod.getCompilations().get(1);
+            assertThat(restoredFailedEntry.getTask().isStale()).isTrue();
+            assertThat(restoredMethod.getLastFailureReason()).isEqualTo("stale task");
+        }
+    }
+
+    @Nested
+    @DisplayName("compilation timeline")
+    class CompilationTimeline {
+
+        @Test
+        void test_timeline_events_survive_the_round_trip() throws IOException {
+            CompilationTimelineEvent event = CompilationTimelineEvent.builder()
+                .type(CompilationTimelineEvent.Type.NMETHOD)
+                .timestampSeconds(1.25)
+                .method(CompilationTimelineEvent.MethodRef.builder()
+                    .methodId(METHOD_ID)
+                    .methodName("work")
+                    .signature("example.Sample")
+                    .returnTypeName("int")
+                    .paramTypeNames(new String[]{"int", "long"})
+                    .build())
+                .compiler(Compiler.C1)
+                .compilationKind(CompilationKind.OSR)
+                .level(Level.LEVEL_3)
+                .build();
+
+            AnalysisReport original = AnalysisReport.builder()
+                .compilationTimeline(List.of(event))
+                .build();
+
+            AnalysisReport restored = roundTrip(original);
+
+            assertThat(restored.getCompilationTimeline()).hasSize(1);
+            CompilationTimelineEvent restoredEvent = restored.getCompilationTimeline().get(0);
+            assertThat(restoredEvent.getType()).isEqualTo(CompilationTimelineEvent.Type.NMETHOD);
+            assertThat(restoredEvent.getTimestampSeconds()).isEqualTo(1.25);
+            assertThat(restoredEvent.getMethod()).isNotNull();
+            assertThat(restoredEvent.getMethod().getMethodId()).isEqualTo(METHOD_ID);
+            assertThat(restoredEvent.getMethod().getMethodName()).isEqualTo("work");
+            assertThat(restoredEvent.getMethod().getSignature()).isEqualTo("example.Sample");
+            assertThat(restoredEvent.getMethod().getReturnTypeName()).isEqualTo("int");
+            assertThat(restoredEvent.getMethod().getParamTypeNames()).containsExactly("int", "long");
+            assertThat(restoredEvent.getCompiler()).isEqualTo(Compiler.C1);
+            assertThat(restoredEvent.getCompilationKind()).isEqualTo(CompilationKind.OSR);
+            assertThat(restoredEvent.getLevel()).isEqualTo(Level.LEVEL_3);
+        }
+
+        @Test
+        void test_a_report_without_a_timeline_reads_as_an_empty_timeline() throws IOException {
+            String legacyJson = """
+                {
+                  "parserInfo": {
+                    "logFile": "legacy.log"
+                  }
+                }
+                """;
+
+            AnalysisReport restored = serializer.read(
+                new ByteArrayInputStream(legacyJson.getBytes(StandardCharsets.UTF_8))
+            );
+
+            assertThat(restored).isNotNull();
+            assertThat(restored.getCompilationTimeline()).isNotNull().isEmpty();
         }
     }
 

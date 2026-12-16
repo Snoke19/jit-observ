@@ -1,7 +1,6 @@
 package com.observe.domain.analysis.parser.configuration;
 
 import com.observe.domain.analysis.parser.LogFormat;
-import io.javalin.http.Context;
 import lombok.Data;
 
 @Data
@@ -25,13 +24,5 @@ public final class ParseConfiguration {
         this.logFormat = logFormat;
         this.projectDirectory = projectDirectory;
         this.jdkHome = jdkHome;
-    }
-
-    public static ParseConfiguration from(Context ctx) {
-        return new ParseConfiguration(
-            LogFormat.parse(ctx.formParam("logFormat")),
-            ctx.formParam("projectDirectory"),
-            ctx.formParam("jdkHome")
-        );
     }
 }

@@ -1,15 +1,10 @@
-// @ts-expect-error node:fs is deliberately outside the app tsconfig; needed
-// here to verify the level tokens exist in both theme blocks of index.css.
 import {readFileSync} from 'node:fs';
-// @ts-expect-error same as above for node:path
 import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {levelBadge} from '@/lib/level-colors.ts';
 import {classificationBadge} from '@/lib/compiler-colors.ts';
 import {Level, LEVEL_META} from '@/lib/api/types/level.ts';
 
-// @ts-expect-error node:fs is deliberately outside the app tsconfig; needed
-// here to verify the level tokens exist in both theme blocks of index.css.
 const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
 
 function themeVars(selector: string): Set<string> {
@@ -85,7 +80,7 @@ describe('levelBadge', () => {
 
     it('keeps the level rungs distinct from every compiler family treatment', () => {
         const compilerClasses = new Set<string>();
-        for (const compiler of ['C1', 'C2', 'STALE_TASK'] as const) {
+        for (const compiler of ['C1', 'C2'] as const) {
             compilerClasses.add(classificationBadge(compiler, null).className);
         }
         for (const level of [Level.LEVEL_1, Level.LEVEL_2, Level.LEVEL_3, Level.LEVEL_4]) {

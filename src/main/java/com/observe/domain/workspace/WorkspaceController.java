@@ -1,7 +1,8 @@
 package com.observe.domain.workspace;
 
-import com.observe.domain.workspace.dto.WorkspaceDto;
 import com.observe.domain.workspace.dto.WorkspaceRequest;
+import com.observe.domain.workspace.dto.WorkspaceResponse;
+import com.observe.domain.workspace.validation.WorkspaceValidation;
 import com.observe.shared.RequestValidation;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
@@ -19,22 +20,34 @@ public final class WorkspaceController {
         routes.delete("/api/workspaces/{id}", this::deleteById);
     }
 
-    private void create(Context ctx) {
-        WorkspaceRequest body = WorkspaceRequest.readAndValidate(ctx);
-        WorkspaceDto created = workspaceService.create(body.name(), body.description());
+    static WorkspaceRequest parseRequest(Context ctx) {
+        WorkspaceRequest body;
 
-        ctx.status(201).json(created);
+        try {
+            body = ctx.bodyAsClass(WorkspaceRequest.class);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid JSON body: expecting {\"name\": \"...\", \"description\": \"...\"}", e);
+        }
+
+        if (body == null) {
+            throw new IllegalArgumentException("Invalid JSON body: expecting an object, got null");
+        }
+
+        String name = WorkspaceValidation.requireName(body.name());
+        WorkspaceValidation.checkDescription(body.description());
+
+        return new WorkspaceRequest(name, body.description());
     }
 
     private void getAll(Context ctx) {
         ctx.json(workspaceService.findAll());
     }
 
-    private void update(Context ctx) {
-        String id = RequestValidation.validateId(ctx.pathParam("id"));
-        WorkspaceRequest body = WorkspaceRequest.readAndValidate(ctx);
+    private void create(Context ctx) {
+        WorkspaceRequest body = parseRequest(ctx);
+        WorkspaceResponse created = workspaceService.create(body.name(), body.description());
 
-        ctx.json(workspaceService.update(id, body.name(), body.description()));
+        ctx.status(201).json(created);
     }
 
     private void deleteById(Context ctx) {
@@ -42,5 +55,12 @@ public final class WorkspaceController {
 
         workspaceService.deleteById(id);
         ctx.status(204);
+    }
+
+    private void update(Context ctx) {
+        String id = RequestValidation.validateId(ctx.pathParam("id"));
+        WorkspaceRequest body = parseRequest(ctx);
+
+        ctx.json(workspaceService.update(id, body.name(), body.description()));
     }
 }

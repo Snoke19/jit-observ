@@ -109,3 +109,78 @@ export function formatPercent(value: number, total: number): string {
     if (total <= 0) return '0.00%';
     return `${((value / total) * 100).toFixed(2)}%`;
 }
+
+/**
+ * The method fields declaration formatting needs. `CompiledMethodInfo`
+ * (method details) and the timeline `CompilationTimelineMethodRef` both
+ * satisfy this shape; `modifiers` and the `constructor` flag exist only on
+ * the former, so they are optional — a timeline ref identifies constructors
+ * by their `<init>` name instead. The flag is spelled `isConstructor` because
+ * every object already inherits a `constructor` property from `Object`:
+ * naming the field `constructor` would make plain object literals fail the
+ * type check.
+ */
+export type MethodDeclaration = {
+    methodName?: string | null;
+    signature?: string | null;
+    returnTypeName?: string | null;
+    paramTypeNames?: readonly string[] | null;
+    modifiers?: string | null;
+    isConstructor?: boolean;
+};
+
+export type MethodDeclarationParts = {
+    isConstructor: boolean;
+    returnTypeName: string | null;
+    methodName: string | null;
+    signature: string | null;
+    paramTypeNames: readonly string[] | null;
+};
+
+/** Normalized optional fields shared by the text and HTML declaration renderers. */
+export function methodDeclarationParts(method: MethodDeclaration): MethodDeclarationParts {
+    const isConstructor = method.isConstructor === true || isConstructorName(method.methodName);
+    return {
+        isConstructor,
+        returnTypeName: isConstructor ? null : method.returnTypeName?.trim() || null,
+        methodName: method.methodName?.trim() || null,
+        signature: method.signature?.trim() || null,
+        paramTypeNames: method.paramTypeNames == null ? null : method.paramTypeNames,
+    };
+}
+
+export type FormatDeclarationOptions = {
+    /** Prefix the declaring class (`signature`), as timeline tooltip titles do. */
+    qualifyWithSignature?: boolean;
+};
+
+/**
+ * JITWatch names constructors `<init>`. This is the only signal the timeline
+ * refs and the methods list have — the server's `constructor` flag exists only
+ * on the method detail payload.
+ */
+export function isConstructorName(name: string | null | undefined): boolean {
+    return name?.trim() === '<init>';
+}
+
+/**
+ * One-line method declaration: `[modifiers] [returnType] [signature.]name(params)`.
+ *
+ * Constructors have no return type — detected via the `isConstructor` flag or
+ * the `<init>` name timeline refs carry. A `null` parameter list means the
+ * parameters are unknown (not "no arguments"), so the parentheses are omitted
+ * rather than inventing `name()`; a known-empty list renders `name()`. The
+ * declaring class qualifies the member only when qualifying is requested and
+ * there is a member name (or nothing else identifies the member, in which
+ * case the bare signature is the declaration).
+ */
+export function formatDeclaration(method: MethodDeclaration, options: FormatDeclarationOptions = {}): string {
+    const {returnTypeName, methodName, signature: className, paramTypeNames} = methodDeclarationParts(method);
+    const parameters = paramTypeNames === null ? null : `(${paramTypeNames.join(', ')})`;
+    const member = methodName ? `${methodName}${parameters ?? ''}` : parameters ?? '';
+    const qualified = member
+        ? (options.qualifyWithSignature && className && (methodName || !returnTypeName) ? `${className}.${member}` : member)
+        : (options.qualifyWithSignature ? className : null);
+
+    return [method.modifiers?.trim(), returnTypeName, qualified].filter(Boolean).join(' ');
+}

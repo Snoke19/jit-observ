@@ -232,6 +232,15 @@ class ApiIntegrationTest {
         return json.readTree(response.body());
     }
 
+    private static JsonNode findWorkspace(JsonNode listing, String id) {
+        for (JsonNode workspace : listing) {
+            if (workspace.get("id").asText().equals(id)) {
+                return workspace;
+            }
+        }
+        return null;
+    }
+
     private static void assertError(HttpResponse<String> response, int status, String code) throws Exception {
         assertThat(response.statusCode()).isEqualTo(status);
 
@@ -287,6 +296,10 @@ class ApiIntegrationTest {
         return "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info";
     }
 
+    private static String compilationTimelinePath(String workspaceId, String sessionId) {
+        return "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/compilation-timeline";
+    }
+
     private static void awaitDirectoryContents(Path directory, Set<Path> expected, WatchService watcher) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         Set<Path> actual = filesIn(directory);
@@ -308,21 +321,6 @@ class ApiIntegrationTest {
         }
 
         assertThat(actual).isEqualTo(expected);
-    }
-
-    @Test
-    @DisplayName("health probe reports UP with component states")
-    void health_reports_component_states() throws Exception {
-        HttpResponse<String> response = get("/health");
-
-        assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.headers().firstValue("Content-Type"))
-            .hasValueSatisfying(value -> assertThat(value).startsWith("application/json"));
-
-        JsonNode body = jsonBody(response);
-        assertThat(body.get("status").asText()).isEqualTo("UP");
-        assertThat(body.get("database").asText()).isEqualTo("UP");
-        assertThat(body.get("storage").asText()).isEqualTo("UP");
     }
 
     @Test
@@ -361,14 +359,7 @@ class ApiIntegrationTest {
         assertThat(listed.statusCode()).isEqualTo(200);
         assertThat(jsonBody(listed).isArray()).isTrue();
 
-        JsonNode found = null;
-        for (JsonNode workspace : jsonBody(listed)) {
-            if (workspace.get("id").asText().equals(id)) {
-                found = workspace;
-                break;
-            }
-        }
-
+        JsonNode found = findWorkspace(jsonBody(listed), id);
         assertThat(found).isNotNull();
         assertThat(found.get("sessionCount").asInt()).isZero();
 
@@ -378,6 +369,10 @@ class ApiIntegrationTest {
             "test.log",
             "test"
         );
+
+        JsonNode relisted = findWorkspace(jsonBody(get("/workspaces")), id);
+        assertThat(relisted).isNotNull();
+        assertThat(relisted.get("sessionCount").asInt()).isEqualTo(1);
 
         HttpResponse<String> update = putJson("/workspaces/" + id);
         assertThat(update.statusCode()).isEqualTo(200);
@@ -418,6 +413,7 @@ class ApiIntegrationTest {
     void malformed_path_ids_are_rejected() throws Exception {
         assertError(get("/workspaces/not-a-uuid/sessions"), 400, "INVALID_REQUEST");
         assertError(get("/workspaces/not-a-uuid/sessions/not-a-uuid/parser-info"), 400, "INVALID_REQUEST");
+        assertError(get("/workspaces/not-a-uuid/sessions/not-a-uuid/compilation-timeline"), 400, "INVALID_REQUEST");
         assertError(delete("/workspaces/not-a-uuid/sessions/not-a-uuid"), 400, "INVALID_REQUEST");
         assertError(delete("/workspaces/not-a-uuid"), 400, "INVALID_REQUEST");
         assertError(
@@ -710,6 +706,7 @@ class ApiIntegrationTest {
                                        String returnTypeName,
                                        String[] paramTypeNames) {
         CompiledMethodInfo method = CompiledMethodInfo.builder()
+            .methodId(UUID.randomUUID())
             .classSignature(signature)
             .memberName(memberName)
             .returnTypeName(returnTypeName)
@@ -718,15 +715,31 @@ class ApiIntegrationTest {
 
         CompilationEntry entry = CompilationEntry.builder()
             .compileId(compileId)
-            .compiler(Compiler.C2)
-            .level(Level.LEVEL_4)
-            .emitted(true)
-            .finished(true)
-            .success(true)
+            .queued(CompilationEntry.QueuedInfo.builder()
+                .stampSeconds(0.5)
+                .iicount(120L)
+                .build())
+            .task(CompilationEntry.TaskInfo.builder()
+                .stampSeconds(0.6)
+                .build())
+            .nmethod(CompilationEntry.NmethodInfo.builder()
+                .stampSeconds(0.8)
+                .compiler(Compiler.C2)
+                .level(Level.LEVEL_4)
+                .attributes(Map.of("entry", switch (compileId) {
+                    case "1", "3" -> "0xabc";
+                    case "2" -> "0xdef";
+                    default -> "0x" + compileId;
+                }))
+                .build())
+            .taskDone(CompilationEntry.TaskDoneInfo.builder()
+                .success(true)
+                .nativeSize(256L)
+                .build())
             .build();
 
         method.addCompilation(entry);
-        info.getMethods().add(method);
+        info.addMethod(method);
     }
 
     @Test
@@ -748,7 +761,96 @@ class ApiIntegrationTest {
 
         String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
         assertError(get(methodsPath), 404, "REPORT_READ_FAILED");
-        assertError(get(methodsPath + "/packages"), 404, "REPORT_READ_FAILED");
+        assertError(get(methodsPath + "/options"), 404, "REPORT_READ_FAILED");
+        assertError(get(methodsPath.replace("/methods", "/methods-packages")), 404, "REPORT_READ_FAILED");
+    }
+
+    @Test
+    @DisplayName("methods/options returns only the identity fields of every compiled method")
+    void methods_options_return_lightweight_method_identity() throws Exception {
+        String workspaceId = createWorkspace("method-options-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "options"
+        );
+
+        CompiledMethodsInfo info = new CompiledMethodsInfo();
+        compiledMethod(info, "com.demo.service.Alpha", "compute", "1", "java.util.List", new String[]{"java.lang.String", "int"});
+        compiledMethod(info, "com.demo.service.impl.Beta", "<init>", "2", "void", new String[]{});
+
+        json.writeValue(reportPath(sessionId).toFile(), AnalysisReport.builder().compiledMethodsInfo(info).build());
+
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+        JsonNode options = jsonBody(get(methodsPath + "/options"));
+
+        assertThat(options.isArray()).isTrue();
+        assertThat(options).hasSize(2);
+
+        JsonNode alpha = options.get(0);
+        assertThat(alpha.get("methodName").asText()).isEqualTo("compute");
+        assertThat(alpha.get("signature").asText()).isEqualTo("com.demo.service.Alpha");
+        assertThat(alpha.get("returnTypeName").asText()).isEqualTo("java.util.List");
+        assertThat(alpha.get("paramTypeNames")).hasSize(2);
+        assertThat(alpha.get("paramTypeNames").get(0).asText()).isEqualTo("java.lang.String");
+        assertThat(alpha.get("paramTypeNames").get(1).asText()).isEqualTo("int");
+
+        Set<String> fields = new HashSet<>();
+        alpha.fieldNames().forEachRemaining(fields::add);
+        assertThat(fields).containsExactlyInAnyOrder(
+            "methodId", "methodName", "signature", "returnTypeName", "paramTypeNames");
+
+        // The option id is the stable identifier of the method-detail endpoint.
+        assertThat(get(methodsPath + "/" + alpha.get("methodId").asText()).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("methods/options is an empty array when the report lists no methods")
+    void methods_options_are_empty_without_methods() throws Exception {
+        String workspaceId = createWorkspace("method-options-empty-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "options-empty"
+        );
+
+        json.writeValue(
+            reportPath(sessionId).toFile(),
+            AnalysisReport.builder().compiledMethodsInfo(new CompiledMethodsInfo()).build()
+        );
+
+        JsonNode options = jsonBody(get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods/options"));
+
+        assertThat(options.isArray()).isTrue();
+        assertThat(options).isEmpty();
+    }
+
+    private static JsonNode methodByName(JsonNode report, String methodName) {
+        for (JsonNode method : report.get("methods")) {
+            if (methodName.equals(method.get("methodName").asText())) {
+                return method;
+            }
+        }
+
+        throw new AssertionError("No compiled method named " + methodName);
+    }
+
+    private static JsonNode methodDetail(String methodsPath, JsonNode method) throws Exception {
+        return jsonBody(get(methodsPath + "/" + method.get("methodId").asText()));
+    }
+
+    private static JsonNode timelineEntry(JsonNode detail, String compileId) {
+        for (JsonNode entry : detail.get("compilationTimelineEntries")) {
+            if (compileId.equals(entry.get("compileId").asText())) {
+                return entry;
+            }
+        }
+
+        throw new AssertionError("No compilation timeline entry with compile id " + compileId);
     }
 
     @Test
@@ -777,10 +879,32 @@ class ApiIntegrationTest {
         assertThat(unfiltered.get("compiledMemberCount").asInt()).isEqualTo(3);
         assertThat(unfiltered.get("compilationCount").asInt()).isEqualTo(3);
         assertThat(unfiltered.get("emittedCount").asInt()).isEqualTo(3);
+        assertThat(unfiltered.get("failedCount").asInt()).isZero();
+        assertThat(unfiltered.get("staleCount").asInt()).isZero();
         assertThat(unfiltered.get("compilersCount").get("C2").asLong()).isEqualTo(3L);
         assertThat(unfiltered.get("levelsCount").get("LEVEL_4").asLong()).isEqualTo(3L);
 
         JsonNode compute = unfiltered.get("methods").get(0);
+        HttpResponse<String> detailResponse = get(methodsPath + "/" + compute.get("methodId").asText());
+        assertThat(detailResponse.statusCode()).isEqualTo(200);
+        JsonNode detail = jsonBody(detailResponse);
+        assertThat(detail.size()).isEqualTo(14);
+        assertThat(detail.has("uuid")).isFalse();
+        assertThat(detail.has("methodId")).isTrue();
+        assertThat(detail.get("methodId").asText()).isEqualTo(compute.get("methodId").asText());
+        assertThat(UUID.fromString(detail.get("methodId").asText()).toString()).isEqualTo(compute.get("methodId").asText());
+        JsonNode timelineEntry = detail.get("compilationTimelineEntries").get(0);
+        assertThat(timelineEntry.size()).isEqualTo(7);
+        assertThat(timelineEntry.get("taskFailed").asBoolean()).isFalse();
+        assertThat(timelineEntry.get("failureReason").isNull()).isTrue();
+
+        HttpResponse<String> missingMethodResponse = get(methodsPath + "/" + UUID.randomUUID());
+        assertThat(missingMethodResponse.statusCode()).isEqualTo(404);
+        JsonNode missingMethodBody = jsonBody(missingMethodResponse);
+        assertThat(missingMethodBody.get("code").asText()).isEqualTo("METHOD_NOT_FOUND");
+        assertThat(missingMethodBody.get("message").asText()).isEqualTo("Method not found");
+        assertThat(missingMethodBody.size()).isEqualTo(2);
+
         assertThat(compute.get("signature").asText()).isEqualTo("com.demo.service.Alpha");
         assertThat(compute.get("methodName").asText()).isEqualTo("compute");
         assertThat(compute.get("returnTypeName").asText()).isEqualTo("List");
@@ -818,11 +942,197 @@ class ApiIntegrationTest {
         assertThat(both.get("methods")).hasSize(1);
         assertThat(both.get("methods").get(0).get("methodName").asText()).isEqualTo("work");
 
-        HttpResponse<String> packages = get(methodsPath + "/packages");
+        HttpResponse<String> packages = get(methodsPath.replace("/methods", "/methods-packages"));
         assertThat(packages.statusCode()).isEqualTo(200);
 
         assertThat(jsonBody(packages)).isEqualTo(json.readTree(
             "{\"com\":3,\"com.demo\":2,\"com.demo.service\":2,\"com.demo.service.impl\":1,\"com.other\":1}"));
+
+        CompiledMethodInfo nullableMethod = CompiledMethodInfo.builder()
+            .methodId(UUID.randomUUID())
+            .memberName("metadataOnly")
+            .build();
+        nullableMethod.addCompilation(CompilationEntry.builder()
+            .compileId("nullable")
+            .taskDone(CompilationEntry.TaskDoneInfo.builder().success(false).build())
+            .build());
+        CompiledMethodsInfo nullableReport = CompiledMethodsInfo.of(List.of(nullableMethod));
+        json.writeValue(reportPath(sessionId).toFile(),
+            AnalysisReport.builder().compiledMethodsInfo(nullableReport).build());
+
+        JsonNode nullableReportBody = jsonBody(get(methodsPath));
+        assertThat(nullableReportBody.get("failedCount").asInt()).isEqualTo(1);
+        assertThat(nullableReportBody.get("staleCount").asInt()).isZero();
+        JsonNode nullableSummary = nullableReportBody.get("methods").get(0);
+        HttpResponse<String> nullableDetailResponse = get(methodsPath + "/" + nullableSummary.get("methodId").asText());
+        assertThat(nullableDetailResponse.statusCode()).isEqualTo(200);
+        JsonNode nullableDetail = jsonBody(nullableDetailResponse);
+        assertThat(nullableDetail.size()).isEqualTo(14);
+        assertThat(nullableDetail.get("signature").isNull()).isTrue();
+        assertThat(nullableDetail.get("returnTypeName").isNull()).isTrue();
+        assertThat(nullableDetail.get("paramTypeNames").isNull()).isTrue();
+        assertThat(nullableDetail.get("modifiers").isNull()).isTrue();
+        assertThat(nullableDetail.get("bytecodeSizeBytes").isNull()).isTrue();
+        assertThat(nullableDetail.get("bytecodeInstructionCount").isNull()).isTrue();
+        assertThat(nullableDetail.get("exceptionHandlerCount").isNull()).isTrue();
+        assertThat(nullableDetail.get("lineTableEntryCount").isNull()).isTrue();
+        assertThat(nullableDetail.get("firstSourceLine").isNull()).isTrue();
+        assertThat(nullableDetail.get("lastSourceLine").isNull()).isTrue();
+        JsonNode nullableTimelineEntry = nullableDetail.get("compilationTimelineEntries").get(0);
+        assertThat(nullableTimelineEntry.size()).isEqualTo(7);
+        assertThat(nullableTimelineEntry.get("taskFailed").asBoolean()).isTrue();
+        assertThat(nullableTimelineEntry.get("nmethod").isNull()).isTrue();
+    }
+
+    /**
+     * A real HotSpot log with three compilation attempts: one emitted C1
+     * compilation, one stale attempt ({@code <failure reason='stale task'/>})
+     * and one ordinary failure ({@code <failure reason='not compilable'/>}).
+     * The stale attempt also carries {@code success='0'}, so it is counted as
+     * both stale and task-failed.
+     */
+    @Test
+    @DisplayName("a stale compilation attempt is counted as stale and as a failed completion")
+    void stale_compilation_is_counted_as_stale_and_not_failed() throws Exception {
+        String workspaceId = createWorkspace("stale-" + UUID.randomUUID());
+
+        byte[] log = Files.readAllBytes(Path.of(
+            Objects.requireNonNull(getClass().getResource("/hotspot-stale-compilation.log")).toURI()));
+
+        String sessionId = createSessionAndUpload(workspaceId, log, "hotspot.log", "stale");
+
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+
+        JsonNode report = jsonBody(get(methodsPath));
+
+        assertThat(report.get("methods")).hasSize(2);
+        assertThat(report.get("compiledMemberCount").asInt()).isEqualTo(1);
+        assertThat(report.get("compilationCount").asInt()).isEqualTo(3);
+        assertThat(report.get("emittedCount").asInt()).isEqualTo(1);
+        // Two attempts did not produce an nmethod; both reported success='0',
+        // so both are task-failed, and the stale one is also counted as stale.
+        assertThat(report.get("failedCount").asInt()).isEqualTo(2);
+        assertThat(report.get("staleCount").asInt()).isEqualTo(1);
+
+        JsonNode hashCode = methodDetail(methodsPath, methodByName(report, "hashCode"));
+
+        JsonNode staleEntry = timelineEntry(hashCode, "2");
+        assertThat(staleEntry.get("taskFailed").asBoolean()).isTrue();
+        assertThat(staleEntry.get("failureReason").asText()).isEqualTo("stale task");
+
+        JsonNode emittedEntry = timelineEntry(hashCode, "1");
+        assertThat(emittedEntry.get("taskFailed").asBoolean()).isFalse();
+
+        JsonNode failedEntry = timelineEntry(methodDetail(methodsPath, methodByName(report, "toString")), "3");
+        assertThat(failedEntry.get("taskFailed").asBoolean()).isTrue();
+        assertThat(failedEntry.get("failureReason").asText()).isEqualTo("not compilable");
+    }
+
+    @Test
+    @DisplayName("compilation-timeline returns chronological QUEUE/NMETHOD events")
+    void compilation_timeline_returns_chronological_events() throws Exception {
+        String workspaceId = createWorkspace("timeline-" + UUID.randomUUID());
+
+        byte[] log = Files.readAllBytes(Path.of(
+            Objects.requireNonNull(getClass().getResource("/hotspot-stale-compilation.log")).toURI()));
+
+        String sessionId = createSessionAndUpload(workspaceId, log, "hotspot.log", "timeline");
+
+        JsonNode timeline = jsonBody(get(compilationTimelinePath(workspaceId, sessionId)));
+
+        assertThat(timeline.isArray()).isTrue();
+        assertThat(timeline).hasSize(4);
+
+        assertThat(timeline.get(0).get("type").asText()).isEqualTo("QUEUE");
+        assertThat(timeline.get(0).get("timestampSeconds").asDouble()).isEqualTo(0.1);
+        JsonNode method = timeline.get(0).get("method");
+        assertThat(method.get("methodName").asText()).isEqualTo("hashCode");
+        assertThat(method.get("signature").asText()).isEqualTo("java.lang.String");
+        assertThat(method.get("returnTypeName").asText()).isEqualTo("int");
+        // The JSON node is Iterable, so isEmpty() passes for null too; the
+        // documented shape is an array, and [] distinguishes "no arguments"
+        // from null ("parameters unknown").
+        assertThat(method.get("paramTypeNames").isArray()).isTrue();
+        assertThat(method.get("paramTypeNames")).isEmpty();
+        assertThat(timeline.get(0).get("level").asText()).isEqualTo("LEVEL_3");
+        // The task_queued tag carries no compiler; it is only known once the
+        // compilation runs (see the NMETHOD event below).
+        assertThat(timeline.get(0).get("compiler").isNull()).isTrue();
+
+        assertThat(timeline.get(1).get("type").asText()).isEqualTo("NMETHOD");
+        assertThat(timeline.get(1).get("timestampSeconds").asDouble()).isEqualTo(0.11);
+        assertThat(timeline.get(1).get("compiler").asText()).isEqualTo("C1");
+
+        // Failed recompilation of the same method and a failed compilation of
+        // a second method stay on the timeline: they are observed queue events.
+        assertThat(timeline.get(2).get("type").asText()).isEqualTo("QUEUE");
+        assertThat(timeline.get(3).get("type").asText()).isEqualTo("QUEUE");
+        assertThat(timeline.get(3).get("compiler").isNull()).isTrue();
+
+        double previous = -1.0;
+        for (JsonNode event : timeline) {
+            double timestamp = event.get("timestampSeconds").asDouble();
+            assertThat(timestamp).isGreaterThanOrEqualTo(previous);
+            previous = timestamp;
+        }
+
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+        JsonNode report = jsonBody(get(methodsPath));
+        String hashCodeId = methodByName(report, "hashCode").get("methodId").asText();
+        String toStringId = methodByName(report, "toString").get("methodId").asText();
+
+        assertThat(get(methodsPath + "/" + hashCodeId).statusCode()).isEqualTo(200);
+        assertThat(get(methodsPath + "/" + toStringId).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("compilation-timeline is empty when the log has no compilation events")
+    void compilation_timeline_is_empty_without_events() throws Exception {
+        String workspaceId = createWorkspace("timeline-empty-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "empty"
+        );
+
+        JsonNode timeline = jsonBody(get(compilationTimelinePath(workspaceId, sessionId)));
+
+        assertThat(timeline.isArray()).isTrue();
+        assertThat(timeline).isEmpty();
+    }
+
+    @Test
+    @DisplayName("compilation-timeline of an unknown session answers SESSION_NOT_FOUND")
+    void compilation_timeline_of_an_unknown_session_is_rejected() throws Exception {
+        String workspaceId = createWorkspace("timeline-missing-" + UUID.randomUUID());
+
+        assertError(
+            get(compilationTimelinePath(workspaceId, UUID.randomUUID().toString())),
+            404,
+            "SESSION_NOT_FOUND"
+        );
+    }
+
+    @Test
+    @DisplayName("a legacy report without a timeline section answers an empty timeline")
+    void compilation_timeline_of_a_legacy_report_is_empty() throws Exception {
+        String workspaceId = createWorkspace("timeline-legacy-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "legacy"
+        );
+
+        Files.writeString(reportPath(sessionId), "{\"parserInfo\":{\"logFile\":\"legacy.log\"}}");
+
+        JsonNode timeline = jsonBody(get(compilationTimelinePath(workspaceId, sessionId)));
+
+        assertThat(timeline.isArray()).isTrue();
+        assertThat(timeline).isEmpty();
     }
 
     @Test

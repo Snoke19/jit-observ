@@ -1,3 +1,5 @@
+import {cn} from 'cn';
+import {useLocation} from 'react-router';
 import type {CompiledMethod} from '@/lib/api/types.ts';
 import type {SortKey, SortState} from '../hooks/useMethodsSort.ts';
 import {Table, TableBody, TableHeader, TableRow} from '@/components/ui/table.tsx';
@@ -15,11 +17,11 @@ const PAGE_SIZE = 100;
 
 const COLUMNS: Column[] = [
     {key: 'compileId', label: 'Compile Id'},
-    {key: 'method', label: 'Method', width: 'w-90'},
+    {key: 'method', label: 'Method', width: 'min-w-80 w-90'},
     {key: 'compiler', label: 'Tier'},
     {key: 'level', label: 'Level'},
     {key: 'iicount', label: 'iicount'},
-    {key: 'comp', label: 'Compiles', width: 'w-50'},
+    {key: 'comp', label: 'Compiles', width: 'min-w-50 w-50'},
     {key: 'native_size', label: 'Native Size'},
     {key: 'queued', label: 'Queued'},
     {key: 'compile_start', label: 'Compile Start'},
@@ -38,24 +40,32 @@ function methodKey(method: CompiledMethod, index: number): string {
 }
 
 export function MethodsTable({methods, sort, onSortToggle}: MethodsTableProps) {
+    const location = useLocation();
     const {page, pageCount, start, visible, setPage} = usePaginatedList(methods, PAGE_SIZE);
 
     return (
-        <div>
-            <Table className={`${dataTableClassName} min-w-4xl`}>
-                <TableHeader className={dataTableHeaderClassName}>
-                    <TableRow className="hover:bg-transparent">
-                        {COLUMNS.map(column => (
-                            <SortableHead key={column.key} column={column} sort={sort} onSortToggle={onSortToggle}/>
+        <div className="flex min-h-0 flex-1 flex-col">
+            <div
+                className="min-h-40 flex-1 overflow-auto **:data-[slot=table-container]:overflow-visible">
+                <Table className={cn(dataTableClassName, 'min-w-4xl')}>
+                    <TableHeader className={cn(dataTableHeaderClassName, 'sticky top-0 z-10 bg-card')}>
+                        <TableRow className="bg-muted/50 hover:bg-transparent">
+                            {COLUMNS.map(column => (
+                                <SortableHead key={column.key} column={column} sort={sort} onSortToggle={onSortToggle}/>
+                            ))}
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody className={cn(dataTableBodyClassName, '[&_tr]:h-14 [&_td]:h-14')}>
+                        {visible.map((method, index) => (
+                            <MethodRow
+                                key={methodKey(method, start + index)}
+                                method={method}
+                                destination={`${location.pathname}/${encodeURIComponent(method.methodId)}${location.search}`}
+                            />
                         ))}
-                    </TableRow>
-                </TableHeader>
-                <TableBody className={dataTableBodyClassName}>
-                    {visible.map((method, index) => (
-                        <MethodRow key={methodKey(method, start + index)} method={method}/>
-                    ))}
-                </TableBody>
-            </Table>
+                    </TableBody>
+                </Table>
+            </div>
             {pageCount > 1 && (
                 <MethodsPagination
                     page={page}

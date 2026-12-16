@@ -6,6 +6,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -14,4 +17,5 @@ public final class AnalysisReport {
 
     private ParserInfo parserInfo;
     private CompiledMethodsInfo compiledMethodsInfo;
+    private List<CompilationTimelineEvent> compilationTimeline = new ArrayList<>();
 }

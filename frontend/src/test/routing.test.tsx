@@ -66,7 +66,7 @@ function seedCreatedSession(overrides: Partial<Session> = {}): Session {
 }
 
 function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    const url = String(input);
+    const url = new URL(String(input), 'http://localhost').pathname;
     if (url.endsWith('/api/workspaces') && init?.method === 'POST') {
         return Promise.resolve(jsonResponse({
             id: 'ws-1',
@@ -88,7 +88,80 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (url.endsWith('/api/workspaces/ws-2/sessions')) {
         return Promise.resolve(jsonResponse({workspaceName: 'beta', sessions: [betaSession]}));
     }
-    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods/packages')) {
+    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods/method-1')) {
+        return Promise.resolve(jsonResponse({
+            methodId: 'method-1',
+            methodName: 'run',
+            signature: 'example.Foo',
+            returnTypeName: 'void',
+            paramTypeNames: ['int'],
+            modifiers: null,
+            constructor: false,
+            bytecodeSizeBytes: null,
+            bytecodeInstructionCount: null,
+            exceptionHandlerCount: null,
+            lineTableEntryCount: null,
+            firstSourceLine: null,
+            lastSourceLine: null,
+            compilationTimelineEntries: [{
+                compileId: '1', failureReason: null, taskFailed: false, stale: false, emitted: true,
+                queued: {
+                    attributes: {iicount: '100'}, stampSeconds: 1, level: 'LEVEL_4',
+                },
+                task: {
+                    attributes: {bytes: '60', count: '100', backedge_count: '0'},
+                    stampSeconds: 1.5, compiler: 'C2', level: 'LEVEL_4', compilationKind: 'OSR',
+                },
+                taskDone: {
+                    attributes: {success: '1', nmsize: '1024'},
+                },
+                nmethod: {
+                    attributes: {}, stampSeconds: 2, compiler: 'C2', level: 'LEVEL_4', compilationKind: 'OSR',
+                },
+            }, {
+                compileId: '2',
+                failureReason: 'class was not found',
+                taskFailed: true,
+                stale: true,
+                emitted: false,
+                queued: null,
+                task: null,
+                taskDone: null,
+                nmethod: null,
+            }],
+        }));
+    }
+    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/compilation-timeline')) {
+        return Promise.resolve(jsonResponse([
+            {
+                type: 'QUEUE',
+                timestampSeconds: 0.1,
+                compileId: '3',
+                method: {
+                    methodId: 'method-1',
+                    methodName: 'work',
+                    signature: null,
+                    returnTypeName: null,
+                    paramTypeNames: null
+                },
+                compiler: 'C2', compilationKind: 'OSR', level: 'LEVEL_4',
+            },
+            {
+                type: 'NMETHOD',
+                timestampSeconds: 0.2,
+                compileId: '3',
+                method: {
+                    methodId: 'method-1',
+                    methodName: 'work',
+                    signature: null,
+                    returnTypeName: null,
+                    paramTypeNames: null
+                },
+                compiler: 'C2', compilationKind: 'OSR', level: 'LEVEL_4',
+            },
+        ]));
+    }
+    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods-packages')) {
         return Promise.resolve(jsonResponse({}));
     }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods')) {
@@ -163,6 +236,7 @@ function seedSessionParseInfo(overrides: Partial<SessionParseInfo> = {}): Sessio
 /** Minimal methods report for the Compiled Methods section. */
 function seedMethodsReport(): CompiledMethodsReport {
     const method: CompiledMethod = {
+        methodId: 'method-1',
         compileId: '1',
         methodName: 'run',
         signature: 'example.Foo',
@@ -184,6 +258,7 @@ function seedMethodsReport(): CompiledMethodsReport {
         compilationCount: 1,
         emittedCount: 1,
         failedCount: 0,
+        staleCount: 0,
         compilersCount: {C2: 1},
         compilationKindsCount: {},
         levelsCount: {LEVEL_4: 1},
@@ -248,8 +323,8 @@ function requestsFor(path: string): number {
 }
 
 function openWorkspace(index: number) {
-    // Workspace navigation is a semantic link on the row's workspace name.
-    fireEvent.click(screen.getAllByRole('link', {name: /alpha|beta/})[index]);
+    // Workspace navigation is the row's click affordance; the name is plain text.
+    fireEvent.click(screen.getAllByText(/^(alpha|beta)$/)[index]);
 }
 
 function clickBreadcrumb() {
@@ -416,7 +491,7 @@ describe('routes', () => {
         clickBreadcrumb();
 
         await waitFor(() => expect(currentPath()).toBe('/workspaces'));
-        expect(await screen.findByRole('link', {name: 'alpha'})).not.toBeNull();
+        expect(await screen.findByText('alpha')).not.toBeNull();
     });
 
     it('supports browser-style back and forward navigation', async () => {
@@ -427,7 +502,7 @@ describe('routes', () => {
 
         fireEvent.click(screen.getByRole('button', {name: 'history back'}));
         await waitFor(() => expect(currentPath()).toBe('/workspaces'));
-        expect(await screen.findByRole('link', {name: 'alpha'})).not.toBeNull();
+        expect(await screen.findByText('alpha')).not.toBeNull();
 
         fireEvent.click(screen.getByRole('button', {name: 'history forward'}));
         expect(await screen.findByText('session-one')).not.toBeNull();
@@ -648,10 +723,10 @@ describe('routes', () => {
             within(createDialog).getByRole('button', {name: /Create Workspace/i}),
         );
         await waitFor(() =>
-            expect(screen.getAllByRole('link', {name: /alpha|beta/})).toHaveLength(2),
+            expect(screen.getAllByRole('row', {name: /alpha|beta/})).toHaveLength(2),
         );
 
-        fireEvent.click(screen.getAllByRole('link', {name: /alpha|beta/})[0]);
+        fireEvent.click(screen.getAllByRole('row', {name: /alpha|beta/})[0]);
 
         // Entering the recreated workspace loads a fresh session list; the
         // deleted workspace's list never reappears.
@@ -738,6 +813,18 @@ describe('routes', () => {
         ).toBe(true);
     });
 
+    it('renders the compilation timeline section from a direct URL', async () => {
+        renderRoute('/workspaces/ws-1/sessions/sess-1/compilation-timeline');
+
+        expect(await screen.findByRole('heading', {name: 'Compilation Timeline'})).not.toBeNull();
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/compilation-timeline')).toBe(1);
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods')).toBe(0);
+
+        const sidebar = screen.getByRole('complementary', {name: 'Session analysis'});
+        expect(within(sidebar).getByRole('link', {name: 'Compilation Timeline'})).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/compilation-timeline');
+    });
+
     it('derives the breadcrumb trail from the matched routes', async () => {
         renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
 
@@ -765,6 +852,74 @@ describe('routes', () => {
         const current = within(crumbs[crumbs.length - 1]).getByText('Compiled Methods');
         expect(current.getAttribute('aria-current')).toBe('page');
         expect(current.closest('a')).toBeNull();
+    });
+
+    it('adds the opened method name as the final breadcrumb', async () => {
+        const router = renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
+        fireEvent.click((await screen.findByText('run')).closest('td')!);
+
+        expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
+        expect(router.state.location.pathname).toBe('/workspaces/ws-1/sessions/sess-1/methods/method-1');
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods/method-1')).toBe(1);
+        const methodRequest = fetchMock.mock.calls.find(([url]) =>
+            String(url).endsWith('/api/workspaces/ws-1/sessions/sess-1/methods/method-1'));
+        expect((methodRequest?.[1] as RequestInit).signal).toBeInstanceOf(AbortSignal);
+        const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
+        await within(navigation).findByText('run');
+        const crumbs = within(navigation).getAllByRole('listitem');
+        expect(crumbs.map(item => item.textContent)).toEqual([
+            'WORKSPACES',
+            'alpha',
+            'session-one',
+            'Compiled Methods',
+            'run',
+        ]);
+        expect(navigation.textContent).toContain('Compiled Methods/run');
+
+        fireEvent.click(within(crumbs[3]).getByRole('link', {name: 'Compiled Methods'}));
+
+        await screen.findByText('Compiled methods');
+        await waitFor(() => expect(within(navigation).queryByText('run')).toBeNull());
+
+        fireEvent.click((await screen.findByText('run')).closest('td')!);
+        expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
+        fireEvent.click(within(screen.getByRole('complementary', {name: 'Session analysis'}))
+            .getByRole('link', {name: 'Compiled Methods'}));
+
+        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        await waitFor(() => expect(within(navigation).queryByText('run')).toBeNull());
+    });
+
+    it('returns browser Back to the filtered methods URL', async () => {
+        const methodsUrl = '/workspaces/ws-1/sessions/sess-1/methods?search=run';
+        const router = renderRoute(methodsUrl);
+        fireEvent.click((await screen.findByText('run')).closest('td')!);
+
+        expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
+        expect(router.state.location.pathname + router.state.location.search)
+            .toBe('/workspaces/ws-1/sessions/sess-1/methods/method-1?search=run');
+
+        fireEvent.click(screen.getByRole('button', {name: 'history back'}));
+
+        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(router.state.location.pathname + router.state.location.search).toBe(methodsUrl);
+        expect((screen.getByPlaceholderText('Search or filter by package...') as HTMLInputElement).value).toBe('run');
+    });
+
+    it('preserves filters when the methods breadcrumb returns from method details', async () => {
+        const methodsUrl = '/workspaces/ws-1/sessions/sess-1/methods?packageFilter=example';
+        const router = renderRoute(methodsUrl);
+        fireEvent.click((await screen.findByText('run')).closest('td')!);
+        expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
+
+        const crumb = within(screen.getByRole('navigation', {name: 'breadcrumb'}))
+            .getByRole('link', {name: 'Compiled Methods'});
+        expect(crumb.getAttribute('href')).toBe(methodsUrl);
+        fireEvent.click(crumb);
+
+        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(screen.getByText('example')).not.toBeNull();
+        expect(router.state.location.pathname + router.state.location.search).toBe(methodsUrl);
     });
 
     it('drops the session crumb when the report is unavailable', async () => {
@@ -1185,6 +1340,7 @@ describe('routes', () => {
         await screen.findByText('session-one');
 
         fireEvent.click(screen.getByRole('button', {name: 'New Session'}));
+        await screen.findByRole('dialog', {name: 'Create New Session'});
         fireEvent.change(screen.getByLabelText(/session name/i), {
             target: {value: 'fresh-run'},
         });
@@ -1320,7 +1476,7 @@ describe('browser history', () => {
 
         act(() => window.history.back());
         await waitFor(() => expect(window.location.pathname).toBe('/workspaces'));
-        expect(await screen.findByRole('link', {name: 'alpha'})).not.toBeNull();
+        expect(await screen.findByText('alpha')).not.toBeNull();
 
         act(() => window.history.forward());
         expect(await screen.findByText('session-one')).not.toBeNull();

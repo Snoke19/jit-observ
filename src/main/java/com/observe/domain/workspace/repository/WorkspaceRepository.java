@@ -1,7 +1,7 @@
 package com.observe.domain.workspace.repository;
 
-import com.observe.domain.workspace.dto.WorkspaceDto;
 import com.observe.domain.workspace.model.Workspace;
+import com.observe.domain.workspace.model.WorkspaceSummary;
 import com.observe.shared.persistence.PersistenceUnexpectedResultException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.jdbc.StatementBinder;
@@ -33,10 +33,10 @@ public final class WorkspaceRepository {
         return workspace;
     }
 
-    public List<WorkspaceDto> findAll() {
-        return jdbcTemplate.queryForList(GET_ALL, this::mapWorkspaceDto)
+    public List<WorkspaceSummary> findAll() {
+        return jdbcTemplate.queryForList(GET_ALL, this::mapWorkspaceSummary)
             .stream()
-            .sorted(Comparator.comparing(WorkspaceDto::createdAt).thenComparing(WorkspaceDto::id))
+            .sorted(Comparator.comparing(WorkspaceSummary::createdAt).thenComparing(WorkspaceSummary::id))
             .toList();
     }
 
@@ -92,8 +92,8 @@ public final class WorkspaceRepository {
         return deleted(jdbcTemplate.update(DELETE_BY_ID, bindId(id)));
     }
 
-    private WorkspaceDto mapWorkspaceDto(ResultSet rs) throws SQLException {
-        return new WorkspaceDto(
+    private WorkspaceSummary mapWorkspaceSummary(ResultSet rs) throws SQLException {
+        return new WorkspaceSummary(
             UUID.fromString(rs.getString("id")),
             rs.getString("name"),
             rs.getString("description"),

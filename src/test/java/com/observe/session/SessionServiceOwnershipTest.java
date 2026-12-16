@@ -188,7 +188,7 @@ class SessionServiceOwnershipTest {
         );
         assertThat(created.state()).isEqualTo("DONE");
 
-        serializer.nextRead = new AnalysisReport(null, null);
+        serializer.nextRead = AnalysisReport.builder().build();
 
         assertThatThrownBy(() -> service.findReportParserInfo(workspaceA, created.id()))
             .isInstanceOf(ReportFileNotFoundException.class);

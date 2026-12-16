@@ -15,7 +15,7 @@ type PrimaryStat = {
     label: string;
     value: string;
     title: string;
-    tone?: 'destructive';
+    tone?: 'destructive' | 'stale';
 };
 
 type SecondaryStatProps = {
@@ -24,6 +24,11 @@ type SecondaryStatProps = {
     title: string;
     pillClassName: string;
 };
+
+const PRIMARY_TONE_CLASS = {
+    destructive: 'text-destructive',
+    stale: 'text-compiler-stale',
+} as const;
 
 export function MethodsStats({report}: MethodsStatsProps) {
     const primary: PrimaryStat[] = [
@@ -45,52 +50,49 @@ export function MethodsStats({report}: MethodsStatsProps) {
         {
             label: 'Failed compilations',
             value: formatCount(report.failedCount),
-            title: 'Attempts recorded as failed: a failure record on the task, or success=false on its completion record',
+            title: 'Attempts whose completion record reported failure (success=false). Independent of stale attempts',
             tone: report.failedCount > 0 ? 'destructive' : undefined,
         },
+        {
+            label: 'Stale compilations',
+            value: formatCount(report.staleCount),
+            title: 'Attempts whose failure reason is exactly "stale task". A stale attempt may also be task-failed',
+            tone: report.staleCount > 0 ? 'stale' : undefined,
+        },
     ];
+
+    function buildSecondaryStats<K extends string>(values: readonly K[],
+                                                   counts: Partial<Record<K, number>>,
+                                                   badgeFor: (key: K) => {
+                                                       label: string;
+                                                       title: string;
+                                                       className: string
+                                                   }): SecondaryStatProps[] {
+        return values.flatMap(key => {
+            const value = counts[key];
+            if (value === undefined) return [];
+
+            const badge = badgeFor(key);
+            return [{label: badge.label, value, title: badge.title, pillClassName: badge.className}];
+        });
+    }
+
     const secondary: SecondaryStatProps[] = [
-        ...Object.values(Compiler).flatMap((compiler) => {
-            const value = report.compilersCount[compiler];
-            const badge = classificationBadge(compiler, null);
-            return value === undefined ? [] : [{
-                label: badge.label,
-                value,
-                title: badge.title,
-                pillClassName: badge.className
-            }];
-        }),
-        ...Object.values(CompilationKind).flatMap((kind) => {
-            const value = report.compilationKindsCount[kind];
-            const badge = kindBadge(kind);
-            return value === undefined ? [] : [{
-                label: badge.label,
-                value,
-                title: badge.title,
-                pillClassName: badge.className
-            }];
-        }),
-        ...Object.values(Level).flatMap((level) => {
-            const value = report.levelsCount[level];
-            const badge = levelBadge(level);
-            return value === undefined ? [] : [{
-                label: badge.label,
-                value,
-                title: badge.title,
-                pillClassName: badge.className
-            }];
-        }),
+        ...buildSecondaryStats(Object.values(Compiler), report.compilersCount, c => classificationBadge(c, null)),
+        ...buildSecondaryStats(Object.values(CompilationKind), report.compilationKindsCount, kindBadge),
+        ...buildSecondaryStats(Object.values(Level), report.levelsCount, levelBadge),
     ];
 
     return (
         <section
-            className="flex flex-col gap-3 rounded-xl bg-card px-4 py-3 lg:h-18 lg:flex-row lg:items-center lg:gap-6 lg:overflow-hidden">
-            <div className="grid shrink-0 grid-cols-4 gap-x-4 sm:gap-x-6">
+            className="flex flex-col gap-3 rounded-xl bg-card px-4 py-3 lg:flex-row lg:items-center lg:gap-6">
+            <div
+                className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 sm:gap-x-6 xl:grid-cols-5">
                 {primary.map((stat) => (
                     <div key={stat.label} title={stat.title} className="min-w-0">
                         <p className={cn(
                             'font-mono text-xl leading-none font-semibold tabular-nums',
-                            stat.tone === 'destructive' ? 'text-destructive' : 'text-foreground',
+                            stat.tone ? PRIMARY_TONE_CLASS[stat.tone] : 'text-foreground',
                         )}>
                             {stat.value}
                         </p>
@@ -101,8 +103,7 @@ export function MethodsStats({report}: MethodsStatsProps) {
 
             <div className="hidden lg:block lg:h-10 lg:w-px lg:shrink-0 lg:bg-border"/>
 
-            <dl className="flex flex-wrap items-center gap-1.5 whitespace-nowrap text-xs"
-                aria-label="Compilation classifications">
+            <dl className="flex flex-wrap items-center gap-1.5 whitespace-nowrap text-xs">
                 {secondary.map((stat) => <SecondaryStat key={stat.label} {...stat}/>)}
                 <div className="inline-flex w-fit shrink-0 rounded-md bg-muted/60 px-2 py-1"
                      title="Sum of recorded native sizes; compilations without an nmsize are excluded, not zeroed">

@@ -11,6 +11,11 @@ export const ANALYSIS_SECTIONS: readonly AnalysisSection[] = [
         path: '',
     },
     {
+        id: 'timeline',
+        label: 'Compilation Timeline',
+        path: 'compilation-timeline',
+    },
+    {
         id: 'methods',
         label: 'Compiled Methods',
         path: 'methods',

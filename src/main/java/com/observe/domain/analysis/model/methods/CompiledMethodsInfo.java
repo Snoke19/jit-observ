@@ -1,36 +1,44 @@
 package com.observe.domain.analysis.model.methods;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.AccessLevel;
+import lombok.Getter;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-@Data
-@NoArgsConstructor
+@Getter
 public class CompiledMethodsInfo {
 
+    @Getter(AccessLevel.NONE)
     private final List<CompiledMethodInfo> methods = new ArrayList<>();
 
     public static CompiledMethodsInfo of(List<CompiledMethodInfo> methods) {
         Objects.requireNonNull(methods, "methods");
 
         CompiledMethodsInfo view = new CompiledMethodsInfo();
-        view.getMethods().addAll(methods);
+        methods.forEach(view::addMethod);
         return view;
     }
 
+    public List<CompiledMethodInfo> getMethods() {
+        return Collections.unmodifiableList(methods);
+    }
+
+    public void addMethod(CompiledMethodInfo method) {
+        if (method != null) {
+            methods.add(method);
+        }
+    }
+
+    public void sortMethods(Comparator<CompiledMethodInfo> comparator) {
+        methods.sort(comparator);
+    }
 
     @JsonIgnore
     public int getCompiledMemberCount() {
-        return (int) methods.stream()
-            .filter(CompiledMethodInfo::isEmitted)
-            .count();
+        return (int) methods.stream().filter(CompiledMethodInfo::isEmitted).count();
     }
 
     @JsonIgnore
@@ -40,32 +48,33 @@ public class CompiledMethodsInfo {
 
     @JsonIgnore
     public int getEmittedCount() {
-        return (int) allEntries().stream()
-            .filter(CompilationEntry::isEmitted)
-            .count();
+        return (int) allEntries().stream().filter(CompilationEntry::isEmitted).count();
     }
 
     @JsonIgnore
     public int getFailedCount() {
-        return (int) allEntries().stream()
-            .filter(CompilationEntry::isFailed)
-            .count();
+        return (int) allEntries().stream().filter(entry -> entry.getTaskDone() != null && entry.getTaskDone().isTaskFailed()).count();
+    }
+
+    @JsonIgnore
+    public int getStaleCount() {
+        return (int) allEntries().stream().filter(entry -> entry.getTask() != null && entry.getTask().isStale()).count();
     }
 
     @JsonIgnore
     public long getNativeBytesKnown() {
         return allEntries().stream()
-            .map(CompilationEntry::getNativeSize)
+            .map(data -> data.getTaskDone() != null ? data.getTaskDone().getNativeSize() : null)
             .filter(Objects::nonNull)
-            .mapToLong(Integer::longValue)
+            .mapToLong(Long::longValue)
             .sum();
     }
 
     @JsonIgnore
     public Map<Compiler, Long> getCompilers() {
         return allEntries().stream()
-            .filter(data -> !data.isC2n())
-            .map(CompilationEntry::getCompiler)
+            .filter(data -> data.getNmethod() == null || !data.getNmethod().isC2n())
+            .map(data -> data.getNmethod() != null ? data.getNmethod().getCompiler() : null)
             .filter(Objects::nonNull)
             .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
     }
@@ -73,7 +82,7 @@ public class CompiledMethodsInfo {
     @JsonIgnore
     public Map<CompilationKind, Long> getCompilationKinds() {
         return allEntries().stream()
-            .map(CompilationEntry::getCompilationKind)
+            .map(entry -> entry.getNmethod() != null ? entry.getNmethod().getCompilationKind() : null)
             .filter(Objects::nonNull)
             .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
     }
@@ -87,8 +96,6 @@ public class CompiledMethodsInfo {
     }
 
     private List<CompilationEntry> allEntries() {
-        return methods.stream()
-            .flatMap(method -> method.getCompilations().stream())
-            .toList();
+        return methods.stream().flatMap(method -> method.getCompilations().stream()).toList();
     }
 }

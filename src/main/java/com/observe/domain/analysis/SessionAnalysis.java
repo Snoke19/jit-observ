@@ -7,10 +7,10 @@ import com.observe.domain.analysis.parser.LogFormat;
 import com.observe.domain.analysis.parser.ParseCollector;
 import com.observe.domain.analysis.parser.ParserFactory;
 import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
-import com.observe.domain.analysis.parser.configuration.SessionParserConfigurer;
-import com.observe.domain.analysis.report.ParserReportFactory;
-import com.observe.domain.analysis.report.info.ParserInfoExtractor;
-import com.observe.domain.analysis.report.method.CompiledMethodsExtractor;
+import com.observe.domain.analysis.parser.configuration.ParserConfigurer;
+import com.observe.domain.analysis.report.AnalysisReportFactory;
+import com.observe.domain.analysis.report.methods.CompiledMethodsExtractor;
+import com.observe.domain.analysis.report.parserinfo.ParserInfoExtractor;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import lombok.extern.slf4j.Slf4j;
@@ -42,7 +42,8 @@ public final class SessionAnalysis {
      * Two concurrent parses would race on that field (one log's architecture
      * applied to the other log's assembly), so parsing is serialized
      * process-wide. JITWatch 1.7.0 also exposes no automatic log-format
-     * detection — the format comes from the request via
+     * detection - the format comes from the request via
+     * {@link ParseConfiguration#getLogFormat()}.
      */
     public static synchronized SessionAnalysisResult parse(String sessionId,
                                                            String name,
@@ -67,12 +68,12 @@ public final class SessionAnalysis {
 
         ParseCollector collected = new ParseCollector();
         LogFormat format = configuration.getLogFormat();
-        SessionParserConfigurer.ResolvedLocations locations;
+        ParserConfigurer.ResolvedLocations locations;
 
         final AnalysisReport report;
         try {
             ILogParser parser = ParserFactory.create(format, collected);
-            locations = SessionParserConfigurer.configure(parser, input, configuration);
+            locations = ParserConfigurer.configure(parser, input, configuration);
 
             log.info("Session analysis configuration: id={}, format={}, classes={}, sources={}",
                 sessionId, format.displayName(), locations.classLocations(), locations.sourceLocations());
@@ -82,7 +83,7 @@ public final class SessionAnalysis {
 
             parser.processLogFile(input.toFile(), collected);
 
-            ParserReportFactory factory = ParserReportFactory.builder()
+            AnalysisReportFactory factory = AnalysisReportFactory.builder()
                 .parserInfoExtractor(new ParserInfoExtractor(parser, format))
                 .compiledMethodsExtractor(new CompiledMethodsExtractor(parser))
                 .logFile(name)

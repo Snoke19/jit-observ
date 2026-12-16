@@ -1,8 +1,4 @@
-// @ts-expect-error node:fs is deliberately outside the app tsconfig (browser
-// first); this test runs in node and must read the shipped stylesheet
-// verbatim — the CSS pipeline makes ?raw imports of stylesheets resolve empty.
 import {readFileSync} from 'node:fs';
-// @ts-expect-error same as above for node:path
 import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {methodSignatureClass, type MethodSignaturePart} from '@/lib/method-signature-colors.ts';
@@ -10,7 +6,6 @@ import {levelBadge} from '@/lib/level-colors.ts';
 import {Level} from '@/lib/api/types/level.ts';
 
 const css = readFileSync(
-    // @ts-expect-error node's process global is outside the app tsconfig
     resolve(process.cwd(), 'src/index.css'),
     'utf8',
 );
