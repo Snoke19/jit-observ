@@ -2,7 +2,13 @@ import {memo} from 'react';
 import type {ScaleLinear} from 'd3';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import {cn} from 'cn';
-import {classificationEvent} from '@/lib/compiler-colors.ts';
+import {
+    TIMELINE_FAILED_BAR_COLOR,
+    TIMELINE_FAILED_MARKER_COLOR,
+    TIMELINE_INSTALLED_MARKER_COLOR,
+    TIMELINE_QUEUE_COLOR,
+    timelineExecutionColor,
+} from '@/lib/timeline-colors.ts';
 import {compilationKindOf, compilerOf} from '@/lib/compilation.ts';
 import {
     compileStartSeconds,
@@ -73,7 +79,7 @@ export const TimelineRow = memo(
                 const x = computeMarkerPosition(taskDoneAt, timeScale, timelineWidthPx);
                 return x === null ? null : (
                     <div data-phase="outcome-failed"
-                         className="absolute top-1/2 z-10 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-destructive"
+                         className={cn('absolute top-1/2 z-10 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45', TIMELINE_FAILED_MARKER_COLOR.className)}
                          style={{left: x}}
                     />
                 );
@@ -83,7 +89,7 @@ export const TimelineRow = memo(
                 const x = computeMarkerPosition(emittedAt, timeScale, timelineWidthPx);
                 return x === null ? null : (
                     <div data-phase="outcome-installed"
-                         className="absolute top-1/2 z-10 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-success"
+                         className={cn('absolute top-1/2 z-10 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full', TIMELINE_INSTALLED_MARKER_COLOR.className)}
                          style={{left: x}}
                     />
                 );
@@ -128,8 +134,8 @@ export const TimelineRow = memo(
 
         const statusKey: 'failed' | 'normal' = compilation.taskFailed ? 'failed' : 'normal';
         const outcomeClass = statusKey === 'failed'
-            ? 'bg-destructive/70'
-            : classificationEvent(compilerOf(compilation), compilationKindOf(compilation)).className;
+            ? TIMELINE_FAILED_BAR_COLOR.className
+            : timelineExecutionColor(compilerOf(compilation), compilationKindOf(compilation)).className;
 
         return (
             <div role="button"
@@ -153,7 +159,7 @@ export const TimelineRow = memo(
                 {queueWaitPx && (
                     <div
                         data-phase="queue-wait"
-                        className={cn('absolute top-1/2 -translate-y-1/2 rounded-sm bg-warning/45', BAR_HEIGHT,)}
+                        className={cn('absolute top-1/2 -translate-y-1/2 rounded-sm', TIMELINE_QUEUE_COLOR.className, BAR_HEIGHT,)}
                         style={{
                             left: queueWaitPx.startPx,
                             width: queueWaitPx.widthPx,

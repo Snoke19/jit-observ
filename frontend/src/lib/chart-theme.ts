@@ -7,12 +7,12 @@
 export type ChartTheme = {
     readonly line: string | undefined;
     readonly lineFaint: string | undefined;
-    readonly highlight: string | undefined;
     readonly text: string | undefined;
     readonly muted: string | undefined;
     readonly border: string | undefined;
     readonly surface: string | undefined;
     readonly fontFamily: string | undefined;
+    readonly token: (name: string, alpha?: number) => string | undefined;
 };
 
 const OKLCH_PATTERN = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+)(%)?)?\s*\)$/i;
@@ -65,13 +65,13 @@ export function chartTheme(): ChartTheme {
     };
 
     return {
-        line: token('--chart-1'),
-        lineFaint: token('--chart-1', 0.08),
-        highlight: token('--chart-3'),
+        line: token('--timeline-global-line'),
+        lineFaint: token('--timeline-global-line', 0.08),
         text: token('--foreground'),
         muted: token('--muted-foreground'),
         border: token('--border'),
         surface: token('--card'),
         fontFamily: root.getPropertyValue('--font-mono').trim() || undefined,
+        token,
     };
 }

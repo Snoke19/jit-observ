@@ -6,6 +6,7 @@ import {SVGRenderer} from 'echarts/renderers';
 import type {EChartsOption} from 'echarts';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {chartTheme} from '@/lib/chart-theme.ts';
+import {timelineEventPointColor} from '@/lib/timeline-colors.ts';
 import {formatCount, formatSeconds} from '@/lib/format.ts';
 import type {TimelinePoint} from '../model/timeline.ts';
 import {
@@ -38,8 +39,6 @@ type CompilationTimelineChartProps = {
 export function CompilationTimelineChart({points, selectedMethodId}: CompilationTimelineChartProps) {
     const elementRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<EChartsType | null>(null);
-    // chartTheme() reads computed styles once per option build; bump on a
-    // theme switch (`.dark` on <html>) so the option is rebuilt with fresh tokens.
     const [themeRevision, setThemeRevision] = useState(0);
 
     useEffect(() => {
@@ -65,9 +64,14 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
         const selectedPoints = selectedMethodId ?
             points.filter(point => point.event.method?.methodId === selectedMethodId) : [];
 
-        // Scatter items carry the original point as `data.point`; resolve from
-        // there (never by timestamp, which events can share) and let the
-        // methodId check in formatSelectedTooltip reject stale/other points.
+        const pointStyle = (point: TimelinePoint) => {
+            const paint = timelineEventPointColor(point.event);
+            const color = theme.token(paint.token, paint.alpha) ?? lineColor;
+            return paint.outline
+                ? {color: surfaceColor, borderColor: color}
+                : {color};
+        };
+
         const resolveSelectedPoint = (params: unknown): TimelinePoint | undefined => {
             if (!params || typeof params !== 'object' || Array.isArray(params)) return undefined;
 
@@ -111,6 +115,7 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
 
             xAxis: {
                 type: 'value',
+                splitNumber: 10,
                 name: 'JVM uptime',
                 nameLocation: 'middle',
                 nameGap: 32,
@@ -128,6 +133,7 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
 
             yAxis: {
                 type: 'value',
+                splitNumber: 10,
                 name: 'Compilation events',
                 nameLocation: 'middle',
                 nameGap: 48,
@@ -160,8 +166,8 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
                         borderColor: surfaceColor,
                         borderWidth: 1,
                     },
-                    lineStyle: {color: lineColor, width: 2.5},
-                    areaStyle: {color: lineColor, opacity: 0.08},
+                    lineStyle: {color: lineColor, width: 1.5},
+                    areaStyle: {color: lineColor, opacity: 0.07},
                     connectNulls: false,
                     sampling: 'none',
                     tooltip: {show: false},
@@ -173,13 +179,14 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
                     data: selectedPoints.map(point => ({
                         value: [point.timestamp, point.index] as [number, number],
                         point,
+                        itemStyle: pointStyle(point),
                     })),
                     symbol: 'circle',
                     symbolSize: 10,
                     itemStyle: {
-                        color: theme.highlight ?? lineColor,
                         borderColor: surfaceColor,
                         borderWidth: 2,
+                        opacity: 1,
                     },
                     emphasis: {scale: 1.2},
                     tooltip: {
@@ -245,11 +252,11 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
     }, []);
 
     useEffect(() => {
-        // replaceMerge removes the scatter series when the selection is cleared.
         chartRef.current?.setOption(option, {replaceMerge: ['series']});
     }, [option]);
 
     return (
-        <div ref={elementRef} role="img" className="h-150 min-h-0 w-full rounded-xl bg-card"/>
+        <div ref={elementRef} role="img" aria-label="Compilation timeline chart"
+             className="h-150 min-h-0 w-full rounded-xl bg-card"/>
     );
 }

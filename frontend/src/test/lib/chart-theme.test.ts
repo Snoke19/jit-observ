@@ -3,6 +3,7 @@ import {chartTheme, toSrgb} from '@/lib/chart-theme.ts';
 
 afterEach(() => {
     document.documentElement.style.removeProperty('--chart-1');
+    document.documentElement.style.removeProperty('--timeline-global-line');
     document.documentElement.style.removeProperty('--font-mono');
 });
 
@@ -33,13 +34,15 @@ describe('toSrgb', () => {
 
 describe('chartTheme', () => {
     it('reads and converts the design tokens', () => {
+        document.documentElement.style.setProperty('--timeline-global-line', 'oklch(0.48 0.035 255)');
         document.documentElement.style.setProperty('--chart-1', 'oklch(0.68 0.09 250)');
         document.documentElement.style.setProperty('--font-mono', 'mono, monospace');
 
         const theme = chartTheme();
 
-        expect(theme.line).toBe('rgb(109, 157, 206)');
-        expect(theme.lineFaint).toBe('rgba(109, 157, 206, 0.08)');
+        expect(theme.line).toBe(toSrgb('oklch(0.48 0.035 255)'));
+        expect(theme.lineFaint).toBe(toSrgb('oklch(0.48 0.035 255)', 0.08));
+        expect(theme.line).not.toBe(toSrgb('oklch(0.68 0.09 250)'));
         expect(theme.fontFamily).toBe('mono, monospace');
     });
 

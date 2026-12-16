@@ -1,4 +1,4 @@
-import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createMemoryRouter, RouterProvider} from 'react-router';
 import CompilationTimelineSection from '@/features/workbench/compilation-timeline/CompilationTimelineSection.tsx';
@@ -113,6 +113,16 @@ function clearButton(selector: HTMLElement): HTMLElement | null {
     return selector.closest('[data-slot="input-group"]')?.querySelector('[data-slot="combobox-clear"]') ?? null;
 }
 
+type CapturedChartOption = {
+    series?: Array<{ type?: unknown; data?: unknown[] }>;
+};
+
+function lastChartOption(): CapturedChartOption {
+    const option = chart.setOption.mock.calls.at(-1)?.[0] as CapturedChartOption | undefined;
+    if (!option) throw new Error('expected the chart to receive an option');
+    return option;
+}
+
 
 describe('CompilationTimelineSection', () => {
     beforeEach(() => {
@@ -145,6 +155,11 @@ describe('CompilationTimelineSection', () => {
         expect(computeOption.textContent).toContain('com.demo.');
         expect(computeOption.textContent).toContain('Alpha');
         expect(screen.getByRole('option', {name: /<init>\(\)/})).not.toBeNull();
+        const optionElements = screen.getAllByRole('option');
+        // Duplicate m-1 events and the method-less event do not add selector options.
+        expect(optionElements).toHaveLength(2);
+        expect(optionElements[0].textContent).toContain('compute(int)');
+        expect(optionElements[1].textContent).toContain('<init>()');
         fireEvent.click(computeOption);
 
         await waitFor(() => expect(selector.value).toContain('compute'));
@@ -154,11 +169,18 @@ describe('CompilationTimelineSection', () => {
         expect(methodLink.textContent).toContain('compute(int)');
         expect(methodLink.textContent).toContain('com.demo.');
         expect(methodLink.textContent).toContain('Alpha');
-        expect(methodLink.textContent).toContain('Selected method');
         expect(methodLink.textContent).toContain('View method details');
         // The link sits directly below the heading, before the chart.
         const heading = screen.getByRole('heading', {name: 'Compilation Timeline'});
         expect(heading.compareDocumentPosition(methodLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        await waitFor(() => {
+            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter']);
+        });
+        const selectedOption = lastChartOption();
+        expect(selectedOption.series?.[0].data).toEqual([[1, 1], [1, 2], [3, 3], [4, 4]]);
+        expect(selectedOption.series?.[1].data?.map(item => (item as { value?: unknown }).value))
+            .toEqual([[1, 1], [3, 3]]);
 
         fireEvent.click(clearButton(selector)!);
 
@@ -166,6 +188,10 @@ describe('CompilationTimelineSection', () => {
         expect(screen.queryByRole('link', {name: /compute/})).toBeNull();
         expect(clearButton(selector)).toBeNull();
         expect(fetchMock).toHaveBeenCalledTimes(1);
+        await waitFor(() => {
+            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line']);
+        });
+        expect(lastChartOption().series?.[0].data).toEqual([[1, 1], [1, 2], [3, 3], [4, 4]]);
     });
 
     it('navigates to method details when the selected method card is clicked', async () => {
@@ -176,8 +202,8 @@ describe('CompilationTimelineSection', () => {
         fireEvent.click(await screen.findByRole('option', {name: /compute\(int\)/}));
         const card = await screen.findByRole('link', {name: /compute/});
 
-        // Clicking the card interior (its label), not a nested control, navigates.
-        fireEvent.click(screen.getByText(/selected method/i, {selector: 'p'}));
+        // Clicking the card interior (the method name), not a nested control, navigates.
+        fireEvent.click(within(card).getByText('compute'));
 
         expect(await screen.findByText('Method Details Stub')).toBeTruthy();
         expect(router.state.location.pathname).toBe('/workspaces/ws-1/sessions/sess-1/methods/m-1');

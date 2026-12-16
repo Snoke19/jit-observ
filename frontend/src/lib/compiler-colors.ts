@@ -53,6 +53,10 @@ export type ClassificationBadge = {
 export type ClassificationEvent = {
     className: string;
     label: string;
+    /** CSS custom property backing the fill or outline color. */
+    token: string;
+    /** True for hollow outline marks (no fill). */
+    outline?: boolean;
 };
 
 type Family = 'c1' | 'c2' | 'stub' | 'aot' | null;
@@ -258,6 +262,20 @@ const EVENT_OUTLINE_CLASSES: Record<Exclude<Family, null>, string> = {
     aot: 'border border-compiler-aot',
 };
 
+const EVENT_FILL_TOKENS: Record<Exclude<Family, null>, string> = {
+    c1: '--compiler-c1',
+    c2: '--compiler-c2',
+    stub: '--compiler-stub',
+    aot: '--compiler-aot',
+};
+
+const EVENT_DEEP_TOKENS: Record<Exclude<Family, null>, string> = {
+    c1: '--compiler-c1-deep',
+    c2: '--compiler-c2-deep',
+    stub: '--compiler-stub-deep',
+    aot: '--compiler-aot-deep',
+};
+
 /**
  * Timeline / distribution segment classes for one classification value:
  * family colors fill the event, deep-step kinds fill with the deep color,
@@ -269,17 +287,19 @@ export function classificationEvent(compiler: Compiler | null, kind: Compilation
     const {family, treatment, label} = resolve(compiler, kind);
     switch (treatment) {
         case 'tint':
-            return {className: EVENT_FILL_CLASSES[family!], label};
+            return {className: EVENT_FILL_CLASSES[family!], label, token: EVENT_FILL_TOKENS[family!]};
         case 'deep':
-            return {className: EVENT_DEEP_CLASSES[family!], label};
+            return {className: EVENT_DEEP_CLASSES[family!], label, token: EVENT_DEEP_TOKENS[family!]};
         case 'outline':
             return {
                 className: family ? EVENT_OUTLINE_CLASSES[family] : 'border border-muted-foreground',
                 label,
+                token: family ? EVENT_FILL_TOKENS[family] : '--muted-foreground',
+                outline: true,
             };
         case 'muted':
-            return {className: 'bg-compiler-unloaded', label};
+            return {className: 'bg-compiler-unloaded', label, token: '--compiler-unloaded'};
         case 'plain':
-            return {className: 'bg-muted-foreground', label};
+            return {className: 'bg-muted-foreground', label, token: '--muted-foreground'};
     }
 }

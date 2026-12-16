@@ -52,6 +52,8 @@
     --chart-3: oklch(0.65 0.09 82);
     --chart-4: oklch(0.66 0.08 175);
 
+    --timeline-global-line: oklch(0.48 0.035 255);
+
     /*
      * Compiler classification colors. Compiler identity = hue family;
      * compilation kind = a tonal step inside that family. Four families:
@@ -197,6 +199,8 @@
     --chart-2: oklch(0.72 0.08 305);
     --chart-3: oklch(0.78 0.09 82);
     --chart-4: oklch(0.70 0.08 175);
+
+    --timeline-global-line: oklch(0.78 0.035 255);
 
     /* Dark theme: same four hue constants, shifted tonal ladder. */
     --compiler-l-base: 0.82;

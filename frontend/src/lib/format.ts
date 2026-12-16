@@ -129,6 +129,26 @@ export type MethodDeclaration = {
     isConstructor?: boolean;
 };
 
+export type MethodDeclarationParts = {
+    isConstructor: boolean;
+    returnTypeName: string | null;
+    methodName: string | null;
+    signature: string | null;
+    paramTypeNames: readonly string[] | null;
+};
+
+/** Normalized optional fields shared by the text and HTML declaration renderers. */
+export function methodDeclarationParts(method: MethodDeclaration): MethodDeclarationParts {
+    const isConstructor = method.isConstructor === true || isConstructorName(method.methodName);
+    return {
+        isConstructor,
+        returnTypeName: isConstructor ? null : method.returnTypeName?.trim() || null,
+        methodName: method.methodName?.trim() || null,
+        signature: method.signature?.trim() || null,
+        paramTypeNames: method.paramTypeNames == null ? null : method.paramTypeNames,
+    };
+}
+
 export type FormatDeclarationOptions = {
     /** Prefix the declaring class (`signature`), as timeline tooltip titles do. */
     qualifyWithSignature?: boolean;
@@ -155,17 +175,12 @@ export function isConstructorName(name: string | null | undefined): boolean {
  * case the bare signature is the declaration).
  */
 export function formatDeclaration(method: MethodDeclaration, options: FormatDeclarationOptions = {}): string {
-    const isConstructor = method.isConstructor === true || isConstructorName(method.methodName);
-    const returnType = isConstructor ? null : method.returnTypeName?.trim() || null;
-    const memberName = method.methodName?.trim() || null;
-    const className = method.signature?.trim() || null;
-    const parameters = method.paramTypeNames === null || method.paramTypeNames === undefined
-        ? null
-        : `(${method.paramTypeNames.join(', ')})`;
-    const member = memberName ? `${memberName}${parameters ?? ''}` : parameters ?? '';
+    const {returnTypeName, methodName, signature: className, paramTypeNames} = methodDeclarationParts(method);
+    const parameters = paramTypeNames === null ? null : `(${paramTypeNames.join(', ')})`;
+    const member = methodName ? `${methodName}${parameters ?? ''}` : parameters ?? '';
     const qualified = member
-        ? (options.qualifyWithSignature && className && (memberName || !returnType) ? `${className}.${member}` : member)
+        ? (options.qualifyWithSignature && className && (methodName || !returnTypeName) ? `${className}.${member}` : member)
         : (options.qualifyWithSignature ? className : null);
 
-    return [method.modifiers?.trim(), returnType, qualified].filter(Boolean).join(' ');
+    return [method.modifiers?.trim(), returnTypeName, qualified].filter(Boolean).join(' ');
 }

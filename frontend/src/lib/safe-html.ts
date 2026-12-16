@@ -1,60 +1,44 @@
-const ESCAPE_MAP: Record<string, string> = {
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-};
-
-const ESCAPE_PATTERN = /[&<>"']/g;
-
-function escape(value: string): string {
-    return value.replace(ESCAPE_PATTERN, char => ESCAPE_MAP[char]);
-}
-
-const SAFE_HTML_BRAND = Symbol('SafeHtml');
+export const SAFE_HTML_BRAND = Symbol('SafeHtml');
 
 export interface SafeHtml {
     readonly value: string;
     readonly [SAFE_HTML_BRAND]: true;
 }
 
-function createSafeHtml(value: string): SafeHtml {
-    const safeHtml: SafeHtml = {
-        value,
-        [SAFE_HTML_BRAND]: true,
-    };
-    return Object.freeze(safeHtml);
-}
-
-const EMPTY_HTML: SafeHtml = createSafeHtml('');
+const EMPTY_HTML: SafeHtml = Object.freeze({value: '', [SAFE_HTML_BRAND]: true as const});
 
 export function raw(value: string): SafeHtml {
-    return value === '' ? EMPTY_HTML : createSafeHtml(value);
+    return value === '' ? EMPTY_HTML : Object.freeze({value, [SAFE_HTML_BRAND]: true as const});
 }
 
 function isSafeHtml(value: unknown): value is SafeHtml {
     return typeof value === 'object' && value !== null && SAFE_HTML_BRAND in value;
 }
 
-type Interpolated = string | number | boolean | SafeHtml | null | undefined | readonly Interpolated[];
+const ESCAPE_MAP: Record<string, string> = {
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+};
+const ESCAPE_PATTERN = /[&<>"']/g;
 
-function appendStringified(parts: string[], value: Interpolated): void {
-    if (value === null || value === undefined || value === false) return;
-    if (isSafeHtml(value)) {
-        parts.push(value.value);
-    } else if (Array.isArray(value)) {
-        for (const item of value) appendStringified(parts, item);
-    } else {
-        parts.push(escape(String(value)));
-    }
+function escapeHtml(value: string): string {
+    return value.replace(ESCAPE_PATTERN, char => ESCAPE_MAP[char]);
 }
 
-export function html(strings: TemplateStringsArray, ...values: Interpolated[]): SafeHtml {
-    const parts: string[] = [strings[0] ?? ''];
-    for (let i = 0; i < values.length; i++) {
-        appendStringified(parts, values[i]);
-        parts.push(strings[i + 1] ?? '');
-    }
-    return createSafeHtml(parts.join(''));
+export type Child = string | number | boolean | null | undefined | SafeHtml | readonly Child[];
+
+function stringify(value: Child): string {
+    if (value === null || value === undefined || value === false) return '';
+    if (isSafeHtml(value)) return value.value;
+    if (Array.isArray(value)) return value.map(stringify).join('');
+    return escapeHtml(String(value));
+}
+
+export function html(strings: TemplateStringsArray, ...values: Child[]): SafeHtml {
+    let out = strings[0];
+    for (let i = 0; i < values.length; i++) out += stringify(values[i]) + strings[i + 1];
+    return raw(out);
+}
+
+export function attr(name: string, value: string | null | undefined | false): SafeHtml {
+    return value ? raw(` ${name}="${escapeHtml(value)}"`) : EMPTY_HTML;
 }

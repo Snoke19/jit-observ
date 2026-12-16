@@ -10,32 +10,46 @@ import {resolve} from 'node:path';
 
 const indexCss = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
 
-function tokenValue(selector: string, name: string): string {
+function tokenValue(selector: string, name: string, seen: Set<string> = new Set()): string {
     const start = indexCss.indexOf(`${selector} {`);
     const end = indexCss.indexOf('\n}', start);
     const match = new RegExp(`${name.replaceAll('-', '\\-')}\\s*:\\s*([^;]+);`).exec(indexCss.slice(start, end));
-    if (!match) throw new Error(`expected ${name} in the ${selector} block of index.css`);
-    return match[1].trim();
+    if (!match) {
+        if (selector !== ':root') return tokenValue(':root', name, seen);
+        throw new Error(`expected ${name} in the ${selector} block of index.css`);
+    }
+    if (seen.has(name)) throw new Error(`cyclic token reference: ${name}`);
+    const nextSeen = new Set(seen).add(name);
+    return match[1].trim().replace(/var\(\s*(--[\w-]+)\s*\)/g, (_, ref: string) =>
+        tokenValue(selector, ref, nextSeen),
+    );
 }
 
-const LIGHT_CHART_1 = tokenValue(':root', '--chart-1');
-const LIGHT_CHART_3 = tokenValue(':root', '--chart-3');
+const LIGHT_TIMELINE_GLOBAL_LINE = tokenValue(':root', '--timeline-global-line');
+const LIGHT_WARNING = tokenValue(':root', '--warning');
+const LIGHT_COMPILER_C1 = tokenValue(':root', '--compiler-c1');
 const LIGHT_CARD = tokenValue(':root', '--card');
-const DARK_CHART_1 = tokenValue('.dark', '--chart-1');
-const DARK_CHART_3 = tokenValue('.dark', '--chart-3');
+const LIGHT_MUTED_FOREGROUND = tokenValue(':root', '--muted-foreground');
+const DARK_TIMELINE_GLOBAL_LINE = tokenValue('.dark', '--timeline-global-line');
+const DARK_WARNING = tokenValue('.dark', '--warning');
+const DARK_COMPILER_C1 = tokenValue('.dark', '--compiler-c1');
 const DARK_CARD = tokenValue('.dark', '--card');
 
 /**
  * Injects the actual `:root` and `.dark` token rules from index.css so theme
  * tests exercise real CSS cascade (toggling `.dark`) instead of inline-style
- * overrides, which would mask the stylesheet rules. Caller removes it.
+ * overrides, which would mask the stylesheet rules. Variables nested in
+ * `var()` are flattened because jsdom does not resolve them. Caller removes it.
  */
 function installIndexCssTokenStyles(): HTMLStyleElement {
     const rule = (selector: string): string => {
         const start = indexCss.indexOf(`${selector} {`);
         const end = indexCss.indexOf('\n}', start);
         if (start < 0 || end < 0) throw new Error(`expected the ${selector} block in index.css`);
-        return indexCss.slice(start, end + 2);
+        const body = indexCss.slice(start, end);
+        const names = [...body.matchAll(/(--[\w-]+)\s*:/g)].map(match => match[1]);
+        const declarations = names.map(name => `  ${name}: ${tokenValue(selector, name)};`).join('\n');
+        return `${selector} {\n${declarations}\n}`;
     };
     const style = document.createElement('style');
     style.textContent = `${rule(':root')}\n${rule('.dark')}`;
@@ -128,6 +142,7 @@ function onlySeries(option: EChartsOption): {
     step?: unknown;
     areaStyle?: unknown;
     lineStyle?: unknown;
+    itemStyle?: unknown;
     symbolSize?: unknown;
     emphasis?: unknown;
     tooltip?: unknown;
@@ -142,6 +157,7 @@ function onlySeries(option: EChartsOption): {
         step?: unknown;
         areaStyle?: unknown;
         lineStyle?: unknown;
+        itemStyle?: unknown;
         symbolSize?: unknown;
         emphasis?: unknown;
         tooltip?: unknown
@@ -184,6 +200,13 @@ function itemCoordinates(item: unknown): unknown[] {
 
 function selectedSeriesCoordinates(option: EChartsOption): unknown[] {
     return (selectedSeries(option)?.data ?? []).map(itemCoordinates);
+}
+
+function selectedPointColors(option: EChartsOption): unknown[] {
+    return (selectedSeries(option)?.data ?? []).map(item => {
+        if (!item || typeof item !== 'object') return undefined;
+        return (item as { itemStyle?: { color?: unknown } }).itemStyle?.color;
+    });
 }
 
 function formatScatterItem(option: EChartsOption, dataIndex: number): string {
@@ -240,6 +263,12 @@ describe('CompilationTimelineView', () => {
         expect(screen.getByRole('heading', {name: 'Compilation Timeline'})).toBeTruthy();
     });
 
+    it('gives the chart an accessible name', () => {
+        render(<CompilationTimelineView events={[nmethod(0, '1')]}/>);
+
+        expect(screen.getByRole('img', {name: 'Compilation timeline chart'})).toBeTruthy();
+    });
+
     it('shows no selected method card when nothing is selected', () => {
         render(<CompilationTimelineView events={[]} selectedMethod={null} selectedMethodHref={null}/>);
 
@@ -266,16 +295,14 @@ describe('CompilationTimelineView', () => {
 
         const link = screen.getByRole('link', {name: /compute/});
         expect(link.getAttribute('href')).toBe('/workspaces/ws-1/sessions/sess-1/methods/m-1');
-        // Card chrome: subtle border/muted background, stronger on hover, visible focus ring.
-        expect(link.className).toContain('rounded-lg');
+        // Card chrome: subtle border, hover/focus background, visible focus ring.
+        expect(link.className).toContain('rounded-md');
         expect(link.className).toContain('border-border');
-        expect(link.className).toContain('bg-muted/50');
-        expect(link.className).toContain('hover:bg-muted');
-        expect(link.className).toContain('hover:border-muted-foreground/40');
+        expect(link.className).toContain('hover:bg-muted/60');
+        expect(link.className).toContain('focus-visible:bg-muted/60');
         expect(link.className).toContain('focus-visible:ring-2');
         expect(link.className).toContain('focus-visible:ring-ring');
         expect(link.className).toContain('max-w-full');
-        expect(screen.getByText(/selected method/i, {selector: 'p'})).toBeTruthy();
         expect(screen.getByText('View method details')).toBeTruthy();
         // Code icon and ArrowUpRight indicator are decorative SVGs inside the card.
         expect(link.querySelectorAll('svg')).toHaveLength(2);
@@ -385,48 +412,56 @@ describe('CompilationTimelineView', () => {
         expect(option.animationEasing).toBeUndefined();
         expect(onlySeries(option).emphasis).toBeUndefined();
         expect(onlySeries(option).tooltip).toEqual({show: false});
-        expect(onlySeries(option).areaStyle).toEqual(expect.objectContaining({opacity: 0.08}));
+        expect(onlySeries(option).areaStyle).toEqual(expect.objectContaining({opacity: 0.07}));
     });
 
     it('styles the global line, grid, tooltip and zoom from the semantic chart tokens', () => {
         const root = document.documentElement;
+        root.style.setProperty('--timeline-global-line', 'oklch(0.48 0.035 255)');
         root.style.setProperty('--chart-1', 'oklch(0.68 0.09 250)');
-        root.style.setProperty('--chart-3', LIGHT_CHART_3);
+        root.style.setProperty('--warning', 'oklch(0.476 0.114 75)');
+        root.style.setProperty('--compiler-c1', LIGHT_COMPILER_C1);
         root.style.setProperty('--border', 'oklch(0.89 0.006 255)');
         root.style.setProperty('--card', LIGHT_CARD);
         root.style.setProperty('--muted-foreground', 'oklch(0.5 0.01 255)');
         root.style.setProperty('--foreground', 'oklch(0.24 0.008 255)');
         try {
-            render(<CompilationTimelineView events={[withMethod(nmethod(0, '1'))]}
+            render(<CompilationTimelineView events={[
+                withMethod(event('QUEUE', 0, '1')),
+                {...withMethod(nmethod(1, '2')), compiler: 'C1'},
+            ]}
                                             selectedMethod={selectedMethod('m-1')}/>);
 
             const option = capturedOption();
-            const line = toSrgbExpected('oklch(0.68 0.09 250)');
+            const line = toSrgbExpected('oklch(0.48 0.035 255)');
             expect(option.color).toEqual([line]);
-            expect(onlySeries(option).lineStyle).toEqual({color: line, width: 2.5});
-            expect(onlySeries(option).areaStyle).toEqual({color: line, opacity: 0.08});
+            expect(onlySeries(option).lineStyle).toEqual({color: line, width: 1.5});
+            expect(onlySeries(option).areaStyle).toEqual({color: line, opacity: 0.07});
             expect(onlySeries(option).symbolSize).toBe(5);
+            expect(onlySeries(option).itemStyle).toEqual({
+                color: line,
+                borderColor: toSrgbExpected(LIGHT_CARD),
+                borderWidth: 1,
+            });
 
             const scatter = selectedSeries(option);
             expect(scatter?.symbolSize).toBe(10);
             expect(scatter?.itemStyle).toEqual({
-                color: toSrgbExpected(LIGHT_CHART_3),
                 borderColor: toSrgbExpected(LIGHT_CARD),
                 borderWidth: 2,
+                opacity: 1,
             });
+            expect(selectedPointColors(option)).toEqual([
+                toSrgbExpected('oklch(0.476 0.114 75)', 0.45),
+                toSrgbExpected(LIGHT_COMPILER_C1),
+            ]);
 
             const xAxis = option.xAxis as Record<string, { show?: unknown }>;
             const yAxis = option.yAxis as {
-                axisLine?: { show?: unknown };
-                axisTick?: { show?: unknown };
                 splitLine?: { lineStyle?: unknown };
                 axisLabel?: { color?: unknown; fontSize?: unknown };
             };
-            expect(xAxis.axisLine?.show).toBe(false);
-            expect(xAxis.axisTick?.show).toBe(false);
             expect(xAxis.splitLine?.show).toBe(false);
-            expect(yAxis.axisLine?.show).toBe(false);
-            expect(yAxis.axisTick?.show).toBe(false);
             expect(yAxis.splitLine?.lineStyle).toEqual({
                 color: toSrgbExpected('oklch(0.89 0.006 255)'),
                 type: 'dashed'
@@ -443,27 +478,51 @@ describe('CompilationTimelineView', () => {
             expect(tooltip.extraCssText).toContain('box-shadow: none');
 
             const zoom = (option.dataZoom as Array<Record<string, unknown>>)[1];
-            expect(zoom.fillerColor).toBe(toSrgbExpected('oklch(0.68 0.09 250)', 0.08));
+            expect(zoom.fillerColor).toBe(toSrgbExpected('oklch(0.48 0.035 255)', 0.08));
+            expect(zoom.selectedDataBackground).toEqual({
+                lineStyle: {color: line, opacity: 0.6},
+                areaStyle: {color: toSrgbExpected('oklch(0.48 0.035 255)', 0.08), opacity: 1},
+            });
             expect(zoom.handleStyle).toEqual({color: toSrgbExpected('oklch(0.5 0.01 255)')});
             expect(zoom.textStyle).toEqual({color: toSrgbExpected('oklch(0.5 0.01 255)'), fontSize: 11});
         } finally {
-            for (const name of ['--chart-1', '--chart-3', '--border', '--card', '--muted-foreground', '--foreground']) {
+            for (const name of ['--timeline-global-line', '--chart-1', '--warning', '--compiler-c1', '--border', '--card', '--muted-foreground', '--foreground']) {
                 root.style.removeProperty(name);
             }
         }
     });
 
-    it('rebuilds the chart option when the theme class changes', async () => {
+    it('rebuilds the chart option with current theme tokens when the theme class changes', async () => {
         const root = document.documentElement;
         const style = installIndexCssTokenStyles();
+        const expectThemeColors = (globalLine: string, card: string) => {
+            const option = capturedOption();
+            const line = toSrgbExpected(globalLine);
+            expect(option.color).toEqual([line]);
+            expect(onlySeries(option).lineStyle).toEqual({color: line, width: 1.5});
+            expect(onlySeries(option).areaStyle).toEqual({color: line, opacity: 0.07});
+            expect((option.tooltip as { backgroundColor?: unknown }).backgroundColor).toBe(toSrgbExpected(card));
+            const zoom = (option.dataZoom as Array<Record<string, unknown>>)[1];
+            expect(zoom.fillerColor).toBe(toSrgbExpected(globalLine, 0.08));
+            expect(zoom.selectedDataBackground).toEqual({
+                lineStyle: {color: line, opacity: 0.6},
+                areaStyle: {color: toSrgbExpected(globalLine, 0.08), opacity: 1},
+            });
+        };
         try {
             render(<CompilationTimelineView events={[nmethod(0, '1'), nmethod(1, '2')]}/>);
-            expect(capturedOption().color).toEqual([toSrgbExpected(LIGHT_CHART_1)]);
+            expectThemeColors(LIGHT_TIMELINE_GLOBAL_LINE, LIGHT_CARD);
 
             root.classList.add('dark');
 
             await waitFor(() => {
-                expect(capturedOption().color).toEqual([toSrgbExpected(DARK_CHART_1)]);
+                expectThemeColors(DARK_TIMELINE_GLOBAL_LINE, DARK_CARD);
+            });
+
+            root.classList.remove('dark');
+
+            await waitFor(() => {
+                expectThemeColors(LIGHT_TIMELINE_GLOBAL_LINE, LIGHT_CARD);
             });
         } finally {
             root.classList.remove('dark');
@@ -471,25 +530,68 @@ describe('CompilationTimelineView', () => {
         }
     });
 
-    it('uses the dark chart-3 highlight and card border after a theme switch', async () => {
+    it('keeps the global line token visible and distinct from semantic colors in both themes', () => {
+        const semanticTokens = [
+            '--compiler-c1',
+            '--compiler-c1-deep',
+            '--compiler-c2',
+            '--compiler-c2-deep',
+            '--compiler-stub',
+            '--compiler-stub-deep',
+            '--compiler-aot',
+            '--compiler-aot-deep',
+            '--compiler-unloaded',
+            '--compiler-stale',
+            '--level-0',
+            '--level-1',
+            '--level-2',
+            '--level-3',
+            '--level-4',
+            '--warning',
+            '--success',
+            '--destructive',
+            '--timeline-event-queue',
+            '--timeline-event-nmethod',
+        ];
+        for (const selector of [':root', '.dark']) {
+            const line = toSrgbExpected(tokenValue(selector, '--timeline-global-line'));
+            expect(contrastRatio(line, toSrgbExpected(tokenValue(selector, '--card')))).toBeGreaterThanOrEqual(3);
+            for (const token of semanticTokens) {
+                expect(line).not.toBe(toSrgbExpected(tokenValue(selector, token)));
+            }
+        }
+    });
+
+    it('uses the event point colors and card border after a theme switch', async () => {
         const root = document.documentElement;
         const style = installIndexCssTokenStyles();
         try {
-            render(<CompilationTimelineView events={[withMethod(nmethod(0, '1'))]}
+            render(<CompilationTimelineView events={[
+                withMethod(event('QUEUE', 0, '0')),
+                {...withMethod(nmethod(1, '1')), compiler: 'C1'},
+            ]}
                                             selectedMethod={selectedMethod('m-1')}/>);
+            expect(selectedPointColors(capturedOption())).toEqual([
+                toSrgbExpected(LIGHT_WARNING, 0.45),
+                toSrgbExpected(LIGHT_COMPILER_C1),
+            ]);
             expect(selectedSeries(capturedOption())?.itemStyle).toEqual({
-                color: toSrgbExpected(LIGHT_CHART_3),
                 borderColor: toSrgbExpected(LIGHT_CARD),
                 borderWidth: 2,
+                opacity: 1,
             });
 
             root.classList.add('dark');
 
             await waitFor(() => {
+                expect(selectedPointColors(capturedOption())).toEqual([
+                    toSrgbExpected(DARK_WARNING, 0.45),
+                    toSrgbExpected(DARK_COMPILER_C1),
+                ]);
                 expect(selectedSeries(capturedOption())?.itemStyle).toEqual({
-                    color: toSrgbExpected(DARK_CHART_3),
                     borderColor: toSrgbExpected(DARK_CARD),
                     borderWidth: 2,
+                    opacity: 1,
                 });
             });
         } finally {
@@ -498,10 +600,54 @@ describe('CompilationTimelineView', () => {
         }
     });
 
-    it('keeps the selected marker highlight at at least 3:1 against the card in both themes', () => {
-        // WCAG 1.4.11 non-text contrast for the marker fill on its card surface.
-        expect(contrastRatio(toSrgbExpected(LIGHT_CHART_3), toSrgbExpected(LIGHT_CARD))).toBeGreaterThanOrEqual(3);
-        expect(contrastRatio(toSrgbExpected(DARK_CHART_3), toSrgbExpected(DARK_CARD))).toBeGreaterThanOrEqual(3);
+    it('keeps the selected marker colors at at least 3:1 against the card in both themes', () => {
+        // WCAG 1.4.11 non-text contrast for the solid marker fill on its card surface.
+        expect(contrastRatio(toSrgbExpected(LIGHT_COMPILER_C1), toSrgbExpected(LIGHT_CARD))).toBeGreaterThanOrEqual(3);
+        expect(contrastRatio(toSrgbExpected(DARK_COMPILER_C1), toSrgbExpected(DARK_CARD))).toBeGreaterThanOrEqual(3);
+    });
+
+    it('colors selected method points by event type and compiler classification from Method Details', () => {
+        const style = installIndexCssTokenStyles();
+        try {
+            render(<CompilationTimelineView events={[
+                withMethod(event('QUEUE', 0, '1')),
+                {...withMethod(nmethod(1, '2')), compiler: 'C1'},
+                {...withMethod(nmethod(2, '3')), compiler: 'C2'},
+                {...withMethod(nmethod(3, '4')), compiler: 'C1', compilationKind: 'OSR'},
+                {...withMethod(nmethod(4, '5')), compilationKind: 'UNKNOWN'},
+                {...withMethod(nmethod(5, '6')), compilationKind: 'UNLOADED'},
+                withMethod(nmethod(6, '7')),
+            ]}
+                                            selectedMethod={selectedMethod('m-1')}/>);
+
+            const option = capturedOption();
+            expect(selectedPointColors(option)).toEqual([
+                toSrgbExpected(LIGHT_WARNING, 0.45),
+                toSrgbExpected(tokenValue(':root', '--compiler-c1')),
+                toSrgbExpected(tokenValue(':root', '--compiler-c2')),
+                toSrgbExpected(tokenValue(':root', '--compiler-c1-deep')),
+                toSrgbExpected(LIGHT_CARD),
+                toSrgbExpected(tokenValue(':root', '--compiler-unloaded')),
+                toSrgbExpected(LIGHT_MUTED_FOREGROUND),
+            ]);
+            const items = (selectedSeries(option)?.data ?? []) as Array<{
+                itemStyle?: Record<string, unknown>
+            }>;
+            expect(items.map(item => item.itemStyle)).toEqual([
+                {color: toSrgbExpected(LIGHT_WARNING, 0.45)},
+                {color: toSrgbExpected(tokenValue(':root', '--compiler-c1'))},
+                {color: toSrgbExpected(tokenValue(':root', '--compiler-c2'))},
+                {color: toSrgbExpected(tokenValue(':root', '--compiler-c1-deep'))},
+                {
+                    color: toSrgbExpected(LIGHT_CARD),
+                    borderColor: toSrgbExpected(LIGHT_MUTED_FOREGROUND),
+                },
+                {color: toSrgbExpected(tokenValue(':root', '--compiler-unloaded'))},
+                {color: toSrgbExpected(LIGHT_MUTED_FOREGROUND)},
+            ]);
+        } finally {
+            style.remove();
+        }
     });
 
     it('formats axis labels from the chart formatters', () => {
@@ -691,6 +837,7 @@ describe('CompilationTimelineView', () => {
         const {rerender} = render(<CompilationTimelineView events={events}/>);
 
         // No selection: global line only, no highlighted dots.
+        const globalSeries = allSeries(capturedOption())[0];
         expect(allSeries(capturedOption()).map(series => series.type)).toEqual(['line']);
         expect(selectedSeries(capturedOption())).toBeUndefined();
         expect(seriesData(capturedOption())).toEqual([[1, 1], [1, 2], [2, 3], [4, 4]]);
@@ -703,16 +850,24 @@ describe('CompilationTimelineView', () => {
         expect(allSeries(option).filter(series => series.type === 'scatter')).toHaveLength(1);
         // Only m-a events (indexes 1 and 2 after chronological sorting), at their exact coordinates.
         expect(selectedSeriesCoordinates(option)).toEqual([[1, 1], [1, 2]]);
+        expect(allSeries(option)[0]).toEqual(globalSeries);
         expect(seriesData(option)).toEqual([[1, 1], [1, 2], [2, 3], [4, 4]]);
         expect(scatter?.tooltip?.trigger).toBe('item');
         expect((option.tooltip as { trigger?: unknown }).trigger).toBe('item');
         expect(chart.setOption.mock.calls.at(-1)?.[1]).toEqual({replaceMerge: ['series']});
+
+        rerender(<CompilationTimelineView events={events} selectedMethod={selectedMethod('m-b')}/>);
+
+        // Switching selection replaces the old dots rather than keeping stale ones.
+        expect(selectedSeriesCoordinates(capturedOption())).toEqual([[2, 3]]);
+        expect(formatScatterItem(capturedOption(), 0)).toContain('Compile ID: 2');
 
         rerender(<CompilationTimelineView events={events} selectedMethod={null}/>);
 
         // No scatter series in the option, and replaceMerge drops the stale one from ECharts.
         expect(selectedSeries(capturedOption())).toBeUndefined();
         expect(allSeries(capturedOption()).map(series => series.type)).toEqual(['line']);
+        expect(allSeries(capturedOption())[0]).toEqual(globalSeries);
         expect(chart.setOption.mock.calls.at(-1)?.[1]).toEqual({replaceMerge: ['series']});
         expect(seriesData(capturedOption())).toEqual([[1, 1], [1, 2], [2, 3], [4, 4]]);
         expect(formatTooltip(capturedOption(), 1)).toBe('');
@@ -979,6 +1134,30 @@ describe('CompilationTimelineView', () => {
 
         expect(html).toContain('title="com.example.Worker.&lt;init&gt;(int)"');
         expect(html).not.toContain('void');
+    });
+
+    it('renders the return type without a declaring class when the member name is unavailable', () => {
+        const returnOnly: CompilationTimelineEvent = {
+            ...event('QUEUE', 5, '45'),
+            method: {
+                methodId: 'm-return-only',
+                methodName: null,
+                signature: 'example.Sample',
+                returnTypeName: 'int',
+                paramTypeNames: ['long'],
+            },
+        };
+        render(<CompilationTimelineView events={[returnOnly]} selectedMethod={selectedMethod('m-return-only')}/>);
+
+        const html = formatTooltip(capturedOption(), 5);
+
+        expect(html).toContain('title="int (long)"');
+        expect(html).toContain('>int</span>');
+        expect(html).toContain('>long</span>');
+        expect(html).not.toContain('example.');
+        expect(html).not.toContain('Sample');
+        expect(html).not.toContain('null');
+        expect(html).not.toContain('undefined');
     });
 
     it('omits the method block when neither member name nor declaring class was recorded', () => {
