@@ -27,6 +27,22 @@ class TagValuesTest {
     }
 
     @Test
+    void parses_stamps_with_fractional_precision_and_prefers_stamp_completed() {
+        assertThat(TagValues.stampSeconds(tagWith("stamp", "1.732"))).isEqualTo(1.732);
+        assertThat(TagValues.stampSeconds(tagWith("stamp", "0.000125"))).isEqualTo(0.000125);
+        assertThat(TagValues.stampSeconds(new Tag("task_queued", "stamp='1.0' stamp_completed='1.5'", true)))
+            .isEqualTo(1.5);
+    }
+
+    @Test
+    void returns_null_for_missing_or_unparseable_stamps() {
+        assertThat(TagValues.stampSeconds(null)).isNull();
+        assertThat(TagValues.stampSeconds(new Tag("task", "", true))).isNull();
+        assertThat(TagValues.stampSeconds(tagWith("stamp", ""))).isNull();
+        assertThat(TagValues.stampSeconds(tagWith("stamp", "xyz"))).isNull();
+    }
+
+    @Test
     void returns_null_for_missing_empty_or_invalid_booleans() {
         assertThat(TagValues.bool(null, "blocking")).isNull();
         assertThat(TagValues.bool(new Tag("task", "", true), "blocking")).isNull();

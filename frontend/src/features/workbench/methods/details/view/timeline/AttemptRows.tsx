@@ -1,8 +1,8 @@
 import {memo, type RefObject} from 'react';
 import {cn} from 'cn';
 import {Badge} from '@/components/ui/badge';
-import {kindBadge, visibleCompilerBadge} from '@/lib/compiler-colors';
-import {levelBadge} from '@/lib/level-colors';
+import {type ClassificationBadge, kindBadge, visibleCompilerBadge} from '@/lib/compiler-colors';
+import {levelBadge, type LevelBadge} from '@/lib/level-colors';
 import {compilationKindOf, compilerOf, levelOf} from '@/lib/compilation';
 import type {CompilationTimelineEntry} from '@/lib/api/types';
 import type {Attempt} from '@/features/workbench/methods/details/view/timeline/model/types';
@@ -12,12 +12,6 @@ const FIXED_COLUMN_WIDTH_PX = 45;
 const FIXED_COLUMN_COUNT = 4;
 
 const HEADER_COLUMNS = ['ID', 'Tier', 'Lvl', 'Kind', 'Outcome'] as const;
-
-type BadgeSpec = {
-    label: string;
-    className: string;
-    title?: string;
-};
 
 type Outcome = 'Installed' | 'Failed' | 'Unknown';
 
@@ -38,9 +32,9 @@ function badgesOf(entry: CompilationTimelineEntry) {
     const kind = compilationKindOf(entry);
 
     return {
-        compiler: visibleCompilerBadge(entry) as BadgeSpec | null,
-        level: level ? (levelBadge(level) as BadgeSpec | null) : null,
-        kind: kind ? (kindBadge(kind, compilerOf(entry)) as BadgeSpec | null) : null,
+        compiler: visibleCompilerBadge(entry),
+        level: level ? levelBadge(level) : null,
+        kind: kind ? kindBadge(kind, compilerOf(entry)) : null,
         outcome: outcomeOf(entry),
     };
 }
@@ -76,7 +70,7 @@ function AttemptRowsHeader() {
     );
 }
 
-function BadgeCell({badge}: { badge: BadgeSpec | null }) {
+function BadgeCell({badge}: { badge: ClassificationBadge | LevelBadge | null }) {
     if (!badge) {
         return <span className="text-xs text-muted-foreground">N/A</span>;
     }

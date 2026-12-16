@@ -25,7 +25,7 @@ public final class CompilationEntryExtractor {
     private CompilationEntryExtractor() {
     }
 
-    static CompilationEntry toEntry(Compilation compilation) {
+    public static CompilationEntry toEntry(Compilation compilation) {
         Tag nmethod = compilation.getTagNMethod();
         Tag queued = compilation.getTagTaskQueued();
         Task task = compilation.getTagTask();
@@ -46,6 +46,7 @@ public final class CompilationEntryExtractor {
         return QueuedInfo.builder()
             .attributes(copyOf(taskQueued.getAttributes()))
             .stampSeconds(TagValues.stampSeconds(taskQueued))
+            .compiler(compiler(taskQueued))
             .level(level(taskQueued))
             .iicount(TagValues.longValue(taskQueued, ATTR_IICOUNT))
             .build();

@@ -4,6 +4,8 @@ import {
     CompiledMethodInfoSchema,
     type CompiledMethodsReport,
     CompiledMethodsReportSchema,
+    type MethodOption,
+    MethodOptionArraySchema,
     type MethodPackageCounts,
     MethodPackageCountsSchema,
     type PackageOption
@@ -38,6 +40,14 @@ export function getCompiledMethod(workspaceId: string,
     return apiFetch(
         `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/${encodeURIComponent(methodId)}`,
         CompiledMethodInfoSchema,
+        {signal},
+    );
+}
+
+export function getMethodOptions(workspaceId: string, sessionId: string, signal?: AbortSignal): Promise<MethodOption[]> {
+    return apiFetch(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/options`,
+        MethodOptionArraySchema,
         {signal},
     );
 }

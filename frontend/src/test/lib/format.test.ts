@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {formatBytes, formatLocalTimestamp, formatSeconds} from '@/lib/format.ts';
+import {formatBytes, formatDeclaration, formatLocalTimestamp, formatSeconds} from '@/lib/format.ts';
 
 // vite.config.ts pins TZ to America/New_York, so these expectations are local time.
 describe('formatLocalTimestamp', () => {
@@ -63,5 +63,77 @@ describe('formatSeconds', () => {
         expect(formatSeconds(1209600)).toBe('2 w');
         expect(formatSeconds(6574365)).toBe('2.5 mo');
         expect(formatSeconds(63113904)).toBe('2 y');
+    });
+});
+
+// The shared declaration formatter behind MethodSummary and the timeline
+// tooltip title. MethodSummary renders the declaring class on its own line,
+// so qualification stays opt-in; the tooltip opts in.
+describe('formatDeclaration', () => {
+    it('joins modifiers, return type and parameters', () => {
+        expect(formatDeclaration({
+            modifiers: 'public static',
+            returnTypeName: 'int',
+            methodName: 'compute',
+            paramTypeNames: ['int', 'String'],
+            isConstructor: false,
+        })).toBe('public static int compute(int, String)');
+    });
+
+    it('omits modifiers and return type when they are absent', () => {
+        expect(formatDeclaration({returnTypeName: null, methodName: 'compute', paramTypeNames: ['int']}))
+            .toBe('compute(int)');
+    });
+
+    it('drops the return type for constructors flagged by the API', () => {
+        expect(formatDeclaration({
+            modifiers: 'public',
+            isConstructor: true,
+            returnTypeName: 'void',
+            methodName: '<init>',
+            paramTypeNames: ['int'],
+        })).toBe('public <init>(int)');
+    });
+
+    it('drops the return type for <init> members without a constructor flag', () => {
+        // Timeline refs carry no constructor flag and no modifiers.
+        expect(formatDeclaration({methodName: '<init>', returnTypeName: 'void', paramTypeNames: ['int']}))
+            .toBe('<init>(int)');
+    });
+
+    it('omits the parentheses when the parameter list is unknown', () => {
+        expect(formatDeclaration({returnTypeName: 'int', methodName: 'compute', paramTypeNames: null}))
+            .toBe('int compute');
+    });
+
+    it('renders empty parentheses for a known-empty parameter list', () => {
+        expect(formatDeclaration({returnTypeName: 'int', methodName: 'compute', paramTypeNames: []}))
+            .toBe('int compute()');
+    });
+
+    it('qualifies with the declaring class only when requested', () => {
+        const method = {
+            returnTypeName: 'int',
+            methodName: 'compute',
+            signature: 'com.example.Worker',
+            paramTypeNames: ['int'],
+        };
+
+        expect(formatDeclaration(method, {qualifyWithSignature: true})).toBe('int com.example.Worker.compute(int)');
+        expect(formatDeclaration(method)).toBe('int compute(int)');
+    });
+
+    it('falls back to the bare signature for class-only members when qualifying', () => {
+        expect(formatDeclaration(
+            {methodName: null, signature: 'example.Sample', returnTypeName: null, paramTypeNames: null},
+            {qualifyWithSignature: true},
+        )).toBe('example.Sample');
+    });
+
+    it('keeps the return type ahead of fragment parameters without qualifying them', () => {
+        expect(formatDeclaration(
+            {methodName: null, signature: 'example.Sample', returnTypeName: 'int', paramTypeNames: ['long']},
+            {qualifyWithSignature: true},
+        )).toBe('int (long)');
     });
 });

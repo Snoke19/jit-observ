@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {getCompiledMethod} from '@/lib/api/methods.ts';
+import {getCompiledMethod, getMethodOptions} from '@/lib/api/methods.ts';
 
 const methodResponse = {
     methodId: 'method-1',
@@ -71,6 +71,42 @@ describe('getCompiledMethod', () => {
         });
 
         await expect(getCompiledMethod('ws-1', 'sess-1', 'method-1'))
+            .rejects.toMatchObject({name: 'ApiError', code: 'INTERNAL_ERROR', status: 200});
+    });
+});
+
+describe('getMethodOptions', () => {
+    it('reads the option array from the dedicated endpoint', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json([{
+            methodId: 'method-1',
+            methodName: 'run',
+            signature: 'com.demo.Test',
+            returnTypeName: null,
+            paramTypeNames: null,
+        }]));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await expect(getMethodOptions('ws-1', 'sess-1')).resolves.toEqual([{
+            methodId: 'method-1',
+            methodName: 'run',
+            signature: 'com.demo.Test',
+            returnTypeName: null,
+            paramTypeNames: null,
+        }]);
+        expect(fetchMock).toHaveBeenCalledWith(
+            'http://localhost:8080/api/workspaces/ws-1/sessions/sess-1/methods/options',
+            expect.anything(),
+        );
+    });
+
+    it('rejects a response with an invalid required field', async () => {
+        vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json([
+            {methodId: 'method-1', methodName: 42, signature: null, returnTypeName: null, paramTypeNames: null},
+        ])));
+        vi.spyOn(console, 'error').mockImplementation(() => {
+        });
+
+        await expect(getMethodOptions('ws-1', 'sess-1'))
             .rejects.toMatchObject({name: 'ApiError', code: 'INTERNAL_ERROR', status: 200});
     });
 });

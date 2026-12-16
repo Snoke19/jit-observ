@@ -1,4 +1,5 @@
 import type {CompiledMethodInfo} from '@/lib/api/types.ts';
+import {formatDeclaration} from '@/lib/format.ts';
 
 type MethodSummaryProps = {
     method: CompiledMethodInfo;
@@ -9,13 +10,6 @@ type MetricProps = {
     value: number | null;
     suffix?: string;
 };
-
-function formatDeclaration(method: CompiledMethodInfo): string {
-    const parameters = method.paramTypeNames?.join(', ') ?? '';
-    const returnType = method.constructor ? null : method.returnTypeName;
-
-    return [method.modifiers, returnType, `${method.methodName}(${parameters})`].filter(Boolean).join(' ');
-}
 
 function Metric({label, value, suffix}: MetricProps) {
     if (value === null) return null;
@@ -45,7 +39,7 @@ export function MethodSummary({method}: MethodSummaryProps) {
                     {method.signature}
                 </p>
                 <p className="mt-2 break-all font-mono text-sm font-medium">
-                    {formatDeclaration(method)}
+                    {formatDeclaration({...method, isConstructor: method.constructor})}
                 </p>
             </div>
             {bytecodeMetrics.length > 0 && (

@@ -49,8 +49,10 @@
 
     --chart-1: oklch(0.68 0.09 250);
     --chart-2: oklch(0.68 0.08 305);
-    --chart-3: oklch(0.75 0.09 82);
+    --chart-3: oklch(0.65 0.09 82);
     --chart-4: oklch(0.66 0.08 175);
+
+    --timeline-global-line: oklch(0.48 0.035 255);
 
     /*
      * Compiler classification colors. Compiler identity = hue family;
@@ -134,6 +136,16 @@
     --level-3: oklch(0.34 0.09 var(--level-hue-tier));
     --level-4: oklch(0.26 0.09 var(--level-hue-tier));
 
+    /*
+     * Compilation timeline event colors — dedicated tokens for the event-type
+     * dimension, distinct from compiler/level classification. QUEUE (task
+     * entered the queue) is the quieter of the two; NMETHOD (native code
+     * emitted) is more prominent. Labels carry the meaning too.
+     * Mapped to classes in src/lib/compilation-timeline-event-colors.ts.
+     */
+    --timeline-event-queue: oklch(0.42 0.05 232);
+    --timeline-event-nmethod: oklch(0.4 0.075 200);
+
     --radius: 0.625rem;
     --sidebar: oklch(0.97 0.005 255);
     --sidebar-foreground: oklch(0.24 0.008 255);
@@ -188,6 +200,8 @@
     --chart-3: oklch(0.78 0.09 82);
     --chart-4: oklch(0.70 0.08 175);
 
+    --timeline-global-line: oklch(0.78 0.035 255);
+
     /* Dark theme: same four hue constants, shifted tonal ladder. */
     --compiler-l-base: 0.82;
     --compiler-l-deep: 0.7;
@@ -218,6 +232,10 @@
     --level-2: oklch(0.8 0.07 var(--level-hue-tier));
     --level-3: oklch(0.74 0.07 var(--level-hue-tier));
     --level-4: oklch(0.7 0.07 var(--level-hue-tier));
+
+    /* Timeline events: same hues, lifted lightness for dark surfaces. */
+    --timeline-event-queue: oklch(0.74 0.045 232);
+    --timeline-event-nmethod: oklch(0.8 0.065 200);
 
     --sidebar: oklch(0.21 0.008 255);
     --sidebar-foreground: oklch(0.91 0.006 255);
@@ -276,6 +294,8 @@
     --color-level-2: var(--level-2);
     --color-level-3: var(--level-3);
     --color-level-4: var(--level-4);
+    --color-timeline-event-queue: var(--timeline-event-queue);
+    --color-timeline-event-nmethod: var(--timeline-event-nmethod);
     --color-sidebar: var(--sidebar);
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar-primary: var(--sidebar-primary);

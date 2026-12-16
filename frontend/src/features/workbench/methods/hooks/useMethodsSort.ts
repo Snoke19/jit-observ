@@ -11,7 +11,7 @@ const DEFAULT_DIRECTION = {
 export type SortKey = keyof typeof DEFAULT_DIRECTION;
 export type SortState = { key: SortKey; direction: SortDirection };
 
-const compilerRank: Record<Compiler, number> = {C1: 0, C2: 1, STALE_TASK: 2};
+const compilerRank: Record<Compiler, number> = {C1: 0, C2: 1};
 const levelRank: Record<Level, number> = {LEVEL_0: 0, LEVEL_1: 1, LEVEL_2: 2, LEVEL_3: 3, LEVEL_4: 4};
 
 function compareNames(a: CompiledMethod, b: CompiledMethod): number {

@@ -15,6 +15,13 @@ import SessionWorkbench from '@/features/workbench/overview/SessionWorkbench.tsx
 import SessionWorkbenchErrorBoundary from '@/features/workbench/overview/SessionWorkbenchErrorBoundary.tsx';
 import {SESSION_ROUTE_ID, sessionLoader, type SessionLoaderData,} from '@/features/workbench/overview/sessionLoader.ts';
 import {OverviewSection} from '@/features/workbench/overview/views/OverviewSection.tsx';
+import CompilationTimelineSection from '@/features/workbench/compilation-timeline/CompilationTimelineSection.tsx';
+import CompilationTimelineErrorBoundary
+    from '@/features/workbench/compilation-timeline/CompilationTimelineErrorBoundary.tsx';
+import {
+    COMPILATION_TIMELINE_ROUTE_ID,
+    compilationTimelineLoader
+} from '@/features/workbench/compilation-timeline/compilationTimelineLoader.ts';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
 import MethodDetailsSection from '@/features/workbench/methods/details/MethodDetailsSection.tsx';
 import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
@@ -113,6 +120,19 @@ export function appRoutes(): RouteObject[] {
                                                 {
                                                     index: true,
                                                     Component: OverviewSection,
+                                                },
+                                                {
+                                                    path: 'compilation-timeline',
+                                                    id: COMPILATION_TIMELINE_ROUTE_ID,
+                                                    loader: compilationTimelineLoader,
+                                                    Component: CompilationTimelineSection,
+                                                    ErrorBoundary: CompilationTimelineErrorBoundary,
+                                                    handle: {
+                                                        breadcrumb: {
+                                                            label: 'Compilation Timeline',
+                                                            to: '/workspaces/:workspaceId/sessions/:sessionId/compilation-timeline',
+                                                        },
+                                                    } satisfies BreadcrumbHandle,
                                                 },
                                                 {
                                                     path: 'methods',
