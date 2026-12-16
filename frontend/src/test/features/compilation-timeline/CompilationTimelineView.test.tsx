@@ -837,7 +837,8 @@ describe('CompilationTimelineView', () => {
 
         expect(queuedHtml).toContain('5 s');
         expect(queuedHtml).toContain('Event 1');
-        expect(queuedHtml).toContain('QUEUE');
+        expect(queuedHtml).toContain('Queued');
+        expect(queuedHtml).toContain('bg-timeline-event-queue/10 text-timeline-event-queue');
         expect(queuedHtml).toContain('title="double java.lang.Math.min(double, double)"');
         expect(queuedHtml).toContain('>min</span>');
         expect(queuedHtml).toContain('>java.lang.</span>');
@@ -853,7 +854,8 @@ describe('CompilationTimelineView', () => {
 
         expect(html).toContain('5 s');
         expect(html).toContain('Event 2');
-        expect(html).toContain('NMETHOD');
+        expect(html).toContain('NMethod emitted');
+        expect(html).toContain('bg-timeline-event-nmethod/10 text-timeline-event-nmethod');
         expect(html).toContain('title="int java.lang.String.indexOf(int)"');
         expect(html).toContain('>String</span>');
         expect(html).toContain('>indexOf</span>');
@@ -1005,7 +1007,7 @@ describe('CompilationTimelineView', () => {
         const html = formatTooltip(capturedOption(), 60);
 
         expect(html).toContain('Event 1');
-        expect(html).toContain('QUEUE');
+        expect(html).toContain('Queued');
         expect(html).not.toContain('Compile ID');
         expect(html).not.toContain('null');
         expect(html).not.toContain('undefined');

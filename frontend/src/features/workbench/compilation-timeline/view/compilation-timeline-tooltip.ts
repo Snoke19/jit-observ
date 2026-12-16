@@ -1,4 +1,5 @@
 import {classificationBadge, type ClassificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
+import {compilationTimelineEventBadge} from '@/lib/compilation-timeline-event-colors.ts';
 import {formatCount, formatDeclaration, formatSeconds, isConstructorName} from '@/lib/format.ts';
 import {levelBadge, type LevelBadge} from '@/lib/level-colors.ts';
 import {methodSignatureClass, splitClassName} from '@/lib/method-signature-colors.ts';
@@ -97,13 +98,15 @@ function metaBlockHtml(event: TimelineEvent): SafeHtml {
 
 function compilationTimelineTooltipEventHtml(point: TimelinePoint, mutedColor?: string): SafeHtml {
     const {event} = point;
+    const eventBadge = compilationTimelineEventBadge(event.type);
     const styleAttr = mutedColor ? html` style="color:${mutedColor}"` : raw('');
 
     return html`
         <div class="mb-2.5 flex max-w-100 min-w-0 flex-col gap-1.5 wrap-anywhere" ${styleAttr}>
             <div class="flex items-baseline justify-between gap-3 text-[11px] leading-[1.4]">
                 <span class="font-medium tracking-[0.02em] whitespace-nowrap tabular-nums">Event ${formatCount(point.index)}</span>
-                <span class="text-[10px] font-semibold tracking-[0.08em] uppercase whitespace-nowrap">${event.type}</span>
+                <span class="${cn(PILL_CLASS, eventBadge.className)}"
+                      title="${eventBadge.title}">${eventBadge.label}</span>
             </div>
             ${methodBlockHtml(event.method)}
             ${metaBlockHtml(event)}
