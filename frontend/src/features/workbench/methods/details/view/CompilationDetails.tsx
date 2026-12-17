@@ -1,9 +1,5 @@
 import {type ReactNode, useState} from 'react';
-import {Badge} from '@/components/ui/badge.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
-import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
-import {levelBadge} from '@/lib/level-colors.ts';
-import {compilationKindOf, compilerOf, levelOf} from '@/lib/compilation.ts';
 import {cn} from 'cn';
 
 type CompilationDetailsProps = {
@@ -15,207 +11,142 @@ type DetailField = {
     value: ReactNode;
 };
 
-type StageWithAttributes = { attributes?: Record<string, string> };
-
-type StageGroup = {
+type Stage = {
     key: string;
     title: string;
-    fields: DetailField[];
+    attributes?: Record<string, string>;
 };
 
-type StageCardProps = {
-    title: string;
-    fields: DetailField[];
-    hoveredLabel: string | null;
-    onHoverLabel: (label: string | null) => void;
-}
+const STAGES: Array<{ key: string; title: string; pick: (c: CompilationTimelineEntry) => Stage['attributes'] }> = [
+    {key: 'queued', title: 'Queued', pick: c => c.queued?.attributes},
+    {key: 'task', title: 'Task', pick: c => c.task?.attributes},
+    {key: 'nmethod', title: 'Nmethod', pick: c => c.nmethod?.attributes},
+    {key: 'taskDone', title: 'Task Done', pick: c => c.taskDone?.attributes},
+];
 
-function formatValue(value: string): ReactNode {
-    if (/^0x[0-9a-fA-F]+$/i.test(value)) {
-        return (
-            <button
-                type="button"
-                className="text-amber-500/90 cursor-pointer hover:underline decoration-dashed underline-offset-2"
-                title={`Click to copy: ${value}`}
-                onClick={() => navigator.clipboard.writeText(value)}
-            >
-                {value}
-            </button>
-        );
-    }
-
-    return value;
-}
-
-function StageCard({title, fields, hoveredLabel, onHoverLabel}: StageCardProps) {
-    if (fields.length === 0) return null;
-
-    return (
-        <section className="flex min-w-0 flex-col rounded-lg border border-border/70 bg-muted/10 p-3 h-fit">
-            <h3 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {title}
-            </h3>
-            <dl className="space-y-1">
-                {fields.map(({label, value}) => (
-                    <div key={label}
-                         onMouseEnter={() => onHoverLabel(label)}
-                         onMouseLeave={() => onHoverLabel(null)}
-                         className={cn(
-                             'flex min-w-0 items-baseline justify-between gap-3 rounded px-1.5 py-1 transition-colors',
-                             hoveredLabel && label !== hoveredLabel ? 'opacity-40' : 'opacity-100',
-                             label === hoveredLabel ? 'bg-primary/10 ring-1 ring-inset ring-primary/30' : '',
-                         )}
-                    >
-                        <dt className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                            {label}
-                        </dt>
-                        <dd className="min-w-0 text-right font-mono text-xs font-medium wrap-break-word text-foreground">
-                            {formatValue(String(value))}
-                        </dd>
-                    </div>
-                ))}
-            </dl>
-        </section>
-    );
-}
-
-type StageCardsGridProp = {
-    stageGroups: StageGroup[]
-}
-
-function StageCardsGrid({stageGroups}: StageCardsGridProp) {
-    const [hoveredLabel, setHoveredLabel] = useState<string | null>(null);
-
-    if (stageGroups.length === 0) return null;
-
-    return (
-        <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 items-start">
-            {stageGroups.map(group => (
-                <StageCard key={group.key}
-                           title={group.title}
-                           fields={group.fields}
-                           hoveredLabel={hoveredLabel}
-                           onHoverLabel={setHoveredLabel}
-                />
-            ))}
-        </div>
-    );
-}
-
-type TimelineStage = {
-    key: string;
-    label: string;
-    present: boolean;
-};
-
-function StageTimeline({stages}: { stages: TimelineStage[] }) {
-    return (
-        <ol className="flex min-w-max items-center">
-            {stages.map((stage, index) => (
-                <li key={stage.key} className="flex items-center">
-                    <div className={cn(
-                        'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset',
-                        stage.present
-                            ? 'bg-primary/5 text-foreground ring-primary/20'
-                            : 'bg-muted/10 text-muted-foreground/60 ring-border/60',
-                    )}>
-                        <span className={cn(
-                            "size-1.5 rounded-full",
-                            stage.present ? "bg-primary" : "bg-muted-foreground/30"
-                        )}/>
-                        {stage.label}
-                    </div>
-                    {index < stages.length - 1 && (<span className="mx-1.5 h-px w-6 bg-border"/>)}
-                </li>
-            ))}
-        </ol>
-    );
-}
-
-function stageFields(stage: StageWithAttributes | null | undefined): DetailField[] {
-    if (!stage?.attributes) return [];
-    return Object.entries(stage.attributes)
+function toFields(attributes: Record<string, string>): DetailField[] {
+    return Object.entries(attributes)
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([label, value]) => ({label, value}));
 }
 
 export function CompilationDetails({compilation}: CompilationDetailsProps) {
-    const compilerValue = compilerOf(compilation);
-    const compilationKind = compilationKindOf(compilation);
-    const compiler = compilerValue ? classificationBadge(compilerValue, null) : null;
-    const kind = compilationKind ? kindBadge(compilationKind, compilerValue) : null;
-    const levelValue = levelOf(compilation);
-    const level = levelValue ? levelBadge(levelValue) : null;
+    const [hoveredLabel, setHoveredLabel] = useState<string | null>(null);
 
-    const stageGroups: StageGroup[] = [
-        {key: 'queued', title: 'Queued', fields: stageFields(compilation.queued)},
-        {key: 'task', title: 'Task', fields: stageFields(compilation.task)},
-        {key: 'nmethod', title: 'Nmethod', fields: stageFields(compilation.nmethod)},
-        {key: 'taskDone', title: 'Task Done', fields: stageFields(compilation.taskDone)},
-    ].filter(group => group.fields.length > 0);
+    const stages = STAGES.map(({key, title, pick}) => {
+        const attributes = pick(compilation);
+        return {
+            key,
+            title,
+            present: Boolean(attributes),
+            fields: attributes ? toFields(attributes) : [],
+        };
+    });
 
-    const timelineStages: TimelineStage[] = [
-        {key: 'queued', label: 'Queued', present: Boolean(compilation.queued?.attributes)},
-        {key: 'task', label: 'Task', present: Boolean(compilation.task?.attributes)},
-        {key: 'nmethod', label: 'Nmethod', present: Boolean(compilation.nmethod?.attributes)},
-        {key: 'taskDone', label: 'Task Done', present: Boolean(compilation.taskDone?.attributes)},
-    ];
+    const stageGroups = stages.filter(s => s.fields.length > 0);
 
     return (
         <section className="mt-4 rounded-xl border border-border bg-background/50 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
+            <div className="border-b border-border/70 pb-3">
                 <div className="flex items-baseline gap-3">
-                    <h2 className="text-sm font-semibold tracking-tight text-foreground">
-                        Compilation details
-                    </h2>
-                    {compilation.compileId !== null && (
-                        <span className="font-mono text-base font-semibold leading-none text-foreground">
-                            #{compilation.compileId}
-                        </span>
-                    )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                    {compiler && (
-                        <Badge variant="ghost" className={compiler.className}>
-                            {compiler.label}
-                        </Badge>
-                    )}
-                    {level && (
-                        <Badge variant="ghost" className={level.className}>
-                            {level.label}
-                        </Badge>
-                    )}
-                    {kind && (
-                        <Badge variant="outline">
-                            {kind.label}
-                        </Badge>
-                    )}
+                    <h2 className="text-sm">Compilation details</h2>
+                    {compilation.compileId !== null && <span>#{compilation.compileId}</span>}
                 </div>
             </div>
 
             {stageGroups.length > 0 && (
                 <div className="mt-4 overflow-x-auto pb-1">
-                    <StageTimeline stages={timelineStages}/>
+                    <StageTimeline stages={stages}/>
                 </div>
             )}
 
-            <StageCardsGrid stageGroups={stageGroups}/>
+            {stageGroups.length > 0 && (
+                <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 items-start">
+                    {stageGroups.map(group => (
+                        <StageCard
+                            key={group.key}
+                            title={group.title}
+                            fields={group.fields}
+                            hoveredLabel={hoveredLabel}
+                            onHoverLabel={setHoveredLabel}
+                        />
+                    ))}
+                </div>
+            )}
 
             {compilation.failureReason && (
                 <div
                     className="mt-3.5 flex items-start gap-2 rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2.5">
-                    <span className="mt-0.5 text-destructive">⚠</span>
+                    <span className="text-destructive">⚠</span>
                     <div>
-                        <h3 className="text-xs font-semibold text-destructive">
-                            Failure reason
-                        </h3>
-                        <p className="mt-1 wrap-break-word text-sm text-destructive/90">
+                        <h3 className="text-xs text-destructive">Failure reason</h3>
+                        <p className="mt-1 wrap-break-word text-xs text-destructive">
                             {compilation.failureReason}
                         </p>
                     </div>
                 </div>
             )}
         </section>
+    );
+}
+
+type StageCardProps = {
+    title: string;
+    fields: DetailField[];
+    hoveredLabel: string | null;
+    onHoverLabel: (label: string | null) => void;
+};
+
+function StageCard({title, fields, hoveredLabel, onHoverLabel}: StageCardProps) {
+    return (
+        <section className="rounded-lg border border-border/70 bg-muted/10 p-3 h-fit">
+            <h3 className="mb-2.5 text-[11px] uppercase text-muted-foreground">{title}</h3>
+            {fields.map(({label, value}) => {
+                const isHovered = label === hoveredLabel;
+                const isDimmed = hoveredLabel !== null && !isHovered;
+
+                return (
+                    <div
+                        key={label}
+                        onMouseEnter={() => onHoverLabel(label)}
+                        onMouseLeave={() => onHoverLabel(null)}
+                        className={cn(
+                            'flex items-baseline justify-between gap-3 rounded px-1.5 py-1 transition-colors',
+                            isDimmed && 'opacity-40',
+                            isHovered && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
+                        )}
+                    >
+                        <dt className="text-[11px] text-muted-foreground">{label}</dt>
+                        <dd className="min-w-0 text-right text-xs font-medium wrap-break-word text-foreground">
+                            {value}
+                        </dd>
+                    </div>
+                );
+            })}
+        </section>
+    );
+}
+
+function StageTimeline({stages}: { stages: Array<{ key: string; label?: string; title: string; present: boolean }> }) {
+    return (
+        <ol className="flex items-center">
+            {stages.map((stage, index) => (
+                <li key={stage.key} className="flex items-center">
+                    <div
+                        className={cn(
+                            'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset',
+                            stage.present
+                                ? 'bg-primary/5 text-foreground ring-primary/20'
+                                : 'bg-muted/10 text-muted-foreground/60 ring-border/60',
+                        )}
+                    >
+                        <span
+                            className={cn('size-1.5 rounded-full', stage.present ? 'bg-primary' : 'bg-muted-foreground/30')}/>
+                        {stage.title}
+                    </div>
+                    {index < stages.length - 1 && <span className="mx-1.5 h-px w-5 bg-border"/>}
+                </li>
+            ))}
+        </ol>
     );
 }

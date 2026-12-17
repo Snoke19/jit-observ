@@ -5,31 +5,35 @@ type MethodSummaryProps = {
     method: CompiledMethodInfo;
 };
 
-type MetricProps = {
+type Metric = {
     label: string;
-    value: number | null;
+    value: number;
     suffix?: string;
 };
 
-function Metric({label, value, suffix}: MetricProps) {
-    if (value === null) return null;
+function buildMetrics(method: CompiledMethodInfo): Metric[] {
+    const candidates: Array<{ label: string; value: number | null; suffix?: string }> = [
+        {label: 'Bytecode Size', value: method.bytecodeSizeBytes, suffix: ' B'},
+        {label: 'Bytecode Instructions', value: method.bytecodeInstructionCount},
+        {label: 'Exception Handlers', value: method.exceptionHandlerCount},
+    ];
 
+    return candidates.filter((metric): metric is Metric => metric.value !== null);
+}
+
+function MetricCard({label, value, suffix}: Metric) {
     return (
         <div>
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="mt-1 font-mono text-lg font-semibold">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="mt-1 font-mono text-lg font-semibold">
                 {value.toLocaleString()}{suffix ?? ''}
-            </p>
+            </dd>
         </div>
     );
 }
 
 export function MethodSummary({method}: MethodSummaryProps) {
-    const bytecodeMetrics: MetricProps[] = [
-        {label: 'Bytecode Size', value: method.bytecodeSizeBytes, suffix: ' B'},
-        {label: 'Bytecode Instructions', value: method.bytecodeInstructionCount},
-        {label: 'Exception Handlers', value: method.exceptionHandlerCount},
-    ].filter((metric) => metric.value !== null);
+    const metrics = buildMetrics(method);
 
     return (
         <section className="rounded-lg bg-card p-4 text-card-foreground">
@@ -42,12 +46,13 @@ export function MethodSummary({method}: MethodSummaryProps) {
                     {formatDeclaration({...method, isConstructor: method.constructor})}
                 </p>
             </div>
-            {bytecodeMetrics.length > 0 && (
+
+            {metrics.length > 0 && (
                 <div className="mt-5 border-t pt-4">
                     <h2 className="text-sm font-medium">Bytecode Statistics</h2>
-                    <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
-                        {bytecodeMetrics.map((metric) => <Metric key={metric.label} {...metric}/>)}
-                    </div>
+                    <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
+                        {metrics.map(metric => <MetricCard key={metric.label} {...metric}/>)}
+                    </dl>
                 </div>
             )}
         </section>

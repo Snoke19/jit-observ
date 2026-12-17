@@ -11,5 +11,6 @@ export async function methodLoader({params, request}: LoaderFunctionArgs): Promi
         throw new ApiError('INVALID_REQUEST', 'Missing workspace, session or method id.', 400);
     }
 
-    return {method: await getCompiledMethod(workspaceId, sessionId, methodId, request.signal)};
+    const method = await getCompiledMethod(workspaceId, sessionId, methodId, request.signal);
+    return {method};
 }
