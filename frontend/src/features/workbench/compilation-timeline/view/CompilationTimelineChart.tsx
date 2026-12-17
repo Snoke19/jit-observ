@@ -24,7 +24,7 @@ import {formatCount, formatSeconds} from '@/lib/format.ts';
 import type {TimelinePoint} from '../model/timeline.ts';
 import {
     compilationTimelineTooltipHtml
-} from "@/features/workbench/compilation-timeline/view/compilation-timeline-tooltip.ts";
+} from "@/features/workbench/compilation-timeline/view/CompilationTimelineChartTooltip.ts";
 
 registerComponents([LineChart, ScatterChart, GridComponent, TooltipComponent, SVGRenderer, DataZoomComponent]);
 

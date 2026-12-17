@@ -1,4 +1,3 @@
-import {max} from 'd3';
 import type {Attempt} from '@/features/workbench/methods/details/view/timeline/types.ts';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import {compilationKindOf, compilerOf, levelOf} from '@/lib/compilation.ts';
@@ -48,10 +47,12 @@ export function taskDoneSeconds(entry: CompilationTimelineEntry): number | null 
 }
 
 export function computeDomainMax(entries: CompilationTimelineEntry[]): number {
-    return max(
-        entries.flatMap(entry => [queuedSeconds(entry), compileStartSeconds(entry), methodEmitSeconds(entry)]),
-        validSeconds,
-    ) ?? 0;
+    return entries
+        .flatMap(entry => [queuedSeconds(entry), compileStartSeconds(entry), methodEmitSeconds(entry)])
+        .reduce<number>((max, value) => {
+            const seconds = validSeconds(value);
+            return seconds !== null && seconds > max ? seconds : max;
+        }, 0);
 }
 
 function buildRowModel({key, entry}: Attempt): TimelineRowModel {

@@ -4,7 +4,7 @@ import type {CompilationTimelineEvent} from '@/lib/api/types.ts';
 import ReportUnavailableNotice from '@/features/workbench/ReportUnavailableNotice.tsx';
 import {compilationTimelineLoader} from './compilationTimelineLoader.ts';
 import {useMethodOptions} from './hooks/useMethodOptions.ts';
-import {CompilationTimelineView} from './view/CompilationTimelineView.tsx';
+import {CompilationTimelineView} from './view/CompilationTimelineChartView.tsx';
 import {MethodSelector} from './view/MethodSelector.tsx';
 
 export default function CompilationTimelineSection() {

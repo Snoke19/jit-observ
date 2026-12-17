@@ -6,10 +6,10 @@ import {SVGRenderer} from 'echarts/renderers';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {Attempt} from '@/features/workbench/methods/details/view/timeline/types.ts';
 import {chartTheme} from '@/lib/chart-theme.ts';
-import {GRID_BOTTOM_PX, ROW_HEIGHT_PX, RULER_HEIGHT_PX} from './compile-timeline-chart.constants.ts';
-import {buildRowModels, type TimelineRowModel} from './compile-timeline-chart.model.ts';
-import buildTimelineOption from './compile-timeline-chart.option.ts';
-import {createRenderItem} from './compile-timeline-chart.render-item.ts';
+import {GRID_BOTTOM_PX, ROW_HEIGHT_PX, RULER_HEIGHT_PX} from './CompileTimelineChartConstants.ts';
+import {buildRowModels, type TimelineRowModel} from './CompileTimelineChartModel.ts';
+import buildTimelineOption from './CompileTimelineChartOption.ts';
+import {createRenderItem} from './CompileTimelineChartRenderItem.ts';
 
 registerComponents([CustomChart, DataZoomComponent, GraphicComponent, GridComponent, TooltipComponent, SVGRenderer]);
 

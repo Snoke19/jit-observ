@@ -2,7 +2,7 @@ import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {EChartsOption} from 'echarts';
-import {CompilationTimelineView} from '@/features/workbench/compilation-timeline/view/CompilationTimelineView.tsx';
+import {CompilationTimelineView} from '@/features/workbench/compilation-timeline/view/CompilationTimelineChartView.tsx';
 import type {CompilationTimelineEvent, MethodOption} from '@/lib/api/types.ts';
 import {toSrgb as toSrgbExpected} from '@/lib/chart-theme.ts';
 import {readFileSync} from 'node:fs';

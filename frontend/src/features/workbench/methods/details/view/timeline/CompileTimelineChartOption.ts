@@ -20,9 +20,9 @@ import {
     TABLE_WIDTH_PX,
     ZOOM_SLIDER_BOTTOM_PX,
     ZOOM_SLIDER_HEIGHT_PX,
-} from './compile-timeline-chart.constants.ts';
-import {computeDomainMax, type TimelineRowModel} from './compile-timeline-chart.model.ts';
-import {createRenderItem} from './compile-timeline-chart.render-item.ts';
+} from './CompileTimelineChartConstants.ts';
+import {computeDomainMax, type TimelineRowModel} from './CompileTimelineChartModel.ts';
+import {createRenderItem} from './CompileTimelineChartRenderItem.ts';
 
 function formatAxisTick(value: number): string {
     if (value > 0 && value < 1) {

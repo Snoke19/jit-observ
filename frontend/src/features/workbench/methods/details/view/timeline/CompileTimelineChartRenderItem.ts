@@ -14,13 +14,13 @@ import {
     TABLE_COLUMNS,
     TABLE_WIDTH_PX,
     TIER_BADGE_WIDTH_PX,
-} from './compile-timeline-chart.constants.ts';
+} from './CompileTimelineChartConstants.ts';
 import {
     TIMELINE_FAILED_MARKER_COLOR,
     TIMELINE_INSTALLED_MARKER_COLOR,
     TIMELINE_QUEUE_COLOR,
 } from '@/lib/timeline-colors.ts';
-import type {TimelineRowModel} from './compile-timeline-chart.model.ts';
+import type {TimelineRowModel} from './CompileTimelineChartModel.ts';
 
 type GroupChildren = NonNullable<Extract<CustomSeriesRenderItemReturn, { type: 'group' }>['children']>;
 type RenderItemChild = GroupChildren[number];

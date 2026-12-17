@@ -6,7 +6,7 @@ import {
     BADGE_HEIGHT_PX,
     BADGE_RADIUS_PX,
     BAR_HEIGHT_PX,
-} from '@/features/workbench/methods/details/view/timeline/compile-timeline-chart.constants.ts';
+} from '@/features/workbench/methods/details/view/timeline/CompileTimelineChartConstants.ts';
 import type {Attempt} from '@/features/workbench/methods/details/view/timeline/types.ts';
 import {nmethod, queued, task, taskDone, timelineEntry} from './timelineEntry.ts';
 
