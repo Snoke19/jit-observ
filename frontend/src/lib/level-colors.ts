@@ -66,6 +66,19 @@ const LEVEL_CLASSES: Record<Level, string> = {
     LEVEL_4: 'bg-level-4/10 text-level-4',
 };
 
+/**
+ * CSS custom properties (`src/index.css`) backing each tier's color. Used by
+ * non-DOM renderers (such as ECharts `renderItem`) that cannot consume
+ * Tailwind utility classes and resolve colors via `chartTheme().token(...)`.
+ */
+const LEVEL_TOKENS: Record<Level, string> = {
+    LEVEL_0: '--level-0',
+    LEVEL_1: '--level-1',
+    LEVEL_2: '--level-2',
+    LEVEL_3: '--level-3',
+    LEVEL_4: '--level-4',
+};
+
 const FALLBACK: LevelBadge = {
     className: 'bg-muted/50 text-muted-foreground',
     label: 'N/A',
@@ -81,4 +94,9 @@ export function levelBadge(level: Level | null): LevelBadge {
         };
     }
     return FALLBACK;
+}
+
+/** Returns the `--level-*` CSS custom property for `level`, or `null` when absent. */
+export function levelToken(level: Level | null): string | null {
+    return level !== null && Object.hasOwn(LEVEL_TOKENS, level) ? LEVEL_TOKENS[level] : null;
 }

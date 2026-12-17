@@ -88,7 +88,7 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
         };
 
         return {
-            animation: false,
+            animation: true,
             color: lineColor ? [lineColor] : undefined,
             textStyle: {fontFamily: theme.fontFamily},
 

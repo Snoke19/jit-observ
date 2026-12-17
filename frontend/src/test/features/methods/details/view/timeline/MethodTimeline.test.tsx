@@ -1,76 +1,45 @@
-import {cleanup, render, screen,} from '@testing-library/react';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import MethodTimeline from "@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx";
+import {cleanup, render, screen} from '@testing-library/react';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import MethodTimeline from '@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx';
+import {nmethod, queued, task, timelineEntry} from './timelineEntry.ts';
 
-let viewportWidth = 1000;
-const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
-const clientHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+vi.mock('echarts/core', () => ({
+    init: () => ({
+        setOption: vi.fn(),
+        resize: vi.fn(),
+        dispose: vi.fn(),
+        on: vi.fn(),
+        off: vi.fn(),
+    }),
+    use: vi.fn(),
+    graphic: {clipRectByRect: vi.fn()},
+}));
 
-class TestResizeObserver {
-    static instances: TestResizeObserver[] = [];
-
-    readonly callback: ResizeObserverCallback;
-
-    constructor(callback: ResizeObserverCallback) {
-        this.callback = callback;
-        TestResizeObserver.instances.push(this);
-    }
-}
-
-beforeEach(() => {
-    viewportWidth = 1000;
-    TestResizeObserver.instances = [];
-    vi.stubGlobal('ResizeObserver', undefined);
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-        configurable: true,
-        get() {
-            return this.classList.contains('overflow-auto') ? viewportWidth : 0;
-        },
-    });
-    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
-        configurable: true,
-        get() {
-            return this.classList.contains('overflow-auto') ? 400 : 0;
-        },
-    });
-});
-
-afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-    if (clientWidthDescriptor) {
-        Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidthDescriptor);
-    } else {
-        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
-    }
-    if (clientHeightDescriptor) {
-        Object.defineProperty(HTMLElement.prototype, 'clientHeight', clientHeightDescriptor);
-    } else {
-        delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
-    }
-});
-
-function viewport(): HTMLDivElement {
-    const track = screen.getByRole('region', {name: 'Compilation timeline track'}) as HTMLDivElement;
-    Object.defineProperty(track, 'scrollWidth', {
-        configurable: true,
-        get: () => contentWidth(track),
-    });
-    return track;
-}
-
-function contentWidth(track = viewport()): number {
-    const width = Number.parseFloat((track.firstElementChild as HTMLElement).style.width);
-    expect(Number.isFinite(width)).toBe(true);
-    return width;
-}
+afterEach(cleanup);
 
 describe('MethodTimeline', () => {
-    it('renders one centered empty state without the timeline panels when there are no entries', () => {
+    it('renders one centered empty state without the timeline chart when there are no entries', () => {
         render(<MethodTimeline entries={[]}/>);
 
         expect(screen.getAllByText('No compilation attempts were recorded.')).toHaveLength(1);
-        expect(screen.queryByRole('list', {name: 'Compilation attempts'})).toBeNull();
-        expect(screen.queryByRole('region', {name: 'Compilation timeline track'})).toBeNull();
+        expect(screen.queryByRole('img', {name: 'Method compilation timeline chart'})).toBeNull();
+    });
+
+    it('renders the attempt rows and ECharts timeline chart when entries are present', () => {
+        render(
+            <MethodTimeline
+                entries={[
+                    timelineEntry({
+                        compileId: '42',
+                        queued: queued(0.5),
+                        task: task(1.0),
+                        nmethod: nmethod(2.0),
+                    }),
+                ]}
+            />,
+        );
+
+        expect(screen.getAllByText('#42').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getByRole('img', {name: 'Method compilation timeline chart'})).not.toBeNull();
     });
 });

@@ -1,6 +1,6 @@
 import {useMemo} from 'react';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
-import type {Attempt} from './model/types.ts';
+import type {Attempt} from './types.ts';
 import {TimelineTrack} from './TimelineTrack.tsx';
 
 type MethodTimelineProps = {
