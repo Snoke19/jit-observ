@@ -1,6 +1,5 @@
 import {useMemo} from 'react';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
-import type {Attempt} from './types.ts';
 import {TimelineTrack} from './TimelineTrack.tsx';
 
 type MethodTimelineProps = {
@@ -12,11 +11,9 @@ function attemptKey(entry: CompilationTimelineEntry, index: number): string {
 }
 
 export default function MethodTimeline({entries}: MethodTimelineProps) {
-    const attempts: Attempt[] = useMemo<Attempt[]>(
-        (): Attempt[] => entries.map((entry: CompilationTimelineEntry, index: number): Attempt => ({
-            key: attemptKey(entry, index),
-            entry,
-        })),
+    const attempts = useMemo(
+        () => entries.map((entry, index) =>
+            ({key: attemptKey(entry, index), entry})),
         [entries],
     );
 

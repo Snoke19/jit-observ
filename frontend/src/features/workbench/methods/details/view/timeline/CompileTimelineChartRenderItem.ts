@@ -290,13 +290,10 @@ function computeExecStyle(row: TimelineRowModel, theme: ChartTheme): ExecStyle {
         : {fill: execColor};
 }
 
-/** Clips a bar rect to the plot's coordinate bounds; returns null if the clip leaves nothing visible. */
-function buildClippedBarChild(
-    rect: CoordRect,
-    coordSys: CoordRect,
-    style: ExecStyle,
-    radius: number | number[],
-): RenderItemChild | null {
+function buildClippedBarChild(rect: CoordRect,
+                              coordSys: CoordRect,
+                              style: ExecStyle,
+                              radius: number | number[]): RenderItemChild | null {
     const clipped = graphic.clipRectByRect(rect, coordSys);
     if (!clipped || clipped.width <= 0) return null;
     return {type: 'rect', silent: true, shape: {...clipped, r: radius}, style};
@@ -355,15 +352,16 @@ function isWithinPlotBounds(cx: number, coordSys: CoordRect): boolean {
     return cx >= coordSys.x && cx <= coordSys.x + coordSys.width;
 }
 
-function buildOutcomeMarkerChild(
-    row: TimelineRowModel,
-    geom: RowGeometry,
-    theme: ChartTheme,
-    execStyle: ExecStyle,
-): RenderItemChild | null {
+function buildOutcomeMarkerChild(row: TimelineRowModel,
+                                 geom: RowGeometry,
+                                 theme: ChartTheme,
+                                 execStyle: ExecStyle): RenderItemChild | null {
     if (row.outcomeAt !== null) {
         const cx = geom.api.coord([row.outcomeAt, geom.rowIndex])[0];
         if (!isWithinPlotBounds(cx, geom.coordSys)) return null;
+        if (row.outcome === 'unknown') return null;
+
+        const {color} = outcomeDisplay(row.outcome, theme);
 
         if (row.outcome === 'failed') {
             return {
@@ -377,18 +375,16 @@ function buildOutcomeMarkerChild(
                         [cx - MARKER_RADIUS_PX, geom.centerY],
                     ],
                 },
-                style: {fill: chartPaintColor(theme, TIMELINE_FAILED_MARKER_COLOR)},
+                style: {fill: color},
             };
         }
-        if (row.outcome === 'installed') {
-            return {
-                type: 'circle',
-                silent: true,
-                shape: {cx, cy: geom.centerY, r: MARKER_RADIUS_PX},
-                style: {fill: chartPaintColor(theme, TIMELINE_INSTALLED_MARKER_COLOR)},
-            };
-        }
-        return null;
+
+        return {
+            type: 'circle',
+            silent: true,
+            shape: {cx, cy: geom.centerY, r: MARKER_RADIUS_PX},
+            style: {fill: color},
+        };
     }
 
     if (row.fallbackAt !== null) {
