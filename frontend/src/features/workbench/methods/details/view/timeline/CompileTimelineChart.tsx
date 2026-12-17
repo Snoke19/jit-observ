@@ -107,16 +107,18 @@ export function CompileTimelineChart({
         selectedKeyRef.current = selectedAttemptKey;
     }, [selectedAttemptKey]);
 
-    const hasAppliedBaseOptionRef = useRef(false);
+    const appliedSelectedKeyRef = useRef<string | null | undefined>(null);
     useEffect(() => {
-        hasAppliedBaseOptionRef.current = true;
         chartRef.current?.setOption(
             buildTimelineOption(data, rows, selectedKeyRef.current, theme),
         );
+        appliedSelectedKeyRef.current = selectedKeyRef.current;
     }, [chartRef, data, rows, theme]);
 
     useEffect(() => {
-        if (!hasAppliedBaseOptionRef.current) return;
+        if (appliedSelectedKeyRef.current === selectedAttemptKey) return;
+
+        appliedSelectedKeyRef.current = selectedAttemptKey;
         chartRef.current?.setOption({
             series: [{
                 id: 'method-timeline',

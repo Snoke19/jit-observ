@@ -1,6 +1,7 @@
 import {graphic} from 'echarts/core';
 import type {CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams, CustomSeriesRenderItemReturn,} from 'echarts';
 import type {ChartTheme} from '@/lib/chart-theme.ts';
+import {CHART_FONT_SIZE, chartMonoFont, chartPaintColor} from '@/lib/chart-style.ts';
 import {
     BADGE_HEIGHT_PX,
     BADGE_RADIUS_PX,
@@ -18,13 +19,8 @@ import {
     TIMELINE_FAILED_MARKER_COLOR,
     TIMELINE_INSTALLED_MARKER_COLOR,
     TIMELINE_QUEUE_COLOR,
-    type TimelineColor,
 } from '@/lib/timeline-colors.ts';
 import type {TimelineRowModel} from './compile-timeline-chart.model.ts';
-
-function paintColor(theme: ChartTheme, paint: TimelineColor): string | undefined {
-    return theme.token(paint.token, paint.alpha);
-}
 
 type GroupChildren = NonNullable<Extract<CustomSeriesRenderItemReturn, { type: 'group' }>['children']>;
 type RenderItemChild = GroupChildren[number];
@@ -39,13 +35,6 @@ function isCoordRect(value: unknown): value is CoordRect {
         && typeof rect.y === 'number'
         && typeof rect.width === 'number'
         && typeof rect.height === 'number';
-}
-
-/** Monospace font shorthand shared by every table-cell text node; `fontFamily` falls back to 'monospace'. */
-function monoFont(fontFamily: string | undefined, size: number, weight?: number): string {
-    return weight !== undefined
-        ? `${weight} ${size}px ${fontFamily ?? 'monospace'}`
-        : `${size}px ${fontFamily ?? 'monospace'}`;
 }
 
 interface RowGeometry {
@@ -151,7 +140,7 @@ function buildTextCellChild({
                                 text,
                                 fill,
                                 fontFamily,
-                                size = 12,
+                                size = CHART_FONT_SIZE.cell,
                                 weight,
                                 align
                             }: TextCellProps): RenderItemChild {
@@ -163,7 +152,7 @@ function buildTextCellChild({
             y: centerY,
             text,
             fill,
-            font: monoFont(fontFamily, size, weight),
+            font: chartMonoFont(fontFamily, size, weight),
             align,
             verticalAlign: 'middle',
         },
@@ -246,12 +235,12 @@ function outcomeDisplay(outcome: TimelineRowModel['outcome'], theme: ChartTheme)
     switch (outcome) {
         case 'failed':
             return {
-                color: paintColor(theme, TIMELINE_FAILED_MARKER_COLOR),
+                color: chartPaintColor(theme, TIMELINE_FAILED_MARKER_COLOR),
                 label: 'Failed'
             };
         case 'installed':
             return {
-                color: paintColor(theme, TIMELINE_INSTALLED_MARKER_COLOR),
+                color: chartPaintColor(theme, TIMELINE_INSTALLED_MARKER_COLOR),
                 label: 'Installed'
             };
         default:
@@ -295,7 +284,7 @@ function computeCompileStartX(row: TimelineRowModel, geom: RowGeometry): number 
 }
 
 function computeExecStyle(row: TimelineRowModel, theme: ChartTheme): ExecStyle {
-    const execColor = paintColor(theme, row.execPaint) ?? theme.text;
+    const execColor = chartPaintColor(theme, row.execPaint) ?? theme.text;
     return row.execPaint.outline
         ? {fill: theme.surface, stroke: execColor, lineWidth: 1}
         : {fill: execColor};
@@ -337,7 +326,7 @@ function buildQueueBarChild(row: TimelineRowModel,
     return buildClippedBarChild(
         {x: barX, y: geom.barY, width: barWidth, height: BAR_HEIGHT_PX},
         geom.coordSys,
-        {fill: paintColor(theme, TIMELINE_QUEUE_COLOR) ?? theme.muted},
+        {fill: chartPaintColor(theme, TIMELINE_QUEUE_COLOR) ?? theme.muted},
         radius,
     );
 }
@@ -388,7 +377,7 @@ function buildOutcomeMarkerChild(
                         [cx - MARKER_RADIUS_PX, geom.centerY],
                     ],
                 },
-                style: {fill: paintColor(theme, TIMELINE_FAILED_MARKER_COLOR)},
+                style: {fill: chartPaintColor(theme, TIMELINE_FAILED_MARKER_COLOR)},
             };
         }
         if (row.outcome === 'installed') {
@@ -396,7 +385,7 @@ function buildOutcomeMarkerChild(
                 type: 'circle',
                 silent: true,
                 shape: {cx, cy: geom.centerY, r: MARKER_RADIUS_PX},
-                style: {fill: paintColor(theme, TIMELINE_INSTALLED_MARKER_COLOR)},
+                style: {fill: chartPaintColor(theme, TIMELINE_INSTALLED_MARKER_COLOR)},
             };
         }
         return null;

@@ -1,6 +1,15 @@
 import type {EChartsOption} from 'echarts';
 import type {Attempt} from '@/features/workbench/methods/details/view/timeline/types.ts';
 import type {ChartTheme} from '@/lib/chart-theme.ts';
+import {
+    CHART_FONT_SIZE,
+    chartAxisLabelStyle,
+    chartAxisLineStyle,
+    chartBaseOption,
+    chartDataZoomOptions,
+    chartMonoFont,
+    chartSplitLineStyle,
+} from '@/lib/chart-style.ts';
 import {formatSeconds} from '@/lib/format.ts';
 import {
     GRID_BOTTOM_PX,
@@ -27,14 +36,11 @@ function buildTimelineOption(data: readonly Attempt[],
                              selectedAttemptKey: string | null | undefined,
                              theme: ChartTheme): EChartsOption {
     const domainMax = computeDomainMax(data.map(a => a.entry));
-    const xAxisMax = domainMax > 0 ? domainMax : 1;
+    const xAxisMax = domainMax > 0 ? domainMax + 0.05 : 1;
     const bodyBottomY = RULER_HEIGHT_PX + rows.length * ROW_HEIGHT_PX;
 
     return {
-        textStyle: {
-            color: theme.text,
-            fontFamily: theme.fontFamily
-        },
+        ...chartBaseOption(theme),
         grid: {
             left: TABLE_WIDTH_PX,
             right: GRID_RIGHT_PX,
@@ -92,7 +98,7 @@ function buildTimelineOption(data: readonly Attempt[],
                     y: RULER_HEIGHT_PX / 2,
                     text: col.text,
                     fill: theme.muted,
-                    font: `600 10px ${theme.fontFamily ?? 'monospace'}`,
+                    font: chartMonoFont(theme.fontFamily, CHART_FONT_SIZE.header, 600),
                     verticalAlign: 'middle' as const,
                 },
             })),
@@ -103,27 +109,11 @@ function buildTimelineOption(data: readonly Attempt[],
             min: 0,
             max: xAxisMax,
             axisLabel: {
-                color: theme.muted,
-                fontSize: 11,
-                hideOverlap: true,
+                ...chartAxisLabelStyle(theme),
                 formatter: formatAxisTick,
             },
-            axisLine: {
-                lineStyle: {
-                    color: theme.border
-                }
-            },
-            axisTick: {
-                lineStyle: {
-                    color: theme.border
-                }
-            },
-            splitLine: {
-                lineStyle: {
-                    color: theme.border,
-                    type: 'dashed'
-                }
-            },
+            ...chartAxisLineStyle(theme),
+            splitLine: chartSplitLineStyle(theme),
             splitNumber: 10,
         },
         yAxis: {
@@ -143,37 +133,11 @@ function buildTimelineOption(data: readonly Attempt[],
                 show: false,
             },
         },
-        dataZoom: [
-            {
-                type: 'inside',
-                xAxisIndex: 0,
-                filterMode: 'none',
-                zoomOnMouseWheel: true,
-                moveOnMouseMove: true,
-                moveOnMouseWheel: false,
-            },
-            {
-                type: 'slider',
-                xAxisIndex: 0,
-                filterMode: 'none',
-                height: ZOOM_SLIDER_HEIGHT_PX,
-                bottom: ZOOM_SLIDER_BOTTOM_PX,
-                borderColor: theme.border,
-                backgroundColor: 'transparent',
-                fillerColor: theme.lineFaint ?? 'transparent',
-                handleStyle: {
-                    color: theme.muted
-                },
-                moveHandleStyle: {
-                    color: theme.border
-                },
-                textStyle: {
-                    color: theme.muted,
-                    fontSize: 11
-                },
-                showDetail: false,
-            },
-        ],
+        dataZoom: chartDataZoomOptions(theme, {
+            height: ZOOM_SLIDER_HEIGHT_PX,
+            bottom: ZOOM_SLIDER_BOTTOM_PX,
+            showDetail: false,
+        }),
         series: [{
             id: 'method-timeline',
             type: 'custom',
