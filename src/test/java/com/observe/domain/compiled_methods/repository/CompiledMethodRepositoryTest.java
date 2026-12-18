@@ -8,6 +8,7 @@ import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.share.AbstractSqliteRepositoryTest;
+import com.observe.shared.pagination.PageRequest;
 import com.observe.shared.persistence.PersistenceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -121,7 +122,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             assertThatThrownBy(() -> compiledMethodRepository.saveAll(sessionId, Arrays.asList(valid, null)))
                 .hasMessageContaining("method");
 
-            assertThat(compiledMethodRepository.findMethods(sessionId.toString(), List.of(), null, Integer.MAX_VALUE, 0)).isEmpty();
+            assertThat(compiledMethodRepository.countBySessionId(sessionId)).isZero();
         }
 
         @Test
@@ -135,7 +136,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             assertThatThrownBy(() -> saveAll(List.of(first, duplicate)))
                 .isInstanceOf(PersistenceException.class);
 
-            assertThat(compiledMethodRepository.findMethods(sessionId.toString(), List.of(), null, Integer.MAX_VALUE, 0)).isEmpty();
+            assertThat(compiledMethodRepository.countBySessionId(sessionId)).isZero();
         }
 
         @Nested
@@ -186,7 +187,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
 
         @Test
         void findBySessionId_throws_when_session_id_is_null() {
-            assertThatThrownBy(() -> compiledMethodRepository.findMethods(null, List.of(), null, Integer.MAX_VALUE, 0))
+            assertThatThrownBy(() -> compiledMethodRepository.findMethods(null, List.of(), null, PageRequest.of(10, 0)))
                 .hasMessageContaining("sessionId");
         }
 
@@ -196,7 +197,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             CompiledMethodInfo b = aCompiledMethodInfo();
             saveAll(List.of(a, b));
 
-            List<CompiledMethodInfo> result = compiledMethodRepository.findMethods(sessionId.toString(), List.of(), null, Integer.MAX_VALUE, 0);
+            List<CompiledMethodInfo> result = compiledMethodRepository.findMethods(sessionId.toString(), List.of(), null, PageRequest.of(10, 0));
 
             assertThat(result)
                 .extracting(CompiledMethodInfo::getMethodId)
@@ -208,7 +209,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             UUID otherSessionId = createWorkspaceAndSession();
             saveAll(otherSessionId, List.of(aCompiledMethodInfo()));
 
-            List<CompiledMethodInfo> result = compiledMethodRepository.findMethods(sessionId.toString(), List.of(), null, Integer.MAX_VALUE, 0);
+            List<CompiledMethodInfo> result = compiledMethodRepository.findMethods(sessionId.toString(), List.of(), null, PageRequest.of(10, 0));
 
             assertThat(result).isEmpty();
         }
@@ -221,7 +222,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             saveAll(List.of(matchesBoth, matchesPackageOnly, matchesSearchOnly));
 
             List<CompiledMethodInfo> result = compiledMethodRepository.findMethods(
-                sessionId.toString(), List.of("com.observe"), "calc", Integer.MAX_VALUE, 0);
+                sessionId.toString(), List.of("com.observe"), "calc", PageRequest.of(10, 0));
 
             assertThat(result)
                 .extracting(CompiledMethodInfo::getMethodId)
@@ -238,7 +239,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 saveAll(List.of(inPackage, outOfPackage));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findMethods(sessionId.toString(), List.of("com.observe"), null, Integer.MAX_VALUE, 0);
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of("com.observe"), null, PageRequest.of(10, 0));
 
                 assertThat(result)
                     .extracting(CompiledMethodInfo::getMethodId)
@@ -253,7 +254,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 saveAll(List.of(inFirst, inSecond, inNeither));
 
                 List<CompiledMethodInfo> result = compiledMethodRepository.findMethods(
-                    sessionId.toString(), List.of("com.observe", "org.other"), null, Integer.MAX_VALUE, 0);
+                    sessionId.toString(), List.of("com.observe", "org.other"), null, PageRequest.of(10, 0));
 
                 assertThat(result)
                     .extracting(CompiledMethodInfo::getMethodId)
@@ -266,7 +267,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 saveAll(List.of(lookalike));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findMethods(sessionId.toString(), List.of("com.observe"), null, Integer.MAX_VALUE, 0);
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of("com.observe"), null, PageRequest.of(10, 0));
 
                 assertThat(result).isEmpty();
             }
@@ -278,7 +279,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 saveAll(List.of(literalMatch, wildcardVictim));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findMethods(sessionId.toString(), List.of("com.ob_erve"), null, Integer.MAX_VALUE, 0);
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of("com.ob_erve"), null, PageRequest.of(10, 0));
 
                 assertThat(result)
                     .extracting(CompiledMethodInfo::getMethodId)
@@ -290,7 +291,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 saveAll(List.of(aCompiledMethodInfo("com.other.Example")));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findMethods(sessionId.toString(), List.of("com.nomatch"), null, Integer.MAX_VALUE, 0);
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of("com.nomatch"), null, PageRequest.of(10, 0));
 
                 assertThat(result).isEmpty();
             }
@@ -306,7 +307,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 saveAll(List.of(matching, other));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findMethods(sessionId.toString(), List.of(), "calc", Integer.MAX_VALUE, 0);
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of(), "calc", PageRequest.of(10, 0));
 
                 assertThat(result)
                     .extracting(CompiledMethodInfo::getMethodId)
@@ -320,7 +321,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 saveAll(List.of(matching, other));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findMethods(sessionId.toString(), List.of(), "Calc", Integer.MAX_VALUE, 0);
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of(), "Calc", PageRequest.of(10, 0));
 
                 assertThat(result)
                     .extracting(CompiledMethodInfo::getMethodId)
@@ -332,7 +333,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 saveAll(List.of(aCompiledMethodInfo()));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findMethods(sessionId.toString(), List.of(), "   ", Integer.MAX_VALUE, 0);
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of(), "   ", PageRequest.of(10, 0));
 
                 assertThat(result).hasSize(1);
             }
@@ -342,7 +343,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 saveAll(List.of(aCompiledMethodInfo()));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findMethods(sessionId.toString(), List.of(), "nonexistentxyz", Integer.MAX_VALUE, 0);
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of(), "nonexistentxyz", PageRequest.of(10, 0));
 
                 assertThat(result).isEmpty();
             }
@@ -359,9 +360,8 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             CompiledMethodInfo c = aCompiledMethodInfo("com.observe.Beta", "run");
             saveAll(List.of(c, a, b));
 
-            // Use findMethods with limit/offset for pagination
             List<CompiledMethodInfo> allMethods = compiledMethodRepository.findMethods(
-                sessionId.toString(), List.of(), null, Integer.MAX_VALUE, 0);
+                sessionId.toString(), List.of(), null, PageRequest.of(10, 0));
 
             List<UUID> firstPage = allMethods.stream()
                 .limit(2)

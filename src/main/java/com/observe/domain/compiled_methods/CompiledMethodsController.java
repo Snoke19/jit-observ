@@ -1,10 +1,10 @@
 package com.observe.domain.compiled_methods;
 
+import com.observe.shared.pagination.PageRequest;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
 import lombok.RequiredArgsConstructor;
 
-import java.util.Objects;
 import java.util.UUID;
 
 import static com.observe.shared.RequestValidation.validateId;
@@ -26,16 +26,12 @@ public class CompiledMethodsController {
         String sessionId = validateId(ctx.pathParam("sessionId"));
         String packageFilter = ctx.queryParam("packageFilter");
         String search = ctx.queryParam("search");
-        String limit = Objects.requireNonNull(ctx.queryParam("limit"), "limit");
-        String offset = Objects.requireNonNull(ctx.queryParam("offset"), "offset");
-
-        ctx.json(compiledMethodService.findReportMethods(
-            workspaceId,
-            sessionId,
-            packageFilter,
-            search,
-            Integer.parseInt(limit), Integer.parseInt(offset))
+        PageRequest page = PageRequest.from(
+            ctx.queryParam("limit"),
+            ctx.queryParam("offset")
         );
+
+        ctx.json(compiledMethodService.findReportMethods(workspaceId, sessionId, packageFilter, search, page));
     }
 
     private void getMethodOptions(Context ctx) {

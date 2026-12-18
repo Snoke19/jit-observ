@@ -2,6 +2,9 @@ package com.observe.domain.compiled_methods.repository;
 
 final class CompiledMethodSQL {
 
+    private CompiledMethodSQL() {
+    }
+
     static final String INSERT = """
         INSERT INTO compiled_methods (
             session_id,
@@ -61,14 +64,21 @@ final class CompiledMethodSQL {
         WHERE session_id = ?
         """.formatted(COLUMNS);
 
-    private CompiledMethodSQL() {
-    }
-
     static String findBySessionIdSql(int packageTokenCount, boolean hasSearch, boolean paged) {
         StringBuilder sql = new StringBuilder("SELECT ")
             .append(COLUMNS)
             .append(" FROM compiled_methods WHERE session_id = ?");
+        appendFilters(sql, packageTokenCount, hasSearch);
+        sql.append(" ORDER BY class_signature, member_name, method_id");
 
+        if (paged) {
+            sql.append(" LIMIT ? OFFSET ?");
+        }
+
+        return sql.toString();
+    }
+
+    static void appendFilters(StringBuilder sql, int packageTokenCount, boolean hasSearch) {
         if (packageTokenCount > 0) {
             sql.append(" AND (");
             for (int i = 0; i < packageTokenCount; i++) {
@@ -77,17 +87,14 @@ final class CompiledMethodSQL {
             }
             sql.append(")");
         }
-
         if (hasSearch) {
             sql.append(" AND (member_name LIKE ? ESCAPE '\\' OR class_signature LIKE ? ESCAPE '\\')");
         }
+    }
 
-        sql.append(" ORDER BY class_signature, member_name, method_id");
-
-        if (paged) {
-            sql.append(" LIMIT ? OFFSET ?");
-        }
-
+    static String countBySessionIdSql(int packageTokenCount, boolean hasSearch) {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM compiled_methods WHERE session_id = ?");
+        appendFilters(sql, packageTokenCount, hasSearch);
         return sql.toString();
     }
 }

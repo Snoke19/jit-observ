@@ -9,6 +9,8 @@ import com.observe.domain.session.dto.methods.MethodsGeneralDto;
 import com.observe.domain.session.mapper.MethodInfoMapper;
 import com.observe.domain.session.mapper.MethodsGeneralMapper;
 import com.observe.exception.MethodNotFoundException;
+import com.observe.shared.pagination.PageRequest;
+import com.observe.shared.pagination.PagedResponse;
 import lombok.RequiredArgsConstructor;
 
 import java.util.HashMap;
@@ -33,32 +35,38 @@ public class CompiledMethodService {
             .orElseThrow(() -> new MethodNotFoundException(methodId.toString()));
     }
 
-    public Map<String, Integer> findMethodPackages(String workspaceId, String sessionId) {
-        List<CompiledMethodInfo> compiledMethodsInfo = compiledMethodRepository.findById(UUID.fromString(sessionId));
-
-        Map<String, Integer> counts = new HashMap<>();
-
-        for (CompiledMethodInfo method : compiledMethodsInfo) {
-            if (method.getClassSignature() == null) {
-                continue;
-            }
-
-            String methodPackage = packageNameOf(method.getClassSignature());
-            if (methodPackage == null) {
-                continue;
-            }
-
-            int dot = methodPackage.indexOf('.');
-
-            while (dot != -1) {
-                counts.merge(methodPackage.substring(0, dot), 1, Integer::sum);
-                dot = methodPackage.indexOf('.', dot + 1);
-            }
-
-            counts.merge(methodPackage, 1, Integer::sum);
+    private static void incrementPackageAndAncestors(Map<String, Integer> counts, String packageName) {
+        int dot = packageName.indexOf('.');
+        while (dot != -1) {
+            counts.merge(packageName.substring(0, dot), 1, Integer::sum);
+            dot = packageName.indexOf('.', dot + 1);
         }
+        counts.merge(packageName, 1, Integer::sum);
+    }
 
-        return counts;
+    private static List<String> parseCommaSeparatedTokens(String input) {
+        if (input == null || input.isBlank()) return List.of();
+
+
+        return Stream.of(input.split(","))
+            .map(String::trim)
+            .filter(token -> !token.isEmpty())
+            .toList();
+    }
+
+    public PagedResponse<MethodsGeneralDto> findReportMethods(String workspaceId,
+                                                              String sessionId,
+                                                              String packageFilter,
+                                                              String search,
+                                                              PageRequest page) {
+
+        List<String> packageTokens = parseCommaSeparatedTokens(packageFilter);
+
+        List<CompiledMethodInfo> matched = compiledMethodRepository.findMethods(sessionId, packageTokens, search, page);
+        long total = compiledMethodRepository.countMethods(sessionId, packageTokens, search);
+
+        MethodsGeneralDto methods = MethodsGeneralMapper.INSTANCE.toDto(CompiledMethodsInfo.of(matched));
+        return PagedResponse.of(methods, total, page);
     }
 
     public List<MethodOptionDto> findMethodOptions(String workspaceId, String sessionId) {
@@ -75,17 +83,22 @@ public class CompiledMethodService {
             .toList();
     }
 
-    public MethodsGeneralDto findReportMethods(String workspaceId,
-                                               String sessionId,
-                                               String packageFilter,
-                                               String search,
-                                               int limit,
-                                               int offset) {
-        List<String> packageTokens = packageFilter == null || packageFilter.isBlank()
-            ? List.of()
-            : Stream.of(packageFilter.split(",")).map(String::trim).filter(token -> !token.isEmpty()).toList();
+    public Map<String, Integer> findMethodPackages(String workspaceId, String sessionId) {
+        List<CompiledMethodInfo> compiledMethodsInfo = compiledMethodRepository.findById(UUID.fromString(sessionId));
 
-        List<CompiledMethodInfo> matched = compiledMethodRepository.findMethods(sessionId, packageTokens, search, limit, offset);
-        return MethodsGeneralMapper.INSTANCE.toDto(CompiledMethodsInfo.of(matched));
+        Map<String, Integer> counts = new HashMap<>();
+
+        for (CompiledMethodInfo method : compiledMethodsInfo) {
+            if (method.getClassSignature() == null) {
+                continue;
+            }
+
+            String methodPackage = packageNameOf(method.getClassSignature());
+            if (methodPackage != null) {
+                incrementPackageAndAncestors(counts, methodPackage);
+            }
+        }
+
+        return counts;
     }
 }
