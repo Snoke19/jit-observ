@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS compiled_methods
 
     created_at                 INTEGER NOT NULL,
 
+    compilations TEXT NOT NULL DEFAULT '[]',
+
     PRIMARY KEY (session_id, method_id),
 
     FOREIGN KEY (session_id)
@@ -68,3 +70,6 @@ CREATE INDEX IF NOT EXISTS idx_sessions_workspace_id
 
 CREATE INDEX IF NOT EXISTS idx_sessions_created_at
     ON sessions (created_at);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_state
+    ON sessions (state);

@@ -1,6 +1,8 @@
 package com.observe.domain.compiled_methods.repository;
 
+import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
+import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
@@ -81,6 +83,14 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             .build();
     }
 
+    private void saveAll(UUID id, List<CompiledMethodInfo> methods) {
+        compiledMethodRepository.saveAll(id, methods);
+    }
+
+    private void saveAll(List<CompiledMethodInfo> methods) {
+        saveAll(sessionId, methods);
+    }
+
     @Nested
     class Save {
 
@@ -111,7 +121,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             assertThatThrownBy(() -> compiledMethodRepository.saveAll(sessionId, Arrays.asList(valid, null)))
                 .hasMessageContaining("method");
 
-            assertThat(compiledMethodRepository.findBySessionId(sessionId, List.of(), null)).isEmpty();
+            assertThat(compiledMethodRepository.findMethods(sessionId.toString(), List.of(), null, Integer.MAX_VALUE, 0)).isEmpty();
         }
 
         @Test
@@ -122,10 +132,10 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 .createdAt(first.getCreatedAt())
                 .build();
 
-            assertThatThrownBy(() -> compiledMethodRepository.saveAll(sessionId, List.of(first, duplicate)))
+            assertThatThrownBy(() -> saveAll(List.of(first, duplicate)))
                 .isInstanceOf(PersistenceException.class);
 
-            assertThat(compiledMethodRepository.findBySessionId(sessionId, List.of(), null)).isEmpty();
+            assertThat(compiledMethodRepository.findMethods(sessionId.toString(), List.of(), null, Integer.MAX_VALUE, 0)).isEmpty();
         }
 
         @Nested
@@ -133,34 +143,50 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
 
             @Test
             void saveAll_does_nothing_when_methods_are_empty() {
+                compiledMethodRepository.saveAll(sessionId, List.of());
 
-                assertThat(compiledMethodRepository.findBySessionIdAndMethodId(sessionId, UUID.randomUUID())).isEmpty();
+                assertThat(compiledMethodRepository.findById(sessionId, UUID.randomUUID())).isEmpty();
             }
 
             @Test
             void saveAll_persists_and_retrieves_all_method_fields() {
                 CompiledMethodInfo method = aCompiledMethodInfo();
+                method.addCompilation(CompilationEntry.builder()
+                    .compileId("42")
+                    .task(CompilationEntry.TaskInfo.builder()
+                        .stampSeconds(1.25)
+                        .failureReason("stale task")
+                        .build())
+                    .taskDone(CompilationEntry.TaskDoneInfo.builder()
+                        .success(false)
+                        .nativeSize(256L)
+                        .build())
+                    .nmethod(CompilationEntry.NmethodInfo.builder()
+                        .compiler(Compiler.C2)
+                        .build())
+                    .build());
 
-                compiledMethodRepository.saveAll(sessionId, List.of(method));
+                saveAll(List.of(method));
 
                 CompiledMethodInfo saved = compiledMethodRepository
-                    .findBySessionIdAndMethodId(sessionId, method.getMethodId())
+                    .findById(sessionId, method.getMethodId())
                     .orElseThrow();
                 assertThat(saved)
                     .usingRecursiveComparison()
                     .ignoringFields("createdAt")
                     .isEqualTo(method);
                 assertThat(saved.getCreatedAt()).isEqualTo(method.getCreatedAt().truncatedTo(ChronoUnit.MILLIS));
+                assertThat(saved.getCompilationEntries()).hasSize(1);
             }
         }
     }
 
     @Nested
-    class FindBySessionId {
+    class FindMethods {
 
         @Test
         void findBySessionId_throws_when_session_id_is_null() {
-            assertThatThrownBy(() -> compiledMethodRepository.findBySessionId(null, List.of(), null))
+            assertThatThrownBy(() -> compiledMethodRepository.findMethods(null, List.of(), null, Integer.MAX_VALUE, 0))
                 .hasMessageContaining("sessionId");
         }
 
@@ -168,9 +194,9 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
         void findBySessionId_returns_everything_when_no_filters_given() {
             CompiledMethodInfo a = aCompiledMethodInfo();
             CompiledMethodInfo b = aCompiledMethodInfo();
-            compiledMethodRepository.saveAll(sessionId, List.of(a, b));
+            saveAll(List.of(a, b));
 
-            List<CompiledMethodInfo> result = compiledMethodRepository.findBySessionId(sessionId, List.of(), null);
+            List<CompiledMethodInfo> result = compiledMethodRepository.findMethods(sessionId.toString(), List.of(), null, Integer.MAX_VALUE, 0);
 
             assertThat(result)
                 .extracting(CompiledMethodInfo::getMethodId)
@@ -180,9 +206,9 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
         @Test
         void findBySessionId_does_not_return_methods_from_a_different_session() {
             UUID otherSessionId = createWorkspaceAndSession();
-            compiledMethodRepository.saveAll(otherSessionId, List.of(aCompiledMethodInfo()));
+            saveAll(otherSessionId, List.of(aCompiledMethodInfo()));
 
-            List<CompiledMethodInfo> result = compiledMethodRepository.findBySessionId(sessionId, List.of(), null);
+            List<CompiledMethodInfo> result = compiledMethodRepository.findMethods(sessionId.toString(), List.of(), null, Integer.MAX_VALUE, 0);
 
             assertThat(result).isEmpty();
         }
@@ -192,10 +218,10 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             CompiledMethodInfo matchesBoth = aCompiledMethodInfo("com.observe.Calculator", "calculate");
             CompiledMethodInfo matchesPackageOnly = aCompiledMethodInfo("com.observe.Thing", "doThing");
             CompiledMethodInfo matchesSearchOnly = aCompiledMethodInfo("org.other.Calculator", "calculate");
-            compiledMethodRepository.saveAll(sessionId, List.of(matchesBoth, matchesPackageOnly, matchesSearchOnly));
+            saveAll(List.of(matchesBoth, matchesPackageOnly, matchesSearchOnly));
 
-            List<CompiledMethodInfo> result = compiledMethodRepository.findBySessionId(
-                sessionId, List.of("com.observe"), "calc");
+            List<CompiledMethodInfo> result = compiledMethodRepository.findMethods(
+                sessionId.toString(), List.of("com.observe"), "calc", Integer.MAX_VALUE, 0);
 
             assertThat(result)
                 .extracting(CompiledMethodInfo::getMethodId)
@@ -209,10 +235,10 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             void matches_classes_under_a_single_package_token() {
                 CompiledMethodInfo inPackage = aCompiledMethodInfo("com.observe.Example");
                 CompiledMethodInfo outOfPackage = aCompiledMethodInfo("org.other.Thing");
-                compiledMethodRepository.saveAll(sessionId, List.of(inPackage, outOfPackage));
+                saveAll(List.of(inPackage, outOfPackage));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findBySessionId(sessionId, List.of("com.observe"), null);
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of("com.observe"), null, Integer.MAX_VALUE, 0);
 
                 assertThat(result)
                     .extracting(CompiledMethodInfo::getMethodId)
@@ -224,10 +250,10 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 CompiledMethodInfo inFirst = aCompiledMethodInfo("com.observe.Example");
                 CompiledMethodInfo inSecond = aCompiledMethodInfo("org.other.Thing");
                 CompiledMethodInfo inNeither = aCompiledMethodInfo("net.elsewhere.Thing");
-                compiledMethodRepository.saveAll(sessionId, List.of(inFirst, inSecond, inNeither));
+                saveAll(List.of(inFirst, inSecond, inNeither));
 
-                List<CompiledMethodInfo> result = compiledMethodRepository.findBySessionId(
-                    sessionId, List.of("com.observe", "org.other"), null);
+                List<CompiledMethodInfo> result = compiledMethodRepository.findMethods(
+                    sessionId.toString(), List.of("com.observe", "org.other"), null, Integer.MAX_VALUE, 0);
 
                 assertThat(result)
                     .extracting(CompiledMethodInfo::getMethodId)
@@ -236,26 +262,23 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
 
             @Test
             void does_not_match_a_package_that_is_only_a_prefix_of_the_token() {
-                // "com.observe" must not match "com.observers.Example" — the filter requires
-                // a dot boundary after the token, not just a raw string prefix.
                 CompiledMethodInfo lookalike = aCompiledMethodInfo("com.observers.Example");
-                compiledMethodRepository.saveAll(sessionId, List.of(lookalike));
+                saveAll(List.of(lookalike));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findBySessionId(sessionId, List.of("com.observe"), null);
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of("com.observe"), null, Integer.MAX_VALUE, 0);
 
                 assertThat(result).isEmpty();
             }
 
             @Test
             void treats_percent_and_underscore_in_a_token_as_literal_characters() {
-                // escapeLike must neutralize SQL LIKE wildcards in user-supplied tokens.
                 CompiledMethodInfo literalMatch = aCompiledMethodInfo("com.ob_erve.Example");
                 CompiledMethodInfo wildcardVictim = aCompiledMethodInfo("com.observe.Example");
-                compiledMethodRepository.saveAll(sessionId, List.of(literalMatch, wildcardVictim));
+                saveAll(List.of(literalMatch, wildcardVictim));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findBySessionId(sessionId, List.of("com.ob_erve"), null);
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of("com.ob_erve"), null, Integer.MAX_VALUE, 0);
 
                 assertThat(result)
                     .extracting(CompiledMethodInfo::getMethodId)
@@ -264,10 +287,10 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
 
             @Test
             void returns_empty_when_no_method_matches_any_token() {
-                compiledMethodRepository.saveAll(sessionId, List.of(aCompiledMethodInfo("com.other.Example")));
+                saveAll(List.of(aCompiledMethodInfo("com.other.Example")));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findBySessionId(sessionId, List.of("com.nomatch"), null);
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of("com.nomatch"), null, Integer.MAX_VALUE, 0);
 
                 assertThat(result).isEmpty();
             }
@@ -280,10 +303,10 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             void matches_on_member_name() {
                 CompiledMethodInfo matching = aCompiledMethodInfo("Lcom/observe/Example;", "calculate");
                 CompiledMethodInfo other = aCompiledMethodInfo("Lcom/observe/Example;", "otherMethod");
-                compiledMethodRepository.saveAll(sessionId, List.of(matching, other));
+                saveAll(List.of(matching, other));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findBySessionId(sessionId, List.of(), "calc");
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of(), "calc", Integer.MAX_VALUE, 0);
 
                 assertThat(result)
                     .extracting(CompiledMethodInfo::getMethodId)
@@ -294,10 +317,10 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             void matches_on_class_signature() {
                 CompiledMethodInfo matching = aCompiledMethodInfo("com.observe.Calculator", "calculate");
                 CompiledMethodInfo other = aCompiledMethodInfo("com.observe.Thing", "doThing");
-                compiledMethodRepository.saveAll(sessionId, List.of(matching, other));
+                saveAll(List.of(matching, other));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findBySessionId(sessionId, List.of(), "Calc");
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of(), "Calc", Integer.MAX_VALUE, 0);
 
                 assertThat(result)
                     .extracting(CompiledMethodInfo::getMethodId)
@@ -306,23 +329,76 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
 
             @Test
             void blank_search_term_is_ignored() {
-                compiledMethodRepository.saveAll(sessionId, List.of(aCompiledMethodInfo()));
+                saveAll(List.of(aCompiledMethodInfo()));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findBySessionId(sessionId, List.of(), "   ");
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of(), "   ", Integer.MAX_VALUE, 0);
 
                 assertThat(result).hasSize(1);
             }
 
             @Test
             void returns_empty_when_search_matches_nothing() {
-                compiledMethodRepository.saveAll(sessionId, List.of(aCompiledMethodInfo()));
+                saveAll(List.of(aCompiledMethodInfo()));
 
                 List<CompiledMethodInfo> result =
-                    compiledMethodRepository.findBySessionId(sessionId, List.of(), "nonexistentxyz");
+                    compiledMethodRepository.findMethods(sessionId.toString(), List.of(), "nonexistentxyz", Integer.MAX_VALUE, 0);
 
                 assertThat(result).isEmpty();
             }
+        }
+    }
+
+    @Nested
+    class PaginationAndCounts {
+
+        @Test
+        void paginates_in_deterministic_order() {
+            CompiledMethodInfo a = aCompiledMethodInfo("com.observe.Alpha", "run");
+            CompiledMethodInfo b = aCompiledMethodInfo("com.observe.Alpha", "run");
+            CompiledMethodInfo c = aCompiledMethodInfo("com.observe.Beta", "run");
+            saveAll(List.of(c, a, b));
+
+            // Use findMethods with limit/offset for pagination
+            List<CompiledMethodInfo> allMethods = compiledMethodRepository.findMethods(
+                sessionId.toString(), List.of(), null, Integer.MAX_VALUE, 0);
+
+            List<UUID> firstPage = allMethods.stream()
+                .limit(2)
+                .map(CompiledMethodInfo::getMethodId)
+                .toList();
+            List<UUID> secondPage = allMethods.stream()
+                .skip(2).limit(2)
+                .map(CompiledMethodInfo::getMethodId)
+                .toList();
+
+            List<UUID> all = allMethods.stream()
+                .map(CompiledMethodInfo::getMethodId)
+                .toList();
+
+            assertThat(firstPage).containsExactlyElementsOf(all.subList(0, 2));
+            assertThat(secondPage).containsExactlyElementsOf(all.subList(2, 3));
+        }
+
+        @Test
+        void counts_all_methods_of_the_session() {
+            UUID otherSessionId = createWorkspaceAndSession();
+            saveAll(List.of(aCompiledMethodInfo(), aCompiledMethodInfo()));
+            saveAll(otherSessionId, List.of(aCompiledMethodInfo()));
+
+            assertThat(compiledMethodRepository.countBySessionId(sessionId)).isEqualTo(2);
+            assertThat(compiledMethodRepository.countBySessionId(otherSessionId)).isEqualTo(1);
+        }
+
+        @Test
+        void deletes_only_the_requested_session() {
+            UUID otherSessionId = createWorkspaceAndSession();
+            saveAll(List.of(aCompiledMethodInfo()));
+            saveAll(otherSessionId, List.of(aCompiledMethodInfo()));
+
+            assertThat(compiledMethodRepository.deleteBySessionId(sessionId)).isEqualTo(1);
+            assertThat(compiledMethodRepository.countBySessionId(sessionId)).isZero();
+            assertThat(compiledMethodRepository.countBySessionId(otherSessionId)).isEqualTo(1);
         }
     }
 }

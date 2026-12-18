@@ -166,7 +166,7 @@ class MethodInfoMapperTest {
             dto.getCompilationTimelineEntries().clear();
 
             assertThat(dto.getCompilationTimelineEntries()).isEmpty();
-            assertThat(info.getCompilations()).hasSize(1);
+            assertThat(info.getCompilationEntries()).hasSize(1);
         }
 
         @Test
@@ -175,7 +175,7 @@ class MethodInfoMapperTest {
                 .compileId("1")
                 .build();
             CompiledMethodInfo info = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(Arrays.asList(null, entry)))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(null, entry))))
                 .build();
 
             MethodInfoDto dto = mapper.toDto(info);
@@ -186,18 +186,18 @@ class MethodInfoMapperTest {
         }
 
         @Test
-        void timeline_reflects_the_list_even_when_emitted_count_is_stale() {
+        void timeline_reflects_the_list_and_emitted_flag() {
             CompilationEntry emitted = CompilationEntry.builder()
                 .compileId("1")
                 .nmethod(NmethodInfo.builder().build())
                 .build();
             CompiledMethodInfo info = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(List.of(emitted)))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(emitted))))
                 .build();
 
             MethodInfoDto dto = mapper.toDto(info);
 
-            assertThat(info.isEmitted()).isFalse();
+            assertThat(info.isEmitted()).isTrue();
             assertThat(dto.getCompilationTimelineEntries()).hasSize(1);
             assertThat(dto.getCompilationTimelineEntries().get(0).getNmethod()).isNotNull();
         }

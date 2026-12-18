@@ -18,9 +18,19 @@ final class CompiledMethodSQL {
             line_table_entry_count,
             first_source_line,
             last_source_line,
-            created_at
+            created_at,
+            compilations
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """;
+    static final String COUNT_BY_SESSION = """
+        SELECT COUNT(*)
+        FROM compiled_methods
+        WHERE session_id = ?
+        """;
+    static final String DELETE_BY_SESSION = """
+        DELETE FROM compiled_methods
+        WHERE session_id = ?
         """;
     private static final String COLUMNS = """
         method_id,
@@ -37,18 +47,24 @@ final class CompiledMethodSQL {
         line_table_entry_count,
         first_source_line,
         last_source_line,
-        created_at
+        created_at,
+        compilations
         """;
     static final String GET_BY_SESSION_AND_METHOD_ID = """
         SELECT %s
         FROM compiled_methods
         WHERE session_id = ? AND method_id = ?
         """.formatted(COLUMNS);
+    static final String GET_BY_SESSION = """
+        SELECT %s
+        FROM compiled_methods
+        WHERE session_id = ?
+        """.formatted(COLUMNS);
 
     private CompiledMethodSQL() {
     }
 
-    static String findBySessionIdSql(int packageTokenCount, boolean hasSearch) {
+    static String findBySessionIdSql(int packageTokenCount, boolean hasSearch, boolean paged) {
         StringBuilder sql = new StringBuilder("SELECT ")
             .append(COLUMNS)
             .append(" FROM compiled_methods WHERE session_id = ?");
@@ -66,7 +82,12 @@ final class CompiledMethodSQL {
             sql.append(" AND (member_name LIKE ? ESCAPE '\\' OR class_signature LIKE ? ESCAPE '\\')");
         }
 
-        sql.append(" ORDER BY created_at DESC, method_id");
+        sql.append(" ORDER BY class_signature, member_name, method_id");
+
+        if (paged) {
+            sql.append(" LIMIT ? OFFSET ?");
+        }
+
         return sql.toString();
     }
 }

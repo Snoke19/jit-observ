@@ -369,7 +369,7 @@ class JsonReportSerializerTest {
             assertThat(compilerCount.compiler()).isEqualTo(Compiler.C2);
             assertThat(compilerCount.compilationKind()).isEqualTo(CompilationKind.UNKNOWN);
 
-            CompilationEntry restoredEmittedEntry = restoredMethod.getCompilations().get(0);
+            CompilationEntry restoredEmittedEntry = restoredMethod.getCompilationEntries().get(0);
             assertThat(restoredMethod.getEmittedCount()).isEqualTo(1);
             assertThat(restoredMethod.isEmitted()).isTrue();
             assertThat(restoredEmittedEntry.isEmitted()).isTrue();
@@ -377,7 +377,7 @@ class JsonReportSerializerTest {
             assertThat(restoredEmittedEntry.getTaskDone().getNativeSize()).isEqualTo(256L);
             assertThat(restoredEmittedEntry.getTaskDone().getSuccess()).isTrue();
 
-            CompilationEntry restoredFailedEntry = restoredMethod.getCompilations().get(1);
+            CompilationEntry restoredFailedEntry = restoredMethod.getCompilationEntries().get(1);
             assertThat(restoredFailedEntry.getTask().isStale()).isTrue();
             assertThat(restoredMethod.getLastFailureReason()).isEqualTo("stale task");
         }

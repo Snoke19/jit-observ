@@ -16,7 +16,7 @@ public interface MethodInfoMapper extends UuidMapping {
 
     @Mapping(target = "methodName", source = "memberName")
     @Mapping(target = "signature", source = "classSignature")
-    @Mapping(target = "compilationTimelineEntries", source = "compilations")
+    @Mapping(target = "compilationTimelineEntries", source = "compilationEntries")
     MethodInfoDto toDto(CompiledMethodInfo info);
 
     @Mapping(target = "failureReason", source = "task.failureReason")

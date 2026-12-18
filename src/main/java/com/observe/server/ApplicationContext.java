@@ -6,6 +6,7 @@ import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.session.SessionController;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.file_store.SessionFileStore;
+import com.observe.domain.session.report.SessionReportStore;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.JsonReportSerializer;
 import com.observe.domain.workspace.WorkspaceController;
@@ -56,16 +57,18 @@ public final class ApplicationContext {
 
             reconcile(sessionRepository, store, reportSerializer);
 
+            CompiledMethodRepository compiledMethodRepository = new CompiledMethodRepository(jdbc, transactions);
+
             SessionService sessionService = new SessionService(
-                reportSerializer,
+                new SessionReportStore(store, reportSerializer),
                 sessionRepository,
-                store,
-                workspaceRepository
+                workspaceRepository,
+                compiledMethodRepository,
+                transactions
             );
             WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
 
-            CompiledMethodRepository compiledMethodRepository = new CompiledMethodRepository(jdbc, transactions);
-            CompiledMethodService compiledMethodService = new CompiledMethodService(compiledMethodRepository, sessionRepository);
+            CompiledMethodService compiledMethodService = new CompiledMethodService(compiledMethodRepository);
 
             this.compiledMethodsController = new CompiledMethodsController(compiledMethodService);
             this.sessionController = new SessionController(sessionService);

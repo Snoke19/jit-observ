@@ -1,5 +1,6 @@
 package com.observe.domain.compiled_methods.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.*;
 
 import java.time.Instant;
@@ -36,20 +37,27 @@ public class CompiledMethodInfo {
 
     private Instant createdAt;
 
-    @Getter(AccessLevel.NONE)
     @Builder.Default
-    private final List<CompilationEntry> compilations = new ArrayList<>();
+    private String compilations = "[]";
 
-    public List<CompilationEntry> getCompilations() {
-        return Collections.unmodifiableList(compilations);
+    @JsonIgnore
+    public List<CompilationEntry> getCompilationEntries() {
+        return Collections.unmodifiableList(new ArrayList<>(CompiledMethodJson.readCompilations(compilations)));
     }
 
     public boolean isEmitted() {
-        return compilations != null && !compilations.isEmpty();
+        return entries().stream().anyMatch(entry -> entry != null && entry.isEmitted());
     }
 
     public Integer getEmittedCount() {
-        return compilations != null && !compilations.isEmpty() ? compilations.size() : null;
+        List<CompilationEntry> entries = entries();
+        return entries.isEmpty()
+            ? null
+            : (int) entries.stream().filter(entry -> entry != null && entry.isEmitted()).count();
+    }
+
+    private List<CompilationEntry> entries() {
+        return CompiledMethodJson.readCompilations(compilations);
     }
 
     private static CompilerCompilationCount toCompilerCompilationCount(CompilationEntry entry) {
@@ -62,11 +70,13 @@ public class CompiledMethodInfo {
     public void addCompilation(CompilationEntry entry) {
         if (entry == null) return;
 
-        compilations.add(entry);
+        List<CompilationEntry> updated = new ArrayList<>(entries());
+        updated.add(entry);
+        compilations = CompiledMethodJson.writeCompilations(updated);
     }
 
     public int getCompilerCountsSum() {
-        return compilations.size();
+        return entries().size();
     }
 
     public String getLastCompileId() {
@@ -82,6 +92,7 @@ public class CompiledMethodInfo {
      * Compilations are assumed to be recorded in chronological order.
      */
     public CompilationEntry lastCompilation() {
+        List<CompilationEntry> compilations = entries();
         for (int i = compilations.size() - 1; i >= 0; i--) {
             CompilationEntry entry = compilations.get(i);
             if (entry != null) {
@@ -128,7 +139,7 @@ public class CompiledMethodInfo {
     }
 
     public List<CompilerCompilationCount> getCompilerCounts() {
-        return compilations.stream()
+        return entries().stream()
             .filter(Objects::nonNull)
             .map(CompiledMethodInfo::toCompilerCompilationCount)
             .collect(Collectors.toList());

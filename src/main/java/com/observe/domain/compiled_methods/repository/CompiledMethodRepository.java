@@ -30,13 +30,6 @@ public final class CompiledMethodRepository {
         this.transactionManager = Objects.requireNonNull(transactionManager, "transactionManager");
     }
 
-    private static StatementBinder sessionMethodId(UUID sessionId, UUID methodId) {
-        return ps -> {
-            ps.setString(1, sessionId.toString());
-            ps.setString(2, methodId.toString());
-        };
-    }
-
     private static StatementBinder stringListBinder(List<String> values) {
         return ps -> {
             for (int i = 0; i < values.size(); i++) {
@@ -45,14 +38,42 @@ public final class CompiledMethodRepository {
         };
     }
 
-    private static String escapeLike(String value) {
-        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    private static StatementBinder sessionMethodId(UUID sessionId) {
+        return ps -> ps.setString(1, sessionId.toString());
     }
 
-    private static void validateForSave(CompiledMethodInfo method) {
-        Objects.requireNonNull(method, "method");
-        Objects.requireNonNull(method.getMethodId(), "method.methodId");
-        Objects.requireNonNull(method.getCreatedAt(), "method.createdAt");
+    private static Integer getInteger(ResultSet rs, String column) throws SQLException {
+        int value = rs.getInt(column);
+        return rs.wasNull() ? null : value;
+    }
+
+    private static String[] readParamTypeNames(String json) {
+        if (json == null) {
+            return null;
+        }
+
+        try {
+            return OBJECT_MAPPER.readValue(json, String[].class);
+        } catch (JsonProcessingException e) {
+            throw new PersistenceException("Failed to deserialize parameter type names", e);
+        }
+    }
+
+    private static List<String> queryParams(String sessionId, List<String> tokens, String search) {
+        List<String> params = new ArrayList<>();
+        params.add(sessionId);
+
+        for (String token : tokens) {
+            params.add(escapeLike(token) + ".%");
+        }
+
+        if (search != null && !search.isBlank()) {
+            String pattern = "%" + escapeLike(search.trim()) + "%";
+            params.add(pattern);
+            params.add(pattern);
+        }
+
+        return params;
     }
 
     private static StatementBinder insertBinder(UUID sessionId, CompiledMethodInfo method) {
@@ -72,7 +93,29 @@ public final class CompiledMethodRepository {
             setInteger(ps, 13, method.getFirstSourceLine());
             setInteger(ps, 14, method.getLastSourceLine());
             ps.setLong(15, method.getCreatedAt().toEpochMilli());
+            ps.setString(16, method.getCompilations() == null ? "[]" : method.getCompilations());
         };
+    }
+
+    private static StatementBinder sessionMethodId(UUID sessionId, UUID methodId) {
+        return ps -> {
+            ps.setString(1, sessionId.toString());
+            ps.setString(2, methodId.toString());
+        };
+    }
+
+    private static List<String> normalizedTokens(List<String> packageTokens) {
+        return packageTokens == null
+            ? List.of()
+            : packageTokens.stream()
+            .filter(Objects::nonNull)
+            .map(String::trim)
+            .filter(token -> !token.isEmpty())
+            .toList();
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     private static void setParamTypeNames(PreparedStatement ps, String[] values) throws SQLException {
@@ -104,30 +147,16 @@ public final class CompiledMethodRepository {
         }
     }
 
-    private static Integer getInteger(ResultSet rs, String column) throws SQLException {
-        int value = rs.getInt(column);
-        return rs.wasNull() ? null : value;
-    }
-
-    private static String[] readParamTypeNames(String json) {
-        if (json == null) {
-            return null;
-        }
-
-        try {
-            return OBJECT_MAPPER.readValue(json, String[].class);
-        } catch (JsonProcessingException e) {
-            throw new PersistenceException("Failed to deserialize parameter type names", e);
-        }
-    }
-
     public void saveAll(UUID sessionId, Collection<CompiledMethodInfo> methods) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(methods, "methods");
 
         List<StatementBinder> binders = new ArrayList<>(methods.size());
         for (CompiledMethodInfo method : methods) {
-            validateForSave(method);
+            Objects.requireNonNull(method, "method");
+            Objects.requireNonNull(method.getMethodId(), "method.methodId");
+            Objects.requireNonNull(method.getCreatedAt(), "method.createdAt");
+
             binders.add(insertBinder(sessionId, method));
         }
 
@@ -145,43 +174,64 @@ public final class CompiledMethodRepository {
         });
     }
 
-    public List<CompiledMethodInfo> findBySessionId(UUID sessionId, List<String> packageTokens, String search) {
+    public List<CompiledMethodInfo> findMethods(String sessionId,
+                                                List<String> packageTokens,
+                                                String search,
+                                                int limit,
+                                                int offset) {
         Objects.requireNonNull(sessionId, "sessionId");
+        if (limit <= 0) throw new IllegalArgumentException("limit must be positive: " + limit);
+        if (offset < 0) throw new IllegalArgumentException("offset must not be negative: " + offset);
 
-        List<String> tokens = packageTokens == null
-            ? List.of()
-            : packageTokens.stream()
-            .filter(Objects::nonNull)
-            .map(String::trim)
-            .filter(token -> !token.isEmpty())
-            .toList();
-
-        List<String> params = new ArrayList<>();
-        params.add(sessionId.toString());
-
-        for (String token : tokens) {
-            params.add(escapeLike(token) + ".%");
-        }
-
+        List<String> tokens = normalizedTokens(packageTokens);
         boolean hasSearch = search != null && !search.isBlank();
-        if (hasSearch) {
-            String pattern = "%" + escapeLike(search.trim()) + "%";
-            params.add(pattern);
-            params.add(pattern);
-        }
+        List<String> params = queryParams(sessionId, tokens, search);
+        params.add(String.valueOf(limit));
+        params.add(String.valueOf(offset));
 
         return jdbcTemplate.queryForList(
-            findBySessionIdSql(tokens.size(), hasSearch),
+            findBySessionIdSql(tokens.size(), hasSearch, true),
             stringListBinder(params),
             this::map
         );
     }
 
-    public Optional<CompiledMethodInfo> findBySessionIdAndMethodId(UUID sessionId, UUID methodId) {
+    public long countBySessionId(UUID sessionId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+
+        Long count = jdbcTemplate.query(
+            COUNT_BY_SESSION,
+            ps -> ps.setString(1, sessionId.toString()),
+            rs -> rs.next() ? rs.getLong(1) : 0L
+        );
+
+        return count == null ? 0L : count;
+    }
+
+    public Optional<CompiledMethodInfo> findById(UUID sessionId, UUID methodId) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(methodId, "methodId");
 
-        return jdbcTemplate.queryForOptional(GET_BY_SESSION_AND_METHOD_ID, sessionMethodId(sessionId, methodId), this::map);
+        return jdbcTemplate.queryForOptional(
+            GET_BY_SESSION_AND_METHOD_ID,
+            sessionMethodId(sessionId, methodId),
+            this::map
+        );
+    }
+
+    public List<CompiledMethodInfo> findById(UUID sessionId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+
+        return jdbcTemplate.queryForList(
+            GET_BY_SESSION,
+            sessionMethodId(sessionId),
+            this::map
+        );
+    }
+
+    public int deleteBySessionId(UUID sessionId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        return jdbcTemplate.update(DELETE_BY_SESSION, ps -> ps.setString(1, sessionId.toString()));
     }
 
     private CompiledMethodInfo map(ResultSet rs) throws SQLException {
@@ -201,6 +251,7 @@ public final class CompiledMethodRepository {
             .firstSourceLine(getInteger(rs, "first_source_line"))
             .lastSourceLine(getInteger(rs, "last_source_line"))
             .createdAt(Instant.ofEpochMilli(rs.getLong("created_at")))
+            .compilations(rs.getString("compilations"))
             .build();
     }
 }

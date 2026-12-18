@@ -85,9 +85,9 @@ class CompiledMethodsExtractorTest {
         CompiledMethodInfo method = report.getMethods().get(0);
         assertThat(method.getMethodId()).isNotNull();
         assertThat(method.getMemberName()).isEqualTo("loop");
-        assertThat(method.getCompilations()).hasSize(1);
+        assertThat(method.getCompilationEntries()).hasSize(1);
 
-        CompilationEntry entry = method.getCompilations().get(0);
+        CompilationEntry entry = method.getCompilationEntries().get(0);
         assertThat(entry.getCompileId()).isEqualTo("42");
 
         assertThat(entry.getNmethod().getCompiler()).isEqualTo(Compiler.C2);
@@ -155,7 +155,7 @@ class CompiledMethodsExtractorTest {
             tag("task_done", "success='1' count='201' backedge_count='10' stamp='0.212'"),
             null);
 
-        List<CompilationEntry> entries = extract(model).getMethods().get(0).getCompilations();
+        List<CompilationEntry> entries = extract(model).getMethods().get(0).getCompilationEntries();
 
         CompilationEntry first = entries.get(0);
         assertThat(first.getQueued().getAttributes())
@@ -223,7 +223,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getNativeBytesKnown()).isEqualTo(256);
         assertThat(report.getMethods()).hasSize(1);
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getNmethod().getCompilationKind()).isNull();
         assertThat(entry.getTaskDone().getNativeSize()).isEqualTo(256);
         assertThat(entry.getNmethod().getCompiler()).isEqualTo(Compiler.C2);
@@ -248,7 +248,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompilationKinds().keySet().stream().filter(CompilationKind.C2N::equals).count()).isZero();
         assertThat(report.getEmittedCount()).isEqualTo(1);
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getNmethod().getCompiler()).isEqualTo(Compiler.C1);
     }
 
@@ -270,7 +270,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompilationKinds().keySet().stream().filter(CompilationKind.OSR::equals).count()).isZero();
         assertThat(report.getEmittedCount()).isEqualTo(1);
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getNmethod().getCompiler()).isEqualTo(Compiler.C2);
         assertThat(entry.getNmethod().getCompilationKind()).isEqualTo(CompilationKind.C2N);
     }
@@ -294,7 +294,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompilers().keySet().stream().filter(Compiler.C2::equals).count()).isZero();
         assertThat(report.getCompilationKinds().keySet().stream().filter(CompilationKind.C2N::equals).count()).isZero();
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getNmethod().getCompiler()).isNull();
     }
 
@@ -335,7 +335,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompiledMemberCount()).isZero();
         assertThat(report.getNativeBytesKnown()).isZero();
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getNmethod()).isNull();
         assertThat(entry.getLevel()).isEqualTo(Level.LEVEL_2);
         assertThat(entry.getQueued().getAttributes()).containsEntry("blocking", "1");
@@ -364,7 +364,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getEmittedCount()).isZero();
         assertThat(report.getNativeBytesKnown()).isZero();
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.isFinished()).isTrue();
         assertThat(entry.isEmitted()).isFalse();
         assertThat(entry.getTaskDone().getSuccess()).isTrue();
@@ -387,7 +387,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getEmittedCount()).isEqualTo(1);
         assertThat(report.getNativeBytesKnown()).isZero();
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getNmethod().getCompiler()).isEqualTo(Compiler.C2);
         assertThat(entry.getTaskDone().getNativeSize()).isNull();
     }
@@ -410,7 +410,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getFailedCount()).isZero();
         assertThat(report.getStaleCount()).isZero();
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getQueued().getStampSeconds()).isEqualTo(0.100);
         assertThat(entry.getTask().getStampSeconds()).isEqualTo(0.105);
         assertThat(entry.getNmethod()).isNull();
@@ -434,7 +434,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompilers()).doesNotContainKeys(Compiler.C1, Compiler.C2);
         assertThat(report.getCompiledMemberCount()).isZero();
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getNmethod()).isNull();
         assertThat(entry.getTaskDone()).isNull();
         assertThat(entry.getTask().isStale()).isFalse();
@@ -460,7 +460,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompilers()).doesNotContainKeys(Compiler.C1, Compiler.C2);
         assertThat(report.getCompilationKinds()).doesNotContainKey(CompilationKind.C2N);
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getTask().isStale()).isTrue();
         assertThat(entry.getNmethod()).isNull();
         assertThat(entry.getTaskDone()).isNull();
@@ -484,7 +484,7 @@ class CompiledMethodsExtractorTest {
             null,
             null);
 
-        CompilationEntry entry = extract(model).getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilationEntries().get(0);
 
         assertThat(entry.getTask().isStale()).isTrue();
         assertThat(entry.isEmitted()).isFalse();
@@ -508,7 +508,7 @@ class CompiledMethodsExtractorTest {
 
         CompiledMethodsInfo report = extract(model);
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getNmethod()).isNull();
         assertThat(entry.getTask().isStale()).isTrue();
         assertThat(report.getCompilationKinds().keySet().stream().filter(CompilationKind.OSR::equals).count()).isZero();
@@ -532,7 +532,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getEmittedCount()).isZero();
         assertThat(report.getFailedCount()).isZero();
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getTaskDone().getSuccess()).isTrue();
         assertThat(entry.getTaskDone().isTaskFailed()).isFalse();
     }
@@ -556,7 +556,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getFailedCount()).isEqualTo(1);
         assertThat(report.getStaleCount()).isZero();
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.isFinished()).isTrue();
         assertThat(entry.isEmitted()).isFalse();
         assertThat(entry.getTaskDone().isTaskFailed()).isTrue();
@@ -576,7 +576,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompilationCount()).isEqualTo(1);
         assertThat(report.getCompiledMemberCount()).isZero();
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getNmethod()).isNull();
         assertThat(entry.getCompileId()).isNull();
         assertThat(entry.getLevel()).isNull();
@@ -607,7 +607,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompiledMemberCount()).isEqualTo(1);
 
         CompiledMethodInfo method = report.getMethods().get(0);
-        assertThat(method.getCompilations()).extracting(CompilationEntry::getCompileId)
+        assertThat(method.getCompilationEntries()).extracting(CompilationEntry::getCompileId)
             .containsExactly("15", "16");
         assertThat(method.getLastCompileId()).isEqualTo("16");
     }
@@ -633,9 +633,10 @@ class CompiledMethodsExtractorTest {
 
         CompiledMethodInfo method = extract(model).getMethods().get(0);
 
-        assertThat(method.getCompilations()).extracting(CompilationEntry::getCompileId)
+        assertThat(method.getCompilationEntries()).extracting(CompilationEntry::getCompileId)
             .containsExactly("51", "52");
-        assertThat(method.lastCompilation()).isSameAs(method.getCompilations().get(1));
+        assertThat(method.lastCompilation().getCompileId())
+            .isEqualTo(method.getCompilationEntries().get(1).getCompileId());
         assertThat(method.getLastCompileId()).isEqualTo("52");
         assertThat(method.getLastNmethodCompiler()).isEqualTo(Compiler.C1);
         assertThat(method.getLastQueuedSeconds()).isEqualTo(0.120);
@@ -668,7 +669,7 @@ class CompiledMethodsExtractorTest {
 
         CompiledMethodsInfo report = extract(model);
 
-        List<CompilationEntry> entries = report.getMethods().get(0).getCompilations();
+        List<CompilationEntry> entries = report.getMethods().get(0).getCompilationEntries();
         assertThat(entries).extracting(e -> e.getNmethod().getCompilationKind())
             .containsExactly(CompilationKind.UNLOADED, CompilationKind.C2I, CompilationKind.AOT,
                 CompilationKind.AOT_PRELOAD, CompilationKind.CONTINUATION_NATIVE, CompilationKind.UNKNOWN);
@@ -704,7 +705,7 @@ class CompiledMethodsExtractorTest {
 
         CompiledMethodsInfo report = extract(model);
 
-        assertThat(report.getMethods().get(0).getCompilations())
+        assertThat(report.getMethods().get(0).getCompilationEntries())
             .extracting(CompilationEntry::getLevel)
             .containsExactly(Level.LEVEL_4, Level.LEVEL_4, Level.LEVEL_4);
     }
@@ -724,7 +725,7 @@ class CompiledMethodsExtractorTest {
 
         CompiledMethodsInfo report = extract(model);
 
-        assertThat(report.getMethods().get(0).getCompilations())
+        assertThat(report.getMethods().get(0).getCompilationEntries())
             .extracting(CompilationEntry::getLevel)
             .containsExactly(Level.LEVEL_2, null, null);
     }
@@ -738,7 +739,7 @@ class CompiledMethodsExtractorTest {
 
         CompiledMethodsInfo report = extract(model);
 
-        assertThat(report.getMethods().get(0).getCompilations().get(0).getLevel()).isNull();
+        assertThat(report.getMethods().get(0).getCompilationEntries().get(0).getLevel()).isNull();
     }
 
     @Test
@@ -758,7 +759,7 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getCompilers().keySet().stream().filter(Compiler.C1::equals).count()).isEqualTo(1);
         assertThat(report.getNativeBytesKnown()).isEqualTo(256L);
 
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getTaskDone().getNativeSize()).isEqualTo(256);
         assertThat(entry.getTask().getIicount()).isNull();
         assertThat(entry.getQueued().getStampSeconds()).isNull();
@@ -779,7 +780,7 @@ class CompiledMethodsExtractorTest {
             null,
             tag("nmethod", "compile_id='41' compiler='c2' stamp='2.0' stamp_completed='2.5'"));
 
-        CompilationEntry entry = extract(model).getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilationEntries().get(0);
         assertThat(entry.getQueued().getStampSeconds()).isEqualTo(1.5);
         assertThat(entry.getTask().getStampSeconds()).isEqualTo(3.0);
         assertThat(entry.getNmethod().getStampSeconds()).isEqualTo(2.5);
@@ -869,7 +870,7 @@ class CompiledMethodsExtractorTest {
             null);
 
         CompiledMethodsInfo report = extract(model);
-        CompilationEntry entry = report.getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
 
         assertThat(entry.getNmethod()).isNull();
         assertThat(entry.getQueued()).isNull();
@@ -893,7 +894,7 @@ class CompiledMethodsExtractorTest {
             null,
             tag("nmethod", "compile_id='81' compiler='c2' level='4'"));
 
-        CompilationEntry entry = extract(model).getMethods().get(0).getCompilations().get(0);
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilationEntries().get(0);
 
         assertThat(entry.getLevel()).isEqualTo(Level.LEVEL_4);
         assertThat(entry.getQueued().getLevel()).isEqualTo(Level.LEVEL_2);
@@ -933,7 +934,7 @@ class CompiledMethodsExtractorTest {
             null);
 
         CompiledMethodsInfo report = extract(model);
-        List<CompilationEntry> entries = report.getMethods().get(0).getCompilations();
+        List<CompilationEntry> entries = report.getMethods().get(0).getCompilationEntries();
 
         assertThat(entries.get(0).getTaskDone().isTaskFailed()).isTrue();
         assertThat(entries.get(0).getTask().isStale()).isFalse();

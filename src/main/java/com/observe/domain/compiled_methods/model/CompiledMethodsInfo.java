@@ -96,6 +96,6 @@ public class CompiledMethodsInfo {
     }
 
     private List<CompilationEntry> allEntries() {
-        return methods.stream().flatMap(method -> method.getCompilations().stream()).toList();
+        return methods.stream().flatMap(method -> method.getCompilationEntries().stream()).toList();
     }
 }
