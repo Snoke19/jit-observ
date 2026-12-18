@@ -1,5 +1,7 @@
 package com.observe.domain.analysis.model.methods;
 
+import com.observe.domain.compiled_methods.model.*;
+import com.observe.domain.compiled_methods.model.Compiler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -197,7 +199,7 @@ class CompiledMethodInfoTest {
         void task_compiler_is_ignored_when_there_is_no_nmethod() {
             CompiledMethodInfo method = CompiledMethodInfo.builder().build();
             method.addCompilation(CompilationEntry.builder()
-                .task(CompilationEntry.TaskInfo.builder().compiler(Compiler.C2).build())
+                .task(CompilationEntry.TaskInfo.builder().compiler(com.observe.domain.compiled_methods.model.Compiler.C2).build())
                 .build());
 
             assertThat(method.getLastNmethodCompiler()).isNull();
@@ -207,13 +209,13 @@ class CompiledMethodInfoTest {
         void last_compiler_wins_over_earlier_attempts() {
             CompiledMethodInfo method = CompiledMethodInfo.builder().build();
             method.addCompilation(CompilationEntry.builder()
-                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(Compiler.C1).build())
+                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(com.observe.domain.compiled_methods.model.Compiler.C1).build())
                 .build());
             method.addCompilation(CompilationEntry.builder()
-                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(Compiler.C2).build())
+                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(com.observe.domain.compiled_methods.model.Compiler.C2).build())
                 .build());
 
-            assertThat(method.getLastNmethodCompiler()).isEqualTo(Compiler.C2);
+            assertThat(method.getLastNmethodCompiler()).isEqualTo(com.observe.domain.compiled_methods.model.Compiler.C2);
         }
 
         @Test
@@ -313,7 +315,7 @@ class CompiledMethodInfoTest {
             CompilationEntry entry = CompilationEntry.builder()
                 .compileId("1")
                 .nmethod(CompilationEntry.NmethodInfo.builder()
-                    .compiler(Compiler.C2)
+                    .compiler(com.observe.domain.compiled_methods.model.Compiler.C2)
                     .compilationKind(CompilationKind.OSR)
                     .build())
                 .build();
@@ -344,7 +346,7 @@ class CompiledMethodInfoTest {
         @Test
         void duplicate_equivalent_entries_are_not_deduplicated() {
             CompilationEntry first = CompilationEntry.builder()
-                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(Compiler.C1).build())
+                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(com.observe.domain.compiled_methods.model.Compiler.C1).build())
                 .build();
             CompilationEntry second = CompilationEntry.builder()
                 .nmethod(CompilationEntry.NmethodInfo.builder().compiler(Compiler.C1).build())

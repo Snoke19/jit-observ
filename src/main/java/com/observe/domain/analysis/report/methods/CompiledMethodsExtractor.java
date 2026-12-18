@@ -3,10 +3,11 @@ package com.observe.domain.analysis.report.methods;
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
-import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
+import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
+import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import lombok.extern.slf4j.Slf4j;
 
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -66,6 +67,7 @@ public final class CompiledMethodsExtractor {
             .lineTableEntryCount(metrics.lineTableEntryCount())
             .firstSourceLine(metrics.firstSourceLine())
             .lastSourceLine(metrics.lastSourceLine())
+            .createdAt(Instant.now())
             .build();
     }
 

@@ -5,20 +5,18 @@ import com.observe.domain.analysis.SessionAnalysisResult;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.CompilationTimelineEvent;
 import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
-import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
 import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
+import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
+import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.session.dto.SessionListResponse;
 import com.observe.domain.session.dto.SessionParseInfo;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.dto.SessionSummaryResponse;
 import com.observe.domain.session.dto.methods.MethodInfoDto;
 import com.observe.domain.session.dto.methods.MethodOptionDto;
-import com.observe.domain.session.dto.methods.MethodsGeneralDto;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.mapper.MethodInfoMapper;
-import com.observe.domain.session.mapper.MethodsGeneralMapper;
 import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
@@ -36,7 +34,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.*;
-import java.util.stream.Stream;
 
 @Slf4j
 public class SessionService {
@@ -159,33 +156,6 @@ public class SessionService {
 
         List<CompilationTimelineEvent> timeline = findAnalysisReport(session, sessionId).getCompilationTimeline();
         return timeline == null ? List.of() : timeline;
-    }
-
-    public MethodsGeneralDto findReportMethods(String workspaceId, String sessionId, String packageFilter, String search) {
-        Session session = find(sessionId, workspaceId).orElseThrow(() -> new SessionNotFoundException(sessionId));
-
-        CompiledMethodsInfo compiledMethodsInfo = findAnalysisReport(session, sessionId).getCompiledMethodsInfo();
-        if (compiledMethodsInfo == null) {
-            throw new ReportFileNotFoundException(sessionId);
-        }
-
-        // Tokens are comma-separated package prefixes; without any, the table is unfiltered.
-        List<String> packageTokens = packageFilter == null || packageFilter.isBlank()
-            ? List.of()
-            : Stream.of(packageFilter.split(",")).map(String::trim).filter(token -> !token.isEmpty()).toList();
-
-        List<CompiledMethodInfo> packageMatched = compiledMethodsInfo.getMethods().stream()
-            .filter(method -> packageTokens.isEmpty()
-                || MethodFilter.matchesAnyPackageFilter(method.getClassSignature(), packageTokens))
-            .toList();
-
-        List<CompiledMethodInfo> matched = packageMatched.stream()
-            .filter(method -> MethodFilter.matchesSearchFilter(method, search))
-            .toList();
-
-        CompiledMethodsInfo scoped = CompiledMethodsInfo.of(matched);
-
-        return MethodsGeneralMapper.INSTANCE.toDto(scoped);
     }
 
     private static String packageNameOf(String classSignature) {

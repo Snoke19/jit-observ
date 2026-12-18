@@ -1,11 +1,11 @@
 package com.observe.session.mapper;
 
-import com.observe.domain.analysis.model.methods.*;
-import com.observe.domain.analysis.model.methods.CompilationEntry.NmethodInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.QueuedInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.TaskDoneInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.TaskInfo;
-import com.observe.domain.analysis.model.methods.Compiler;
+import com.observe.domain.compiled_methods.model.*;
+import com.observe.domain.compiled_methods.model.CompilationEntry.NmethodInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.QueuedInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.TaskDoneInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.TaskInfo;
+import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.session.dto.methods.CompilationTimelineEntryDto;
 import com.observe.domain.session.dto.methods.MethodInfoDto;
 import com.observe.domain.session.mapper.MethodInfoMapper;

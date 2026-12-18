@@ -1,4 +1,4 @@
-package com.observe.domain.analysis.model.methods;
+package com.observe.domain.compiled_methods.model;
 
 import lombok.Getter;
 

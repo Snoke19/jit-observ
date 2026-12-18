@@ -1,9 +1,13 @@
 package com.observe.domain.analysis.model.methods;
 
-import com.observe.domain.analysis.model.methods.CompilationEntry.NmethodInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.QueuedInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.TaskDoneInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.TaskInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry;
+import com.observe.domain.compiled_methods.model.CompilationEntry.NmethodInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.QueuedInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.TaskDoneInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.TaskInfo;
+import com.observe.domain.compiled_methods.model.CompilationKind;
+import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.compiled_methods.model.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -129,7 +133,7 @@ class CompilationEntryTest {
         @Test
         void null_when_task_done_stage_is_absent() {
             CompilationEntry entry = CompilationEntry.builder()
-                .task(TaskInfo.builder().compiler(Compiler.C2).build())
+                .task(TaskInfo.builder().compiler(com.observe.domain.compiled_methods.model.Compiler.C2).build())
                 .build();
 
             assertThat(entry.getTaskDone()).isNull();
@@ -255,7 +259,7 @@ class CompilationEntryTest {
         @Test
         void falls_back_to_level_4_for_c2_without_explicit_level() {
             CompilationEntry entry = CompilationEntry.builder()
-                .nmethod(NmethodInfo.builder().compiler(Compiler.C2).build())
+                .nmethod(NmethodInfo.builder().compiler(com.observe.domain.compiled_methods.model.Compiler.C2).build())
                 .build();
 
             assertThat(entry.getLevel()).isEqualTo(Level.LEVEL_4);

@@ -1,5 +1,6 @@
 package com.observe.domain.session.model;
 
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 
@@ -8,6 +9,7 @@ import java.util.UUID;
 
 @Data
 @Builder
+@AllArgsConstructor
 public class Session {
 
     public enum State {PENDING, RUNNING, DONE, FAILED}

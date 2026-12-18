@@ -181,22 +181,6 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
-    @DisplayName("parser-info and methods of a DONE session whose report has no sections answer REPORT_READ_FAILED")
-    void test_done_session_without_report_sections_answers_report_read_failed() {
-        SessionResponse created = service.createAndUpload(
-            workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()
-        );
-        assertThat(created.state()).isEqualTo("DONE");
-
-        serializer.nextRead = AnalysisReport.builder().build();
-
-        assertThatThrownBy(() -> service.findReportParserInfo(workspaceA, created.id()))
-            .isInstanceOf(ReportFileNotFoundException.class);
-        assertThatThrownBy(() -> service.findReportMethods(workspaceA, created.id(), "", ""))
-            .isInstanceOf(ReportFileNotFoundException.class);
-    }
-
-    @Test
     @DisplayName("session operations accept uppercase workspace and session UUIDs")
     void accepts_uppercase_uuids() {
         String upperWorkspaceId = workspaceA.toUpperCase(Locale.ROOT);

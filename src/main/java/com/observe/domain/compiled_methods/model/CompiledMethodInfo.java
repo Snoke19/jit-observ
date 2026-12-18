@@ -1,12 +1,13 @@
-package com.observe.domain.analysis.model.methods;
+package com.observe.domain.compiled_methods.model;
 
 import lombok.*;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-@Getter
+@Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -15,6 +16,8 @@ public class CompiledMethodInfo {
     @NonNull
     @Builder.Default
     private final UUID methodId = UUID.randomUUID();
+
+    private UUID sessionId;
 
     private String classSignature;
     private String memberName;
@@ -31,7 +34,7 @@ public class CompiledMethodInfo {
     private Integer firstSourceLine;
     private Integer lastSourceLine;
 
-    private int emittedCount;
+    private Instant createdAt;
 
     @Getter(AccessLevel.NONE)
     @Builder.Default
@@ -42,7 +45,11 @@ public class CompiledMethodInfo {
     }
 
     public boolean isEmitted() {
-        return emittedCount > 0;
+        return compilations != null && !compilations.isEmpty();
+    }
+
+    public Integer getEmittedCount() {
+        return compilations != null && !compilations.isEmpty() ? compilations.size() : null;
     }
 
     private static CompilerCompilationCount toCompilerCompilationCount(CompilationEntry entry) {
@@ -56,10 +63,6 @@ public class CompiledMethodInfo {
         if (entry == null) return;
 
         compilations.add(entry);
-
-        if (entry.isEmitted()) {
-            emittedCount++;
-        }
     }
 
     public int getCompilerCountsSum() {

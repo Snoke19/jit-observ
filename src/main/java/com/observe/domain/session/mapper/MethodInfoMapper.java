@@ -1,7 +1,7 @@
 package com.observe.domain.session.mapper;
 
-import com.observe.domain.analysis.model.methods.CompilationEntry;
-import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry;
+import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.session.dto.methods.CompilationTimelineEntryDto;
 import com.observe.domain.session.dto.methods.MethodInfoDto;
 import org.mapstruct.Mapper;

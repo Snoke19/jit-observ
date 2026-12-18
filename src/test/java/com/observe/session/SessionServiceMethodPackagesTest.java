@@ -1,8 +1,8 @@
 package com.observe.session;
 
 import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
-import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
+import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
+import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;

@@ -1,5 +1,8 @@
 package com.observe.server;
 
+import com.observe.domain.compiled_methods.CompiledMethodService;
+import com.observe.domain.compiled_methods.CompiledMethodsController;
+import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.session.SessionController;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.file_store.SessionFileStore;
@@ -26,6 +29,7 @@ import java.sql.SQLException;
 public final class ApplicationContext {
 
     private final SessionController sessionController;
+    private final CompiledMethodsController compiledMethodsController;
     private final WorkspaceController workspaceController;
     private final SessionFileStore sessionFileStore;
     private final ExclusiveFileLock databaseLock;
@@ -60,6 +64,10 @@ public final class ApplicationContext {
             );
             WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
 
+            CompiledMethodRepository compiledMethodRepository = new CompiledMethodRepository(jdbc, transactions);
+            CompiledMethodService compiledMethodService = new CompiledMethodService(compiledMethodRepository, sessionRepository);
+
+            this.compiledMethodsController = new CompiledMethodsController(compiledMethodService);
             this.sessionController = new SessionController(sessionService);
             this.workspaceController = new WorkspaceController(workspaceService);
         } catch (SQLException | IOException | RuntimeException | Error exception) {
@@ -88,6 +96,7 @@ public final class ApplicationContext {
     }
 
     public void registerRoutes(RoutesConfig routes) {
+        compiledMethodsController.register(routes);
         sessionController.register(routes);
         workspaceController.register(routes);
     }

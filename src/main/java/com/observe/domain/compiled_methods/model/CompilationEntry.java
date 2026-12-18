@@ -1,16 +1,13 @@
-package com.observe.domain.analysis.model.methods;
+package com.observe.domain.compiled_methods.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.util.Map;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.S_REASON_STALE_TASK;
 
-@Getter
+@Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor

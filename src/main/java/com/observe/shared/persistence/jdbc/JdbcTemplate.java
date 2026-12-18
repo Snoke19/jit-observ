@@ -40,6 +40,40 @@ public final class JdbcTemplate {
         }
     }
 
+    public int[] batchUpdate(String sql, List<StatementBinder> binders) {
+        Objects.requireNonNull(binders, "binders");
+        if (binders.isEmpty()) {
+            return new int[0];
+        }
+
+        try {
+            return connections.withConnection(connection -> batchUpdate(connection, sql, binders));
+        } catch (SQLException e) {
+            throw connectionFailure("SQL batch update", sql, e);
+        }
+    }
+
+    private int[] batchUpdate(Connection connection, String sql, List<StatementBinder> binders) {
+        Objects.requireNonNull(connection, "connection");
+        Objects.requireNonNull(sql, "sql");
+
+        log.debug("Executing SQL batch [{}] with {} statement(s)", inline(sql), binders.size());
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (StatementBinder binder : binders) {
+                Objects.requireNonNull(binder, "binder");
+                binder.bind(statement);
+                statement.addBatch();
+            }
+
+            int[] affectedRows = statement.executeBatch();
+            log.debug("SQL batch update affected {} statement(s)", affectedRows.length);
+            return affectedRows;
+        } catch (SQLException e) {
+            throw failure("SQL batch update failed", sql, e);
+        }
+    }
+
     private int update(Connection connection, String sql, StatementBinder binder) {
         try (PreparedStatement statement = prepare(connection, sql, binder)) {
             int affectedRows = statement.executeUpdate();
