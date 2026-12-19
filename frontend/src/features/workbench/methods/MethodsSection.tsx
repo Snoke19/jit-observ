@@ -61,6 +61,7 @@ export default function MethodsSection() {
         <MethodsView
             report={data.report}
             pagination={pagination}
+            statistics={data.statistics}
             packages={packages}
             packagesLoading={packagesState.kind === 'loading' || packagesState.kind === 'disabled'}
             query={query}

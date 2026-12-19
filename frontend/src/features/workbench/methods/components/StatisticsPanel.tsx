@@ -1,14 +1,14 @@
 import {formatBytes, formatCount} from '@/lib/format.ts';
 import {cn} from 'cn';
-import type {CompiledMethodsReport} from '@/lib/api/types.ts';
+import type {CompiledMethodsStatistics} from '@/lib/api/types.ts';
 import {Compiler} from '@/lib/api/types/compiler.ts';
 import {CompilationKind} from '@/lib/api/types/compilationKind.ts';
 import {Level} from '@/lib/api/types/level.ts';
 import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
 import {levelBadge} from '@/lib/level-colors.ts';
 
-type MethodsStatsProps = {
-    report: CompiledMethodsReport;
+type StatisticsPanelProps = {
+    statistics: CompiledMethodsStatistics;
 };
 
 type PrimaryStat = {
@@ -30,34 +30,34 @@ const PRIMARY_TONE_CLASS = {
     stale: 'text-compiler-stale',
 } as const;
 
-export function MethodsStats({report}: MethodsStatsProps) {
+export function StatisticsPanel({statistics}: StatisticsPanelProps) {
     const primary: PrimaryStat[] = [
         {
             label: 'Compiled methods',
-            value: formatCount(report.compiledMemberCount),
-            title: 'On this page: Distinct methods with at least one emitted nmethod',
+            value: formatCount(statistics.compiledMemberCount),
+            title: 'Session-wide: Distinct methods with at least one emitted nmethod',
         },
         {
             label: 'Compilation attempts',
-            value: formatCount(report.compilationCount),
-            title: 'On this page: All attempts recorded for the listed methods, successful or not',
+            value: formatCount(statistics.compilationCount),
+            title: 'Session-wide: All attempts recorded for the session methods, successful or not',
         },
         {
             label: 'Emitted nmethods',
-            value: formatCount(report.emittedCount),
-            title: 'On this page: Attempts that installed an nmethod (includes re-compilations)',
+            value: formatCount(statistics.emittedCount),
+            title: 'Session-wide: Attempts that installed an nmethod (includes re-compilations)',
         },
         {
             label: 'Failed compilations',
-            value: formatCount(report.failedCount),
-            title: 'On this page: Attempts whose completion record reported failure (success=false). Independent of stale attempts',
-            tone: report.failedCount > 0 ? 'destructive' : undefined,
+            value: formatCount(statistics.failedCount),
+            title: 'Session-wide: Attempts whose completion record reported failure (success=false). Independent of stale attempts',
+            tone: statistics.failedCount > 0 ? 'destructive' : undefined,
         },
         {
             label: 'Stale compilations',
-            value: formatCount(report.staleCount),
-            title: 'On this page: Attempts whose failure reason is exactly "stale task". A stale attempt may also be task-failed',
-            tone: report.staleCount > 0 ? 'stale' : undefined,
+            value: formatCount(statistics.staleCount),
+            title: 'Session-wide: Attempts whose failure reason is exactly "stale task". A stale attempt may also be task-failed',
+            tone: statistics.staleCount > 0 ? 'stale' : undefined,
         },
     ];
 
@@ -78,19 +78,14 @@ export function MethodsStats({report}: MethodsStatsProps) {
     }
 
     const secondary: SecondaryStatProps[] = [
-        ...buildSecondaryStats(Object.values(Compiler), report.compilersCount, c => classificationBadge(c, null)),
-        ...buildSecondaryStats(Object.values(CompilationKind), report.compilationKindsCount, kindBadge),
-        ...buildSecondaryStats(Object.values(Level), report.levelsCount, levelBadge),
+        ...buildSecondaryStats(Object.values(Compiler), statistics.compilersCount, c => classificationBadge(c, null)),
+        ...buildSecondaryStats(Object.values(CompilationKind), statistics.compilationKindsCount, kindBadge),
+        ...buildSecondaryStats(Object.values(Level), statistics.levelsCount, levelBadge),
     ];
 
     return (
-        <section
-            className="flex flex-col gap-3 rounded-xl bg-card px-4 py-3 lg:flex-row lg:items-center lg:gap-6">
-            <p className="self-start text-[10px] font-semibold uppercase tracking-wider text-muted-foreground lg:self-center">
-                This page
-            </p>
-            <div
-                className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 sm:gap-x-6 xl:grid-cols-5">
+        <div className="flex flex-col gap-3 rounded-xl bg-card px-4 py-3 lg:flex-row lg:items-center lg:gap-6">
+            <div className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 sm:gap-x-6 xl:grid-cols-5">
                 {primary.map((stat) => (
                     <div key={stat.label} title={stat.title} className="min-w-0">
                         <p className={cn(
@@ -112,12 +107,12 @@ export function MethodsStats({report}: MethodsStatsProps) {
                      title="Sum of recorded native sizes; compilations without an nmsize are excluded, not zeroed">
                     <dt className="sr-only">Native code (known)</dt>
                     <dd className="font-mono tabular-nums text-muted-foreground">
-                        <span className="text-foreground">{formatBytes(report.nativeBytesKnown)}</span>
+                        <span className="text-foreground">{formatBytes(statistics.nativeBytesKnown)}</span>
                         {' native code'}
                     </dd>
                 </div>
             </dl>
-        </section>
+        </div>
     );
 }
 

@@ -3,15 +3,31 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createMemoryRouter, type LoaderFunctionArgs, RouterProvider} from 'react-router';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
 import type {MethodsLoaderData} from '@/features/workbench/methods/methodsLoader.ts';
-import type {PaginationMeta} from '@/lib/api/types.ts';
+import type {CompiledMethodsStatistics, PaginationMeta} from '@/lib/api/types.ts';
 import {seedMethod, seedReport} from './seeds.ts';
 
 const fetchMock = vi.fn();
+
+function seedStatistics(overrides: Partial<CompiledMethodsStatistics> = {}): CompiledMethodsStatistics {
+    return {
+        compiledMemberCount: 2,
+        compilationCount: 3,
+        emittedCount: 2,
+        failedCount: 1,
+        staleCount: 0,
+        compilersCount: {C2: 2},
+        compilationKindsCount: {OSR: 1},
+        levelsCount: {LEVEL_4: 2},
+        nativeBytesKnown: 2048,
+        ...overrides,
+    };
+}
 
 function reportResult(report: ReturnType<typeof seedReport>, pagination: Partial<PaginationMeta> = {}): MethodsLoaderData {
     return {
         kind: 'report',
         report,
+        statistics: seedStatistics(),
         pagination: {
             limit: 50,
             offset: 0,
@@ -76,34 +92,38 @@ describe('MethodsSection', () => {
         expect(loader).toHaveBeenCalledTimes(2);
     });
 
-    it('shows empty-session message when compilationCount is 0 and no filters are active', async () => {
-        renderSection(() => reportResult(seedReport([], {compilationCount: 0})));
+    it('shows empty-session message when there are no matching methods and no filters are active', async () => {
+        renderSection(() => reportResult(seedReport([])));
 
         expect(await screen.findByText('No compilation attempts were recorded for this session.')).not.toBeNull();
     });
 
-    it('shows no-match message when methods is empty with prior compilations or active filters', async () => {
-        renderSection(() => reportResult(seedReport([], {compilationCount: 3})));
+    it('shows no-match message when methods is empty despite a non-empty total or active filters', async () => {
+        renderSection(() => reportResult(seedReport([]), {total: 3, totalPages: 1}));
         expect(await screen.findByText('No methods match the current search and filters.')).not.toBeNull();
 
         cleanup();
 
         renderSection(
-            () => reportResult(seedReport([], {compilationCount: 0})),
+            () => reportResult(seedReport([])),
             '/workspaces/ws-1/sessions/sess-1/methods?search=missing',
         );
         expect(await screen.findByText('No methods match the current search and filters.')).not.toBeNull();
     });
 
-    it('renders stats, filter input, and table for a populated report', async () => {
+    it('renders the statistics panel above the filter input and table for a populated report', async () => {
         const alpha = seedMethod({compileId: '1', methodName: 'zeta'});
         const beta = seedMethod({compileId: '2', methodName: 'alpha'});
         const report = seedReport([alpha, beta]);
 
         const {container} = renderSection(() => reportResult(report));
 
-        expect(await screen.findByText('Compiled methods')).not.toBeNull();
-        expect(screen.getByText('This page')).not.toBeNull();
+        expect(await screen.findByPlaceholderText('Search or filter by package...')).not.toBeNull();
+        const compiledMethods = screen.getByText('Compiled methods');
+        expect(compiledMethods).not.toBeNull();
+        expect(screen.getByText('Compilation attempts')).not.toBeNull();
+        expect(compiledMethods.compareDocumentPosition(screen.getByPlaceholderText('Search or filter by package...'))
+            & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         const rows = Array.from(container.querySelectorAll('tbody tr'));
         expect(rows[0].textContent).toContain('zeta');
         expect(rows[1].textContent).toContain('alpha');

@@ -1,9 +1,9 @@
 import {cleanup, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it} from 'vitest';
-import {MethodsStats} from '@/features/workbench/methods/components/MethodsStats.tsx';
-import type {CompiledMethodsReport} from '@/lib/api/types.ts';
+import {StatisticsPanel} from '@/features/workbench/methods/components/StatisticsPanel.tsx';
+import type {CompiledMethodsStatistics} from '@/lib/api/types.ts';
 
-function report(overrides: Partial<CompiledMethodsReport> = {}): CompiledMethodsReport {
+function statistics(overrides: Partial<CompiledMethodsStatistics> = {}): CompiledMethodsStatistics {
     return {
         compiledMemberCount: 3,
         compilationCount: 5,
@@ -14,7 +14,6 @@ function report(overrides: Partial<CompiledMethodsReport> = {}): CompiledMethods
         compilationKindsCount: {C2N: 1, OSR: 1, AOT: 2},
         levelsCount: {LEVEL_4: 3},
         nativeBytesKnown: 512,
-        methods: [],
         ...overrides,
     };
 }
@@ -25,11 +24,13 @@ function report(overrides: Partial<CompiledMethodsReport> = {}): CompiledMethods
  * domain value — never from success/warning/chart hues, which belong to
  * session health and the line-distribution chart.
  */
-describe('MethodsStats', () => {
+describe('StatisticsPanel', () => {
     afterEach(cleanup);
 
-    it('renders classification chips with the central mapping classes', () => {
-        render(<MethodsStats report={report()}/>);
+    it('renders session-wide statistics and classification chips with the central mapping classes', () => {
+        render(<StatisticsPanel statistics={statistics()}/>);
+
+        expect(screen.queryByText('This page')).toBeNull();
 
         const chips = ['C1', 'C2', 'C2N', 'OSR', 'AOT', 'L4'].map((label) => {
             const chip = screen.getByText(new RegExp(` ${label}$`)).closest('div');
@@ -48,7 +49,7 @@ describe('MethodsStats', () => {
     });
 
     it('keeps semantic hues out of the classification chips', () => {
-        const {container} = render(<MethodsStats report={report()}/>);
+        const {container} = render(<StatisticsPanel statistics={statistics()}/>);
 
         expect(container.innerHTML).not.toContain('bg-success');
         expect(container.innerHTML).not.toContain('bg-warning');
@@ -56,12 +57,12 @@ describe('MethodsStats', () => {
         expect(container.innerHTML).not.toContain('bg-chart-');
     });
 
-    it('wraps the primary stats on narrow screens and lets wrapped chips grow the section', () => {
-        const {container} = render(<MethodsStats report={report()}/>);
+    it('wraps the primary stats on narrow screens and lets wrapped chips grow the panel', () => {
+        const {container} = render(<StatisticsPanel statistics={statistics()}/>);
 
-        const section = container.querySelector('section');
-        expect(section?.className).not.toContain('overflow-hidden');
-        expect(section?.className).not.toContain('lg:h-');
+        const panel = container.firstElementChild;
+        expect(panel?.className).not.toContain('overflow-hidden');
+        expect(panel?.className).not.toContain('lg:h-');
 
         const stats = screen.getByText('Compiled methods').closest('div')?.parentElement;
         expect(stats?.className).toContain('grid-cols-2');
@@ -70,22 +71,22 @@ describe('MethodsStats', () => {
     });
 
     it('marks failed compilations destructive only when they exist', () => {
-        const {rerender} = render(<MethodsStats report={report({failedCount: 0})}/>);
+        const {rerender} = render(<StatisticsPanel statistics={statistics({failedCount: 0})}/>);
         expect(screen.getByText('0').className).not.toContain('text-destructive');
 
-        rerender(<MethodsStats report={report({failedCount: 2})}/>);
+        rerender(<StatisticsPanel statistics={statistics({failedCount: 2})}/>);
         expect(screen.getByText('2').className).toContain('text-destructive');
     });
 
     it('reports stale attempts separately from failed attempts', () => {
         const valueOf = (label: string) => screen.getByText(label).previousElementSibling as HTMLElement;
 
-        const {rerender} = render(<MethodsStats report={report({failedCount: 0, staleCount: 2})}/>);
+        const {rerender} = render(<StatisticsPanel statistics={statistics({failedCount: 0, staleCount: 2})}/>);
         expect(valueOf('Failed compilations').textContent).toBe('0');
         expect(valueOf('Stale compilations').textContent).toBe('2');
         expect(valueOf('Stale compilations').className).toContain('text-compiler-stale');
 
-        rerender(<MethodsStats report={report({failedCount: 1, staleCount: 0})}/>);
+        rerender(<StatisticsPanel statistics={statistics({failedCount: 1, staleCount: 0})}/>);
         expect(valueOf('Stale compilations').className).not.toContain('text-compiler-stale');
     });
 });

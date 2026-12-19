@@ -3,12 +3,15 @@ package com.observe.domain.compiled_methods;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
+import com.observe.domain.session.dto.methods.CompiledMethodsStatisticsDto;
 import com.observe.domain.session.dto.methods.MethodInfoDto;
 import com.observe.domain.session.dto.methods.MethodOptionDto;
 import com.observe.domain.session.dto.methods.MethodsGeneralDto;
 import com.observe.domain.session.mapper.MethodInfoMapper;
 import com.observe.domain.session.mapper.MethodsGeneralMapper;
+import com.observe.domain.session.repository.SessionRepository;
 import com.observe.exception.MethodNotFoundException;
+import com.observe.exception.SessionNotFoundException;
 import com.observe.shared.pagination.PageRequest;
 import com.observe.shared.pagination.PagedResponse;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +26,13 @@ import java.util.stream.Stream;
 public class CompiledMethodService {
 
     private final CompiledMethodRepository compiledMethodRepository;
+    private final SessionRepository sessionRepository;
+
+    private void requireSession(String workspaceId, String sessionId) {
+        if (sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId).isEmpty()) {
+            throw new SessionNotFoundException(sessionId);
+        }
+    }
 
     private static String packageNameOf(String classSignature) {
         int lastDot = classSignature.lastIndexOf('.');
@@ -30,6 +40,7 @@ public class CompiledMethodService {
     }
 
     public MethodInfoDto getMethodById(String workspaceId, String sessionId, UUID methodId) {
+        requireSession(workspaceId, sessionId);
         return compiledMethodRepository.findById(UUID.fromString(sessionId), methodId)
             .map(MethodInfoMapper.INSTANCE::toDto)
             .orElseThrow(() -> new MethodNotFoundException(methodId.toString()));
@@ -59,6 +70,7 @@ public class CompiledMethodService {
                                                               String packageFilter,
                                                               String search,
                                                               PageRequest page) {
+        requireSession(workspaceId, sessionId);
 
         List<String> packageTokens = parseCommaSeparatedTokens(packageFilter);
 
@@ -69,7 +81,14 @@ public class CompiledMethodService {
         return PagedResponse.of(methods, total, page);
     }
 
+    public CompiledMethodsStatisticsDto findMethodsStatistics(String workspaceId, String sessionId) {
+        requireSession(workspaceId, sessionId);
+        List<CompiledMethodInfo> methods = compiledMethodRepository.findById(UUID.fromString(sessionId));
+        return MethodsGeneralMapper.INSTANCE.toStatisticsDto(CompiledMethodsInfo.of(methods));
+    }
+
     public List<MethodOptionDto> findMethodOptions(String workspaceId, String sessionId) {
+        requireSession(workspaceId, sessionId);
         List<CompiledMethodInfo> compiledMethodsInfo = compiledMethodRepository.findById(UUID.fromString(sessionId));
 
         return compiledMethodsInfo.stream()
@@ -84,6 +103,7 @@ public class CompiledMethodService {
     }
 
     public Map<String, Integer> findMethodPackages(String workspaceId, String sessionId) {
+        requireSession(workspaceId, sessionId);
         List<CompiledMethodInfo> compiledMethodsInfo = compiledMethodRepository.findById(UUID.fromString(sessionId));
 
         Map<String, Integer> counts = new HashMap<>();

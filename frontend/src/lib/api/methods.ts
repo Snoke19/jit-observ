@@ -2,6 +2,8 @@ import {apiFetch} from './client';
 import {
     type CompiledMethodInfo,
     CompiledMethodInfoSchema,
+    type CompiledMethodsStatistics,
+    CompiledMethodsStatisticsSchema,
     type MethodOption,
     MethodOptionArraySchema,
     type MethodPackageCounts,
@@ -48,6 +50,16 @@ export function getCompiledMethod(workspaceId: string,
     return apiFetch(
         `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/${encodeURIComponent(methodId)}`,
         CompiledMethodInfoSchema,
+        {signal},
+    );
+}
+
+export function getMethodsStatistics(workspaceId: string,
+                                     sessionId: string,
+                                     signal?: AbortSignal): Promise<CompiledMethodsStatistics> {
+    return apiFetch(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/statistics`,
+        CompiledMethodsStatisticsSchema,
         {signal},
     );
 }

@@ -1,13 +1,18 @@
 import {type LoaderFunctionArgs, redirect} from 'react-router';
-import type {CompiledMethodsReport, PaginationMeta} from "@/lib/api/types.ts";
+import type {CompiledMethodsReport, CompiledMethodsStatistics, PaginationMeta} from "@/lib/api/types.ts";
 import {ApiError} from "@/lib/api/client.ts";
-import {getCompiledMethods} from "@/lib/api/methods.ts";
+import {getCompiledMethods, getMethodsStatistics} from "@/lib/api/methods.ts";
 import {parsePageRequest, withPage} from '@/lib/pagination.ts';
 
 export const METHODS_ROUTE_ID = 'methods';
 
 export type MethodsLoaderData =
-    | { kind: 'report'; report: CompiledMethodsReport; pagination: PaginationMeta }
+    | {
+    kind: 'report';
+    report: CompiledMethodsReport;
+    pagination: PaginationMeta;
+    statistics: CompiledMethodsStatistics;
+}
     | { kind: 'unavailable' };
 
 export async function methodsLoader({params, request}: LoaderFunctionArgs): Promise<MethodsLoaderData> {
@@ -22,16 +27,17 @@ export async function methodsLoader({params, request}: LoaderFunctionArgs): Prom
     const {limit, offset} = parsePageRequest(searchParams);
 
     try {
-        const page = await getCompiledMethods(
-            workspaceId, sessionId, request.signal, packageFilter, search, limit, offset
-        );
+        const [page, statistics] = await Promise.all([
+            getCompiledMethods(workspaceId, sessionId, request.signal, packageFilter, search, limit, offset),
+            getMethodsStatistics(workspaceId, sessionId, request.signal),
+        ]);
         const {total, totalPages} = page.pagination;
         if (offset > 0 && (total === 0 || offset >= total)) {
             const url = new URL(request.url);
             const lastPage = total === 0 ? 0 : Math.max(totalPages - 1, 0);
             throw redirect(`${url.pathname}?${withPage(url.searchParams, lastPage, limit).toString()}`);
         }
-        return {kind: 'report', report: page.data, pagination: page.pagination};
+        return {kind: 'report', report: page.data, pagination: page.pagination, statistics};
     } catch (error) {
         if (error instanceof ApiError && error.code === 'REPORT_READ_FAILED') {
             return {kind: 'unavailable'};

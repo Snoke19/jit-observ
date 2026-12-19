@@ -139,6 +139,11 @@ export const CompiledMethodSchema = z.object({
 export type CompiledMethod = z.infer<typeof CompiledMethodSchema>;
 
 export const CompiledMethodsReportSchema = z.object({
+    methods: CompiledMethodSchema.array(),
+});
+export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
+
+export const CompiledMethodsStatisticsSchema = z.object({
     compiledMemberCount: num,
     compilationCount: num,
     emittedCount: num,
@@ -148,9 +153,8 @@ export const CompiledMethodsReportSchema = z.object({
     compilationKindsCount: z.partialRecord(CompilationKindSchema, num),
     levelsCount: z.partialRecord(LevelSchema, num),
     nativeBytesKnown: num,
-    methods: CompiledMethodSchema.array(),
 });
-export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
+export type CompiledMethodsStatistics = z.infer<typeof CompiledMethodsStatisticsSchema>;
 
 export const PaginationMetaSchema = z.object({
     limit: num.int().min(1).max(500),

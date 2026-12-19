@@ -12,8 +12,8 @@ type AnalysisSidebarProps = {
 
 const SECTION_ICONS: Record<string, LucideIcon> = {
     overview: ChartNoAxesCombined,
-    timeline: Activity,
     methods: Braces,
+    timeline: Activity,
 };
 
 export function AnalysisSidebar({workspaceId, sessionId, sessionName}: AnalysisSidebarProps) {

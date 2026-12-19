@@ -17,6 +17,7 @@ public class CompiledMethodsController {
     public void register(RoutesConfig routes) {
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods", this::getMethods);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods/options", this::getMethodOptions);
+        routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods/statistics", this::getMethodsStatistics);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods/{methodId}", this::getMethodById);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods-packages", this::getMethodPackages);
     }
@@ -39,6 +40,13 @@ public class CompiledMethodsController {
         String sessionId = validateId(ctx.pathParam("sessionId"));
 
         ctx.json(compiledMethodService.findMethodOptions(workspaceId, sessionId));
+    }
+
+    private void getMethodsStatistics(Context ctx) {
+        String workspaceId = validateId(ctx.pathParam("workspaceId"));
+        String sessionId = validateId(ctx.pathParam("sessionId"));
+
+        ctx.json(compiledMethodService.findMethodsStatistics(workspaceId, sessionId));
     }
 
     private void getMethodById(Context ctx) {

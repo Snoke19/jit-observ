@@ -6,6 +6,7 @@ import {appRoutes} from '../app/router.tsx';
 import type {
     CompiledMethod,
     CompiledMethodsReport,
+    CompiledMethodsStatistics,
     ParserInfo,
     Session,
     SessionParseInfo,
@@ -164,6 +165,9 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods-packages')) {
         return Promise.resolve(jsonResponse({}));
     }
+    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods/statistics')) {
+        return Promise.resolve(jsonResponse(seedMethodsStatistics()));
+    }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods')) {
         return Promise.resolve(jsonResponse(seedPagedMethodsReport()));
     }
@@ -254,6 +258,12 @@ function seedMethodsReport(): CompiledMethodsReport {
         methodEmitSeconds: 2,
     };
     return {
+        methods: [method],
+    };
+}
+
+function seedMethodsStatistics(): CompiledMethodsStatistics {
+    return {
         compiledMemberCount: 1,
         compilationCount: 1,
         emittedCount: 1,
@@ -263,7 +273,6 @@ function seedMethodsReport(): CompiledMethodsReport {
         compilationKindsCount: {},
         levelsCount: {LEVEL_4: 1},
         nativeBytesKnown: 1024,
-        methods: [method],
     };
 }
 
@@ -814,10 +823,18 @@ describe('routes', () => {
     it('renders the compiled-methods section from a direct URL', async () => {
         renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
 
-        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(await screen.findByPlaceholderText('Search or filter by package...')).not.toBeNull();
         const runName = screen.getByText('run');
         expect(runName.closest('td')?.textContent).toContain('void run(int)');
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
+
+        // Statistics are loaded from the dedicated endpoint and rendered above the
+        // table alongside the methods page.
+        expect(screen.getByText('Compilation attempts')).not.toBeNull();
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods/statistics')).toBe(1);
+        const statisticsRequest = fetchMock.mock.calls.find(([url]) =>
+            String(url).endsWith('/api/workspaces/ws-1/sessions/sess-1/methods/statistics'));
+        expect(String(statisticsRequest?.[0])).not.toContain('?');
 
         // The analysis sidebar identifies the session and the section routes.
         const sidebar = screen.getByRole('complementary', {name: 'Session analysis'});
@@ -844,7 +861,7 @@ describe('routes', () => {
     it('derives the breadcrumb trail from the matched routes', async () => {
         renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
 
-        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(await screen.findByPlaceholderText('Search or filter by package...')).not.toBeNull();
 
         // One crumb per route with a handle, in hierarchy order. The workspace
         // and session labels come from their loader data.
@@ -894,7 +911,7 @@ describe('routes', () => {
 
         fireEvent.click(within(crumbs[3]).getByRole('link', {name: 'Compiled Methods'}));
 
-        await screen.findByText('Compiled methods');
+        await screen.findByPlaceholderText('Search or filter by package...');
         await waitFor(() => expect(within(navigation).queryByText('run')).toBeNull());
 
         fireEvent.click((await screen.findByText('run')).closest('td')!);
@@ -902,7 +919,7 @@ describe('routes', () => {
         fireEvent.click(within(screen.getByRole('complementary', {name: 'Session analysis'}))
             .getByRole('link', {name: 'Compiled Methods'}));
 
-        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(await screen.findByPlaceholderText('Search or filter by package...')).not.toBeNull();
         await waitFor(() => expect(within(navigation).queryByText('run')).toBeNull());
     });
 
@@ -917,7 +934,7 @@ describe('routes', () => {
 
         fireEvent.click(screen.getByRole('button', {name: 'history back'}));
 
-        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(await screen.findByPlaceholderText('Search or filter by package...')).not.toBeNull();
         expect(router.state.location.pathname + router.state.location.search).toBe(methodsUrl);
         expect((screen.getByPlaceholderText('Search or filter by package...') as HTMLInputElement).value).toBe('run');
     });
@@ -933,7 +950,7 @@ describe('routes', () => {
         expect(crumb.getAttribute('href')).toBe(methodsUrl);
         fireEvent.click(crumb);
 
-        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(await screen.findByPlaceholderText('Search or filter by package...')).not.toBeNull();
         expect(screen.getByText('example')).not.toBeNull();
         expect(router.state.location.pathname + router.state.location.search).toBe(methodsUrl);
     });
@@ -948,7 +965,7 @@ describe('routes', () => {
 
         renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
 
-        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(await screen.findByPlaceholderText('Search or filter by package...')).not.toBeNull();
         const navigation = screen.getByRole('navigation', {name: 'breadcrumb'});
         expect(within(navigation).getByText('alpha')).not.toBeNull();
         expect(within(navigation).queryByText('session-one')).toBeNull();
@@ -962,7 +979,7 @@ describe('routes', () => {
         fireEvent.click(within(screen.getByRole('complementary', {name: 'Session analysis'}))
             .getByRole('link', {name: 'Compiled Methods'}));
 
-        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(await screen.findByPlaceholderText('Search or filter by package...')).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
 
         fireEvent.click(within(screen.getByRole('complementary', {name: 'Session analysis'}))
@@ -1000,7 +1017,7 @@ describe('routes', () => {
 
         fireEvent.click(screen.getByRole('button', {name: 'Retry'}));
 
-        expect(await screen.findByText('Compiled methods')).not.toBeNull();
+        expect(await screen.findByPlaceholderText('Search or filter by package...')).not.toBeNull();
         expect(methodsRequests).toBe(2);
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
     });

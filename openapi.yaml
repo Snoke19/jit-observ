@@ -39,9 +39,13 @@ info:
     by an earlier application version still load; clients consume only the JSON
     resources below and must not depend on the on-disk layout. A report written
     by a version that did not build a section has that section null, which the
-    parser-info and methods endpoints answer with 404 REPORT_READ_FAILED; the
+    parser-info endpoint answers with 404 REPORT_READ_FAILED; the
     compilation-timeline endpoint answers an empty array for a missing
-    timeline section.
+    timeline section. Compiled-method endpoints read the compiled methods
+    persisted alongside the session during upload, so a session with no stored
+    methods (including a legacy session whose report was written before
+    compiled methods were persisted) answers an empty list/page or zero
+    statistics.
     The stored report file is capped at 64 MiB; a larger file is treated as
     unreadable (422 REPORT_READ_FAILED).
     CORS: every path also accepts OPTIONS (preflight) and answers 204 with no
@@ -716,8 +720,7 @@ paths:
             page. Methods without a declaring class (hidden classes, generated
             lambdas) are excluded while any token is set. Filtering happens
             before pagination; `pagination.total` is the number of matching
-            methods, while the aggregate counters describe only methods in the
-            current page after all filters are applied.
+            methods.
           schema: { type: string }
           example: 'com.observe.demo,java.util.concurrent'
         - name: search
@@ -748,15 +751,15 @@ paths:
           schema: { type: integer, minimum: 0, default: 0 }
       description: >
         Returns a page of the compiled-methods section of the persisted report,
-        flattened to one row per method: aggregate compilation counters plus
-        the method's current (last) compilation state. Every method with at
-        least one compilation record is eligible; failed and unfinished
-        attempts are included, while methods JITWatch never compiled are
-        excluded. Matching rows are ordered by declaring class, then by member
-        name (the report's own sort order). `pagination.total` counts all rows
-        matching `packageFilter` and `search` before applying `limit` and
-        `offset`; the aggregate counters in `data` describe only the methods
-        returned in `data.methods`.
+        flattened to one row per method: the method's current (last) compilation
+        state. Every method with at least one compilation record is eligible;
+        failed and unfinished attempts are included, while methods JITWatch
+        never compiled are excluded. Matching rows are ordered by declaring
+        class, then by member name (the report's own sort order).
+        `pagination.total` counts all rows matching `packageFilter` and
+        `search` before applying `limit` and `offset`; the page-local method
+        list is independent of session-wide aggregates, which are served by
+        the dedicated statistics endpoint.
         `signature` is the declaring class's fully-qualified name (not a JVM
         method signature) and `methodName` is the member name; together they
         identify the method.
@@ -765,46 +768,29 @@ paths:
         `compileId` identifies it. `totalCompiles` is the number of recorded
         attempts and `compilerCounts` records them as one entry per attempt,
         so the array length equals `totalCompiles`.
-        `data.methods` contains only the requested page. Its aggregate counters
-        describe those page rows, including when filters or pagination are
-        used; `pagination.total` describes the complete filtered result set.
-        Counts describe compilation attempts unless the name says otherwise:
-        `compiledMemberCount` counts distinct methods with at least one emitted
-        nmethod, `emittedCount` attempts that produced an nmethod, `failedCount`
-        attempts whose completion record reported failure
-        (`taskDone.success=false`; see `CompilationTimelineEntry.taskFailed`),
-        `staleCount` attempts whose failure reason is exactly `stale task`, and
-        `nativeBytesKnown` the
-        sum of known native sizes (unknown sizes are excluded, not zeroed).
-        The failure counters are independent: a stale attempt whose completion
-        also reported `success=false` is counted in both.
-        `compilersCount`, `compilationKindsCount`, and `levelsCount` group
-        attempts by their recorded classifications.
+        `data.methods` contains only the requested page.
+        `search` and `packageFilter` are applied together: `search` narrows the
+        package-filtered set before pagination.
         The three compilation time fields are log-relative (JVM uptime
         seconds), not wall-clock instants.
         Lookup is scoped to the owning workspace, and both ids are matched
         case-insensitively.
+        Reads the compiled methods persisted for the session during upload; a
+        session with no stored methods (including a legacy report without
+        persisted methods) answers an empty page with `pagination.total` 0.
         Answers 400 INVALID_REQUEST when either path id is malformed or
         `limit`/`offset` is not a valid integer or is out of range. Answers 404
         SESSION_NOT_FOUND when the session does not exist or belongs to another
-        workspace. Answers 404 REPORT_READ_FAILED when the session exists but
-        is not DONE (PENDING, RUNNING, or FAILED), has no report file on disk,
-        or the readable report has no compiled-methods section
-        (reports written before this section existed). Answers 422
-        REPORT_READ_FAILED when a report file exists but cannot be read or
-        deserialized (including a stored report larger than 64 MiB). Reports
-        are JSON documents and are not migrated: the only recovery for an
-        unreadable report is to delete the session and upload the log again.
+        workspace.
       responses:
         '200':
           description: >
-            A page of the compiled-methods report. `data` contains the aggregate
-            counters and methods for this page; all counter fields are always
-            present (0 when empty) and `methods` is always present (empty when
-            the page has no methods). `pagination.total` counts all matching
-            methods before pagination. Nullable per-method fields are marked in
-            the schema. `compilerCounts` carries one entry per recorded attempt,
-            in log order.
+            A page of the compiled-methods report. `data.methods` contains the
+            methods for this page (empty when the page has no methods);
+            `pagination.total` counts all matching methods before pagination.
+            Nullable per-method fields are marked in the schema.
+            `compilerCounts` carries one entry per recorded attempt, in log
+            order.
           content:
             application/json:
               schema:
@@ -814,17 +800,6 @@ paths:
                   summary: One method with a C1 emission followed by a C2 attempt without an nmethod
                   value:
                     data:
-                      compiledMemberCount: 1
-                      compilationCount: 2
-                      emittedCount: 1
-                      failedCount: 0
-                      staleCount: 0
-                      compilersCount:
-                        C1: 1
-                      compilationKindsCount: { }
-                      levelsCount:
-                        LEVEL_3: 1
-                      nativeBytesKnown: 1234
                       methods:
                         - methodId: 44444444-4444-4444-4444-444444444444
                           compileId: '42'
@@ -866,11 +841,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
-          description: >
-            SESSION_NOT_FOUND when the session does not exist or belongs to
-            another workspace; REPORT_READ_FAILED when the session exists but
-            is not DONE, has no report file, or the readable report has no
-            compiled-methods section.
+          description: SESSION_NOT_FOUND when the session does not exist or belongs to another workspace.
           content:
             application/json:
               schema:
@@ -878,17 +849,79 @@ paths:
               examples:
                 sessionNotFound:
                   value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
-                reportMissing:
-                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
-        '422':
-          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/methods/statistics:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCompiledMethodsStatistics
+      tags: [ Sessions ]
+      summary: Get session-wide compiled-method statistics
+      description: >
+        Returns aggregate compilation counters and classification distributions
+        over every compiled method of the session. Statistics are independent of
+        methods-list pagination and of `search` / `packageFilter`: they always
+        cover the whole session. Counts describe compilation attempts unless
+        the name says otherwise: `compiledMemberCount` counts distinct methods
+        with at least one emitted nmethod, `emittedCount` attempts that
+        produced an nmethod, `failedCount` attempts whose completion record
+        reported failure (`taskDone.success=false`; see
+        `CompilationTimelineEntry.taskFailed`), `staleCount` attempts whose
+        failure reason is exactly `stale task`, and `nativeBytesKnown` the sum
+        of known native sizes (unknown sizes are excluded, not zeroed). The
+        failure counters are independent: a stale attempt whose completion also
+        reported `success=false` is counted in both. `compilersCount`,
+        `compilationKindsCount`, and `levelsCount` group attempts by their
+        recorded classifications.
+        Reads the compiled methods persisted for the session during upload; a
+        session with no stored methods (including a legacy report without
+        persisted methods) answers all-zero counters and empty distribution
+        maps. Lookup is scoped to the owning workspace, and both ids are matched
+        case-insensitively. Answers 400 INVALID_REQUEST when either path id is
+        malformed. Answers 404 SESSION_NOT_FOUND when the session does not
+        exist or belongs to another workspace.
+      responses:
+        '200':
+          description: >
+            Session-wide statistics. All counter fields are always present
+            (0 when empty) and distribution maps are empty when there are no
+            matching attempts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompiledMethodsStatistics'
+              examples:
+                basic:
+                  value:
+                    compiledMemberCount: 1
+                    compilationCount: 2
+                    emittedCount: 1
+                    failedCount: 0
+                    staleCount: 0
+                    compilersCount:
+                      C1: 1
+                    compilationKindsCount: { }
+                    levelsCount:
+                      LEVEL_3: 1
+                    nativeBytesKnown: 1234
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: SESSION_NOT_FOUND when the session does not exist or belongs to another workspace.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
-                unreadable:
-                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -907,25 +940,21 @@ paths:
       description: >
         Returns one entry per compiled method with only the fields a method
         selector needs: the method id plus the member's structured name parts.
-        Entries keep the report's own order (declaring class, then member name),
+        Entries keep the stored order (declaring class, then member name),
         and `methodId` is the stable identifier accepted by the method-detail
         endpoint. Nothing is filtered, searched or paginated. Unlike the methods
-        list, the type names retain their package qualifiers, exactly as stored
-        in the report.
+        list, the type names retain their package qualifiers, exactly as stored.
+        Reads the compiled methods persisted for the session during upload; a
+        session with no stored methods answers an empty array.
         Lookup is scoped to the owning workspace, and both ids are matched
         case-insensitively. Answers 400 INVALID_REQUEST when either path id is
         malformed. Answers 404 SESSION_NOT_FOUND when the session does not
-        exist or belongs to another workspace. Answers 404 REPORT_READ_FAILED
-        when the session exists but is not DONE, has no report file on disk, or
-        the readable report has no compiled-methods section (reports written
-        before this section existed). Answers 422 REPORT_READ_FAILED when a
-        report file exists but cannot be read or deserialized (including a
-        stored report larger than 64 MiB).
+        exist or belongs to another workspace.
       responses:
         '200':
           description: >
-            The method options in report order. Always an array; empty when the
-            report lists no compiled methods.
+            The method options in stored order. Always an array; empty when
+            the session has no compiled methods.
           content:
             application/json:
               schema:
@@ -943,11 +972,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
-          description: >
-            SESSION_NOT_FOUND when the session does not exist or belongs to
-            another workspace; REPORT_READ_FAILED when the session exists but
-            is not DONE, has no report file, or the readable report has no
-            compiled-methods section.
+          description: SESSION_NOT_FOUND when the session does not exist or belongs to another workspace.
           content:
             application/json:
               schema:
@@ -955,17 +980,6 @@ paths:
               examples:
                 sessionNotFound:
                   value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
-                reportMissing:
-                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
-        '422':
-          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              examples:
-                unreadable:
-                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -1077,9 +1091,8 @@ paths:
         '404':
           description: >
             SESSION_NOT_FOUND when the session does not exist or belongs to
-            another workspace; REPORT_READ_FAILED when the session has no
-            readable compiled-methods report; METHOD_NOT_FOUND when no method
-            has the supplied valid UUID.
+            another workspace; METHOD_NOT_FOUND when no stored method has the
+            supplied valid UUID.
           content:
             application/json:
               schema:
@@ -1087,19 +1100,8 @@ paths:
               examples:
                 sessionNotFound:
                   value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
-                reportMissing:
-                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
                 methodNotFound:
                   value: { code: METHOD_NOT_FOUND, message: 'Method not found' }
-        '422':
-          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              examples:
-                unreadable:
-                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -1124,8 +1126,9 @@ paths:
         such as `java.util` is selectable. Methods without a declaring class
         (hidden classes, generated lambdas) are not attributed to any package.
         Lookup is scoped to the owning workspace, and both ids are matched
-        case-insensitively. The same 400 / 404 / 422 rules as the methods
-        endpoint apply.
+        case-insensitively. The same 400 / 404 rules as the methods
+        endpoint apply; a session with no stored methods answers an empty
+        object.
       responses:
         '200':
           description: >
@@ -1144,11 +1147,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
-          description: >
-            SESSION_NOT_FOUND when the session does not exist or belongs to
-            another workspace; REPORT_READ_FAILED when the session exists but
-            is not DONE, has no report file, or the readable report has no
-            compiled-methods section.
+          description: SESSION_NOT_FOUND when the session does not exist or belongs to another workspace.
           content:
             application/json:
               schema:
@@ -1156,17 +1155,6 @@ paths:
               examples:
                 sessionNotFound:
                   value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
-                reportMissing:
-                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
-        '422':
-          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              examples:
-                unreadable:
-                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -1705,21 +1693,37 @@ components:
     CompiledMethodsReport:
       type: object
       description: >
-        Mirrors MethodsGeneralDto, the flattened view of
-        com.observe.domain.analysis.model.methods.CompiledMethodsInfo. One
-        entry per method in the current page matching the filter parameters,
-        plus aggregate counters computed over those page entries; all counters
-        are always present (0 when empty). The complete filtered match count is
-        provided by the sibling pagination metadata.
+        Mirrors MethodsGeneralDto, the flattened list view of
+        com.observe.domain.compiled_methods.model.CompiledMethodsInfo. One
+        entry per method in the current page matching the filter parameters;
+        the complete filtered match count is provided by the sibling pagination
+        metadata. Session-wide aggregates live on the dedicated statistics
+        endpoint and schema.
+      properties:
+        methods:
+          type: array
+          description: >
+            Methods on this page matching `packageFilter` and `search` together,
+            ordered by declaring class, then by member name.
+          items:
+            $ref: '#/components/schemas/CompiledMethod'
+      required:
+        - methods
+    CompiledMethodsStatistics:
+      type: object
+      description: >
+        Mirrors CompiledMethodsStatisticsDto: aggregate compilation counters and
+        classification distributions over every compiled method of the session,
+        independent of methods-list filters and pagination.
       properties:
         compiledMemberCount:
           type: integer
           minimum: 0
-          description: Distinct methods with at least one emitted nmethod (at most methods.length).
+          description: Distinct methods with at least one emitted nmethod.
         compilationCount:
           type: integer
           minimum: 0
-          description: Compilation attempts recorded for the listed methods.
+          description: Compilation attempts recorded for the session's methods.
         emittedCount:
           type: integer
           minimum: 0
@@ -1781,13 +1785,6 @@ components:
           format: int64
           minimum: 0
           description: Sum of known native sizes; unknown sizes are excluded, not zeroed.
-        methods:
-          type: array
-          description: >
-            Methods on this page matching `packageFilter` and `search` together,
-            ordered by declaring class, then by member name.
-          items:
-            $ref: '#/components/schemas/CompiledMethod'
       required:
         - compiledMemberCount
         - compilationCount
@@ -1798,7 +1795,6 @@ components:
         - compilationKindsCount
         - levelsCount
         - nativeBytesKnown
-        - methods
     PagedCompiledMethodsReport:
       type: object
       description: >

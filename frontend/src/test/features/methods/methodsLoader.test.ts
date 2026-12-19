@@ -26,15 +26,6 @@ function pagedResponse(overrides: {
     const {total = 35, totalPages = 4, limit = 10, offset = 0} = overrides;
     return {
         data: {
-            compiledMemberCount: 0,
-            compilationCount: 0,
-            emittedCount: 0,
-            failedCount: 0,
-            staleCount: 0,
-            compilersCount: {},
-            compilationKindsCount: {},
-            levelsCount: {},
-            nativeBytesKnown: 0,
             methods: [],
         },
         pagination: {
@@ -48,15 +39,40 @@ function pagedResponse(overrides: {
     };
 }
 
+function statisticsResponse() {
+    return {
+        compiledMemberCount: 4,
+        compilationCount: 7,
+        emittedCount: 5,
+        failedCount: 1,
+        staleCount: 0,
+        compilersCount: {C2: 4},
+        compilationKindsCount: {OSR: 2},
+        levelsCount: {LEVEL_4: 4},
+        nativeBytesKnown: 4096,
+    };
+}
+
+function fetchByEndpoint(page: unknown, statistics = statisticsResponse()) {
+    return vi.fn<typeof fetch>().mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.endsWith('/methods/statistics')) {
+            return Response.json(statistics);
+        }
+        return Response.json(page);
+    });
+}
+
 afterEach(() => {
     vi.unstubAllGlobals();
     vi.clearAllMocks();
 });
 
 describe('methodsLoader', () => {
-    it('sends normalized pagination filters and returns the paged report', async () => {
+    it('sends normalized pagination filters and loads statistics independently', async () => {
         const response = pagedResponse({offset: 20});
-        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(response));
+        const statistics = statisticsResponse();
+        const fetchMock = fetchByEndpoint(response, statistics);
         vi.stubGlobal('fetch', fetchMock);
 
         const result = await methodsLoader(loaderArgs('?limit=20&offset=27&packageFilter=com.demo&search=run'));
@@ -65,19 +81,22 @@ describe('methodsLoader', () => {
             kind: 'report',
             report: response.data,
             pagination: response.pagination,
+            statistics,
         });
-        const url = String(fetchMock.mock.calls[0]?.[0]);
-        expect(url).toContain('/api/workspaces/ws-1/sessions/sess-1/methods?');
-        expect(new URL(url).searchParams.get('packageFilter')).toBe('com.demo');
-        expect(new URL(url).searchParams.get('search')).toBe('run');
-        expect(new URL(url).searchParams.get('limit')).toBe('20');
-        expect(new URL(url).searchParams.get('offset')).toBe('20');
+        const methodsUrl = String(fetchMock.mock.calls[0]?.[0]);
+        expect(methodsUrl).toContain('/api/workspaces/ws-1/sessions/sess-1/methods?');
+        expect(new URL(methodsUrl).searchParams.get('packageFilter')).toBe('com.demo');
+        expect(new URL(methodsUrl).searchParams.get('search')).toBe('run');
+        expect(new URL(methodsUrl).searchParams.get('limit')).toBe('20');
+        expect(new URL(methodsUrl).searchParams.get('offset')).toBe('20');
+
+        const statisticsUrl = String(fetchMock.mock.calls[1]?.[0]);
+        expect(statisticsUrl).toBe('http://localhost:8080/api/workspaces/ws-1/sessions/sess-1/methods/statistics');
+        expect((fetchMock.mock.calls[1]?.[1] as RequestInit).signal).toBeInstanceOf(AbortSignal);
     });
 
     it('redirects an out-of-range offset to the last valid page', async () => {
-        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
-            Response.json(pagedResponse({offset: 50})),
-        );
+        const fetchMock = fetchByEndpoint(pagedResponse({offset: 50}));
         vi.stubGlobal('fetch', fetchMock);
 
         let thrown: unknown;

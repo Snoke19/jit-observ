@@ -3,6 +3,7 @@ package com.observe.domain.session.mapper;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.model.CompilerCompilationCount;
+import com.observe.domain.session.dto.methods.CompiledMethodsStatisticsDto;
 import com.observe.domain.session.dto.methods.MethodDto;
 import com.observe.domain.session.dto.methods.MethodsGeneralDto;
 import org.mapstruct.Mapper;
@@ -17,9 +18,11 @@ public interface MethodsGeneralMapper extends UuidMapping {
 
     MethodsGeneralMapper INSTANCE = Mappers.getMapper(MethodsGeneralMapper.class);
 
+    MethodsGeneralDto toDto(CompiledMethodsInfo source);
+
     @Mapping(target = "compilersCount", source = "compilers")
     @Mapping(target = "compilationKindsCount", source = "compilationKinds")
-    MethodsGeneralDto toDto(CompiledMethodsInfo source);
+    CompiledMethodsStatisticsDto toStatisticsDto(CompiledMethodsInfo source);
 
     @Mapping(target = "methodName", source = "memberName")
     @Mapping(target = "signature", source = "classSignature")

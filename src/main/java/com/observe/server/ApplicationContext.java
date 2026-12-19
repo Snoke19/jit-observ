@@ -68,7 +68,7 @@ public final class ApplicationContext {
             );
             WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
 
-            CompiledMethodService compiledMethodService = new CompiledMethodService(compiledMethodRepository);
+            CompiledMethodService compiledMethodService = new CompiledMethodService(compiledMethodRepository, sessionRepository);
 
             this.compiledMethodsController = new CompiledMethodsController(compiledMethodService);
             this.sessionController = new SessionController(sessionService);

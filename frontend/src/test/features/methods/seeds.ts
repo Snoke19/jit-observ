@@ -2,10 +2,6 @@ import type {CompiledMethod, CompiledMethodsReport} from '@/lib/api/types.ts';
 
 let nextCompileId = 1;
 
-function countByCompiler(method: CompiledMethod, compiler: string): number {
-    return method.compilerCounts.filter((entry) => entry.compiler === compiler).length;
-}
-
 export function seedMethod(overrides: Partial<CompiledMethod> = {}): CompiledMethod {
     const compileId = String(nextCompileId++);
     return {
@@ -29,24 +25,6 @@ export function seedMethod(overrides: Partial<CompiledMethod> = {}): CompiledMet
     };
 }
 
-export function seedReport(
-    methods: CompiledMethod[] = [],
-    overrides: Partial<CompiledMethodsReport> = {},
-): CompiledMethodsReport {
-    return {
-        compiledMemberCount: methods.length,
-        compilationCount: methods.reduce((sum, m) => sum + m.totalCompiles, 0),
-        emittedCount: methods.reduce((sum, m) => sum + m.totalCompiles, 0),
-        failedCount: 0,
-        staleCount: 0,
-        compilersCount: {
-            C1: methods.reduce((sum, m) => sum + countByCompiler(m, 'C1'), 0),
-            C2: methods.reduce((sum, m) => sum + countByCompiler(m, 'C2'), 0)
-        },
-        compilationKindsCount: {OSR: methods.filter((m) => m.lastCompilationKind === 'OSR').length},
-        levelsCount: {},
-        nativeBytesKnown: methods.reduce((sum, m) => sum + (m.nativeSize ?? 0), 0),
-        methods,
-        ...overrides,
-    };
+export function seedReport(methods: CompiledMethod[] = []): CompiledMethodsReport {
+    return {methods};
 }
