@@ -2,20 +2,22 @@ import {apiFetch} from './client';
 import {
     type CompiledMethodInfo,
     CompiledMethodInfoSchema,
-    type CompiledMethodsReport,
-    CompiledMethodsReportSchema,
     type MethodOption,
     MethodOptionArraySchema,
     type MethodPackageCounts,
     MethodPackageCountsSchema,
-    type PackageOption
+    type PackageOption,
+    type PagedCompiledMethodsReport,
+    PagedCompiledMethodsReportSchema
 } from './types';
 
 export function getCompiledMethods(workspaceId: string,
                                    sessionId: string,
                                    signal?: AbortSignal,
                                    packageFilter?: string,
-                                   search?: string): Promise<CompiledMethodsReport> {
+                                   search?: string,
+                                   limit?: number,
+                                   offset?: number): Promise<PagedCompiledMethodsReport> {
     const params = new URLSearchParams();
     if (packageFilter) {
         params.set('packageFilter', packageFilter);
@@ -23,12 +25,18 @@ export function getCompiledMethods(workspaceId: string,
     if (search) {
         params.set('search', search);
     }
+    if (limit !== undefined) {
+        params.set('limit', String(limit));
+    }
+    if (offset !== undefined) {
+        params.set('offset', String(offset));
+    }
 
     const queryString = params.toString();
     const query = queryString ? `?${queryString}` : '';
     return apiFetch(
         `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods${query}`,
-        CompiledMethodsReportSchema,
+        PagedCompiledMethodsReportSchema,
         {signal},
     );
 }

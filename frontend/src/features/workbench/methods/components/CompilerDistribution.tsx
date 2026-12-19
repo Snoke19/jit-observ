@@ -1,6 +1,5 @@
 import type {CSSProperties} from 'react';
 import type {CompilerCompilationCount} from '@/lib/api/types.ts';
-import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip.tsx';
 import {classificationEvent} from '@/lib/compiler-colors.ts';
 
 type CompilerDistributionProps = {
@@ -40,7 +39,7 @@ export function CompilerDistribution({compilerCounts}: CompilerDistributionProps
                     style={{'--hover-expand': `${hoverExpandRem}rem`} as CSSProperties}
                 >
                     {compilerCounts.map(entry => {
-                        const identity = JSON.stringify([entry.compiler, entry.compilationKind]);
+                        const identity = `${entry.compiler ?? ''}\u0000${entry.compilationKind ?? ''}`;
                         const occurrence = occurrences.get(identity) ?? 0;
                         occurrences.set(identity, occurrence + 1);
                         return (
@@ -61,8 +60,10 @@ function CompilerSegment({entry, showLabel}: CompilerSegmentProps) {
     const {compiler, compilationKind} = entry;
     const {className, label} = classificationEvent(compiler, compilationKind);
 
-    const segment = (
-        <div className={`flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden ${className}`}>
+    return (
+        <div className={`flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden ${className}`}
+             title={showLabel ? undefined : label}
+        >
             {showLabel && (
                 <span className="pointer-events-none min-w-0 whitespace-nowrap rounded px-1.5 py-0.5 text-center
                 text-[10px] font-semibold leading-tight bg-background/85 text-foreground opacity-0 scale-90
@@ -71,14 +72,5 @@ function CompilerSegment({entry, showLabel}: CompilerSegmentProps) {
                 </span>
             )}
         </div>
-    );
-
-    if (showLabel) return segment;
-
-    return (
-        <Tooltip>
-            <TooltipTrigger render={segment}/>
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
     );
 }

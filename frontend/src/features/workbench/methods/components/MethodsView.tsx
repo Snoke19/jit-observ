@@ -1,12 +1,13 @@
 import type {CompiledMethodsReport, PackageOption} from '@/lib/api/types.ts';
 import {TableCard} from '@/components/common/table/TableCard.tsx';
-import {useMethodsSort} from '../hooks/useMethodsSort.ts';
 import {MethodsStats} from './MethodsStats.tsx';
 import {MethodsTable} from './MethodsTable.tsx';
 import {MethodsFilterInput} from './MethodsFilterInput.tsx';
+import type {PaginationControls} from "@/hooks/usePagination.ts";
 
 type MethodsViewProps = {
     report: CompiledMethodsReport;
+    pagination: PaginationControls;
     packages: readonly PackageOption[];
     packagesLoading: boolean;
     query: string;
@@ -19,6 +20,7 @@ type MethodsViewProps = {
 
 export function MethodsView({
                                 report,
+                                pagination,
                                 packages,
                                 packagesLoading,
                                 query,
@@ -28,7 +30,6 @@ export function MethodsView({
                                 onRemovePackage,
                                 onClearFilters,
                             }: MethodsViewProps) {
-    const {sort, toggleSort, sortedMethods} = useMethodsSort(report.methods);
     const hasActiveFilters = packageTokens.length > 0 || query.trim() !== '';
 
     return (
@@ -45,18 +46,22 @@ export function MethodsView({
                         onSelect={onSelectPackage}
                         onRemove={onRemovePackage}
                         onClear={onClearFilters}
-                        countVisible={report.methods.length}
+                        countVisible={pagination.total}
                     />
                 </div>
                 {report.methods.length === 0 ? (
                     <div role="status" className="p-6 text-center text-sm text-muted-foreground">
-                        {report.compilationCount === 0 && !hasActiveFilters
+                        {pagination.total === 0 && report.compilationCount === 0 && !hasActiveFilters
                             ? 'No compilation attempts were recorded for this session.'
                             : 'No methods match the current search and filters.'}
                     </div>
-                ) : (
-                    <MethodsTable methods={sortedMethods} sort={sort} onSortToggle={toggleSort}/>
-                )}
+                ) : null}
+                {report.methods.length > 0 ? (
+                    <MethodsTable
+                        methods={report.methods}
+                        pagination={pagination}
+                    />
+                ) : null}
             </TableCard>
         </div>
     );

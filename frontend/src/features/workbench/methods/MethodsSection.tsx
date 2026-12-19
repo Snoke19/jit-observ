@@ -12,6 +12,7 @@ import {methodsLoader} from './methodsLoader.ts';
 import {useMethodsFilterParams} from './hooks/useMethodsFilterParams.ts';
 import {usePackageOptions} from './hooks/usePackageOptions.ts';
 import {MethodsView} from './components/MethodsView.tsx';
+import {usePagination} from "@/hooks/usePagination.ts";
 
 export default function MethodsSection() {
     const data = useLoaderData<typeof methodsLoader>();
@@ -27,6 +28,7 @@ export default function MethodsSection() {
     const outlet = useOutlet();
 
     const search = navigation.location?.search ?? location.search;
+    const pagination = usePagination(data.kind === 'report' ? data.pagination : null);
     const {
         tokens: packageTokens,
         query,
@@ -58,6 +60,7 @@ export default function MethodsSection() {
     return (
         <MethodsView
             report={data.report}
+            pagination={pagination}
             packages={packages}
             packagesLoading={packagesState.kind === 'loading' || packagesState.kind === 'disabled'}
             query={query}

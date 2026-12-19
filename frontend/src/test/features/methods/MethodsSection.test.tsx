@@ -1,18 +1,35 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {createMemoryRouter, RouterProvider} from 'react-router';
+import {createMemoryRouter, type LoaderFunctionArgs, RouterProvider} from 'react-router';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
 import type {MethodsLoaderData} from '@/features/workbench/methods/methodsLoader.ts';
+import type {PaginationMeta} from '@/lib/api/types.ts';
 import {seedMethod, seedReport} from './seeds.ts';
 
 const fetchMock = vi.fn();
+
+function reportResult(report: ReturnType<typeof seedReport>, pagination: Partial<PaginationMeta> = {}): MethodsLoaderData {
+    return {
+        kind: 'report',
+        report,
+        pagination: {
+            limit: 50,
+            offset: 0,
+            total: report.methods.length,
+            totalPages: report.methods.length > 0 ? 1 : 0,
+            hasNext: false,
+            hasPrevious: false,
+            ...pagination,
+        },
+    };
+}
 
 function jsonResponse(data: unknown, status = 200): Response {
     return new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
 }
 
 function renderSection(
-    loader: () => MethodsLoaderData | Promise<MethodsLoaderData>,
+    loader: (args: LoaderFunctionArgs) => MethodsLoaderData | Promise<MethodsLoaderData>,
     initialEntry = '/workspaces/ws-1/sessions/sess-1/methods',
 ) {
     const router = createMemoryRouter(
@@ -46,7 +63,7 @@ describe('MethodsSection', () => {
     it('renders unavailable notice when report is unavailable and retries loader on click', async () => {
         const loader = vi.fn<() => MethodsLoaderData>()
             .mockReturnValueOnce({kind: 'unavailable'})
-            .mockReturnValueOnce({kind: 'report', report: seedReport([seedMethod({methodName: 'recovered'})])});
+            .mockReturnValueOnce(reportResult(seedReport([seedMethod({methodName: 'recovered'})])));
 
         renderSection(loader);
 
@@ -60,47 +77,63 @@ describe('MethodsSection', () => {
     });
 
     it('shows empty-session message when compilationCount is 0 and no filters are active', async () => {
-        renderSection(() => ({kind: 'report', report: seedReport([], {compilationCount: 0})}));
+        renderSection(() => reportResult(seedReport([], {compilationCount: 0})));
 
         expect(await screen.findByText('No compilation attempts were recorded for this session.')).not.toBeNull();
     });
 
     it('shows no-match message when methods is empty with prior compilations or active filters', async () => {
-        renderSection(() => ({kind: 'report', report: seedReport([], {compilationCount: 3})}));
+        renderSection(() => reportResult(seedReport([], {compilationCount: 3})));
         expect(await screen.findByText('No methods match the current search and filters.')).not.toBeNull();
 
         cleanup();
 
         renderSection(
-            () => ({kind: 'report', report: seedReport([], {compilationCount: 0})}),
+            () => reportResult(seedReport([], {compilationCount: 0})),
             '/workspaces/ws-1/sessions/sess-1/methods?search=missing',
         );
         expect(await screen.findByText('No methods match the current search and filters.')).not.toBeNull();
     });
 
-    it('renders stats, filter input, and sortable table for a populated report', async () => {
+    it('renders stats, filter input, and table for a populated report', async () => {
         const alpha = seedMethod({compileId: '1', methodName: 'zeta'});
         const beta = seedMethod({compileId: '2', methodName: 'alpha'});
         const report = seedReport([alpha, beta]);
 
-        const {container} = renderSection(() => ({kind: 'report', report}));
+        const {container} = renderSection(() => reportResult(report));
 
         expect(await screen.findByText('Compiled methods')).not.toBeNull();
-        expect(screen.getByText('zeta')).not.toBeNull();
-        expect(screen.getByText('alpha')).not.toBeNull();
-
-        // Sort by Method ascending -> alpha before zeta
-        fireEvent.click(screen.getByText('Method'));
+        expect(screen.getByText('This page')).not.toBeNull();
         const rows = Array.from(container.querySelectorAll('tbody tr'));
-        expect(rows[0].getAttribute('data-id')).toContain('alpha');
-        expect(rows[1].getAttribute('data-id')).toContain('zeta');
+        expect(rows[0].textContent).toContain('zeta');
+        expect(rows[1].textContent).toContain('alpha');
+        expect(screen.getByText('Method').closest('button')).toBeNull();
+    });
+
+    it('shows the total matching count and page range instead of the page row count', async () => {
+        const report = seedReport([
+            seedMethod({compileId: '1', methodName: 'first'}),
+            seedMethod({compileId: '2', methodName: 'second'}),
+        ]);
+
+        renderSection(() => reportResult(report, {
+            limit: 2,
+            offset: 0,
+            total: 5,
+            totalPages: 3,
+            hasNext: true,
+        }));
+
+        expect(await screen.findByText('Showing 1–2 of 5')).not.toBeNull();
+        const input = screen.getByPlaceholderText('Search or filter by package...');
+        expect(input.parentElement?.textContent).toContain('5');
     });
 
     it('syncs package filter tokens and search query with URL search params', async () => {
         const method = seedMethod({compileId: '10', methodName: 'run'});
         const {router} = renderSection(
-            () => ({kind: 'report', report: seedReport([method])}),
-            '/workspaces/ws-1/sessions/sess-1/methods?packageFilter=com.demo',
+            () => reportResult(seedReport([method])),
+            '/workspaces/ws-1/sessions/sess-1/methods?packageFilter=com.demo&offset=50',
         );
 
         expect(await screen.findByTitle('com.demo')).not.toBeNull();
@@ -114,6 +147,7 @@ describe('MethodsSection', () => {
 
         await waitFor(() => {
             expect(router.state.location.search).toContain('packageFilter=com.demo%2Cjava.lang');
+            expect(router.state.location.search).not.toContain('offset=');
         });
 
         fireEvent.click(screen.getByTitle('Remove package com.demo'));
@@ -130,7 +164,7 @@ describe('MethodsSection', () => {
     it('renders route error boundary when package options request fails', async () => {
         fetchMock.mockResolvedValue(jsonResponse({code: 'SESSION_NOT_FOUND', message: 'missing'}, 404));
 
-        renderSection(() => ({kind: 'report', report: seedReport([seedMethod()])}));
+        renderSection(() => reportResult(seedReport([seedMethod()])));
 
         expect(await screen.findByText('Route Error')).not.toBeNull();
     });

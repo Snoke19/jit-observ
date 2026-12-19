@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {getCompiledMethod, getMethodOptions} from '@/lib/api/methods.ts';
+import {getCompiledMethod, getCompiledMethods, getMethodOptions} from '@/lib/api/methods.ts';
 
 const methodResponse = {
     methodId: 'method-1',
@@ -72,6 +72,42 @@ describe('getCompiledMethod', () => {
 
         await expect(getCompiledMethod('ws-1', 'sess-1', 'method-1'))
             .rejects.toMatchObject({name: 'ApiError', code: 'INTERNAL_ERROR', status: 200});
+    });
+});
+
+describe('getCompiledMethods', () => {
+    it('reads the paged report and sends pagination parameters', async () => {
+        const response = {
+            data: {
+                compiledMemberCount: 0,
+                compilationCount: 0,
+                emittedCount: 0,
+                failedCount: 0,
+                staleCount: 0,
+                compilersCount: {},
+                compilationKindsCount: {},
+                levelsCount: {},
+                nativeBytesKnown: 0,
+                methods: [],
+            },
+            pagination: {
+                limit: 25,
+                offset: 50,
+                total: 60,
+                totalPages: 3,
+                hasNext: true,
+                hasPrevious: true,
+            },
+        };
+        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(response));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await expect(getCompiledMethods('ws-1', 'sess-1', undefined, 'com.demo', 'run', 25, 50))
+            .resolves.toEqual(response);
+        expect(fetchMock).toHaveBeenCalledWith(
+            'http://localhost:8080/api/workspaces/ws-1/sessions/sess-1/methods?packageFilter=com.demo&search=run&limit=25&offset=50',
+            expect.anything(),
+        );
     });
 });
 

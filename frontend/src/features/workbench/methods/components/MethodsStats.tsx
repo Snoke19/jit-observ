@@ -35,28 +35,28 @@ export function MethodsStats({report}: MethodsStatsProps) {
         {
             label: 'Compiled methods',
             value: formatCount(report.compiledMemberCount),
-            title: 'Distinct methods with at least one emitted nmethod',
+            title: 'On this page: Distinct methods with at least one emitted nmethod',
         },
         {
             label: 'Compilation attempts',
             value: formatCount(report.compilationCount),
-            title: 'All attempts recorded for the listed methods, successful or not',
+            title: 'On this page: All attempts recorded for the listed methods, successful or not',
         },
         {
             label: 'Emitted nmethods',
             value: formatCount(report.emittedCount),
-            title: 'Attempts that installed an nmethod (includes re-compilations)',
+            title: 'On this page: Attempts that installed an nmethod (includes re-compilations)',
         },
         {
             label: 'Failed compilations',
             value: formatCount(report.failedCount),
-            title: 'Attempts whose completion record reported failure (success=false). Independent of stale attempts',
+            title: 'On this page: Attempts whose completion record reported failure (success=false). Independent of stale attempts',
             tone: report.failedCount > 0 ? 'destructive' : undefined,
         },
         {
             label: 'Stale compilations',
             value: formatCount(report.staleCount),
-            title: 'Attempts whose failure reason is exactly "stale task". A stale attempt may also be task-failed',
+            title: 'On this page: Attempts whose failure reason is exactly "stale task". A stale attempt may also be task-failed',
             tone: report.staleCount > 0 ? 'stale' : undefined,
         },
     ];
@@ -86,6 +86,9 @@ export function MethodsStats({report}: MethodsStatsProps) {
     return (
         <section
             className="flex flex-col gap-3 rounded-xl bg-card px-4 py-3 lg:flex-row lg:items-center lg:gap-6">
+            <p className="self-start text-[10px] font-semibold uppercase tracking-wider text-muted-foreground lg:self-center">
+                This page
+            </p>
             <div
                 className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 sm:gap-x-6 xl:grid-cols-5">
                 {primary.map((stat) => (

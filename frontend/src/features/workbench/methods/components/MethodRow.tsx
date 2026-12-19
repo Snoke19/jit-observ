@@ -7,6 +7,7 @@ import {formatBytes, formatCount, formatSeconds} from '@/lib/format.ts';
 import {useTableRowNavigation} from '@/hooks/useTableRowNavigation.ts';
 import {CompilerDistribution} from './CompilerDistribution.tsx';
 import {MethodNameCell} from './MethodNameCell.tsx';
+import {memo} from "react";
 
 type MethodRowProps = { method: CompiledMethod; destination: string };
 
@@ -26,7 +27,7 @@ function MeasurementCell({value, format}: MeasurementCellProps) {
     );
 }
 
-export function MethodRow({method, destination}: MethodRowProps) {
+export const MethodRow = memo(function MethodRow({method, destination}: MethodRowProps) {
     const {compileId, methodName, signature, lastCompiler, lastCompilationKind, lastLevel, iicount} = method;
     const handleRowClick = useTableRowNavigation(destination);
     const name = signature ? `${signature}.${methodName}` : methodName;
@@ -67,4 +68,4 @@ export function MethodRow({method, destination}: MethodRowProps) {
             <MeasurementCell value={method.methodEmitSeconds} format={formatSeconds}/>
         </TableRow>
     );
-}
+});

@@ -165,7 +165,7 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
         return Promise.resolve(jsonResponse({}));
     }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods')) {
-        return Promise.resolve(jsonResponse(seedMethodsReport()));
+        return Promise.resolve(jsonResponse(seedPagedMethodsReport()));
     }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/parser-info')) {
         return Promise.resolve(jsonResponse(seedSessionParseInfo({
@@ -264,6 +264,21 @@ function seedMethodsReport(): CompiledMethodsReport {
         levelsCount: {LEVEL_4: 1},
         nativeBytesKnown: 1024,
         methods: [method],
+    };
+}
+
+function seedPagedMethodsReport() {
+    const report = seedMethodsReport();
+    return {
+        data: report,
+        pagination: {
+            limit: 10,
+            offset: 0,
+            total: report.methods.length,
+            totalPages: 1,
+            hasNext: false,
+            hasPrevious: false,
+        },
     };
 }
 
@@ -809,7 +824,8 @@ describe('routes', () => {
         expect(within(sidebar).getByText('session-one')).not.toBeNull();
         expect(within(sidebar).getByRole('link', {name: 'Overview'})).not.toBeNull();
         expect(
-            fetchMock.mock.calls.some(([url]) => String(url).endsWith('/sessions/sess-1/methods')),
+            fetchMock.mock.calls.some(([url]) =>
+                String(url).endsWith('/api/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0')),
         ).toBe(true);
     });
 
@@ -959,12 +975,12 @@ describe('routes', () => {
     it('reports a methods loader failure in the section and retries it', async () => {
         let methodsRequests = 0;
         fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-            if (String(input).endsWith('/sessions/sess-1/methods')) {
+            if (String(input).split('?')[0].endsWith('/sessions/sess-1/methods')) {
                 methodsRequests += 1;
                 return Promise.resolve(
                     methodsRequests === 1
                         ? jsonResponse({code: 'INTERNAL_ERROR', message: 'methods exploded'}, 500)
-                        : jsonResponse(seedMethodsReport()),
+                        : jsonResponse(seedPagedMethodsReport()),
                 );
             }
             return defaultFetch(input, init);
@@ -991,7 +1007,7 @@ describe('routes', () => {
 
     it('returns to the overview from a methods loader failure', async () => {
         fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-            if (String(input).endsWith('/sessions/sess-1/methods')) {
+            if (String(input).split('?')[0].endsWith('/sessions/sess-1/methods')) {
                 return Promise.reject(new TypeError('connection refused'));
             }
             return defaultFetch(input, init);

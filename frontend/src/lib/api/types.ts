@@ -152,6 +152,22 @@ export const CompiledMethodsReportSchema = z.object({
 });
 export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
 
+export const PaginationMetaSchema = z.object({
+    limit: num.int().min(1).max(500),
+    offset: num.int().nonnegative(),
+    total: num.int().nonnegative(),
+    totalPages: num.int().nonnegative(),
+    hasNext: flag,
+    hasPrevious: flag,
+});
+export type PaginationMeta = z.infer<typeof PaginationMetaSchema>;
+
+export const PagedCompiledMethodsReportSchema = z.object({
+    data: CompiledMethodsReportSchema,
+    pagination: PaginationMetaSchema,
+});
+export type PagedCompiledMethodsReport = z.infer<typeof PagedCompiledMethodsReportSchema>;
+
 export const MethodOptionSchema = z.object({
     methodId: text,
     methodName: text,
