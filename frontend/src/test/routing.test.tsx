@@ -888,12 +888,28 @@ describe('routes', () => {
         expect(current.closest('a')).toBeNull();
     });
 
-    it('adds the opened method name as the final breadcrumb', async () => {
+    it('adds the opened method name as the final breadcrumb without reloading Methods data', async () => {
         const router = renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
+        await screen.findByPlaceholderText('Search or filter by package...');
+
+        const initialSessionsRequests = requestsFor('/api/workspaces/ws-1/sessions');
+        const initialParserInfoRequests = requestsFor('/api/workspaces/ws-1/sessions/sess-1/parser-info');
+        const initialMethodsRequests = requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods');
+        const initialStatisticsRequests = requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods/statistics');
+        const initialPackageRequests = requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods-packages');
+        expect(initialMethodsRequests).toBe(1);
+        expect(initialStatisticsRequests).toBe(1);
+        expect(initialPackageRequests).toBe(1);
+
         fireEvent.click((await screen.findByText('run')).closest('td')!);
 
         expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
         expect(router.state.location.pathname).toBe('/workspaces/ws-1/sessions/sess-1/methods/method-1');
+        expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(initialSessionsRequests);
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/parser-info')).toBe(initialParserInfoRequests);
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods')).toBe(initialMethodsRequests);
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods/statistics')).toBe(initialStatisticsRequests);
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods-packages')).toBe(initialPackageRequests);
         expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods/method-1')).toBe(1);
         const methodRequest = fetchMock.mock.calls.find(([url]) =>
             String(url).endsWith('/api/workspaces/ws-1/sessions/sess-1/methods/method-1'));
@@ -914,6 +930,9 @@ describe('routes', () => {
 
         await screen.findByPlaceholderText('Search or filter by package...');
         await waitFor(() => expect(within(navigation).queryByText('run')).toBeNull());
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods')).toBe(initialMethodsRequests);
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods/statistics')).toBe(initialStatisticsRequests);
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods-packages')).toBe(initialPackageRequests);
 
         fireEvent.click((await screen.findByText('run')).closest('td')!);
         expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();

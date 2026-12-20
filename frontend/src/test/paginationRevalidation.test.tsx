@@ -236,10 +236,11 @@ describe('pagination revalidation', () => {
         await waitFor(() => expect(router.state.location.search).toContain('offset=10'));
         await waitFor(() => {
             expect(requestsFor('/sessions/sess-1/methods')).toBe(initialMethods + 1);
-            expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(initialStatistics + 1);
-            expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(initialPackages + 1);
         });
 
+        // Pagination changes only the table page; session-level metadata is unchanged.
+        expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(initialStatistics);
+        expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(initialPackages);
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(initialSessions);
         expect(requestsFor('/parser-info')).toBe(initialParserInfo);
     });
@@ -508,7 +509,7 @@ describe('pagination revalidation', () => {
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(initialSessions);
         expect(requestsFor('/parser-info')).toBe(initialParserInfo);
         expect(methodsCalls.length).toBe(3);
-        expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(initialStatistics + 1);
-        expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(initialPackages + 1);
+        expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(initialStatistics);
+        expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(initialPackages);
     });
 });

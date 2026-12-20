@@ -1,7 +1,7 @@
 import {type LoaderFunctionArgs, redirect} from 'react-router';
-import type {CompiledMethodsReport, CompiledMethodsStatistics, PackageOption, PaginationMeta} from "@/lib/api/types.ts";
+import type {CompiledMethodsReport, PaginationMeta} from "@/lib/api/types.ts";
 import {ApiError} from "@/lib/api/client.ts";
-import {getCompiledMethods, getMethodPackages, getMethodsStatistics} from "@/lib/api/methods.ts";
+import {getCompiledMethods} from "@/lib/api/methods.ts";
 import {parsePageRequest, withPage} from '@/lib/pagination.ts';
 
 export const METHODS_ROUTE_ID = 'methods';
@@ -11,8 +11,6 @@ export type MethodsLoaderData =
     kind: 'report';
     report: CompiledMethodsReport;
     pagination: PaginationMeta;
-    statistics: CompiledMethodsStatistics;
-    packages: PackageOption[];
 }
     | { kind: 'unavailable' };
 
@@ -37,11 +35,7 @@ export async function methodsLoader({params, request}: LoaderFunctionArgs): Prom
             const lastPage = total === 0 ? 0 : Math.max(totalPages - 1, 0);
             throw redirect(`${url.pathname}?${withPage(url.searchParams, lastPage, limit).toString()}`);
         }
-        const [statistics, packages] = await Promise.all([
-            getMethodsStatistics(workspaceId, sessionId, request.signal),
-            getMethodPackages(workspaceId, sessionId, request.signal),
-        ]);
-        return {kind: 'report', report: page.data, pagination: page.pagination, statistics, packages};
+        return {kind: 'report', report: page.data, pagination: page.pagination};
     } catch (error) {
         if (error instanceof ApiError && error.code === 'REPORT_READ_FAILED') {
             return {kind: 'unavailable'};

@@ -29,7 +29,7 @@ import MethodDetailsErrorBoundary from '@/features/workbench/methods/details/Met
 
 import {METHODS_ROUTE_ID, methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
 import {methodLoader, type MethodLoaderData} from '@/features/workbench/methods/details/methodLoader.ts';
-import {shouldRevalidateMethodsPagination} from './shouldRevalidate.ts';
+import {shouldRevalidateMethodsPagination, shouldRevalidateMethodsRoute} from './shouldRevalidate.ts';
 
 /**
  * Route tree:
@@ -141,6 +141,7 @@ export function appRoutes(): RouteObject[] {
                                                     path: 'methods',
                                                     id: METHODS_ROUTE_ID,
                                                     loader: methodsLoader,
+                                                    shouldRevalidate: shouldRevalidateMethodsRoute,
                                                     Component: MethodsSection,
                                                     ErrorBoundary: MethodsErrorBoundary,
                                                     handle: {

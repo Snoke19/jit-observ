@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {type ShouldRevalidateFunctionArgs} from 'react-router';
-import {shouldRevalidateMethodsPagination} from '@/app/shouldRevalidate.ts';
+import {shouldRevalidateMethodsPagination, shouldRevalidateMethodsRoute} from '@/app/shouldRevalidate.ts';
 import {PAGINATION_QUERY_PARAMS} from '@/lib/pagination.ts';
 
 const METHODS_URL = 'http://localhost/workspaces/ws-1/sessions/sess-1/methods';
@@ -107,11 +107,11 @@ describe('shouldRevalidateMethodsPagination', () => {
             expect(result).toBe(true);
         });
 
-        it('allows revalidation when the pathname changes (Methods to method details)', () => {
+        it('skips ancestor revalidation when navigating between Methods and method details', () => {
             const result = shouldRevalidateMethodsPagination(
                 argsOver(`${METHODS_URL}?limit=10&offset=0`, `${METHODS_URL}/method-1?limit=10&offset=0`),
             );
-            expect(result).toBe(true);
+            expect(result).toBe(false);
         });
 
         it('preserves default for query-only changes on a method details page (exact Methods match only)', () => {
@@ -218,5 +218,67 @@ describe('shouldRevalidateMethodsPagination', () => {
     it('uses the registered pagination parameter names', () => {
         expect(PAGINATION_QUERY_PARAMS.limit).toBe('limit');
         expect(PAGINATION_QUERY_PARAMS.offset).toBe('offset');
+    });
+});
+
+describe('shouldRevalidateMethodsRoute', () => {
+    it('skips Methods loader revalidation when opening method details in the same session', () => {
+        expect(shouldRevalidateMethodsRoute(
+            argsOver(
+                `${METHODS_URL}?search=run`,
+                `${METHODS_URL}/method-1?search=run`,
+                {
+                    currentParams: {workspaceId: 'ws-1', sessionId: 'sess-1'},
+                    nextParams: {workspaceId: 'ws-1', sessionId: 'sess-1', methodId: 'method-1'},
+                },
+            ),
+        )).toBe(false);
+    });
+
+    it('skips Methods loader revalidation when returning from method details', () => {
+        expect(shouldRevalidateMethodsRoute(
+            argsOver(
+                `${METHODS_URL}/method-1?search=run`,
+                `${METHODS_URL}?search=run`,
+                {
+                    currentParams: {workspaceId: 'ws-1', sessionId: 'sess-1', methodId: 'method-1'},
+                    nextParams: {workspaceId: 'ws-1', sessionId: 'sess-1'},
+                },
+            ),
+        )).toBe(false);
+    });
+
+    it('allows revalidation when the workspace or session changes', () => {
+        expect(shouldRevalidateMethodsRoute(
+            argsOver(
+                `${METHODS_URL}?search=run`,
+                'http://localhost/workspaces/ws-1/sessions/sess-2/methods?search=run',
+            ),
+        )).toBe(true);
+    });
+
+    it('allows revalidation when search changes during method-details navigation', () => {
+        expect(shouldRevalidateMethodsRoute(
+            argsOver(
+                `${METHODS_URL}?search=run`,
+                `${METHODS_URL}/method-1?search=compile`,
+            ),
+        )).toBe(true);
+    });
+
+    it('allows explicit same-URL revalidation', () => {
+        expect(shouldRevalidateMethodsRoute(
+            argsOver(`${METHODS_URL}?search=run`, `${METHODS_URL}?search=run`),
+        )).toBe(true);
+    });
+
+    it('allows revalidation for mutations', () => {
+        expect(shouldRevalidateMethodsRoute(
+            argsOver(
+                `${METHODS_URL}?search=run`,
+                `${METHODS_URL}/method-1?search=run`,
+                {formMethod: 'POST', formData: new FormData()},
+            ),
+        )).toBe(true);
     });
 });
