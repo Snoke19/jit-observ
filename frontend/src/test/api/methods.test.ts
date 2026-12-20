@@ -146,33 +146,68 @@ describe('getMethodsStatistics', () => {
 });
 
 describe('getMethodOptions', () => {
-    it('reads the option array from the dedicated endpoint', async () => {
-        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json([{
+    const page = {
+        data: [{
             methodId: 'method-1',
             methodName: 'run',
             signature: 'com.demo.Test',
             returnTypeName: null,
             paramTypeNames: null,
-        }]));
+        }],
+        pagination: {
+            limit: 25,
+            offset: 50,
+            total: 60,
+            totalPages: 3,
+            hasNext: true,
+            hasPrevious: true,
+        },
+    };
+
+    it('reads the page and sends search and pagination parameters', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(page));
+        vi.stubGlobal('fetch', fetchMock);
+        const controller = new AbortController();
+
+        await expect(getMethodOptions('ws-1', 'sess-1', controller.signal, ' Beta ', 25, 50))
+            .resolves.toEqual(page);
+        expect(fetchMock).toHaveBeenCalledWith(
+            'http://localhost:8080/api/workspaces/ws-1/sessions/sess-1/methods/options?search=Beta&limit=25&offset=50',
+            expect.objectContaining({signal: controller.signal}),
+        );
+    });
+
+    it('omits the search parameter for a blank search', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(page));
         vi.stubGlobal('fetch', fetchMock);
 
-        await expect(getMethodOptions('ws-1', 'sess-1')).resolves.toEqual([{
-            methodId: 'method-1',
-            methodName: 'run',
-            signature: 'com.demo.Test',
-            returnTypeName: null,
-            paramTypeNames: null,
-        }]);
+        await getMethodOptions('ws-1', 'sess-1', undefined, '   ', 50, 0);
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8080/api/workspaces/ws-1/sessions/sess-1/methods/options',
+            'http://localhost:8080/api/workspaces/ws-1/sessions/sess-1/methods/options?limit=50&offset=0',
             expect.anything(),
         );
     });
 
     it('rejects a response with an invalid required field', async () => {
-        vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json([
-            {methodId: 'method-1', methodName: 42, signature: null, returnTypeName: null, paramTypeNames: null},
-        ])));
+        vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+            ...page,
+            data: [{
+                methodId: 'method-1',
+                methodName: 42,
+                signature: null,
+                returnTypeName: null,
+                paramTypeNames: null,
+            }],
+        })));
+        vi.spyOn(console, 'error').mockImplementation(() => {
+        });
+
+        await expect(getMethodOptions('ws-1', 'sess-1'))
+            .rejects.toMatchObject({name: 'ApiError', code: 'INTERNAL_ERROR', status: 200});
+    });
+
+    it('rejects the legacy plain-array response shape', async () => {
+        vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json(page.data)));
         vi.spyOn(console, 'error').mockImplementation(() => {
         });
 

@@ -180,7 +180,11 @@ export const MethodOptionSchema = z.object({
     paramTypeNames: strings.nullable(),
 });
 export type MethodOption = z.infer<typeof MethodOptionSchema>;
-export const MethodOptionArraySchema = z.array(MethodOptionSchema);
+export const PagedMethodOptionsSchema = z.object({
+    data: MethodOptionSchema.array(),
+    pagination: PaginationMetaSchema,
+});
+export type PagedMethodOptions = z.infer<typeof PagedMethodOptionsSchema>;
 
 export const CompilationTimelineMethodRefSchema = z.object({
     methodId: text,
