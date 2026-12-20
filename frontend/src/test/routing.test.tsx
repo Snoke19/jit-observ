@@ -828,10 +828,11 @@ describe('routes', () => {
         expect(runName.closest('td')?.textContent).toContain('void run(int)');
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
 
-        // Statistics are loaded from the dedicated endpoint and rendered above the
-        // table alongside the methods page.
-        expect(screen.getByText('Compilation attempts')).not.toBeNull();
+        // Statistics and package options are loaded by the Methods loader and
+        // rendered alongside the paged table.
+        expect(await screen.findByText('Compilation attempts')).not.toBeNull();
         expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods/statistics')).toBe(1);
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods-packages')).toBe(1);
         const statisticsRequest = fetchMock.mock.calls.find(([url]) =>
             String(url).endsWith('/api/workspaces/ws-1/sessions/sess-1/methods/statistics'));
         expect(String(statisticsRequest?.[0])).not.toContain('?');

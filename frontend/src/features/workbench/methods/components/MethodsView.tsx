@@ -10,7 +10,6 @@ type MethodsViewProps = {
     pagination: PaginationControls;
     statistics: CompiledMethodsStatistics;
     packages: readonly PackageOption[];
-    packagesLoading: boolean;
     query: string;
     packageTokens: readonly string[];
     onApplyQuery: (value: string) => void;
@@ -24,7 +23,6 @@ export function MethodsView({
                                 pagination,
                                 statistics,
                                 packages,
-                                packagesLoading,
                                 query,
                                 packageTokens,
                                 onApplyQuery,
@@ -43,7 +41,6 @@ export function MethodsView({
                         appliedQuery={query}
                         onApplyQuery={onApplyQuery}
                         packages={packages}
-                        packagesLoading={packagesLoading}
                         selected={packageTokens}
                         onSelect={onSelectPackage}
                         onRemove={onRemovePackage}

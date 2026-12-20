@@ -3,10 +3,15 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createMemoryRouter, type LoaderFunctionArgs, RouterProvider} from 'react-router';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
 import type {MethodsLoaderData} from '@/features/workbench/methods/methodsLoader.ts';
-import type {CompiledMethodsStatistics, PaginationMeta} from '@/lib/api/types.ts';
+import type {CompiledMethodsStatistics, PackageOption, PaginationMeta} from '@/lib/api/types.ts';
 import {seedMethod, seedReport} from './seeds.ts';
 
 const fetchMock = vi.fn();
+
+const PACKAGES: PackageOption[] = [
+    {name: 'com.demo', count: 2},
+    {name: 'java.lang', count: 5},
+];
 
 function seedStatistics(overrides: Partial<CompiledMethodsStatistics> = {}): CompiledMethodsStatistics {
     return {
@@ -28,6 +33,7 @@ function reportResult(report: ReturnType<typeof seedReport>, pagination: Partial
         kind: 'report',
         report,
         statistics: seedStatistics(),
+        packages: PACKAGES,
         pagination: {
             limit: 50,
             offset: 0,
@@ -38,10 +44,6 @@ function reportResult(report: ReturnType<typeof seedReport>, pagination: Partial
             ...pagination,
         },
     };
-}
-
-function jsonResponse(data: unknown, status = 200): Response {
-    return new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}});
 }
 
 function renderSection(
@@ -68,7 +70,6 @@ describe('MethodsSection', () => {
     beforeEach(() => {
         vi.stubGlobal('fetch', fetchMock);
         fetchMock.mockReset();
-        fetchMock.mockResolvedValue(jsonResponse({'com.demo': 2, 'java.lang': 5}));
     });
 
     afterEach(() => {
@@ -119,7 +120,7 @@ describe('MethodsSection', () => {
         const {container} = renderSection(() => reportResult(report));
 
         expect(await screen.findByPlaceholderText('Search or filter by package...')).not.toBeNull();
-        const compiledMethods = screen.getByText('Compiled methods');
+        const compiledMethods = await screen.findByText('Compiled methods');
         expect(compiledMethods).not.toBeNull();
         expect(screen.getByText('Compilation attempts')).not.toBeNull();
         expect(compiledMethods.compareDocumentPosition(screen.getByPlaceholderText('Search or filter by package...'))
@@ -159,8 +160,6 @@ describe('MethodsSection', () => {
         expect(await screen.findByTitle('com.demo')).not.toBeNull();
         const input = screen.getByPlaceholderText('Search or filter by package...') as HTMLInputElement;
 
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-
         fireEvent.click(input);
         expect(await screen.findByTitle('java.lang')).not.toBeNull();
         fireEvent.click(screen.getByTitle('java.lang'));
@@ -181,11 +180,11 @@ describe('MethodsSection', () => {
         });
     });
 
-    it('renders route error boundary when package options request fails', async () => {
-        fetchMock.mockResolvedValue(jsonResponse({code: 'SESSION_NOT_FOUND', message: 'missing'}, 404));
+    it('renders statistics and package options from loader data without client requests', async () => {
+        renderSection(() => reportResult(seedReport([seedMethod({methodName: 'loaded'})])));
 
-        renderSection(() => reportResult(seedReport([seedMethod()])));
-
-        expect(await screen.findByText('Route Error')).not.toBeNull();
+        expect(await screen.findByText('loaded')).not.toBeNull();
+        expect(screen.getByText('Compilation attempts')).not.toBeNull();
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 });

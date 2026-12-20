@@ -29,6 +29,7 @@ import MethodDetailsErrorBoundary from '@/features/workbench/methods/details/Met
 
 import {METHODS_ROUTE_ID, methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
 import {methodLoader, type MethodLoaderData} from '@/features/workbench/methods/details/methodLoader.ts';
+import {shouldRevalidateMethodsPagination} from './shouldRevalidate.ts';
 
 /**
  * Route tree:
@@ -91,6 +92,7 @@ export function appRoutes(): RouteObject[] {
                                     path: 'workspaces/:workspaceId/sessions',
                                     id: SESSIONS_ROUTE_ID,
                                     loader: sessionsLoader,
+                                    shouldRevalidate: shouldRevalidateMethodsPagination,
                                     ErrorBoundary: SessionErrorBoundary,
                                     HydrateFallback: () => <RouteLoading label="Loading sessions..."/>,
                                     handle: {
@@ -108,6 +110,7 @@ export function appRoutes(): RouteObject[] {
                                             path: ':sessionId',
                                             id: SESSION_ROUTE_ID,
                                             loader: sessionLoader,
+                                            shouldRevalidate: shouldRevalidateMethodsPagination,
                                             Component: SessionWorkbench,
                                             ErrorBoundary: SessionWorkbenchErrorBoundary,
                                             handle: {
