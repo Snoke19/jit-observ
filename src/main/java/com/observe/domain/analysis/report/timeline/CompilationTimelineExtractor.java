@@ -2,9 +2,9 @@ package com.observe.domain.analysis.report.timeline;
 
 import com.chrisnewland.jitwatch.model.*;
 import com.observe.domain.analysis.model.CompilationTimelineEvent;
-import com.observe.domain.analysis.model.methods.*;
-import com.observe.domain.analysis.model.methods.Compiler;
 import com.observe.domain.analysis.report.methods.TagValues;
+import com.observe.domain.compiled_methods.model.*;
+import com.observe.domain.compiled_methods.model.Compiler;
 
 import java.util.*;
 

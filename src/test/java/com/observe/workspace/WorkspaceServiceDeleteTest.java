@@ -2,10 +2,12 @@ package com.observe.workspace;
 
 import com.observe.domain.analysis.parser.LogFormat;
 import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
+import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
+import com.observe.domain.session.report.SessionReportStore;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.JsonReportSerializer;
 import com.observe.domain.workspace.WorkspaceService;
@@ -56,6 +58,8 @@ class WorkspaceServiceDeleteTest {
     private Path tempDir;
 
     private SqliteDataSource dataSource;
+    private SqliteTransactionManager transactions;
+    private JdbcTemplate jdbc;
     private WorkspaceRepository workspaces;
     private SessionRepository sessions;
     private SessionFileStore store;
@@ -68,8 +72,8 @@ class WorkspaceServiceDeleteTest {
             LiquibaseMigrator.migrate(connection);
         }
 
-        SqliteTransactionManager transactions = new SqliteTransactionManager(dataSource);
-        JdbcTemplate jdbc = new JdbcTemplate(transactions);
+        transactions = new SqliteTransactionManager(dataSource);
+        jdbc = new JdbcTemplate(transactions);
         workspaces = new WorkspaceRepository(jdbc);
         sessions = new SessionRepository(jdbc);
         store = mock(SessionFileStore.class);
@@ -192,10 +196,11 @@ class WorkspaceServiceDeleteTest {
         String workspaceId = workspace.id().toString();
         SessionFileStore realStore = SessionFileStore.atPath(tempDir.resolve("race-store"));
         SessionService sessionService = new SessionService(
-            new JsonReportSerializer(),
+            new SessionReportStore(realStore, new JsonReportSerializer()),
             sessions,
-            realStore,
-            workspaces
+            workspaces,
+            new CompiledMethodRepository(jdbc, transactions),
+            transactions
         );
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);

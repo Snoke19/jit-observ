@@ -3,10 +3,13 @@ package com.observe.domain.analysis.report.methods;
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
-import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry;
+import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
+import com.observe.domain.compiled_methods.model.CompiledMethodJson;
+import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import lombok.extern.slf4j.Slf4j;
 
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -66,6 +69,7 @@ public final class CompiledMethodsExtractor {
             .lineTableEntryCount(metrics.lineTableEntryCount())
             .firstSourceLine(metrics.firstSourceLine())
             .lastSourceLine(metrics.lastSourceLine())
+            .createdAt(Instant.now())
             .build();
     }
 
@@ -98,13 +102,13 @@ public final class CompiledMethodsExtractor {
         String classSignature = resolveClassSignature(member);
         BytecodeMetrics metrics = resolveBytecodeMetrics(member, classSignature);
 
-        CompiledMethodInfo method = buildMethodInfo(member, classSignature, metrics);
+        List<CompilationEntry> entries = compilations.stream()
+            .filter(Objects::nonNull)
+            .map(CompilationEntryExtractor::toEntry)
+            .toList();
 
-        for (Compilation compilation : compilations) {
-            if (compilation != null) {
-                method.addCompilation(CompilationEntryExtractor.toEntry(compilation));
-            }
-        }
+        CompiledMethodInfo method = buildMethodInfo(member, classSignature, metrics);
+        method.setCompilations(CompiledMethodJson.writeCompilations(entries));
 
         return method;
     }

@@ -11,15 +11,15 @@ export const ANALYSIS_SECTIONS: readonly AnalysisSection[] = [
         path: '',
     },
     {
+        id: 'methods',
+        label: 'Compiled Methods',
+        path: 'methods',
+    },
+    {
         id: 'timeline',
         label: 'Compilation Timeline',
         path: 'compilation-timeline',
     },
-    {
-        id: 'methods',
-        label: 'Compiled Methods',
-        path: 'methods',
-    }
 ];
 
 export function sectionHref(section: AnalysisSection, sessionBase: string): string {

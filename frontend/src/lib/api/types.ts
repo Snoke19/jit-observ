@@ -139,6 +139,11 @@ export const CompiledMethodSchema = z.object({
 export type CompiledMethod = z.infer<typeof CompiledMethodSchema>;
 
 export const CompiledMethodsReportSchema = z.object({
+    methods: CompiledMethodSchema.array(),
+});
+export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
+
+export const CompiledMethodsStatisticsSchema = z.object({
     compiledMemberCount: num,
     compilationCount: num,
     emittedCount: num,
@@ -148,9 +153,24 @@ export const CompiledMethodsReportSchema = z.object({
     compilationKindsCount: z.partialRecord(CompilationKindSchema, num),
     levelsCount: z.partialRecord(LevelSchema, num),
     nativeBytesKnown: num,
-    methods: CompiledMethodSchema.array(),
 });
-export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
+export type CompiledMethodsStatistics = z.infer<typeof CompiledMethodsStatisticsSchema>;
+
+export const PaginationMetaSchema = z.object({
+    limit: num.int().min(1).max(500),
+    offset: num.int().nonnegative(),
+    total: num.int().nonnegative(),
+    totalPages: num.int().nonnegative(),
+    hasNext: flag,
+    hasPrevious: flag,
+});
+export type PaginationMeta = z.infer<typeof PaginationMetaSchema>;
+
+export const PagedCompiledMethodsReportSchema = z.object({
+    data: CompiledMethodsReportSchema,
+    pagination: PaginationMetaSchema,
+});
+export type PagedCompiledMethodsReport = z.infer<typeof PagedCompiledMethodsReportSchema>;
 
 export const MethodOptionSchema = z.object({
     methodId: text,
@@ -160,7 +180,11 @@ export const MethodOptionSchema = z.object({
     paramTypeNames: strings.nullable(),
 });
 export type MethodOption = z.infer<typeof MethodOptionSchema>;
-export const MethodOptionArraySchema = z.array(MethodOptionSchema);
+export const PagedMethodOptionsSchema = z.object({
+    data: MethodOptionSchema.array(),
+    pagination: PaginationMetaSchema,
+});
+export type PagedMethodOptions = z.infer<typeof PagedMethodOptionsSchema>;
 
 export const CompilationTimelineMethodRefSchema = z.object({
     methodId: text,

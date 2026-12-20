@@ -3,10 +3,10 @@ package com.observe.domain.analysis.report.methods;
 import com.chrisnewland.jitwatch.model.Compilation;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.model.Task;
-import com.observe.domain.analysis.model.methods.CompilationEntry;
-import com.observe.domain.analysis.model.methods.CompilationKind;
-import com.observe.domain.analysis.model.methods.Compiler;
-import com.observe.domain.analysis.model.methods.Level;
+import com.observe.domain.compiled_methods.model.CompilationEntry;
+import com.observe.domain.compiled_methods.model.CompilationKind;
+import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.compiled_methods.model.Level;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;

@@ -3,9 +3,9 @@ package com.observe.domain.analysis.report;
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.util.ParseUtil;
 import com.observe.domain.analysis.model.CompilationTimelineEvent;
-import com.observe.domain.analysis.model.methods.*;
-import com.observe.domain.analysis.model.methods.Compiler;
 import com.observe.domain.analysis.report.timeline.CompilationTimelineExtractor;
+import com.observe.domain.compiled_methods.model.*;
+import com.observe.domain.compiled_methods.model.Compiler;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

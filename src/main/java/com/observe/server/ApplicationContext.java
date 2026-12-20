@@ -1,8 +1,12 @@
 package com.observe.server;
 
+import com.observe.domain.compiled_methods.CompiledMethodService;
+import com.observe.domain.compiled_methods.CompiledMethodsController;
+import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.session.SessionController;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.file_store.SessionFileStore;
+import com.observe.domain.session.report.SessionReportStore;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.JsonReportSerializer;
 import com.observe.domain.workspace.WorkspaceController;
@@ -26,6 +30,7 @@ import java.sql.SQLException;
 public final class ApplicationContext {
 
     private final SessionController sessionController;
+    private final CompiledMethodsController compiledMethodsController;
     private final WorkspaceController workspaceController;
     private final SessionFileStore sessionFileStore;
     private final ExclusiveFileLock databaseLock;
@@ -52,14 +57,20 @@ public final class ApplicationContext {
 
             reconcile(sessionRepository, store, reportSerializer);
 
+            CompiledMethodRepository compiledMethodRepository = new CompiledMethodRepository(jdbc, transactions);
+
             SessionService sessionService = new SessionService(
-                reportSerializer,
+                new SessionReportStore(store, reportSerializer),
                 sessionRepository,
-                store,
-                workspaceRepository
+                workspaceRepository,
+                compiledMethodRepository,
+                transactions
             );
             WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
 
+            CompiledMethodService compiledMethodService = new CompiledMethodService(compiledMethodRepository, sessionRepository);
+
+            this.compiledMethodsController = new CompiledMethodsController(compiledMethodService);
             this.sessionController = new SessionController(sessionService);
             this.workspaceController = new WorkspaceController(workspaceService);
         } catch (SQLException | IOException | RuntimeException | Error exception) {
@@ -88,6 +99,7 @@ public final class ApplicationContext {
     }
 
     public void registerRoutes(RoutesConfig routes) {
+        compiledMethodsController.register(routes);
         sessionController.register(routes);
         workspaceController.register(routes);
     }

@@ -1,7 +1,7 @@
 package com.observe.domain.session.mapper;
 
-import com.observe.domain.analysis.model.methods.CompilationEntry;
-import com.observe.domain.analysis.model.methods.CompiledMethodInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry;
+import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.session.dto.methods.CompilationTimelineEntryDto;
 import com.observe.domain.session.dto.methods.MethodInfoDto;
 import org.mapstruct.Mapper;
@@ -16,7 +16,7 @@ public interface MethodInfoMapper extends UuidMapping {
 
     @Mapping(target = "methodName", source = "memberName")
     @Mapping(target = "signature", source = "classSignature")
-    @Mapping(target = "compilationTimelineEntries", source = "compilations")
+    @Mapping(target = "compilationTimelineEntries", source = "compilationEntries")
     MethodInfoDto toDto(CompiledMethodInfo info);
 
     @Mapping(target = "failureReason", source = "task.failureReason")

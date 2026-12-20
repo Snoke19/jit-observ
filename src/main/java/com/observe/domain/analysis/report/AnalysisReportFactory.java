@@ -3,12 +3,12 @@ package com.observe.domain.analysis.report;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.CompilationTimelineEvent;
 import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
 import com.observe.domain.analysis.parser.ParseCollector;
 import com.observe.domain.analysis.parser.configuration.ParserConfigurer;
 import com.observe.domain.analysis.report.methods.CompiledMethodsExtractor;
 import com.observe.domain.analysis.report.parserinfo.ParserInfoExtractor;
 import com.observe.domain.analysis.report.timeline.CompilationTimelineExtractor;
+import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import lombok.Builder;
 
 import java.util.List;

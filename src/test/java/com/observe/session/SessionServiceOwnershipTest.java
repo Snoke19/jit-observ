@@ -1,16 +1,21 @@
 package com.observe.session;
 
 import com.observe.domain.analysis.SessionAnalysis;
+import com.observe.domain.analysis.SessionAnalysisResult;
 import com.observe.domain.analysis.model.AnalysisReport;
 import com.observe.domain.analysis.model.ParserInfo;
 import com.observe.domain.analysis.parser.LogFormat;
 import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
+import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
+import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
+import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.dto.SessionSummaryResponse;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
+import com.observe.domain.session.report.SessionReportStore;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
 import com.observe.domain.workspace.WorkspaceService;
@@ -39,10 +44,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Instant;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.*;
 import java.util.stream.Collectors;
 
@@ -50,7 +52,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.*;
 
 @DisplayName("SessionService workspace ownership")
 class SessionServiceOwnershipTest {
@@ -60,6 +62,7 @@ class SessionServiceOwnershipTest {
 
     private SessionRepository sessions;
     private WorkspaceRepository workspaces;
+    private CompiledMethodRepository compiledMethods;
     private SqliteTransactionManager transactions;
     private SqliteDataSource dataSource;
     private SessionFileStore store;
@@ -131,7 +134,14 @@ class SessionServiceOwnershipTest {
         workspaces = new WorkspaceRepository(jdbc);
         store = SessionFileStore.atPath(tempDir.resolve("store"));
         serializer = new RecordingSerializer();
-        service = new SessionService(serializer, sessions, store, workspaces);
+        compiledMethods = new CompiledMethodRepository(jdbc, transactions);
+        service = new SessionService(
+            new SessionReportStore(store, serializer),
+            sessions,
+            workspaces,
+            compiledMethods,
+            transactions
+        );
 
         workspaceA = saveWorkspace("workspace-a");
         workspaceB = saveWorkspace("workspace-b");
@@ -181,22 +191,6 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
-    @DisplayName("parser-info and methods of a DONE session whose report has no sections answer REPORT_READ_FAILED")
-    void test_done_session_without_report_sections_answers_report_read_failed() {
-        SessionResponse created = service.createAndUpload(
-            workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()
-        );
-        assertThat(created.state()).isEqualTo("DONE");
-
-        serializer.nextRead = AnalysisReport.builder().build();
-
-        assertThatThrownBy(() -> service.findReportParserInfo(workspaceA, created.id()))
-            .isInstanceOf(ReportFileNotFoundException.class);
-        assertThatThrownBy(() -> service.findReportMethods(workspaceA, created.id(), "", ""))
-            .isInstanceOf(ReportFileNotFoundException.class);
-    }
-
-    @Test
     @DisplayName("session operations accept uppercase workspace and session UUIDs")
     void accepts_uppercase_uuids() {
         String upperWorkspaceId = workspaceA.toUpperCase(Locale.ROOT);
@@ -239,22 +233,29 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
-    @DisplayName("session deleted before the DONE update fails with SESSION_NOT_FOUND and removes files")
+    @DisplayName("missing session at the DONE update fails with SESSION_NOT_FOUND and removes files")
     void test_session_vanishes_before_done_update() throws Exception {
-        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
-            statement.execute(
-                "CREATE TRIGGER vanish_session_update BEFORE UPDATE ON sessions "
-                    + "BEGIN DELETE FROM sessions WHERE id = NEW.id; END");
-        }
+        SessionRepository racingSessions = spy(sessions);
+        doReturn(Optional.empty()).when(racingSessions).update(any(Session.class));
 
-        assertThatThrownBy(() -> service.createAndUpload(
+        SessionService racingService = new SessionService(
+            new SessionReportStore(store, serializer),
+            racingSessions,
+            workspaces,
+            compiledMethods,
+            transactions
+        );
+
+        assertThatThrownBy(() -> racingService.createAndUpload(
             workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration())
         ).isInstanceOf(SessionNotFoundException.class);
 
         try (var entries = Files.list(store.root())) {
             assertThat(entries.filter(Files::isDirectory).count()).isZero();
         }
-        assertThat(service.findSummariesByWorkspaceId(workspaceA).sessions()).isEmpty();
+        assertThat(sessions.findByWorkspaceId(workspaceA))
+            .extracting(Session::getState)
+            .containsOnly(Session.State.RUNNING);
     }
 
     @Test
@@ -341,6 +342,43 @@ class SessionServiceOwnershipTest {
         } finally {
             serializer.failWritesWithRuntimeException = false;
         }
+    }
+
+    @Test
+    @DisplayName("failed DONE update rolls back compiled methods and removes the report file")
+    void test_failed_done_update_rolls_back_compiled_methods() throws Exception {
+        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
+            statement.execute(
+                "CREATE TRIGGER fail_done_update BEFORE UPDATE ON sessions "
+                    + "WHEN NEW.state = 'DONE' "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
+        }
+
+        CompiledMethodInfo method = CompiledMethodInfo.builder()
+            .classSignature("com.demo.Alpha")
+            .memberName("compute")
+            .createdAt(Instant.now())
+            .build();
+        AnalysisReport report = AnalysisReport.builder()
+            .parserInfo(new ParserInfo())
+            .compiledMethodsInfo(CompiledMethodsInfo.of(List.of(method)))
+            .build();
+
+        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
+            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
+                .thenReturn(new SessionAnalysisResult(Session.Status.OK, report));
+
+            assertThatThrownBy(() -> service.createAndUpload(
+                workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()))
+                .isInstanceOf(PersistenceException.class);
+        }
+
+        List<Session> rows = sessions.findByWorkspaceId(workspaceA);
+        assertThat(rows).hasSize(1);
+        Session failed = rows.get(0);
+        assertThat(failed.getState()).isEqualTo(Session.State.FAILED);
+        assertThat(store.root().resolve(failed.getId().toString())).doesNotExist();
+        assertThat(compiledMethods.countBySessionId(failed.getId())).isZero();
     }
 
     @Test

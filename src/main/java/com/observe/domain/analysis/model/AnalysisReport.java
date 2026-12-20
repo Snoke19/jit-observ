@@ -1,6 +1,6 @@
 package com.observe.domain.analysis.model;
 
-import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
+import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <changeSet id="006-compiled-methods-details" author="jit-observ">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*)
+                                         FROM pragma_table_info('compiled_methods')
+                                         WHERE name = 'summary_json'</sqlCheck>
+        </preConditions>
+        <comment>Add the JSONL byte range and the denormalized list summary to compiled_methods</comment>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN details_offset INTEGER NOT NULL DEFAULT 0</sql>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN details_length INTEGER NOT NULL DEFAULT 0</sql>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN summary_json TEXT NOT NULL DEFAULT '{}'</sql>
+    </changeSet>
+</databaseChangeLog>

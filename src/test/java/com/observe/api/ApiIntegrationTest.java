@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.ApiServer;
 import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.model.methods.*;
-import com.observe.domain.analysis.model.methods.Compiler;
+import com.observe.domain.compiled_methods.model.*;
+import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.session.SessionService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -742,9 +742,57 @@ class ApiIntegrationTest {
         info.addMethod(method);
     }
 
+    private static String methodsLog(String... methods) {
+        StringBuilder log = new StringBuilder("""
+            <?xml version='1.0' encoding='UTF-8'?>
+            <hotspot_log version='160 1' process='4711' time_ms='1794175368794'>
+            <vm_version>
+            <name>
+            OpenJDK 64-Bit Server VM
+            </name>
+            <release>
+            17.0.21+11-LTS
+            </release>
+            <info>
+            OpenJDK 64-Bit Server VM (17.0.21+11-LTS) for windows-amd64 JRE (17.0.21+11-LTS)
+            </info>
+            </vm_version>
+            <vm_arguments>
+            <args>
+            -XX:+UnlockDiagnosticVMOptions -XX:+LogCompilation -Xshare:off
+            </args>
+            <command>
+            com.observe.demo.Test
+            </command>
+            <launcher>
+            SUN_STANDARD
+            </launcher>
+            </vm_arguments>
+            <start_compile_thread name='C2 CompilerThread0' thread='2' process='1' stamp='0.001'/>
+            """);
+        for (int i = 0; i < methods.length; i++) {
+            String compileId = String.valueOf(i + 1);
+            String method = methods[i];
+            String queuedStamp = String.format(Locale.ROOT, "%.3f", 0.100 + i);
+            String taskStamp = String.format(Locale.ROOT, "%.3f", 0.105 + i);
+            String doneStamp = String.format(Locale.ROOT, "%.3f", 0.110 + i);
+            String nmethodStamp = String.format(Locale.ROOT, "%.3f", 0.112 + i);
+            log.append("<task_queued compile_id='").append(compileId).append("' method='").append(method)
+                .append("' bytes='60' count='100' iicount='100' level='4' stamp='").append(queuedStamp).append("'/>\n");
+            log.append("<task compile_id='").append(compileId).append("' method='").append(method)
+                .append("' bytes='60' count='100' level='4' stamp='").append(taskStamp).append("'>\n")
+                .append("<task_done success='1' nmsize='256' count='100' stamp='").append(doneStamp).append("'/>\n")
+                .append("</task>\n");
+            log.append("<nmethod compile_id='").append(compileId).append("' compiler='c2' level='4' size='512' method='")
+                .append(method).append("' bytes='60' count='100' iicount='100' stamp='").append(nmethodStamp).append("'/>\n");
+        }
+        log.append("</hotspot_log>");
+        return log.toString();
+    }
+
     @Test
-    @DisplayName("a legacy report without a compiled-methods section answers REPORT_READ_FAILED")
-    void report_without_methods_section_answers_report_read_failed() throws Exception {
+    @DisplayName("a legacy report without a compiled-methods section yields empty methods and zero statistics")
+    void report_without_methods_section_answers_empty_methods() throws Exception {
         String workspaceId = createWorkspace("legacy-methods-" + UUID.randomUUID());
 
         String sessionId = createSessionAndUpload(
@@ -760,54 +808,18 @@ class ApiIntegrationTest {
         );
 
         String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
-        assertError(get(methodsPath), 404, "REPORT_READ_FAILED");
-        assertError(get(methodsPath + "/options"), 404, "REPORT_READ_FAILED");
-        assertError(get(methodsPath.replace("/methods", "/methods-packages")), 404, "REPORT_READ_FAILED");
-    }
-
-    @Test
-    @DisplayName("methods/options returns only the identity fields of every compiled method")
-    void methods_options_return_lightweight_method_identity() throws Exception {
-        String workspaceId = createWorkspace("method-options-" + UUID.randomUUID());
-
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
-            "options"
-        );
-
-        CompiledMethodsInfo info = new CompiledMethodsInfo();
-        compiledMethod(info, "com.demo.service.Alpha", "compute", "1", "java.util.List", new String[]{"java.lang.String", "int"});
-        compiledMethod(info, "com.demo.service.impl.Beta", "<init>", "2", "void", new String[]{});
-
-        json.writeValue(reportPath(sessionId).toFile(), AnalysisReport.builder().compiledMethodsInfo(info).build());
-
-        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+        JsonNode methods = jsonBody(get(methodsPath));
+        assertThat(methods.get("data").get("methods")).isEmpty();
+        assertThat(methods.get("pagination").get("total").asInt()).isZero();
         JsonNode options = jsonBody(get(methodsPath + "/options"));
-
-        assertThat(options.isArray()).isTrue();
-        assertThat(options).hasSize(2);
-
-        JsonNode alpha = options.get(0);
-        assertThat(alpha.get("methodName").asText()).isEqualTo("compute");
-        assertThat(alpha.get("signature").asText()).isEqualTo("com.demo.service.Alpha");
-        assertThat(alpha.get("returnTypeName").asText()).isEqualTo("java.util.List");
-        assertThat(alpha.get("paramTypeNames")).hasSize(2);
-        assertThat(alpha.get("paramTypeNames").get(0).asText()).isEqualTo("java.lang.String");
-        assertThat(alpha.get("paramTypeNames").get(1).asText()).isEqualTo("int");
-
-        Set<String> fields = new HashSet<>();
-        alpha.fieldNames().forEachRemaining(fields::add);
-        assertThat(fields).containsExactlyInAnyOrder(
-            "methodId", "methodName", "signature", "returnTypeName", "paramTypeNames");
-
-        // The option id is the stable identifier of the method-detail endpoint.
-        assertThat(get(methodsPath + "/" + alpha.get("methodId").asText()).statusCode()).isEqualTo(200);
+        assertThat(options.get("data")).isEmpty();
+        assertThat(options.get("pagination").get("total").asInt()).isZero();
+        assertThat(jsonBody(get(methodsPath + "/statistics")).get("compilationCount").asInt()).isZero();
+        assertThat(jsonBody(get(methodsPath.replace("/methods", "/methods-packages")))).isEmpty();
     }
 
     @Test
-    @DisplayName("methods/options is an empty array when the report lists no methods")
+    @DisplayName("methods/options is an empty page when the report lists no methods")
     void methods_options_are_empty_without_methods() throws Exception {
         String workspaceId = createWorkspace("method-options-empty-" + UUID.randomUUID());
 
@@ -825,8 +837,126 @@ class ApiIntegrationTest {
 
         JsonNode options = jsonBody(get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods/options"));
 
-        assertThat(options.isArray()).isTrue();
-        assertThat(options).isEmpty();
+        assertThat(options.get("data")).isEmpty();
+        assertThat(options.get("pagination").get("total").asInt()).isZero();
+    }
+
+    @Test
+    @DisplayName("methods/options returns only the identity fields of every compiled method")
+    void methods_options_return_lightweight_method_identity() throws Exception {
+        String workspaceId = createWorkspace("method-options-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            methodsLog(
+                "java.lang.Integer toString (I)Ljava/lang/String;",
+                "java.util.ArrayList size ()I"
+            ).getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "options"
+        );
+
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+        JsonNode options = jsonBody(get(methodsPath + "/options"));
+
+        assertThat(options.get("data")).hasSize(2);
+        assertThat(options.get("pagination").get("total").asInt()).isEqualTo(2);
+
+        JsonNode first = options.get("data").get(0);
+        assertThat(first.get("methodName").asText()).isEqualTo("toString");
+        assertThat(first.get("signature").asText()).isEqualTo("java.lang.Integer");
+        assertThat(first.get("returnTypeName").asText()).isEqualTo("java.lang.String");
+        assertThat(first.get("paramTypeNames")).hasSize(1);
+        assertThat(first.get("paramTypeNames").get(0).asText()).isEqualTo("int");
+
+        Set<String> fields = new HashSet<>();
+        first.fieldNames().forEachRemaining(fields::add);
+        assertThat(fields).containsExactlyInAnyOrder(
+            "methodId", "methodName", "signature", "returnTypeName", "paramTypeNames");
+
+        // The option id is the stable identifier of the method-detail endpoint.
+        assertThat(get(methodsPath + "/" + first.get("methodId").asText()).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("methods/options paginates and searches the stored methods")
+    void methods_options_paginate_and_search() throws Exception {
+        String workspaceId = createWorkspace("method-options-page-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            methodsLog(
+                "java.lang.Integer toString (I)Ljava/lang/String;",
+                "java.util.ArrayList size ()I",
+                "java.util.concurrent.TimeUnit toMillis (J)J"
+            ).getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "options-page"
+        );
+
+        String optionsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods/options";
+
+        JsonNode defaults = jsonBody(get(optionsPath));
+        Set<String> fields = new HashSet<>();
+        defaults.fieldNames().forEachRemaining(fields::add);
+        assertThat(fields).containsExactlyInAnyOrder("data", "pagination");
+        assertThat(defaults.get("data")).hasSize(3);
+        assertThat(defaults.get("pagination").get("limit").asInt()).isEqualTo(50);
+        assertThat(defaults.get("pagination").get("offset").asInt()).isZero();
+        assertThat(defaults.get("pagination").get("total").asInt()).isEqualTo(3);
+        assertThat(defaults.get("pagination").get("totalPages").asInt()).isEqualTo(1);
+        assertThat(defaults.get("pagination").get("hasNext").asBoolean()).isFalse();
+        assertThat(defaults.get("pagination").get("hasPrevious").asBoolean()).isFalse();
+
+        JsonNode middle = jsonBody(get(optionsPath + "?limit=1&offset=1"));
+        assertThat(middle.get("data")).hasSize(1);
+        assertThat(middle.get("data").get(0).get("methodName").asText()).isEqualTo("size");
+        assertThat(middle.get("pagination").get("total").asInt()).isEqualTo(3);
+        assertThat(middle.get("pagination").get("totalPages").asInt()).isEqualTo(3);
+        assertThat(middle.get("pagination").get("hasNext").asBoolean()).isTrue();
+        assertThat(middle.get("pagination").get("hasPrevious").asBoolean()).isTrue();
+
+        JsonNode last = jsonBody(get(optionsPath + "?limit=2&offset=2"));
+        assertThat(last.get("data")).hasSize(1);
+        assertThat(last.get("data").get(0).get("methodName").asText()).isEqualTo("toMillis");
+        assertThat(last.get("pagination").get("hasNext").asBoolean()).isFalse();
+        assertThat(last.get("pagination").get("hasPrevious").asBoolean()).isTrue();
+
+        JsonNode beyond = jsonBody(get(optionsPath + "?limit=10&offset=10"));
+        assertThat(beyond.get("data")).isEmpty();
+        assertThat(beyond.get("pagination").get("total").asInt()).isEqualTo(3);
+
+        assertThat(jsonBody(get(optionsPath + "?limit=500")).get("data")).hasSize(3);
+
+        JsonNode byName = jsonBody(get(optionsPath + "?search=toMillis"));
+        assertThat(byName.get("data")).hasSize(1);
+        assertThat(byName.get("pagination").get("total").asInt()).isEqualTo(1);
+
+        JsonNode byClass = jsonBody(get(optionsPath + "?search=concurrent"));
+        assertThat(byClass.get("data")).hasSize(1);
+        assertThat(byClass.get("data").get(0).get("methodName").asText()).isEqualTo("toMillis");
+
+        JsonNode caseInsensitive = jsonBody(get(optionsPath + "?search=STRING"));
+        assertThat(caseInsensitive.get("data")).hasSize(1);
+        assertThat(caseInsensitive.get("data").get(0).get("methodName").asText()).isEqualTo("toString");
+
+        JsonNode blank = jsonBody(get(optionsPath + "?search=%20"));
+        assertThat(blank.get("data")).hasSize(3);
+        assertThat(blank.get("pagination").get("total").asInt()).isEqualTo(3);
+
+        JsonNode searchAndPage = jsonBody(get(optionsPath + "?search=java&limit=1&offset=1"));
+        assertThat(searchAndPage.get("data")).hasSize(1);
+        assertThat(searchAndPage.get("data").get(0).get("methodName").asText()).isEqualTo("size");
+        assertThat(searchAndPage.get("pagination").get("total").asInt()).isEqualTo(3);
+        assertThat(searchAndPage.get("pagination").get("hasNext").asBoolean()).isTrue();
+
+        // `%` is escaped, so it matches nothing instead of every method.
+        assertThat(jsonBody(get(optionsPath + "?search=%25")).get("data")).isEmpty();
+
+        assertError(get(optionsPath + "?limit=0"), 400, "INVALID_REQUEST");
+        assertError(get(optionsPath + "?limit=501"), 400, "INVALID_REQUEST");
+        assertError(get(optionsPath + "?limit=abc"), 400, "INVALID_REQUEST");
+        assertError(get(optionsPath + "?offset=-1"), 400, "INVALID_REQUEST");
     }
 
     private static JsonNode methodByName(JsonNode report, String methodName) {
@@ -860,39 +990,52 @@ class ApiIntegrationTest {
 
         String sessionId = createSessionAndUpload(
             workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            methodsLog(
+                "java.lang.Integer toString (I)Ljava/lang/String;",
+                "java.util.ArrayList size ()I",
+                "java.util.concurrent.TimeUnit toMillis (J)J"
+            ).getBytes(StandardCharsets.UTF_8),
             "hotspot.log",
             "test"
         );
 
-        CompiledMethodsInfo info = new CompiledMethodsInfo();
-        compiledMethod(info, "com.demo.service.Alpha", "compute", "1", "java.util.List", new String[]{"java.lang.String", "int"});
-        compiledMethod(info, "com.demo.service.impl.Beta", "run", "2", "void", new String[]{});
-        compiledMethod(info, "com.other.Gamma", "work", "3", "int", new String[]{});
-
-        json.writeValue(reportPath(sessionId).toFile(), AnalysisReport.builder().compiledMethodsInfo(info).build());
-
         String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
 
-        JsonNode unfiltered = jsonBody(get(methodsPath));
+        JsonNode unfilteredBody = jsonBody(get(methodsPath));
+        JsonNode unfiltered = unfilteredBody.get("data");
+        Set<String> fields = new HashSet<>();
+        unfiltered.fieldNames().forEachRemaining(fields::add);
+        assertThat(fields).containsExactly("methods");
         assertThat(unfiltered.get("methods")).hasSize(3);
-        assertThat(unfiltered.get("compiledMemberCount").asInt()).isEqualTo(3);
-        assertThat(unfiltered.get("compilationCount").asInt()).isEqualTo(3);
-        assertThat(unfiltered.get("emittedCount").asInt()).isEqualTo(3);
-        assertThat(unfiltered.get("failedCount").asInt()).isZero();
-        assertThat(unfiltered.get("staleCount").asInt()).isZero();
-        assertThat(unfiltered.get("compilersCount").get("C2").asLong()).isEqualTo(3L);
-        assertThat(unfiltered.get("levelsCount").get("LEVEL_4").asLong()).isEqualTo(3L);
+        assertThat(unfilteredBody.get("pagination").get("total").asInt()).isEqualTo(3);
+        assertThat(unfilteredBody.get("pagination").get("limit").asInt()).isEqualTo(50);
+        assertThat(unfilteredBody.get("pagination").get("offset").asInt()).isZero();
 
-        JsonNode compute = unfiltered.get("methods").get(0);
-        HttpResponse<String> detailResponse = get(methodsPath + "/" + compute.get("methodId").asText());
+        JsonNode statistics = jsonBody(get(methodsPath + "/statistics"));
+        assertThat(statistics.get("compiledMemberCount").asInt()).isEqualTo(3);
+        assertThat(statistics.get("compilationCount").asInt()).isEqualTo(3);
+        assertThat(statistics.get("emittedCount").asInt()).isEqualTo(3);
+        assertThat(statistics.get("failedCount").asInt()).isZero();
+        assertThat(statistics.get("staleCount").asInt()).isZero();
+        assertThat(statistics.get("nativeBytesKnown").asLong()).isEqualTo(768L);
+        assertThat(statistics.get("compilersCount").get("C2").asLong()).isEqualTo(3L);
+        assertThat(statistics.get("compilationKindsCount")).isEmpty();
+        assertThat(statistics.get("levelsCount").get("LEVEL_4").asLong()).isEqualTo(3L);
+
+        // Statistics always cover the whole session, regardless of methods filters and pagination.
+        JsonNode filteredStatistics = jsonBody(get(
+            methodsPath + "/statistics?search=zzz&packageFilter=com.other&limit=1&offset=2"));
+        assertThat(filteredStatistics).isEqualTo(statistics);
+
+        JsonNode firstMethod = unfiltered.get("methods").get(0);
+        HttpResponse<String> detailResponse = get(methodsPath + "/" + firstMethod.get("methodId").asText());
         assertThat(detailResponse.statusCode()).isEqualTo(200);
         JsonNode detail = jsonBody(detailResponse);
         assertThat(detail.size()).isEqualTo(14);
         assertThat(detail.has("uuid")).isFalse();
         assertThat(detail.has("methodId")).isTrue();
-        assertThat(detail.get("methodId").asText()).isEqualTo(compute.get("methodId").asText());
-        assertThat(UUID.fromString(detail.get("methodId").asText()).toString()).isEqualTo(compute.get("methodId").asText());
+        assertThat(detail.get("methodId").asText()).isEqualTo(firstMethod.get("methodId").asText());
+        assertThat(UUID.fromString(detail.get("methodId").asText()).toString()).isEqualTo(firstMethod.get("methodId").asText());
         JsonNode timelineEntry = detail.get("compilationTimelineEntries").get(0);
         assertThat(timelineEntry.size()).isEqualTo(7);
         assertThat(timelineEntry.get("taskFailed").asBoolean()).isFalse();
@@ -905,83 +1048,108 @@ class ApiIntegrationTest {
         assertThat(missingMethodBody.get("message").asText()).isEqualTo("Method not found");
         assertThat(missingMethodBody.size()).isEqualTo(2);
 
-        assertThat(compute.get("signature").asText()).isEqualTo("com.demo.service.Alpha");
-        assertThat(compute.get("methodName").asText()).isEqualTo("compute");
-        assertThat(compute.get("returnTypeName").asText()).isEqualTo("List");
-        assertThat(compute.get("paramTypeNames").toString()).isEqualTo("[\"String\",\"int\"]");
+        assertThat(firstMethod.get("signature").asText()).isEqualTo("java.lang.Integer");
+        assertThat(firstMethod.get("methodName").asText()).isEqualTo("toString");
+        assertThat(firstMethod.get("returnTypeName").asText()).isEqualTo("String");
+        assertThat(firstMethod.get("paramTypeNames").toString()).isEqualTo("[\"int\"]");
 
-        JsonNode oneToken = jsonBody(get(methodsPath + "?packageFilter=com.demo.service"));
-        assertThat(oneToken.get("methods")).hasSize(2);
-        assertThat(oneToken.get("compiledMemberCount").asInt()).isEqualTo(2);
-        assertThat(oneToken.get("compilationCount").asInt()).isEqualTo(2);
+        JsonNode page = jsonBody(get(methodsPath + "?limit=1&offset=1"));
+        assertThat(page.get("data").get("methods")).hasSize(1);
+        assertThat(page.get("data").get("methods").get(0).get("methodName").asText()).isEqualTo("size");
+        assertThat(page.get("pagination").get("total").asInt()).isEqualTo(3);
+        assertThat(page.get("pagination").get("offset").asInt()).isEqualTo(1);
 
-        assertThat(jsonBody(get(methodsPath + "?packageFilter=com.demo.service.impl")).get("methods")).hasSize(1);
-        assertThat(jsonBody(get(methodsPath + "?packageFilter=com.demo.serv")).get("methods")).isEmpty();
+        JsonNode oneToken = jsonBody(get(methodsPath + "?packageFilter=java.util"));
+        assertThat(oneToken.get("data").get("methods")).hasSize(2);
+        assertThat(oneToken.get("pagination").get("total").asInt()).isEqualTo(2);
 
-        JsonNode orFiltered = jsonBody(get(methodsPath + "?packageFilter=com.other,com.demo.service.impl"));
-        assertThat(orFiltered.get("methods")).hasSize(2);
+        assertThat(jsonBody(get(methodsPath + "?packageFilter=java.util.concurrent"))
+            .get("data").get("methods")).hasSize(1);
+        assertThat(jsonBody(get(methodsPath + "?packageFilter=java.lang.String"))
+            .get("data").get("methods")).isEmpty();
+
+        JsonNode orFiltered = jsonBody(get(methodsPath + "?packageFilter=java.lang,java.util.concurrent"));
+        assertThat(orFiltered.get("data").get("methods")).hasSize(2);
 
         JsonNode unknownToken = jsonBody(get(methodsPath + "?packageFilter=zzz.unknown"));
-        assertThat(unknownToken.get("methods")).isEmpty();
-        assertThat(unknownToken.get("compiledMemberCount").asInt()).isZero();
+        assertThat(unknownToken.get("data").get("methods")).isEmpty();
+        assertThat(unknownToken.get("pagination").get("total").asInt()).isZero();
 
-        assertThat(jsonBody(get(methodsPath + "?packageFilter=%20")).get("methods")).hasSize(3);
+        assertThat(jsonBody(get(methodsPath + "?packageFilter=%20")).get("data").get("methods")).hasSize(3);
 
-        // The search word narrows the rows and the aggregate counters further;
-        // the package-filtered pool is still reported pre-search.
-        JsonNode searched = jsonBody(get(methodsPath + "?search=beta"));
-        assertThat(searched.get("methods")).hasSize(1);
-        assertThat(searched.get("methods").get(0).get("methodName").asText()).isEqualTo("run");
-        assertThat(searched.get("compiledMemberCount").asInt()).isEqualTo(1);
+        JsonNode searched = jsonBody(get(methodsPath + "?search=toString"));
+        assertThat(searched.get("data").get("methods")).hasSize(1);
+        assertThat(searched.get("data").get("methods").get(0).get("methodName").asText()).isEqualTo("toString");
+        assertThat(searched.get("pagination").get("total").asInt()).isEqualTo(1);
 
-        assertThat(jsonBody(get(methodsPath + "?search=BETA")).get("methods")).hasSize(1);
-        assertThat(jsonBody(get(methodsPath + "?search=zzz")).get("methods")).isEmpty();
-        assertThat(jsonBody(get(methodsPath + "?search=%20")).get("methods")).hasSize(3);
+        // Search covers the whole session before pagination, not only the requested page.
+        JsonNode searchedAfterOffset = jsonBody(get(methodsPath + "?search=toMillis&limit=1&offset=0"));
+        assertThat(searchedAfterOffset.get("data").get("methods")).hasSize(1);
+        assertThat(searchedAfterOffset.get("data").get("methods").get(0).get("methodName").asText()).isEqualTo("toMillis");
+        assertThat(searchedAfterOffset.get("pagination").get("total").asInt()).isEqualTo(1);
 
-        JsonNode both = jsonBody(get(methodsPath + "?search=work&packageFilter=com.other"));
-        assertThat(both.get("methods")).hasSize(1);
-        assertThat(both.get("methods").get(0).get("methodName").asText()).isEqualTo("work");
+        assertThat(jsonBody(get(methodsPath + "?search=STRING")).get("data").get("methods")).hasSize(1);
+        assertThat(jsonBody(get(methodsPath + "?search=zzz")).get("data").get("methods")).isEmpty();
+        assertThat(jsonBody(get(methodsPath + "?search=%20")).get("data").get("methods")).hasSize(3);
+
+        JsonNode both = jsonBody(get(methodsPath + "?search=toMillis&packageFilter=java.util.concurrent"));
+        assertThat(both.get("data").get("methods")).hasSize(1);
+        assertThat(both.get("data").get("methods").get(0).get("methodName").asText()).isEqualTo("toMillis");
 
         HttpResponse<String> packages = get(methodsPath.replace("/methods", "/methods-packages"));
         assertThat(packages.statusCode()).isEqualTo(200);
 
         assertThat(jsonBody(packages)).isEqualTo(json.readTree(
-            "{\"com\":3,\"com.demo\":2,\"com.demo.service\":2,\"com.demo.service.impl\":1,\"com.other\":1}"));
+            "{\"java\":3,\"java.lang\":1,\"java.util\":2,\"java.util.concurrent\":1}"));
+    }
 
-        CompiledMethodInfo nullableMethod = CompiledMethodInfo.builder()
-            .methodId(UUID.randomUUID())
-            .memberName("metadataOnly")
-            .build();
-        nullableMethod.addCompilation(CompilationEntry.builder()
-            .compileId("nullable")
-            .taskDone(CompilationEntry.TaskDoneInfo.builder().success(false).build())
-            .build());
-        CompiledMethodsInfo nullableReport = CompiledMethodsInfo.of(List.of(nullableMethod));
-        json.writeValue(reportPath(sessionId).toFile(),
-            AnalysisReport.builder().compiledMethodsInfo(nullableReport).build());
+    @Test
+    @DisplayName("compiled-method endpoints reject sessions outside their owning workspace")
+    void methods_endpoints_are_scoped_to_the_owning_workspace() throws Exception {
+        String workspaceId = createWorkspace("methods-scope-" + UUID.randomUUID());
+        String otherWorkspaceId = createWorkspace("methods-scope-other-" + UUID.randomUUID());
 
-        JsonNode nullableReportBody = jsonBody(get(methodsPath));
-        assertThat(nullableReportBody.get("failedCount").asInt()).isEqualTo(1);
-        assertThat(nullableReportBody.get("staleCount").asInt()).isZero();
-        JsonNode nullableSummary = nullableReportBody.get("methods").get(0);
-        HttpResponse<String> nullableDetailResponse = get(methodsPath + "/" + nullableSummary.get("methodId").asText());
-        assertThat(nullableDetailResponse.statusCode()).isEqualTo(200);
-        JsonNode nullableDetail = jsonBody(nullableDetailResponse);
-        assertThat(nullableDetail.size()).isEqualTo(14);
-        assertThat(nullableDetail.get("signature").isNull()).isTrue();
-        assertThat(nullableDetail.get("returnTypeName").isNull()).isTrue();
-        assertThat(nullableDetail.get("paramTypeNames").isNull()).isTrue();
-        assertThat(nullableDetail.get("modifiers").isNull()).isTrue();
-        assertThat(nullableDetail.get("bytecodeSizeBytes").isNull()).isTrue();
-        assertThat(nullableDetail.get("bytecodeInstructionCount").isNull()).isTrue();
-        assertThat(nullableDetail.get("exceptionHandlerCount").isNull()).isTrue();
-        assertThat(nullableDetail.get("lineTableEntryCount").isNull()).isTrue();
-        assertThat(nullableDetail.get("firstSourceLine").isNull()).isTrue();
-        assertThat(nullableDetail.get("lastSourceLine").isNull()).isTrue();
-        JsonNode nullableTimelineEntry = nullableDetail.get("compilationTimelineEntries").get(0);
-        assertThat(nullableTimelineEntry.size()).isEqualTo(7);
-        assertThat(nullableTimelineEntry.get("taskFailed").asBoolean()).isTrue();
-        assertThat(nullableTimelineEntry.get("nmethod").isNull()).isTrue();
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            methodsLog("java.util.ArrayList size ()I").getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "scope"
+        );
+
+        String foreignMethodsPath = "/workspaces/" + otherWorkspaceId + "/sessions/" + sessionId + "/methods";
+        assertError(get(foreignMethodsPath), 404, "SESSION_NOT_FOUND");
+        assertError(get(foreignMethodsPath + "/statistics"), 404, "SESSION_NOT_FOUND");
+        assertError(get(foreignMethodsPath + "/options"), 404, "SESSION_NOT_FOUND");
+        assertError(get(foreignMethodsPath.replace("/methods", "/methods-packages")), 404, "SESSION_NOT_FOUND");
+
+        String missingMethodsPath = "/workspaces/" + workspaceId + "/sessions/" + UUID.randomUUID() + "/methods";
+        assertError(get(missingMethodsPath), 404, "SESSION_NOT_FOUND");
+        assertError(get(missingMethodsPath + "/statistics"), 404, "SESSION_NOT_FOUND");
+    }
+
+    @Test
+    @DisplayName("methods/statistics returns zero counters for a session without methods")
+    void methods_statistics_are_zero_for_empty_session() throws Exception {
+        String workspaceId = createWorkspace("methods-stats-empty-" + UUID.randomUUID());
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "stats-empty"
+        );
+
+        JsonNode statistics = jsonBody(get(
+            "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods/statistics"));
+
+        assertThat(statistics.get("compiledMemberCount").asInt()).isZero();
+        assertThat(statistics.get("compilationCount").asInt()).isZero();
+        assertThat(statistics.get("emittedCount").asInt()).isZero();
+        assertThat(statistics.get("failedCount").asInt()).isZero();
+        assertThat(statistics.get("staleCount").asInt()).isZero();
+        assertThat(statistics.get("nativeBytesKnown").asLong()).isZero();
+        assertThat(statistics.get("compilersCount")).isEmpty();
+        assertThat(statistics.get("compilationKindsCount")).isEmpty();
+        assertThat(statistics.get("levelsCount")).isEmpty();
     }
 
     /**
@@ -1003,16 +1171,17 @@ class ApiIntegrationTest {
 
         String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
 
-        JsonNode report = jsonBody(get(methodsPath));
+        JsonNode report = jsonBody(get(methodsPath)).get("data");
+        JsonNode statistics = jsonBody(get(methodsPath + "/statistics"));
 
         assertThat(report.get("methods")).hasSize(2);
-        assertThat(report.get("compiledMemberCount").asInt()).isEqualTo(1);
-        assertThat(report.get("compilationCount").asInt()).isEqualTo(3);
-        assertThat(report.get("emittedCount").asInt()).isEqualTo(1);
+        assertThat(statistics.get("compiledMemberCount").asInt()).isEqualTo(1);
+        assertThat(statistics.get("compilationCount").asInt()).isEqualTo(3);
+        assertThat(statistics.get("emittedCount").asInt()).isEqualTo(1);
         // Two attempts did not produce an nmethod; both reported success='0',
         // so both are task-failed, and the stale one is also counted as stale.
-        assertThat(report.get("failedCount").asInt()).isEqualTo(2);
-        assertThat(report.get("staleCount").asInt()).isEqualTo(1);
+        assertThat(statistics.get("failedCount").asInt()).isEqualTo(2);
+        assertThat(statistics.get("staleCount").asInt()).isEqualTo(1);
 
         JsonNode hashCode = methodDetail(methodsPath, methodByName(report, "hashCode"));
 
@@ -1077,7 +1246,7 @@ class ApiIntegrationTest {
         }
 
         String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
-        JsonNode report = jsonBody(get(methodsPath));
+        JsonNode report = jsonBody(get(methodsPath)).get("data");
         String hashCodeId = methodByName(report, "hashCode").get("methodId").asText();
         String toStringId = methodByName(report, "toString").get("methodId").asText();
 
