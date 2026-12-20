@@ -3,6 +3,7 @@ package com.observe.domain.compiled_methods.repository;
 import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.session.dto.methods.MethodOptionDto;
 import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -399,6 +401,121 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             assertThat(compiledMethodRepository.deleteBySessionId(sessionId)).isEqualTo(1);
             assertThat(compiledMethodRepository.countBySessionId(sessionId)).isZero();
             assertThat(compiledMethodRepository.countBySessionId(otherSessionId)).isEqualTo(1);
+        }
+    }
+
+    @Nested
+    class FindMethodOptions {
+
+        @Test
+        void returns_only_the_identity_fields_of_the_requested_page() {
+            CompiledMethodInfo a = aCompiledMethodInfo("com.observe.Alpha", "run");
+            CompiledMethodInfo b = aCompiledMethodInfo("com.observe.Beta", "walk");
+            saveAll(List.of(a, b));
+
+            List<MethodOptionDto> page =
+                compiledMethodRepository.findMethodOptions(sessionId.toString(), null, PageRequest.of(1, 0));
+
+            assertThat(page).hasSize(1);
+            MethodOptionDto option = page.get(0);
+            assertThat(option.getMethodId()).isEqualTo(a.getMethodId().toString());
+            assertThat(option.getMethodName()).isEqualTo("run");
+            assertThat(option.getSignature()).isEqualTo("com.observe.Alpha");
+            assertThat(option.getReturnTypeName()).isEqualTo("int");
+            assertThat(option.getParamTypeNames()).containsExactly("int", "java.lang.String");
+        }
+
+        @Test
+        void applies_limit_and_offset_in_deterministic_order() {
+            CompiledMethodInfo a = aCompiledMethodInfo("com.observe.Alpha", "walk");
+            CompiledMethodInfo b = aCompiledMethodInfo("com.observe.Alpha", "run");
+            CompiledMethodInfo c = aCompiledMethodInfo("com.observe.Beta", "run");
+            saveAll(List.of(c, a, b));
+
+            List<MethodOptionDto> page =
+                compiledMethodRepository.findMethodOptions(sessionId.toString(), null, PageRequest.of(1, 1));
+
+            assertThat(page)
+                .extracting(MethodOptionDto::getMethodId)
+                .containsExactly(a.getMethodId().toString());
+        }
+
+        @Test
+        void returns_an_empty_page_beyond_the_total() {
+            saveAll(List.of(aCompiledMethodInfo()));
+
+            assertThat(compiledMethodRepository.findMethodOptions(
+                sessionId.toString(), null, PageRequest.of(10, 10))).isEmpty();
+            assertThat(compiledMethodRepository.countMethodOptions(sessionId.toString(), null)).isEqualTo(1);
+        }
+
+        @Test
+        void orders_identical_class_and_member_names_by_method_id() {
+            CompiledMethodInfo a = aCompiledMethodInfo("com.observe.Alpha", "run");
+            CompiledMethodInfo b = aCompiledMethodInfo("com.observe.Alpha", "run");
+            CompiledMethodInfo c = aCompiledMethodInfo("com.observe.Beta", "run");
+            saveAll(List.of(c, b, a));
+
+            List<String> expected = List.of(a, b).stream()
+                .sorted(Comparator.comparing(method -> method.getMethodId().toString()))
+                .map(method -> method.getMethodId().toString())
+                .toList();
+
+            assertThat(compiledMethodRepository.findMethodOptions(
+                sessionId.toString(), null, PageRequest.of(10, 0)))
+                .extracting(MethodOptionDto::getMethodId)
+                .containsExactly(expected.get(0), expected.get(1), c.getMethodId().toString());
+        }
+
+        @Test
+        void counts_the_filtered_options() {
+            saveAll(List.of(
+                aCompiledMethodInfo("com.observe.Calculator", "calculate"),
+                aCompiledMethodInfo("com.observe.Thing", "doThing"),
+                aCompiledMethodInfo("org.other.Calculator", "calculate")
+            ));
+
+            assertThat(compiledMethodRepository.countMethodOptions(sessionId.toString(), "calc")).isEqualTo(2);
+            assertThat(compiledMethodRepository.findMethodOptions(
+                sessionId.toString(), "calc", PageRequest.of(10, 0))).hasSize(2);
+        }
+
+        @Test
+        void search_matches_member_name_and_class_signature_case_insensitively() {
+            CompiledMethodInfo matching = aCompiledMethodInfo("com.observe.Calculator", "calculate");
+            CompiledMethodInfo other = aCompiledMethodInfo("com.observe.Thing", "doThing");
+            saveAll(List.of(matching, other));
+
+            assertThat(compiledMethodRepository.findMethodOptions(
+                sessionId.toString(), "CALC", PageRequest.of(10, 0)))
+                .extracting(MethodOptionDto::getMethodId)
+                .containsExactly(matching.getMethodId().toString());
+            assertThat(compiledMethodRepository.findMethodOptions(
+                sessionId.toString(), "DOthing", PageRequest.of(10, 0)))
+                .extracting(MethodOptionDto::getMethodId)
+                .containsExactly(other.getMethodId().toString());
+        }
+
+        @Test
+        void blank_search_is_ignored() {
+            saveAll(List.of(aCompiledMethodInfo()));
+
+            assertThat(compiledMethodRepository.findMethodOptions(
+                sessionId.toString(), "   ", PageRequest.of(10, 0))).hasSize(1);
+        }
+
+        @Test
+        void treats_percent_and_underscore_in_search_as_literal_characters() {
+            CompiledMethodInfo literalMatch = aCompiledMethodInfo("com.ob_erve.Example", "run");
+            CompiledMethodInfo wildcardVictim = aCompiledMethodInfo("com.observe.Example", "run");
+            saveAll(List.of(literalMatch, wildcardVictim));
+
+            assertThat(compiledMethodRepository.findMethodOptions(
+                sessionId.toString(), "ob_erve", PageRequest.of(10, 0)))
+                .extracting(MethodOptionDto::getMethodId)
+                .containsExactly(literalMatch.getMethodId().toString());
+            assertThat(compiledMethodRepository.findMethodOptions(
+                sessionId.toString(), "%", PageRequest.of(10, 0))).isEmpty();
         }
     }
 }

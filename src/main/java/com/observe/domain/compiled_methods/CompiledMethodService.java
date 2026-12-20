@@ -87,19 +87,15 @@ public class CompiledMethodService {
         return MethodsGeneralMapper.INSTANCE.toStatisticsDto(CompiledMethodsInfo.of(methods));
     }
 
-    public List<MethodOptionDto> findMethodOptions(String workspaceId, String sessionId) {
+    public PagedResponse<List<MethodOptionDto>> findMethodOptions(String workspaceId,
+                                                                  String sessionId,
+                                                                  String search,
+                                                                  PageRequest page) {
         requireSession(workspaceId, sessionId);
-        List<CompiledMethodInfo> compiledMethodsInfo = compiledMethodRepository.findById(UUID.fromString(sessionId));
 
-        return compiledMethodsInfo.stream()
-            .map(method -> MethodOptionDto.builder()
-                .methodId(method.getMethodId().toString())
-                .methodName(method.getMemberName())
-                .signature(method.getClassSignature())
-                .returnTypeName(method.getReturnTypeName())
-                .paramTypeNames(method.getParamTypeNames())
-                .build())
-            .toList();
+        List<MethodOptionDto> options = compiledMethodRepository.findMethodOptions(sessionId, search, page);
+        long total = compiledMethodRepository.countMethodOptions(sessionId, search);
+        return PagedResponse.of(options, total, page);
     }
 
     public Map<String, Integer> findMethodPackages(String workspaceId, String sessionId) {

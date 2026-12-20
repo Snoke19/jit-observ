@@ -936,39 +936,75 @@ paths:
     get:
       operationId: getMethodOptions
       tags: [ Sessions ]
-      summary: Get lightweight identity options for every compiled method
+      summary: Get a page of lightweight identity options for compiled methods
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: >
+            Free-text filter for the method options: an option is listed when
+            the word appears case-insensitively in its member name or declaring
+            class. Blank, absent, or whitespace-only values mean no text
+            filtering. `search` narrows the matching set before pagination.
+          schema: { type: string }
+          example: 'process'
+        - name: limit
+          in: query
+          required: false
+          description: >
+            Number of method options per page. Defaults to 50; maximum is 500.
+            Values outside 1–500 answer 400 INVALID_REQUEST.
+          schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+        - name: offset
+          in: query
+          required: false
+          description: >
+            Zero-based number of matching method options to skip. Defaults to
+            0; negative values answer 400 INVALID_REQUEST.
+          schema: { type: integer, minimum: 0, default: 0 }
       description: >
-        Returns one entry per compiled method with only the fields a method
-        selector needs: the method id plus the member's structured name parts.
-        Entries keep the stored order (declaring class, then member name),
-        and `methodId` is the stable identifier accepted by the method-detail
-        endpoint. Nothing is filtered, searched or paginated. Unlike the methods
-        list, the type names retain their package qualifiers, exactly as stored.
+        Returns a page of lightweight identity options for the compiled methods
+        of the session: the method id plus the member's structured name parts.
+        Matching options are ordered by declaring class, then by member name,
+        then by method id, so pages are deterministic. `pagination.total`
+        counts all options matching `search` before applying `limit` and
+        `offset`. `methodId` is the stable identifier accepted by the
+        method-detail endpoint. Unlike the methods list, the type names retain
+        their package qualifiers, exactly as stored.
         Reads the compiled methods persisted for the session during upload; a
-        session with no stored methods answers an empty array.
+        session with no stored methods answers an empty page with
+        `pagination.total` 0.
         Lookup is scoped to the owning workspace, and both ids are matched
         case-insensitively. Answers 400 INVALID_REQUEST when either path id is
-        malformed. Answers 404 SESSION_NOT_FOUND when the session does not
-        exist or belongs to another workspace.
+        malformed or `limit`/`offset` is not a valid integer or is out of
+        range. Answers 404 SESSION_NOT_FOUND when the session does not exist or
+        belongs to another workspace.
       responses:
         '200':
           description: >
-            The method options in stored order. Always an array; empty when
-            the session has no compiled methods.
+            A page of method options. `data` contains the options for this page
+            (empty when the page has no options); `pagination.total` counts all
+            matching options before pagination.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/MethodOption'
+                $ref: '#/components/schemas/PagedMethodOptions'
               examples:
                 basic:
                   value:
-                    - methodId: 44444444-4444-4444-4444-444444444444
-                      methodName: bar
-                      signature: com.example.Foo
-                      returnTypeName: int
-                      paramTypeNames: [ long ]
+                    data:
+                      - methodId: 44444444-4444-4444-4444-444444444444
+                        methodName: bar
+                        signature: com.example.Foo
+                        returnTypeName: int
+                        paramTypeNames: [ long ]
+                    pagination:
+                      limit: 25
+                      offset: 0
+                      total: 143
+                      totalPages: 6
+                      hasNext: true
+                      hasPrevious: false
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -1803,6 +1839,19 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/CompiledMethodsReport'
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+      required: [ data, pagination ]
+    PagedMethodOptions:
+      type: object
+      description: >
+        One page of method options with metadata for the complete filtered
+        result set.
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MethodOption'
         pagination:
           $ref: '#/components/schemas/PaginationMeta'
       required: [ data, pagination ]

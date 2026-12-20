@@ -38,8 +38,13 @@ public class CompiledMethodsController {
     private void getMethodOptions(Context ctx) {
         String workspaceId = validateId(ctx.pathParam("workspaceId"));
         String sessionId = validateId(ctx.pathParam("sessionId"));
+        String search = ctx.queryParam("search");
+        PageRequest page = PageRequest.from(
+            ctx.queryParam("limit"),
+            ctx.queryParam("offset")
+        );
 
-        ctx.json(compiledMethodService.findMethodOptions(workspaceId, sessionId));
+        ctx.json(compiledMethodService.findMethodOptions(workspaceId, sessionId, search, page));
     }
 
     private void getMethodsStatistics(Context ctx) {

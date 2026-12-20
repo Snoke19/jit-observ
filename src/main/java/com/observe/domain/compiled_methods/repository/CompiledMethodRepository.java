@@ -3,6 +3,7 @@ package com.observe.domain.compiled_methods.repository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
+import com.observe.domain.session.dto.methods.MethodOptionDto;
 import com.observe.shared.pagination.PageRequest;
 import com.observe.shared.persistence.PersistenceException;
 import com.observe.shared.persistence.PersistenceUnexpectedResultException;
@@ -260,6 +261,46 @@ public final class CompiledMethodRepository {
 
         Long count = jdbcTemplate.query(
             countBySessionIdSql(tokens.size(), hasSearch),
+            stringListBinder(params),
+            rs -> rs.next() ? rs.getLong(1) : 0L
+        );
+        return count == null ? 0L : count;
+    }
+
+    private MethodOptionDto mapMethodOption(ResultSet rs) throws SQLException {
+        return MethodOptionDto.builder()
+            .methodId(rs.getString("method_id"))
+            .methodName(rs.getString("member_name"))
+            .signature(rs.getString("class_signature"))
+            .returnTypeName(rs.getString("return_type_name"))
+            .paramTypeNames(readParamTypeNames(rs.getString("param_type_names")))
+            .build();
+    }
+
+    public List<MethodOptionDto> findMethodOptions(String sessionId, String search, PageRequest page) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(page, "page");
+
+        boolean hasSearch = search != null && !search.isBlank();
+        List<String> params = queryParams(sessionId, List.of(), search);
+        params.add(String.valueOf(page.limit()));
+        params.add(String.valueOf(page.offset()));
+
+        return jdbcTemplate.queryForList(
+            findMethodOptionsSql(hasSearch, true),
+            stringListBinder(params),
+            this::mapMethodOption
+        );
+    }
+
+    public long countMethodOptions(String sessionId, String search) {
+        Objects.requireNonNull(sessionId, "sessionId");
+
+        boolean hasSearch = search != null && !search.isBlank();
+        List<String> params = queryParams(sessionId, List.of(), search);
+
+        Long count = jdbcTemplate.query(
+            countMethodOptionsSql(hasSearch),
             stringListBinder(params),
             rs -> rs.next() ? rs.getLong(1) : 0L
         );

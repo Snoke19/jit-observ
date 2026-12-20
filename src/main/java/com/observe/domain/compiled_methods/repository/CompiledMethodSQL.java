@@ -97,4 +97,32 @@ final class CompiledMethodSQL {
         appendFilters(sql, packageTokenCount, hasSearch);
         return sql.toString();
     }
+
+    private static final String METHOD_OPTION_COLUMNS = """
+        method_id,
+        class_signature,
+        member_name,
+        return_type_name,
+        param_type_names
+        """;
+
+    static String findMethodOptionsSql(boolean hasSearch, boolean paged) {
+        StringBuilder sql = new StringBuilder("SELECT ")
+            .append(METHOD_OPTION_COLUMNS)
+            .append(" FROM compiled_methods WHERE session_id = ?");
+        appendFilters(sql, 0, hasSearch);
+        sql.append(" ORDER BY class_signature, member_name, method_id");
+
+        if (paged) {
+            sql.append(" LIMIT ? OFFSET ?");
+        }
+
+        return sql.toString();
+    }
+
+    static String countMethodOptionsSql(boolean hasSearch) {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM compiled_methods WHERE session_id = ?");
+        appendFilters(sql, 0, hasSearch);
+        return sql.toString();
+    }
 }

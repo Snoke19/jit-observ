@@ -811,13 +811,15 @@ class ApiIntegrationTest {
         JsonNode methods = jsonBody(get(methodsPath));
         assertThat(methods.get("data").get("methods")).isEmpty();
         assertThat(methods.get("pagination").get("total").asInt()).isZero();
-        assertThat(jsonBody(get(methodsPath + "/options"))).isEmpty();
+        JsonNode options = jsonBody(get(methodsPath + "/options"));
+        assertThat(options.get("data")).isEmpty();
+        assertThat(options.get("pagination").get("total").asInt()).isZero();
         assertThat(jsonBody(get(methodsPath + "/statistics")).get("compilationCount").asInt()).isZero();
         assertThat(jsonBody(get(methodsPath.replace("/methods", "/methods-packages")))).isEmpty();
     }
 
     @Test
-    @DisplayName("methods/options is an empty array when the report lists no methods")
+    @DisplayName("methods/options is an empty page when the report lists no methods")
     void methods_options_are_empty_without_methods() throws Exception {
         String workspaceId = createWorkspace("method-options-empty-" + UUID.randomUUID());
 
@@ -835,8 +837,8 @@ class ApiIntegrationTest {
 
         JsonNode options = jsonBody(get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods/options"));
 
-        assertThat(options.isArray()).isTrue();
-        assertThat(options).isEmpty();
+        assertThat(options.get("data")).isEmpty();
+        assertThat(options.get("pagination").get("total").asInt()).isZero();
     }
 
     @Test
@@ -857,10 +859,10 @@ class ApiIntegrationTest {
         String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
         JsonNode options = jsonBody(get(methodsPath + "/options"));
 
-        assertThat(options.isArray()).isTrue();
-        assertThat(options).hasSize(2);
+        assertThat(options.get("data")).hasSize(2);
+        assertThat(options.get("pagination").get("total").asInt()).isEqualTo(2);
 
-        JsonNode first = options.get(0);
+        JsonNode first = options.get("data").get(0);
         assertThat(first.get("methodName").asText()).isEqualTo("toString");
         assertThat(first.get("signature").asText()).isEqualTo("java.lang.Integer");
         assertThat(first.get("returnTypeName").asText()).isEqualTo("java.lang.String");
@@ -874,6 +876,87 @@ class ApiIntegrationTest {
 
         // The option id is the stable identifier of the method-detail endpoint.
         assertThat(get(methodsPath + "/" + first.get("methodId").asText()).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("methods/options paginates and searches the stored methods")
+    void methods_options_paginate_and_search() throws Exception {
+        String workspaceId = createWorkspace("method-options-page-" + UUID.randomUUID());
+
+        String sessionId = createSessionAndUpload(
+            workspaceId,
+            methodsLog(
+                "java.lang.Integer toString (I)Ljava/lang/String;",
+                "java.util.ArrayList size ()I",
+                "java.util.concurrent.TimeUnit toMillis (J)J"
+            ).getBytes(StandardCharsets.UTF_8),
+            "hotspot.log",
+            "options-page"
+        );
+
+        String optionsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods/options";
+
+        JsonNode defaults = jsonBody(get(optionsPath));
+        Set<String> fields = new HashSet<>();
+        defaults.fieldNames().forEachRemaining(fields::add);
+        assertThat(fields).containsExactlyInAnyOrder("data", "pagination");
+        assertThat(defaults.get("data")).hasSize(3);
+        assertThat(defaults.get("pagination").get("limit").asInt()).isEqualTo(50);
+        assertThat(defaults.get("pagination").get("offset").asInt()).isZero();
+        assertThat(defaults.get("pagination").get("total").asInt()).isEqualTo(3);
+        assertThat(defaults.get("pagination").get("totalPages").asInt()).isEqualTo(1);
+        assertThat(defaults.get("pagination").get("hasNext").asBoolean()).isFalse();
+        assertThat(defaults.get("pagination").get("hasPrevious").asBoolean()).isFalse();
+
+        JsonNode middle = jsonBody(get(optionsPath + "?limit=1&offset=1"));
+        assertThat(middle.get("data")).hasSize(1);
+        assertThat(middle.get("data").get(0).get("methodName").asText()).isEqualTo("size");
+        assertThat(middle.get("pagination").get("total").asInt()).isEqualTo(3);
+        assertThat(middle.get("pagination").get("totalPages").asInt()).isEqualTo(3);
+        assertThat(middle.get("pagination").get("hasNext").asBoolean()).isTrue();
+        assertThat(middle.get("pagination").get("hasPrevious").asBoolean()).isTrue();
+
+        JsonNode last = jsonBody(get(optionsPath + "?limit=2&offset=2"));
+        assertThat(last.get("data")).hasSize(1);
+        assertThat(last.get("data").get(0).get("methodName").asText()).isEqualTo("toMillis");
+        assertThat(last.get("pagination").get("hasNext").asBoolean()).isFalse();
+        assertThat(last.get("pagination").get("hasPrevious").asBoolean()).isTrue();
+
+        JsonNode beyond = jsonBody(get(optionsPath + "?limit=10&offset=10"));
+        assertThat(beyond.get("data")).isEmpty();
+        assertThat(beyond.get("pagination").get("total").asInt()).isEqualTo(3);
+
+        assertThat(jsonBody(get(optionsPath + "?limit=500")).get("data")).hasSize(3);
+
+        JsonNode byName = jsonBody(get(optionsPath + "?search=toMillis"));
+        assertThat(byName.get("data")).hasSize(1);
+        assertThat(byName.get("pagination").get("total").asInt()).isEqualTo(1);
+
+        JsonNode byClass = jsonBody(get(optionsPath + "?search=concurrent"));
+        assertThat(byClass.get("data")).hasSize(1);
+        assertThat(byClass.get("data").get(0).get("methodName").asText()).isEqualTo("toMillis");
+
+        JsonNode caseInsensitive = jsonBody(get(optionsPath + "?search=STRING"));
+        assertThat(caseInsensitive.get("data")).hasSize(1);
+        assertThat(caseInsensitive.get("data").get(0).get("methodName").asText()).isEqualTo("toString");
+
+        JsonNode blank = jsonBody(get(optionsPath + "?search=%20"));
+        assertThat(blank.get("data")).hasSize(3);
+        assertThat(blank.get("pagination").get("total").asInt()).isEqualTo(3);
+
+        JsonNode searchAndPage = jsonBody(get(optionsPath + "?search=java&limit=1&offset=1"));
+        assertThat(searchAndPage.get("data")).hasSize(1);
+        assertThat(searchAndPage.get("data").get(0).get("methodName").asText()).isEqualTo("size");
+        assertThat(searchAndPage.get("pagination").get("total").asInt()).isEqualTo(3);
+        assertThat(searchAndPage.get("pagination").get("hasNext").asBoolean()).isTrue();
+
+        // `%` is escaped, so it matches nothing instead of every method.
+        assertThat(jsonBody(get(optionsPath + "?search=%25")).get("data")).isEmpty();
+
+        assertError(get(optionsPath + "?limit=0"), 400, "INVALID_REQUEST");
+        assertError(get(optionsPath + "?limit=501"), 400, "INVALID_REQUEST");
+        assertError(get(optionsPath + "?limit=abc"), 400, "INVALID_REQUEST");
+        assertError(get(optionsPath + "?offset=-1"), 400, "INVALID_REQUEST");
     }
 
     private static JsonNode methodByName(JsonNode report, String methodName) {
