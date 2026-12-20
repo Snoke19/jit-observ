@@ -942,10 +942,12 @@ paths:
           in: query
           required: false
           description: >
-            Free-text filter for the method options: an option is listed when
-            the word appears case-insensitively in its member name or declaring
-            class. Blank, absent, or whitespace-only values mean no text
-            filtering. `search` narrows the matching set before pagination.
+            Free-text filter for the method options. Matching is
+            case-insensitive substring matching: an option matches when the
+            search term appears anywhere in its member name or its declaring
+            class signature (not whole-word matching). Blank, absent, or
+            whitespace-only values disable filtering. `search` narrows the
+            matching set before pagination.
           schema: { type: string }
           example: 'process'
         - name: limit
