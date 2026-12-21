@@ -7,11 +7,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.UUID;
 
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class SessionHistogramsControllerTest {
@@ -33,27 +32,16 @@ class SessionHistogramsControllerTest {
     }
 
     @Test
-    void resolves_bin_count_with_defaults_and_clamping() {
+    void delegates_all_histogram_endpoints_without_bin_count() {
         when(ctx.pathParam("workspaceId")).thenReturn(WORKSPACE_ID);
         when(ctx.pathParam("sessionId")).thenReturn(SESSION_ID);
 
-        Map<String, Integer> cases = new LinkedHashMap<>();
-        cases.put(null, 30);
-        cases.put("", 30);
-        cases.put("abc", 30);
-        cases.put("1", 5);
-        cases.put("5", 5);
-        cases.put("12", 12);
-        cases.put("60", 60);
-        cases.put("999", 60);
+        controller.getCompilationTimeHistogramPoint(ctx);
+        controller.getBytecodeSizeHistogramPoint(ctx);
+        controller.getNativeSizeHistogramPoint(ctx);
 
-        for (Map.Entry<String, Integer> entry : cases.entrySet()) {
-            when(ctx.queryParam("binCount")).thenReturn(entry.getKey());
-            clearInvocations(service);
-
-            controller.getCompilationTimeHistogramPoint(ctx);
-
-            verify(service).findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID, entry.getValue());
-        }
+        verify(service).findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID);
+        verify(service).findBytecodeSizesHistogram(WORKSPACE_ID, SESSION_ID);
+        verify(service).findNativeSizesHistogram(WORKSPACE_ID, SESSION_ID);
     }
 }

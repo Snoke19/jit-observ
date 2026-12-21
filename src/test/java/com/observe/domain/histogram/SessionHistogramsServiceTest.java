@@ -100,7 +100,7 @@ class SessionHistogramsServiceTest {
     void unknown_session_throws_session_not_found() {
         when(sessionService.findByIdAndWorkspaceId(SESSION_ID_TEXT, WORKSPACE_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT, 30))
+        assertThatThrownBy(() -> service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT))
             .isInstanceOf(SessionNotFoundException.class);
     }
 
@@ -115,13 +115,30 @@ class SessionHistogramsServiceTest {
             compilation("5", 1.040, null, null, null, null)
         ));
 
-        List<HistogramPoint> result = service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT, 30);
+        List<HistogramPoint> result = service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT);
 
         assertThat(result).containsExactly(new HistogramPoint(0.005, 1));
     }
 
     @Test
-    void bytecode_sizes_bins_emitted_entries_and_skips_unusable_bytes() {
+    void compilation_times_aggregates_duplicate_durations_in_ascending_order() {
+        sessionExists();
+        stubCompilationEntries(List.of(
+            compilation("1", 0.105, 0.110, null, null, null),
+            compilation("2", 0.105, 0.110, null, null, null),
+            compilation("3", 0.105, 0.125, null, null, null)
+        ));
+
+        List<HistogramPoint> result = service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT);
+
+        assertThat(result).containsExactly(
+            new HistogramPoint(0.005, 2),
+            new HistogramPoint(0.02, 1)
+        );
+    }
+
+    @Test
+    void bytecode_sizes_uses_exact_values_and_skips_unusable_bytes() {
         sessionExists();
         stubLastEmittedCompilations(List.of(
             compilation("1", 1.0, 1.1, null, "0", null),
@@ -130,9 +147,9 @@ class SessionHistogramsServiceTest {
             compilation("4", 1.6, 1.7, null, null, null)
         ));
 
-        List<HistogramPoint> result = service.findBytecodeSizesHistogram(WORKSPACE_ID, SESSION_ID_TEXT, 5);
+        List<HistogramPoint> result = service.findBytecodeSizesHistogram(WORKSPACE_ID, SESSION_ID_TEXT);
 
-        assertThat(result).containsExactly(new HistogramPoint(10.0, 1), new HistogramPoint(91.0, 1));
+        assertThat(result).containsExactly(new HistogramPoint(0.0, 1), new HistogramPoint(100.0, 1));
     }
 
     @Test
@@ -145,7 +162,7 @@ class SessionHistogramsServiceTest {
             compilation("4", 1.6, 1.7, null, null, null)
         ));
 
-        List<HistogramPoint> result = service.findNativeSizesHistogram(WORKSPACE_ID, SESSION_ID_TEXT, 30);
+        List<HistogramPoint> result = service.findNativeSizesHistogram(WORKSPACE_ID, SESSION_ID_TEXT);
 
         assertThat(result).containsExactly(new HistogramPoint(120.0, 2));
     }

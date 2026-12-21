@@ -20,7 +20,7 @@ public class SessionHistogramsService {
     private final SessionService sessionService;
     private final CompiledMethodRepository compiledMethodRepository;
 
-    public List<HistogramPoint> findCompilationTimesHistogram(String workspaceId, String sessionId, int binCount) {
+    public List<HistogramPoint> findCompilationTimesHistogram(String workspaceId, String sessionId) {
         Session session = sessionService.findByIdAndWorkspaceId(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
@@ -37,12 +37,12 @@ public class SessionHistogramsService {
             }
         });
 
-        return Histogram.bin(countByDurationMillis, binCount).stream()
-            .map(bin -> new HistogramPoint(bin.center() / MILLIS_PER_SECOND, bin.count()))
+        return Histogram.aggregate(countByDurationMillis).stream()
+            .map(bin -> new HistogramPoint(bin.value() / MILLIS_PER_SECOND, bin.count()))
             .toList();
     }
 
-    public List<HistogramPoint> findBytecodeSizesHistogram(String workspaceId, String sessionId, int binCount) {
+    public List<HistogramPoint> findBytecodeSizesHistogram(String workspaceId, String sessionId) {
         Session session = sessionService.findByIdAndWorkspaceId(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
@@ -55,12 +55,12 @@ public class SessionHistogramsService {
             }
         });
 
-        return Histogram.bin(countByBytecodeSize, binCount).stream()
-            .map(bin -> new HistogramPoint(bin.center(), bin.count()))
+        return Histogram.aggregate(countByBytecodeSize).stream()
+            .map(bin -> new HistogramPoint(bin.value(), bin.count()))
             .toList();
     }
 
-    public List<HistogramPoint> findNativeSizesHistogram(String workspaceId, String sessionId, int binCount) {
+    public List<HistogramPoint> findNativeSizesHistogram(String workspaceId, String sessionId) {
         Session session = sessionService.findByIdAndWorkspaceId(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
@@ -73,8 +73,8 @@ public class SessionHistogramsService {
             }
         });
 
-        return Histogram.bin(countByNativeSize, binCount).stream()
-            .map(bin -> new HistogramPoint(bin.center(), bin.count()))
+        return Histogram.aggregate(countByNativeSize).stream()
+            .map(bin -> new HistogramPoint(bin.value(), bin.count()))
             .toList();
     }
 

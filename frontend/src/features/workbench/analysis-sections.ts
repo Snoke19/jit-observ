@@ -20,6 +20,11 @@ export const ANALYSIS_SECTIONS: readonly AnalysisSection[] = [
         label: 'Compilation Timeline',
         path: 'compilation-timeline',
     },
+    {
+        id: 'histogram',
+        label: 'Histogram',
+        path: 'histogram',
+    },
 ];
 
 export function sectionHref(section: AnalysisSection, sessionBase: string): string {

@@ -1,5 +1,5 @@
 import {NavLink} from 'react-router';
-import {Activity, Braces, ChartNoAxesCombined, type LucideIcon} from 'lucide-react';
+import {Activity, Braces, ChartColumn, ChartNoAxesCombined, type LucideIcon} from 'lucide-react';
 import {cn} from 'cn';
 import {sessionPath} from '@/features/sessions/sessionPath.ts';
 import {ANALYSIS_SECTIONS, type AnalysisSection, sectionHref} from './analysis-sections.ts';
@@ -14,6 +14,7 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
     overview: ChartNoAxesCombined,
     methods: Braces,
     timeline: Activity,
+    histogram: ChartColumn,
 };
 
 export function AnalysisSidebar({workspaceId, sessionId, sessionName}: AnalysisSidebarProps) {

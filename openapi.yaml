@@ -77,17 +77,13 @@ tags:
       methods, compilation-timeline, histograms) are scoped to the owning workspace.
   - name: Histograms
     description: >
-      Session-scoped distributions of JIT compilation duration, compiled-method
-      bytecode size, and compiled native-code size. Samples are grouped into
-      equal-width bins spanning the observed [min, max] range, with bin width
-      (max - min + 1) / binCount (computed on whole-number samples: whole
-      milliseconds for durations, bytes for sizes). Each returned point is a
-      bucket whose `value` is the rounded center of its bin, not an exact
-      sample value, and whose `count` is the number of samples in the bin.
-      Empty bins are omitted, so a response has at most `binCount` points;
-      when every sample has the same value, a single point centered on that
-      value is returned. Buckets are sorted by `value` ascending; empty
-      datasets return an empty array.
+      Session-scoped frequency distributions of JIT compilation duration,
+      compiled-method bytecode size, and compiled native-code size. Each
+      distinct observed value is aggregated into one point whose `value` is
+      that exact sample value (whole milliseconds converted to seconds for
+      durations, bytes for sizes) and whose `count` is the number of samples
+      with it. No range-based binning or empty buckets are produced. Points
+      are sorted by `value` ascending; empty datasets return an empty array.
 paths:
   /api/workspaces:
     get:
@@ -1212,7 +1208,6 @@ paths:
   /api/workspaces/{workspaceId}/sessions/{sessionId}/histogram/compilation-times:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
-      - $ref: '#/components/parameters/BinCountQuery'
       - name: sessionId
         in: path
         required: true
@@ -1223,14 +1218,13 @@ paths:
       tags: [ Histograms ]
       summary: Get the JIT compilation-time histogram
       description: >
-        Returns a bare array of histogram buckets over whole-millisecond
-        compilation durations. Each eligible compilation contributes one
-        sample; C2N compilations and entries without valid task-start and
-        nmethod-emission timestamps are excluded. Samples are grouped into
-        equal-width bins across the observed duration range (see the
-        Histograms tag and `binCount`); each point's `value` is the rounded
-        bin center divided by 1000 (seconds), and `count` is the number of
-        compilation attempts in that bin. Buckets are sorted by value
+        Returns a bare array of exact-value frequency points over
+        whole-millisecond compilation durations. Each eligible compilation
+        contributes one sample; C2N compilations and entries without valid
+        task-start and nmethod-emission timestamps are excluded. Equal
+        durations are aggregated into one point; each point's `value` is that
+        duration divided by 1000 (seconds), and `count` is the number of
+        compilation attempts with that duration. Points are sorted by value
         ascending. Returns an empty array when no eligible compilation has a
         valid duration.
         Lookup is scoped to the owning workspace. Both path ids are matched
@@ -1239,7 +1233,7 @@ paths:
         404 SESSION_NOT_FOUND.
       responses:
         '200':
-          description: Compilation-duration buckets ordered by duration ascending.
+          description: Compilation-duration frequency points ordered by duration ascending.
           content:
             application/json:
               schema:
@@ -1272,7 +1266,6 @@ paths:
   /api/workspaces/{workspaceId}/sessions/{sessionId}/histogram/bytecode-size:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
-      - $ref: '#/components/parameters/BinCountQuery'
       - name: sessionId
         in: path
         required: true
@@ -1283,23 +1276,22 @@ paths:
       tags: [ Histograms ]
       summary: Get the bytecode-size-per-method histogram
       description: >
-        Returns a bare array of histogram buckets of compiled-method bytecode
-        size. Each method contributes at most one sample, using the bytes
-        attribute from that method's last compilation nmethod record. Methods
-        without a usable bytes attribute are excluded. Samples are grouped
-        into equal-width bins across the observed size range (see the
-        Histograms tag and `binCount`); each point's `value` is the rounded
-        bin center in bytes, and `count` is the number of methods in that bin.
-        This is not a per-compilation distribution. Buckets are sorted by
-        value ascending. Returns an empty array when no method has a usable
-        size.
+        Returns a bare array of exact-value frequency points of
+        compiled-method bytecode size. Each method contributes at most one
+        sample, using the bytes attribute from that method's last compilation
+        nmethod record. Methods without a usable bytes attribute are excluded.
+        Equal sizes are aggregated into one point; each point's `value` is
+        that exact size in bytes, and `count` is the number of methods with
+        that size. This is not a per-compilation distribution. Points are
+        sorted by value ascending. Returns an empty array when no method has a
+        usable size.
         Lookup is scoped to the owning workspace. Both path ids are matched
         case-insensitively. A malformed id answers 400 INVALID_REQUEST; a
         session that does not exist or belongs to another workspace answers
         404 SESSION_NOT_FOUND.
       responses:
         '200':
-          description: Bytecode-size buckets ordered by size ascending.
+          description: Bytecode-size frequency points ordered by size ascending.
           content:
             application/json:
               schema:
@@ -1332,7 +1324,6 @@ paths:
   /api/workspaces/{workspaceId}/sessions/{sessionId}/histogram/nativecode-size:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
-      - $ref: '#/components/parameters/BinCountQuery'
       - name: sessionId
         in: path
         required: true
@@ -1343,24 +1334,23 @@ paths:
       tags: [ Histograms ]
       summary: Get the native-code-size-per-compilation histogram
       description: >
-        Returns a bare array of histogram buckets of compilation-entry
+        Returns a bare array of exact-value frequency points of compilation-entry
         native-code size. Each compilation entry with a non-zero native size
         recorded on its task-done data (nmsize) contributes one sample; a
         method can contribute multiple samples when it has multiple
         compilations. Entries with a missing or zero native size are excluded;
-        no separate C2N filter is applied. Samples are grouped into
-        equal-width bins across the observed size range (see the Histograms
-        tag and `binCount`); each point's `value` is the rounded bin center in
-        bytes, and `count` is the number of compilation entries in that bin.
-        Buckets are sorted by value ascending. Returns an empty array when no
-        compilation has a usable native size.
+        no separate C2N filter is applied. Equal sizes are aggregated into one
+        point; each point's `value` is that exact size in bytes, and `count`
+        is the number of compilation entries with that size. Points are sorted
+        by value ascending. Returns an empty array when no compilation has a
+        usable native size.
         Lookup is scoped to the owning workspace. Both path ids are matched
         case-insensitively. A malformed id answers 400 INVALID_REQUEST; a
         session that does not exist or belongs to another workspace answers
         404 SESSION_NOT_FOUND.
       responses:
         '200':
-          description: Native-code-size buckets ordered by size ascending.
+          description: Native-code-size frequency points ordered by size ascending.
           content:
             application/json:
               schema:
@@ -1513,16 +1503,6 @@ paths:
           $ref: '#/components/responses/ServerError'
 components:
   parameters:
-    BinCountQuery:
-      name: binCount
-      in: query
-      required: false
-      description: >
-        Number of equal-width bins the observed [min, max] range is divided
-        into. Absent, blank, or non-integer values use the default of 30;
-        integer values outside [5, 60] are clamped to 5 or 60 rather than
-        rejected.
-      schema: { type: integer }
     WorkspaceId:
       name: id
       in: path
@@ -2407,20 +2387,21 @@ components:
     HistogramPoint:
       type: object
       description: >
-        One histogram bucket. The unit of `value` is named by the endpoint:
+        One exact-value frequency point. `value` is an observed sample value,
+        not a bin center. The unit of `value` is named by the endpoint:
         seconds for compilation-times, bytes for bytecode-size and
-        nativecode-size. Byte-size buckets are whole numbers serialized as
+        nativecode-size. Byte-size values are whole numbers serialized as
         JSON numbers (they may carry a `.0` fractional part).
       properties:
         value:
           type: number
           format: double
-          description: Bucket value in the endpoint's unit.
+          description: Distinct observed sample value in the endpoint's unit.
         count:
           type: integer
           format: int64
           minimum: 1
-          description: Number of samples in the bucket.
+          description: Number of samples with that exact value.
       required: [ value, count ]
     CompilationTimelineEvent:
       type: object

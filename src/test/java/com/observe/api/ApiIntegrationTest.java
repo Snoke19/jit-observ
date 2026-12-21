@@ -1305,8 +1305,8 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("histograms bin compilation durations, bytecode sizes and native sizes")
-    void histograms_return_binned_buckets() throws Exception {
+    @DisplayName("histograms return exact value frequencies for compilation durations, bytecode sizes and native sizes")
+    void histograms_return_exact_value_frequencies() throws Exception {
         String workspaceId = createWorkspace("histograms-" + UUID.randomUUID());
 
         byte[] log = Files.readAllBytes(Path.of(

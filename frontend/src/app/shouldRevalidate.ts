@@ -1,6 +1,10 @@
 import {matchPath, type ShouldRevalidateFunctionArgs} from 'react-router';
 
-const METHODS_ROUTE_PATH = '/workspaces/:workspaceId/sessions/:sessionId/methods';
+// Query-only changes on these exact routes only affect their own loaders.
+const QUERY_ROUTE_PATHS = [
+    '/workspaces/:workspaceId/sessions/:sessionId/methods',
+    '/workspaces/:workspaceId/sessions/:sessionId/histogram',
+];
 
 export function shouldRevalidateMethodsPagination({
                                                       currentUrl,
@@ -35,8 +39,8 @@ export function shouldRevalidateMethodsPagination({
     // hash-only change. Keep the default so neither hits the Methods branch.
     if (currentUrl.search === nextUrl.search) return defaultShouldRevalidate;
 
-    // Query-only change on the exact Methods route: skip parent revalidation.
-    if (matchPath(METHODS_ROUTE_PATH, nextUrl.pathname) !== null) return false;
+    // Query-only change on the exact Methods or Histogram route: skip parent revalidation.
+    if (QUERY_ROUTE_PATHS.some(path => matchPath(path, nextUrl.pathname) !== null)) return false;
 
     return defaultShouldRevalidate;
 }

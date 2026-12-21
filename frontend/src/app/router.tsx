@@ -22,6 +22,9 @@ import {
     COMPILATION_TIMELINE_ROUTE_ID,
     compilationTimelineLoader
 } from '@/features/workbench/compilation-timeline/compilationTimelineLoader.ts';
+import HistogramView from '@/features/workbench/histogram/HistogramView.tsx';
+import HistogramErrorBoundary from '@/features/workbench/histogram/HistogramErrorBoundary.tsx';
+import {HISTOGRAM_ROUTE_ID, histogramLoader} from '@/features/workbench/histogram/histogramLoader.ts';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
 import MethodDetailsSection from '@/features/workbench/methods/details/MethodDetailsSection.tsx';
 import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
@@ -164,6 +167,19 @@ export function appRoutes(): RouteObject[] {
                                                             } satisfies BreadcrumbHandle<MethodLoaderData>,
                                                         },
                                                     ],
+                                                },
+                                                {
+                                                    path: 'histogram',
+                                                    id: HISTOGRAM_ROUTE_ID,
+                                                    loader: histogramLoader,
+                                                    Component: HistogramView,
+                                                    ErrorBoundary: HistogramErrorBoundary,
+                                                    handle: {
+                                                        breadcrumb: {
+                                                            label: 'Histogram',
+                                                            to: '/workspaces/:workspaceId/sessions/:sessionId/histogram',
+                                                        },
+                                                    } satisfies BreadcrumbHandle,
                                                 },
                                             ],
                                         },

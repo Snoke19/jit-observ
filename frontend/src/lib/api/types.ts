@@ -274,6 +274,13 @@ export type MethodPackageCounts = z.infer<typeof MethodPackageCountsSchema>;
 
 export type PackageOption = { name: string; count: number };
 
+export const HistogramPointSchema = z.object({
+    value: num,
+    count: num,
+});
+export type HistogramPoint = z.infer<typeof HistogramPointSchema>;
+export const HistogramPointArraySchema = z.array(HistogramPointSchema);
+
 export const ErrorBodySchema = z.object({
     code: ErrorCodeSchema,
     message: text,

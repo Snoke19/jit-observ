@@ -105,6 +105,11 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
     failures throw into `MethodsErrorBoundary` (retry revalidates, back goes
     to the overview). Filtering/sorting stay
     client-side in `useMethodsQuery`.
+  - Histogram: the `histogram` child route runs `histogramLoader`
+    (`features/workbench/histogram/histogramLoader.ts`) when entered, keyed by
+    the `type` (default `compilation-times`) search param; failures throw into
+    `HistogramErrorBoundary`. The backend reads SQLite rather than the report
+    file, so there is no unavailable-report state.
   - `request.signal` is passed into every loader API call, so React Router
     aborts interrupted navigations.
 - Folder structure: `src/app/` (root, routes, layout, pages), `src/features/{workspaces,sessions,workbench}/`
