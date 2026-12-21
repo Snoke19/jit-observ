@@ -1,7 +1,7 @@
 package com.observe.domain.session;
 
-import com.observe.domain.analysis.parser.LogFormat;
-import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
+import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.parser.ParseConfiguration;
 import com.observe.domain.session.dto.SessionResponse;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
@@ -27,7 +27,7 @@ public final class SessionController {
 
     static ParseConfiguration parseConfiguration(Context ctx) {
         return new ParseConfiguration(
-            LogFormat.parse(ctx.formParam("logFormat")),
+            JitLogFormat.parse(ctx.formParam("logFormat")),
             ctx.formParam("projectDirectory"),
             ctx.formParam("jdkHome")
         );

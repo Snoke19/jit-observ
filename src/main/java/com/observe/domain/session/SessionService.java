@@ -1,14 +1,14 @@
 package com.observe.domain.session;
 
-import com.observe.domain.analysis.SessionAnalysis;
-import com.observe.domain.analysis.SessionAnalysisResult;
-import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.model.CompilationTimelineEvent;
-import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
+import com.observe.domain.analysis.AnalysisReport;
+import com.observe.domain.analysis.report.parserinfo.ParserInfo;
+import com.observe.domain.analysis.report.timeline.CompilationTimelineEvent;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
+import com.observe.domain.jitlog.JitLogAnalysis;
+import com.observe.domain.jitlog.JitLogAnalysisResult;
+import com.observe.domain.jitlog.parser.ParseConfiguration;
 import com.observe.domain.session.dto.SessionListResponse;
 import com.observe.domain.session.dto.SessionParseInfo;
 import com.observe.domain.session.dto.SessionResponse;
@@ -172,7 +172,7 @@ public class SessionService {
             Files.createDirectories(temporaryUploadDirectory);
             stagedLogFile = Files.createTempFile(temporaryUploadDirectory, "upload-", ".log");
             Files.copy(logStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
-            SessionAnalysisResult analysisResult = SessionAnalysis.parse(sessionId, originalFilename, stagedLogFile, configuration);
+            JitLogAnalysisResult analysisResult = JitLogAnalysis.parse(sessionId, originalFilename, stagedLogFile, configuration);
 
             return saveReportAndUpdateSession(session, sessionName, analysisResult);
         } catch (IOException ioException) {
@@ -208,7 +208,7 @@ public class SessionService {
         }
     }
 
-    private SessionResponse saveReportAndUpdateSession(Session session, String name, SessionAnalysisResult analysisResult) {
+    private SessionResponse saveReportAndUpdateSession(Session session, String name, JitLogAnalysisResult analysisResult) {
         String sessionId = session.getId().toString();
         long reportFileSize = writeReportFile(session, analysisResult.report());
         Session updatedSession = session.copy(

@@ -1,12 +1,12 @@
 package com.observe.domain.analysis.report;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.parser.LogFormat;
-import com.observe.domain.analysis.parser.ParseCollector;
-import com.observe.domain.analysis.parser.ParserFactory;
-import com.observe.domain.analysis.report.methods.CompiledMethodsExtractor;
+import com.observe.domain.analysis.AnalysisReport;
 import com.observe.domain.analysis.report.parserinfo.ParserInfoExtractor;
+import com.observe.domain.jitlog.extract.CompiledMethodsExtractor;
+import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.parser.JitLogParserFactory;
+import com.observe.domain.jitlog.parser.ParseCollector;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -15,13 +15,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("AnalysisReportFactory with optional extractors")
 class AnalysisReportFactoryTest {
 
-    private final ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, new ParseCollector());
+    private final ILogParser parser = JitLogParserFactory.create(JitLogFormat.HOTSPOT, new ParseCollector());
 
     @Test
     @DisplayName("only the parser-info extractor builds a report without compiled methods")
     void test_parser_info_extractor_only() {
         AnalysisReport report = AnalysisReportFactory.builder()
-            .parserInfoExtractor(new ParserInfoExtractor(parser, LogFormat.HOTSPOT))
+            .parserInfoExtractor(new ParserInfoExtractor(parser, JitLogFormat.HOTSPOT))
             .logFile("hotspot.log")
             .build()
             .analysisReport();

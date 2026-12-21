@@ -1,12 +1,10 @@
-
 package com.observe.domain.analysis.report.parserinfo;
 
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.parser.LogFormat;
-import com.observe.domain.analysis.parser.ParseCollector;
-import com.observe.domain.analysis.parser.configuration.ParserConfigurer;
+import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.parser.ParseCollector;
+import com.observe.domain.jitlog.parser.ParserConfigurer;
 
 import java.util.Collections;
 import java.util.List;
@@ -33,13 +31,13 @@ public class ParserInfoExtractor {
     public static final String PARSER_VERSION = "1.7.0";
 
     private final ILogParser parser;
-    private final LogFormat logFormat;
+    private final JitLogFormat jitLogFormat;
     private final IReadOnlyJITDataModel model;
 
-    public ParserInfoExtractor(ILogParser parser, LogFormat logFormat) {
+    public ParserInfoExtractor(ILogParser parser, JitLogFormat jitLogFormat) {
         this.parser = Objects.requireNonNull(parser, "parser");
         this.model = Objects.requireNonNull(parser.getModel(), "parser model");
-        this.logFormat = Objects.requireNonNull(logFormat, "logFormat");
+        this.jitLogFormat = Objects.requireNonNull(jitLogFormat, "logFormat");
     }
 
     private static int size(List<?> list) {
@@ -97,7 +95,7 @@ public class ParserInfoExtractor {
         info.setParseCompleted(model.getEndOfLogTag() != null);
         info.setParserName(PARSER_NAME);
         info.setParserVersion(PARSER_VERSION);
-        info.setLogFormat(logFormat.displayName());
+        info.setLogFormat(jitLogFormat.displayName());
         try {
             info.setHiddenClassWarningNeeded(parser.isHiddenClassWarningNeeded());
             info.setHiddenClassWarning(parser.getHiddenClassWarningMessage());

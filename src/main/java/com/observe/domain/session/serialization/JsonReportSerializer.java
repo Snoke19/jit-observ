@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.observe.domain.analysis.model.AnalysisReport;
+import com.observe.domain.analysis.AnalysisReport;
 
 import java.io.FilterOutputStream;
 import java.io.IOException;

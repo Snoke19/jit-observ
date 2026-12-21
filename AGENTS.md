@@ -69,10 +69,10 @@ npx vite build
   properties file; `application.properties` was removed).
   `SessionController.parseConfiguration(ctx)` builds the domain
   `ParseConfiguration`, which `SessionService` passes through to
-  `SessionAnalysis`/`ParserConfigurer`. A missing or blank field fails
+  `JitLogAnalysis`/`ParserConfigurer`. A missing or blank field fails
   the request as `400 INVALID_REQUEST`; there are no other configuration
   fields, and unknown form fields are ignored:
-  - `logFormat` — required, keys matched case-insensitively (hotspot, j9,
+  - `jitLogFormat` — required, keys matched case-insensitively (hotspot, j9,
     graal); there is no default. An unknown key fails the request as
     `400 INVALID_REQUEST` with the known keys listed; a known key without a
     registered parser (j9, graal) fails the parse as `422 INVALID_LOG` (this
@@ -97,7 +97,7 @@ npx vite build
     class locations found under the project directory, or a jdkHome without a
     readable src.zip.
 - JITWatch 1.7 keeps parser state in static fields, so
-  `SessionAnalysis.parse` is `synchronized`: parsing is serialized
+  `JitLogAnalysis.parse` is `synchronized`: parsing is serialized
   process-wide. Do not parallelize upload parsing.
 - Only one process may use a database/report-root pair. `ApplicationContext`
   takes exclusive OS locks on `<database>.lock` and `<report-root>/.jit-observ.lock`

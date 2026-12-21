@@ -1,4 +1,4 @@
-package com.observe.domain.analysis.parser.configuration;
+package com.observe.domain.jitlog.parser;
 
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.parser.ILogParser;

@@ -1,14 +1,14 @@
 package com.observe.session;
 
-import com.observe.domain.analysis.SessionAnalysis;
-import com.observe.domain.analysis.SessionAnalysisResult;
-import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.parser.LogFormat;
-import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
+import com.observe.domain.analysis.AnalysisReport;
+import com.observe.domain.analysis.report.parserinfo.ParserInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
+import com.observe.domain.jitlog.JitLogAnalysis;
+import com.observe.domain.jitlog.JitLogAnalysisResult;
+import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.parser.ParseConfiguration;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.dto.SessionSummaryResponse;
@@ -267,8 +267,8 @@ class SessionServiceOwnershipTest {
                     + "BEGIN DELETE FROM sessions WHERE id = NEW.id; END");
         }
 
-        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
-            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
+        try (MockedStatic<JitLogAnalysis> analysis = mockStatic(JitLogAnalysis.class)) {
+            analysis.when(() -> JitLogAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
                 .thenThrow(new SessionParseException("invalid log"));
 
             assertThatThrownBy(() -> service.createAndUpload(
@@ -288,8 +288,8 @@ class SessionServiceOwnershipTest {
                     + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
         }
 
-        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
-            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
+        try (MockedStatic<JitLogAnalysis> analysis = mockStatic(JitLogAnalysis.class)) {
+            analysis.when(() -> JitLogAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
                 .thenThrow(new SessionParseException("invalid log"));
 
             InvalidLogFileException failure = catchThrowableOfType(
@@ -364,9 +364,9 @@ class SessionServiceOwnershipTest {
             .compiledMethodsInfo(CompiledMethodsInfo.of(List.of(method)))
             .build();
 
-        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
-            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
-                .thenReturn(new SessionAnalysisResult(Session.Status.OK, report));
+        try (MockedStatic<JitLogAnalysis> analysis = mockStatic(JitLogAnalysis.class)) {
+            analysis.when(() -> JitLogAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
+                .thenReturn(new JitLogAnalysisResult(Session.Status.OK, report));
 
             assertThatThrownBy(() -> service.createAndUpload(
                 workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()))
@@ -464,8 +464,8 @@ class SessionServiceOwnershipTest {
     @Test
     void parseFailureRemainsInvalidLogAndNewUploadSucceeds() {
         String failedSessionId;
-        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
-            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
+        try (MockedStatic<JitLogAnalysis> analysis = mockStatic(JitLogAnalysis.class)) {
+            analysis.when(() -> JitLogAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
                 .thenThrow(new SessionParseException("invalid log"));
 
             InvalidLogFileException failure = catchThrowableOfType(
@@ -491,8 +491,8 @@ class SessionServiceOwnershipTest {
 
     @Test
     void parserReadIOExceptionIsAStorageFailure() {
-        try (MockedStatic<SessionAnalysis> analysis = mockStatic(SessionAnalysis.class)) {
-            analysis.when(() -> SessionAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
+        try (MockedStatic<JitLogAnalysis> analysis = mockStatic(JitLogAnalysis.class)) {
+            analysis.when(() -> JitLogAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
                 .thenThrow(new SessionParseException("parser failed", new IOException("disk error")));
 
             StorageFailedException failure = catchThrowableOfType(
@@ -740,6 +740,6 @@ class SessionServiceOwnershipTest {
     }
 
     private ParseConfiguration defaultParseConfiguration() {
-        return new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), tempDir.toString());
+        return new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), tempDir.toString());
     }
 }

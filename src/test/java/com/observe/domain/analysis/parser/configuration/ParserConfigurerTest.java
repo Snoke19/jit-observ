@@ -2,7 +2,9 @@ package com.observe.domain.analysis.parser.configuration;
 
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.parser.LogFormat;
+import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.parser.ParseConfiguration;
+import com.observe.domain.jitlog.parser.ParserConfigurer;
 import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -137,7 +139,7 @@ class ParserConfigurerTest {
         Path project = Files.createDirectory(tempDir.resolve("project"));
         Path missingJdk = tempDir.resolve("missing-jdk");
 
-        ParseConfiguration parseConfiguration = new ParseConfiguration(LogFormat.HOTSPOT, project.toString(), missingJdk.toString());
+        ParseConfiguration parseConfiguration = new ParseConfiguration(JitLogFormat.HOTSPOT, project.toString(), missingJdk.toString());
         ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, createLogFile(), parseConfiguration);
 
         assertThat(result.warnings()).anySatisfy(w -> assertThat(w)
@@ -153,7 +155,7 @@ class ParserConfigurerTest {
         Path project = Files.createDirectory(tempDir.resolve("project"));
         Path file = Files.createFile(tempDir.resolve("not-a-dir.txt"));
 
-        ParseConfiguration parseConfiguration = new ParseConfiguration(LogFormat.HOTSPOT, project.toString(), file.toString());
+        ParseConfiguration parseConfiguration = new ParseConfiguration(JitLogFormat.HOTSPOT, project.toString(), file.toString());
         ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, createLogFile(), parseConfiguration);
 
         assertThat(result.warnings()).anySatisfy(w -> assertThat(w)
@@ -168,7 +170,7 @@ class ParserConfigurerTest {
         Path project = Files.createDirectory(tempDir.resolve("project"));
         String malformed = "jdk" + '\u0000' + "home";
 
-        ParseConfiguration parseConfiguration = new ParseConfiguration(LogFormat.HOTSPOT, project.toString(), malformed);
+        ParseConfiguration parseConfiguration = new ParseConfiguration(JitLogFormat.HOTSPOT, project.toString(), malformed);
         ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, createLogFile(), parseConfiguration);
 
         assertThat(result.warnings()).anySatisfy(w -> assertThat(w)
@@ -255,7 +257,7 @@ class ParserConfigurerTest {
     }
 
     private ParseConfiguration config(Path projectDirectory) {
-        return new ParseConfiguration(LogFormat.HOTSPOT, projectDirectory.toString(), jdkHome.toString());
+        return new ParseConfiguration(JitLogFormat.HOTSPOT, projectDirectory.toString(), jdkHome.toString());
     }
 
     private Path createLogFile() throws IOException {

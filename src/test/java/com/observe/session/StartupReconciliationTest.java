@@ -1,7 +1,7 @@
 package com.observe.session;
 
-import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.analysis.AnalysisReport;
+import com.observe.domain.analysis.report.parserinfo.ParserInfo;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;

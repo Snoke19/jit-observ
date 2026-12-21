@@ -1,4 +1,4 @@
-package com.observe.domain.analysis.model;
+package com.observe.domain.analysis.report.timeline;
 
 import com.observe.domain.compiled_methods.model.CompilationKind;
 import com.observe.domain.compiled_methods.model.Compiler;
@@ -24,6 +24,11 @@ public class CompilationTimelineEvent {
     private CompilationKind compilationKind;
     private Level level;
 
+    public enum Type {
+        QUEUE,
+        NMETHOD
+    }
+
     @Getter
     @Builder
     @NoArgsConstructor
@@ -35,10 +40,5 @@ public class CompilationTimelineEvent {
         private String signature;
         private String returnTypeName;
         private String[] paramTypeNames;
-    }
-
-    public enum Type {
-        QUEUE,
-        NMETHOD
     }
 }

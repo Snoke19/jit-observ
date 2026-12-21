@@ -3,9 +3,8 @@ package com.observe.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.ApiServer;
-import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.compiled_methods.model.*;
-import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.analysis.AnalysisReport;
+import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.session.SessionService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -693,53 +692,6 @@ class ApiIntegrationTest {
             404,
             "REPORT_READ_FAILED"
         );
-    }
-
-    /**
-     * A report row the way the extractor writes it: one emitted C2 compilation
-     * on the method, registered in the section's method list.
-     */
-    private static void compiledMethod(CompiledMethodsInfo info,
-                                       String signature,
-                                       String memberName,
-                                       String compileId,
-                                       String returnTypeName,
-                                       String[] paramTypeNames) {
-        CompiledMethodInfo method = CompiledMethodInfo.builder()
-            .methodId(UUID.randomUUID())
-            .classSignature(signature)
-            .memberName(memberName)
-            .returnTypeName(returnTypeName)
-            .paramTypeNames(paramTypeNames)
-            .build();
-
-        CompilationEntry entry = CompilationEntry.builder()
-            .compileId(compileId)
-            .queued(CompilationEntry.QueuedInfo.builder()
-                .stampSeconds(0.5)
-                .iicount(120L)
-                .build())
-            .task(CompilationEntry.TaskInfo.builder()
-                .stampSeconds(0.6)
-                .build())
-            .nmethod(CompilationEntry.NmethodInfo.builder()
-                .stampSeconds(0.8)
-                .compiler(Compiler.C2)
-                .level(Level.LEVEL_4)
-                .attributes(Map.of("entry", switch (compileId) {
-                    case "1", "3" -> "0xabc";
-                    case "2" -> "0xdef";
-                    default -> "0x" + compileId;
-                }))
-                .build())
-            .taskDone(CompilationEntry.TaskDoneInfo.builder()
-                .success(true)
-                .nativeSize(256L)
-                .build())
-            .build();
-
-        method.addCompilation(entry);
-        info.addMethod(method);
     }
 
     private static String methodsLog(String... methods) {
