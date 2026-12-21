@@ -3,9 +3,10 @@ import {DataZoomComponent, GraphicComponent, GridComponent, TooltipComponent} fr
 import type {EChartsType} from 'echarts/core';
 import {init, use as registerComponents} from 'echarts/core';
 import {SVGRenderer} from 'echarts/renderers';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef} from 'react';
 import type {Attempt} from '@/features/workbench/methods/details/view/timeline/types.ts';
 import {chartTheme} from '@/lib/chart-theme.ts';
+import {useThemeRevision} from '@/lib/charts/useEchartsChart.ts';
 import {GRID_BOTTOM_PX, ROW_HEIGHT_PX, RULER_HEIGHT_PX} from './CompileTimelineChartConstants.ts';
 import {buildRowModels, type TimelineRowModel} from './CompileTimelineChartModel.ts';
 import buildTimelineOption from './CompileTimelineChartOption.ts';
@@ -20,19 +21,6 @@ type CompileTimelineChartProps = {
     height?: number;
     className?: string;
 };
-
-/** Bumps a counter whenever the document's theme class changes, to force chart option recomputation. */
-function useThemeRevision(): number {
-    const [revision, setRevision] = useState(0);
-
-    useEffect(() => {
-        const observer = new MutationObserver(() => setRevision(r => r + 1));
-        observer.observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
-        return () => observer.disconnect();
-    }, []);
-
-    return revision;
-}
 
 /**
  * Owns the ECharts instance lifecycle: init on mount, wire up row-click -> onRowClick,

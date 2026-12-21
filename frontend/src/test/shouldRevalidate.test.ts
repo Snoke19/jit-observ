@@ -99,6 +99,17 @@ describe('shouldRevalidateMethodsPagination', () => {
         });
     });
 
+    describe('query-only changes on the exact Histogram route', () => {
+        const HISTOGRAM_URL = 'http://localhost/workspaces/ws-1/sessions/sess-1/histogram';
+
+        it('suppresses revalidation on a type change', () => {
+            const result = shouldRevalidateMethodsPagination(
+                argsOver(`${HISTOGRAM_URL}?type=compilation-times`, `${HISTOGRAM_URL}?type=bytecode-size`),
+            );
+            expect(result).toBe(false);
+        });
+    });
+
     describe('scope of the optimization', () => {
         it('allows revalidation when the pathname changes (Methods to session overview)', () => {
             const result = shouldRevalidateMethodsPagination(

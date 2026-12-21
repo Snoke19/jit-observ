@@ -162,6 +162,12 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
             },
         ]));
     }
+    if (url.includes('/workspaces/ws-1/sessions/sess-1/histogram/')) {
+        return Promise.resolve(jsonResponse([
+            {value: 0.001, count: 3},
+            {value: 0.004, count: 1},
+        ]));
+    }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods-packages')) {
         return Promise.resolve(jsonResponse({}));
     }
@@ -857,6 +863,18 @@ describe('routes', () => {
         const sidebar = screen.getByRole('complementary', {name: 'Session analysis'});
         expect(within(sidebar).getByRole('link', {name: 'Compilation Timeline'})).not.toBeNull();
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/compilation-timeline');
+    });
+
+    it('renders the histogram section from a direct URL', async () => {
+        renderRoute('/workspaces/ws-1/sessions/sess-1/histogram');
+
+        expect(await screen.findByRole('heading', {name: 'Histogram'})).not.toBeNull();
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/histogram/compilation-times')).toBe(1);
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods')).toBe(0);
+
+        const sidebar = screen.getByRole('complementary', {name: 'Session analysis'});
+        expect(within(sidebar).getByRole('link', {name: 'Histogram'})).not.toBeNull();
+        expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/histogram');
     });
 
     it('derives the breadcrumb trail from the matched routes', async () => {

@@ -201,7 +201,7 @@ class SessionServiceOwnershipTest {
         String upperSessionId = sessionId.toUpperCase(Locale.ROOT);
 
         assertThat(created.workspaceId()).isEqualTo(workspaceA);
-        assertThat(service.find(upperSessionId, upperWorkspaceId)).isPresent();
+        assertThat(service.findByIdAndWorkspaceId(upperSessionId, upperWorkspaceId)).isPresent();
         assertThat(service.findSummariesByWorkspaceId(upperWorkspaceId).sessions())
             .extracting(SessionSummaryResponse::id)
             .contains(sessionId);

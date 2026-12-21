@@ -1,10 +1,9 @@
 import {LineChart, ScatterChart} from 'echarts/charts';
 import {DataZoomComponent, GridComponent, TooltipComponent} from 'echarts/components';
-import type {EChartsType} from 'echarts/core';
-import {init, use as registerComponents} from 'echarts/core';
+import {use as registerComponents} from 'echarts/core';
 import {SVGRenderer} from 'echarts/renderers';
 import type {EChartsOption} from 'echarts';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useMemo} from 'react';
 import {chartTheme} from '@/lib/chart-theme.ts';
 import {
     CHART_GRID,
@@ -25,6 +24,7 @@ import type {TimelinePoint} from '../model/timeline.ts';
 import {
     compilationTimelineTooltipHtml
 } from "@/features/workbench/compilation-timeline/view/CompilationTimelineChartTooltip.ts";
+import {useEchartsChart, useEchartsOption} from '@/lib/charts/useEchartsChart.ts';
 
 registerComponents([LineChart, ScatterChart, GridComponent, TooltipComponent, SVGRenderer, DataZoomComponent]);
 
@@ -49,15 +49,7 @@ type CompilationTimelineChartProps = {
 }
 
 export function CompilationTimelineChart({points, selectedMethodId}: CompilationTimelineChartProps) {
-    const elementRef = useRef<HTMLDivElement>(null);
-    const chartRef = useRef<EChartsType | null>(null);
-    const [themeRevision, setThemeRevision] = useState(0);
-
-    useEffect(() => {
-        const observer = new MutationObserver(() => setThemeRevision(revision => revision + 1));
-        observer.observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
-        return () => observer.disconnect();
-    }, []);
+    const {elementRef, chartRef, themeRevision} = useEchartsChart();
 
     const option = useMemo<EChartsOption>(() => {
         void themeRevision;
@@ -180,28 +172,7 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
         };
     }, [points, selectedMethodId, themeRevision]);
 
-    useEffect(() => {
-        const element = elementRef.current;
-        if (!element) return;
-
-        const chart = init(element, undefined, {renderer: 'svg'});
-        chartRef.current = chart;
-
-        const resizeObserver = typeof ResizeObserver === 'undefined'
-            ? null
-            : new ResizeObserver(() => chart.resize());
-        resizeObserver?.observe(element);
-
-        return () => {
-            resizeObserver?.disconnect();
-            chart.dispose();
-            chartRef.current = null;
-        };
-    }, []);
-
-    useEffect(() => {
-        chartRef.current?.setOption(option, {replaceMerge: ['series']});
-    }, [option]);
+    useEchartsOption(chartRef, option, {replaceMerge: ['series']});
 
     return (
         <div ref={elementRef} role="img" aria-label="Compilation timeline chart"
