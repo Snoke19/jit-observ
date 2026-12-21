@@ -84,7 +84,7 @@ public class SessionService {
         return processUpload(session, logStream, fileName, configuration);
     }
 
-    public Optional<Session> find(String sessionId, String workspaceId) {
+    public Optional<Session> findByIdAndWorkspaceId(String sessionId, String workspaceId) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(workspaceId, "workspaceId");
         String id = sessionId.toLowerCase(Locale.ROOT);
@@ -125,7 +125,7 @@ public class SessionService {
     }
 
     public SessionParseInfo findReportParserInfo(String workspaceId, String sessionId) {
-        Session session = find(sessionId, workspaceId)
+        Session session = findByIdAndWorkspaceId(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
         ParserInfo parserInfo = findAnalysisReport(session, sessionId).getParserInfo();
@@ -136,7 +136,7 @@ public class SessionService {
     }
 
     public List<CompilationTimelineEvent> findCompilationTimeline(String workspaceId, String sessionId) {
-        Session session = find(sessionId, workspaceId)
+        Session session = findByIdAndWorkspaceId(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
         List<CompilationTimelineEvent> timeline = findAnalysisReport(session, sessionId).getCompilationTimeline();
@@ -284,7 +284,7 @@ public class SessionService {
         }
     }
 
-    private static void deleteTemporaryFile(Path temporaryFile) {
+    private void deleteTemporaryFile(Path temporaryFile) {
         if (temporaryFile == null) return;
 
         try {
@@ -294,14 +294,14 @@ public class SessionService {
         }
     }
 
-    private static boolean hasIOExceptionCause(Throwable failure) {
+    private boolean hasIOExceptionCause(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof IOException) return true;
         }
         return false;
     }
 
-    private static String sanitizeParseErrorMessage(String parseErrorMessage, Path stagedLogFile, String originalFilename) {
+    private String sanitizeParseErrorMessage(String parseErrorMessage, Path stagedLogFile, String originalFilename) {
         if (parseErrorMessage == null || parseErrorMessage.isBlank()) return "Log could not be analyzed";
 
         if (stagedLogFile != null) {

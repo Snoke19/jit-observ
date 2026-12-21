@@ -26,7 +26,7 @@ info:
     and a null workspaceName on the session list endpoint.
     UUID path ids are matched case-insensitively.
     NOTE: nested session operations (deletion, parser-info, methods,
-    compilation-timeline) are scoped to the owning workspace; referencing
+    compilation-timeline, histograms) are scoped to the owning workspace; referencing
     another workspace's session returns 404. There is no single-session GET
     endpoint: use the workspace session list for summaries, or the full
     session responses from creation and upload.
@@ -74,7 +74,20 @@ tags:
     description: >
       One uploaded JIT log each, created and parsed synchronously by a single
       create-and-upload request. Nested operations (delete, parser-info,
-      methods, compilation-timeline) are scoped to the owning workspace.
+      methods, compilation-timeline, histograms) are scoped to the owning workspace.
+  - name: Histograms
+    description: >
+      Session-scoped distributions of JIT compilation duration, compiled-method
+      bytecode size, and compiled native-code size. Samples are grouped into
+      equal-width bins spanning the observed [min, max] range, with bin width
+      (max - min + 1) / binCount (computed on whole-number samples: whole
+      milliseconds for durations, bytes for sizes). Each returned point is a
+      bucket whose `value` is the rounded center of its bin, not an exact
+      sample value, and whose `count` is the number of samples in the bin.
+      Empty bins are omitted, so a response has at most `binCount` points;
+      when every sample has the same value, a single point centered on that
+      value is returned. Buckets are sorted by `value` ascending; empty
+      datasets return an empty array.
 paths:
   /api/workspaces:
     get:
@@ -1196,6 +1209,187 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/histogram/compilation-times:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - $ref: '#/components/parameters/BinCountQuery'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCompilationTimesHistogram
+      tags: [ Histograms ]
+      summary: Get the JIT compilation-time histogram
+      description: >
+        Returns a bare array of histogram buckets over whole-millisecond
+        compilation durations. Each eligible compilation contributes one
+        sample; C2N compilations and entries without valid task-start and
+        nmethod-emission timestamps are excluded. Samples are grouped into
+        equal-width bins across the observed duration range (see the
+        Histograms tag and `binCount`); each point's `value` is the rounded
+        bin center divided by 1000 (seconds), and `count` is the number of
+        compilation attempts in that bin. Buckets are sorted by value
+        ascending. Returns an empty array when no eligible compilation has a
+        valid duration.
+        Lookup is scoped to the owning workspace. Both path ids are matched
+        case-insensitively. A malformed id answers 400 INVALID_REQUEST; a
+        session that does not exist or belongs to another workspace answers
+        404 SESSION_NOT_FOUND.
+      responses:
+        '200':
+          description: Compilation-duration buckets ordered by duration ascending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HistogramPoint'
+              examples:
+                basic:
+                  value:
+                    - value: 0.001
+                      count: 3
+                    - value: 0.004
+                      count: 1
+                empty:
+                  value: [ ]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Session does not exist or belongs to another workspace (SESSION_NOT_FOUND).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/histogram/bytecode-size:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - $ref: '#/components/parameters/BinCountQuery'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getBytecodeSizeHistogram
+      tags: [ Histograms ]
+      summary: Get the bytecode-size-per-method histogram
+      description: >
+        Returns a bare array of histogram buckets of compiled-method bytecode
+        size. Each method contributes at most one sample, using the bytes
+        attribute from that method's last compilation nmethod record. Methods
+        without a usable bytes attribute are excluded. Samples are grouped
+        into equal-width bins across the observed size range (see the
+        Histograms tag and `binCount`); each point's `value` is the rounded
+        bin center in bytes, and `count` is the number of methods in that bin.
+        This is not a per-compilation distribution. Buckets are sorted by
+        value ascending. Returns an empty array when no method has a usable
+        size.
+        Lookup is scoped to the owning workspace. Both path ids are matched
+        case-insensitively. A malformed id answers 400 INVALID_REQUEST; a
+        session that does not exist or belongs to another workspace answers
+        404 SESSION_NOT_FOUND.
+      responses:
+        '200':
+          description: Bytecode-size buckets ordered by size ascending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HistogramPoint'
+              examples:
+                basic:
+                  value:
+                    - value: 24
+                      count: 5
+                    - value: 48
+                      count: 2
+                empty:
+                  value: [ ]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Session does not exist or belongs to another workspace (SESSION_NOT_FOUND).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/histogram/nativecode-size:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - $ref: '#/components/parameters/BinCountQuery'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getNativeCodeSizeHistogram
+      tags: [ Histograms ]
+      summary: Get the native-code-size-per-compilation histogram
+      description: >
+        Returns a bare array of histogram buckets of compilation-entry
+        native-code size. Each compilation entry with a non-zero native size
+        recorded on its task-done data (nmsize) contributes one sample; a
+        method can contribute multiple samples when it has multiple
+        compilations. Entries with a missing or zero native size are excluded;
+        no separate C2N filter is applied. Samples are grouped into
+        equal-width bins across the observed size range (see the Histograms
+        tag and `binCount`); each point's `value` is the rounded bin center in
+        bytes, and `count` is the number of compilation entries in that bin.
+        Buckets are sorted by value ascending. Returns an empty array when no
+        compilation has a usable native size.
+        Lookup is scoped to the owning workspace. Both path ids are matched
+        case-insensitively. A malformed id answers 400 INVALID_REQUEST; a
+        session that does not exist or belongs to another workspace answers
+        404 SESSION_NOT_FOUND.
+      responses:
+        '200':
+          description: Native-code-size buckets ordered by size ascending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HistogramPoint'
+              examples:
+                basic:
+                  value:
+                    - value: 120
+                      count: 2
+                    - value: 240
+                      count: 1
+                empty:
+                  value: [ ]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Session does not exist or belongs to another workspace (SESSION_NOT_FOUND).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/workspaces/{workspaceId}/sessions/{sessionId}/compilation-timeline:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
@@ -1319,6 +1513,16 @@ paths:
           $ref: '#/components/responses/ServerError'
 components:
   parameters:
+    BinCountQuery:
+      name: binCount
+      in: query
+      required: false
+      description: >
+        Number of equal-width bins the observed [min, max] range is divided
+        into. Absent, blank, or non-integer values use the default of 30;
+        integer values outside [5, 60] are clamped to 5 or 60 rather than
+        rejected.
+      schema: { type: integer }
     WorkspaceId:
       name: id
       in: path
@@ -2200,6 +2404,24 @@ components:
         - firstSourceLine
         - lastSourceLine
         - compilationTimelineEntries
+    HistogramPoint:
+      type: object
+      description: >
+        One histogram bucket. The unit of `value` is named by the endpoint:
+        seconds for compilation-times, bytes for bytecode-size and
+        nativecode-size. Byte-size buckets are whole numbers serialized as
+        JSON numbers (they may carry a `.0` fractional part).
+      properties:
+        value:
+          type: number
+          format: double
+          description: Bucket value in the endpoint's unit.
+        count:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Number of samples in the bucket.
+      required: [ value, count ]
     CompilationTimelineEvent:
       type: object
       description: >

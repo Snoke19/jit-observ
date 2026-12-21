@@ -3,6 +3,8 @@ package com.observe.server;
 import com.observe.domain.compiled_methods.CompiledMethodService;
 import com.observe.domain.compiled_methods.CompiledMethodsController;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
+import com.observe.domain.histogram.SessionHistogramsController;
+import com.observe.domain.histogram.SessionHistogramsService;
 import com.observe.domain.session.SessionController;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.file_store.SessionFileStore;
@@ -31,6 +33,7 @@ public final class ApplicationContext {
 
     private final SessionController sessionController;
     private final CompiledMethodsController compiledMethodsController;
+    private final SessionHistogramsController sessionHistogramsController;
     private final WorkspaceController workspaceController;
     private final SessionFileStore sessionFileStore;
     private final ExclusiveFileLock databaseLock;
@@ -66,13 +69,16 @@ public final class ApplicationContext {
                 compiledMethodRepository,
                 transactions
             );
-            WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
 
+            WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
             CompiledMethodService compiledMethodService = new CompiledMethodService(compiledMethodRepository, sessionRepository);
+            SessionHistogramsService sessionHistogramsService = new SessionHistogramsService(sessionService, compiledMethodRepository);
 
             this.compiledMethodsController = new CompiledMethodsController(compiledMethodService);
+            this.sessionHistogramsController = new SessionHistogramsController(sessionHistogramsService);
             this.sessionController = new SessionController(sessionService);
             this.workspaceController = new WorkspaceController(workspaceService);
+
         } catch (SQLException | IOException | RuntimeException | Error exception) {
             if (store != null) {
                 try {
@@ -102,6 +108,7 @@ public final class ApplicationContext {
         compiledMethodsController.register(routes);
         sessionController.register(routes);
         workspaceController.register(routes);
+        sessionHistogramsController.register(routes);
     }
 
     private static void reconcile(SessionRepository sessions, SessionFileStore store, JsonReportSerializer serializer) {

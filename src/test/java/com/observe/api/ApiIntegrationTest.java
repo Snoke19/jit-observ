@@ -1305,6 +1305,59 @@ class ApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("histograms bin compilation durations, bytecode sizes and native sizes")
+    void histograms_return_binned_buckets() throws Exception {
+        String workspaceId = createWorkspace("histograms-" + UUID.randomUUID());
+
+        byte[] log = Files.readAllBytes(Path.of(
+            Objects.requireNonNull(getClass().getResource("/hotspot-stale-compilation.log")).toURI()));
+
+        String sessionId = createSessionAndUpload(workspaceId, log, "hotspot.log", "histograms");
+
+        String histogramPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/histogram/";
+
+        // One emitted compilation: task stamp 0.105 -> nmethod stamp 0.110 = 5 ms.
+        JsonNode compilationTimes = jsonBody(get(histogramPath + "compilation-times"));
+        assertThat(compilationTimes).hasSize(1);
+        assertThat(compilationTimes.get(0).get("value").asDouble()).isEqualTo(0.005);
+        assertThat(compilationTimes.get(0).get("count").asLong()).isEqualTo(1);
+
+        // hashCode emitted bytes='60' then failed a recompilation without an
+        // nmethod; the last emitted nmethod still counts. toString never
+        // emitted one and is excluded.
+        JsonNode bytecodeSizes = jsonBody(get(histogramPath + "bytecode-size"));
+        assertThat(bytecodeSizes).hasSize(1);
+        assertThat(bytecodeSizes.get(0).get("value").asDouble()).isEqualTo(60.0);
+        assertThat(bytecodeSizes.get(0).get("count").asLong()).isEqualTo(1);
+
+        // Only the emitted compilation has a task_done nmsize='72'.
+        JsonNode nativeSizes = jsonBody(get(histogramPath + "nativecode-size"));
+        assertThat(nativeSizes).hasSize(1);
+        assertThat(nativeSizes.get(0).get("value").asDouble()).isEqualTo(72.0);
+        assertThat(nativeSizes.get(0).get("count").asLong()).isEqualTo(1);
+
+        String otherWorkspaceId = createWorkspace("histograms-other-" + UUID.randomUUID());
+
+        for (String kind : List.of("compilation-times", "bytecode-size", "nativecode-size")) {
+            assertError(
+                get("/workspaces/not-a-uuid/sessions/" + sessionId + "/histogram/" + kind),
+                400,
+                "INVALID_REQUEST"
+            );
+            assertError(
+                get("/workspaces/" + workspaceId + "/sessions/not-a-uuid/histogram/" + kind),
+                400,
+                "INVALID_REQUEST"
+            );
+            assertError(
+                get("/workspaces/" + otherWorkspaceId + "/sessions/" + sessionId + "/histogram/" + kind),
+                404,
+                "SESSION_NOT_FOUND"
+            );
+        }
+    }
+
+    @Test
     @DisplayName("a missing projectDirectory answers INVALID_REQUEST")
     void missing_project_directory_is_rejected() throws Exception {
         String workspaceId = createWorkspace("config-no-project-" + UUID.randomUUID());

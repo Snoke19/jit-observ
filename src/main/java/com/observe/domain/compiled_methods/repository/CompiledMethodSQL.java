@@ -26,15 +26,18 @@ final class CompiledMethodSQL {
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
+
     static final String COUNT_BY_SESSION = """
         SELECT COUNT(*)
         FROM compiled_methods
         WHERE session_id = ?
         """;
+
     static final String DELETE_BY_SESSION = """
         DELETE FROM compiled_methods
         WHERE session_id = ?
         """;
+
     private static final String COLUMNS = """
         method_id,
         session_id,
@@ -53,16 +56,24 @@ final class CompiledMethodSQL {
         created_at,
         compilations
         """;
+
     static final String GET_BY_SESSION_AND_METHOD_ID = """
         SELECT %s
         FROM compiled_methods
         WHERE session_id = ? AND method_id = ?
         """.formatted(COLUMNS);
+
     static final String GET_BY_SESSION = """
         SELECT %s
         FROM compiled_methods
         WHERE session_id = ?
         """.formatted(COLUMNS);
+
+    static final String GET_COMPILATIONS_BY_SESSION = """
+        SELECT compilations
+        FROM compiled_methods
+        WHERE session_id = ?
+        """;
 
     static String findBySessionIdSql(int packageTokenCount, boolean hasSearch, boolean paged) {
         StringBuilder sql = new StringBuilder("SELECT ")

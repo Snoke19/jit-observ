@@ -17,10 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -516,6 +513,101 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 .containsExactly(literalMatch.getMethodId().toString());
             assertThat(compiledMethodRepository.findMethodOptions(
                 sessionId.toString(), "%", PageRequest.of(10, 0))).isEmpty();
+        }
+    }
+
+    @Nested
+    class FindCompilationEntries {
+
+        @Test
+        void forEachCompilationEntry_feeds_entries_of_all_session_methods() {
+            CompiledMethodInfo first = aCompiledMethodInfo("Lcom/observe/One;", "first");
+            first.addCompilation(entry("1", true));
+            first.addCompilation(entry("2", false));
+            CompiledMethodInfo second = aCompiledMethodInfo("Lcom/observe/Two;", "second");
+            second.addCompilation(entry("3", true));
+            saveAll(List.of(first, second));
+
+            UUID otherSessionId = createWorkspaceAndSession();
+            CompiledMethodInfo foreign = aCompiledMethodInfo("Lcom/observe/Foreign;", "foreign");
+            foreign.addCompilation(entry("9", true));
+            saveAll(otherSessionId, List.of(foreign));
+
+            assertThat(collectEntries(sessionId))
+                .extracting(CompilationEntry::getCompileId)
+                .containsExactlyInAnyOrder("1", "2", "3");
+        }
+
+        @Test
+        void forEachCompilationEntry_feeds_nothing_for_a_session_without_methods() {
+            assertThat(collectEntries(UUID.randomUUID())).isEmpty();
+        }
+
+        @Test
+        void forEachCompilationEntry_throws_when_session_id_or_consumer_is_null() {
+            assertThatThrownBy(() -> compiledMethodRepository.forEachCompilationEntry(null, entry -> {
+            })).hasMessageContaining("sessionId");
+            assertThatThrownBy(() -> compiledMethodRepository.forEachCompilationEntry(sessionId, null))
+                .hasMessageContaining("consumer");
+        }
+
+        @Test
+        void forEachLastEmittedCompilation_feeds_last_emitted_entry_per_method() {
+            CompiledMethodInfo emittedThenFailed = aCompiledMethodInfo("Lcom/observe/One;", "one");
+            emittedThenFailed.addCompilation(entry("1", true));
+            emittedThenFailed.addCompilation(entry("2", false));
+
+            CompiledMethodInfo failedOnly = aCompiledMethodInfo("Lcom/observe/Two;", "two");
+            failedOnly.addCompilation(entry("3", false));
+
+            CompiledMethodInfo emittedTwice = aCompiledMethodInfo("Lcom/observe/Three;", "three");
+            emittedTwice.addCompilation(entry("4", true));
+            emittedTwice.addCompilation(entry("5", true));
+
+            saveAll(List.of(emittedThenFailed, failedOnly, emittedTwice));
+
+            UUID otherSessionId = createWorkspaceAndSession();
+            CompiledMethodInfo foreign = aCompiledMethodInfo("Lcom/observe/Foreign;", "foreign");
+            foreign.addCompilation(entry("9", true));
+            saveAll(otherSessionId, List.of(foreign));
+
+            assertThat(collectLastEmitted(sessionId))
+                .extracting(CompilationEntry::getCompileId)
+                .containsExactlyInAnyOrder("1", "5");
+        }
+
+        @Test
+        void forEachLastEmittedCompilation_throws_when_session_id_or_consumer_is_null() {
+            assertThatThrownBy(() -> compiledMethodRepository.forEachLastEmittedCompilation(null, entry -> {
+            })).hasMessageContaining("sessionId");
+            assertThatThrownBy(() -> compiledMethodRepository.forEachLastEmittedCompilation(sessionId, null))
+                .hasMessageContaining("consumer");
+        }
+
+        private List<CompilationEntry> collectEntries(UUID sessionId) {
+            List<CompilationEntry> entries = new ArrayList<>();
+            compiledMethodRepository.forEachCompilationEntry(sessionId, entries::add);
+            return entries;
+        }
+
+        private List<CompilationEntry> collectLastEmitted(UUID sessionId) {
+            List<CompilationEntry> entries = new ArrayList<>();
+            compiledMethodRepository.forEachLastEmittedCompilation(sessionId, entries::add);
+            return entries;
+        }
+
+        private CompilationEntry entry(String compileId, boolean emitted) {
+            CompilationEntry.CompilationEntryBuilder builder = CompilationEntry.builder()
+                .compileId(compileId)
+                .task(CompilationEntry.TaskInfo.builder().stampSeconds(1.0).build());
+
+            if (emitted) {
+                builder.nmethod(CompilationEntry.NmethodInfo.builder()
+                    .stampSeconds(1.1)
+                    .attributes(Map.of("bytes", "60"))
+                    .build());
+            }
+            return builder.build();
         }
     }
 }
