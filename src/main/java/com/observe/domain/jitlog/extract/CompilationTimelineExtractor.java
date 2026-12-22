@@ -31,11 +31,11 @@ public final class CompilationTimelineExtractor {
 
             Compilation compilation = compilations.claim(event.getEventMember(), event.getStamp(), type);
 
-            pending.add(new PendingEvent(i, event, type, compilation, timestampSeconds(type, event, compilation)));
+            pending.add(new PendingEvent(i, event, type, compilation, timestampMillis(type, event, compilation)));
         }
 
         pending.sort(Comparator
-            .comparingDouble(PendingEvent::timestampSeconds)
+            .comparingDouble(PendingEvent::timestampMillis)
             .thenComparingInt(PendingEvent::originalIndex));
 
         List<CompilationTimelineEvent> result = new ArrayList<>(pending.size());
@@ -43,7 +43,7 @@ public final class CompilationTimelineExtractor {
             result.add(toTimelineEvent(
                 item.type(),
                 item.compilation(),
-                item.timestampSeconds(),
+                item.timestampMillis(),
                 methodRefs.resolve(item.event().getEventMember())
             ));
         }
@@ -51,21 +51,27 @@ public final class CompilationTimelineExtractor {
         return List.copyOf(result);
     }
 
-    private static double timestampSeconds(CompilationTimelineEvent.Type type, JITEvent event, Compilation compilation) {
-        Double stamped = TagValues.stampSeconds(ownStageTag(type, compilation));
+    /**
+     * Returns the event timestamp in milliseconds. Prefers the lifecycle tag's
+     * {@code stamp} attribute (seconds in the log, converted to millis with
+     * fractional precision preserved); falls back to the JITWatch event stamp,
+     * which is already in milliseconds.
+     */
+    private static double timestampMillis(CompilationTimelineEvent.Type type, JITEvent event, Compilation compilation) {
+        Double stamped = TagValues.stampMillis(ownStageTag(type, compilation));
 
-        return stamped == null ? event.getStamp() / 1_000.0 : stamped;
+        return stamped == null ? event.getStamp() : stamped;
     }
 
     private static CompilationTimelineEvent toTimelineEvent(CompilationTimelineEvent.Type type,
                                                             Compilation compilation,
-                                                            double timestampSeconds,
+                                                            double timestampMillis,
                                                             CompilationTimelineEvent.MethodRef method) {
         Tag stage = ownStageTag(type, compilation);
 
         return CompilationTimelineEvent.builder()
             .type(type)
-            .timestampSeconds(timestampSeconds)
+            .timestampMillis(timestampMillis)
             .compileId(compilation == null ? null : compilation.getCompileID())
             .method(method)
             .compiler(Compiler.classify(TagValues.string(stage, ATTR_COMPILER)))
@@ -108,7 +114,7 @@ public final class CompilationTimelineExtractor {
         JITEvent event,
         CompilationTimelineEvent.Type type,
         Compilation compilation,
-        double timestampSeconds
+        double timestampMillis
     ) {
     }
 

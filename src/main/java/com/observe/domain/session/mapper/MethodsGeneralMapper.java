@@ -34,9 +34,9 @@ public interface MethodsGeneralMapper extends UuidMapping {
     @Mapping(target = "lastCompiler", source = "lastNmethodCompiler")
     @Mapping(target = "nativeSize", source = "lastNativeSize")
     @Mapping(target = "totalCompiles", source = "compilerCountsSum")
-    @Mapping(target = "queuedSeconds", source = "lastQueuedSeconds")
-    @Mapping(target = "compileStartSeconds", source = "lastCompileStartSeconds")
-    @Mapping(target = "methodEmitSeconds", source = "lastCompileEmitSeconds")
+    @Mapping(target = "queuedMillis", source = "lastQueuedMillis")
+    @Mapping(target = "compileStartMillis", source = "lastCompileStartMillis")
+    @Mapping(target = "methodEmitMillis", source = "lastCompileEmitMillis")
     MethodDto toMethod(CompiledMethodInfo method);
 
     List<MethodDto> toMethods(List<CompiledMethodInfo> methods);

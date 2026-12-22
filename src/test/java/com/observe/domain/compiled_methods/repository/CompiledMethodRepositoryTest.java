@@ -154,7 +154,7 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
                 method.addCompilation(CompilationEntry.builder()
                     .compileId("42")
                     .task(CompilationEntry.TaskInfo.builder()
-                        .stampSeconds(1.25)
+                        .stampMillis(1.25)
                         .failureReason("stale task")
                         .build())
                     .taskDone(CompilationEntry.TaskDoneInfo.builder()
@@ -599,11 +599,11 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
         private CompilationEntry entry(String compileId, boolean emitted) {
             CompilationEntry.CompilationEntryBuilder builder = CompilationEntry.builder()
                 .compileId(compileId)
-                .task(CompilationEntry.TaskInfo.builder().stampSeconds(1.0).build());
+                .task(CompilationEntry.TaskInfo.builder().stampMillis(1.0).build());
 
             if (emitted) {
                 builder.nmethod(CompilationEntry.NmethodInfo.builder()
-                    .stampSeconds(1.1)
+                    .stampMillis(1.1)
                     .attributes(Map.of("bytes", "60"))
                     .build());
             }

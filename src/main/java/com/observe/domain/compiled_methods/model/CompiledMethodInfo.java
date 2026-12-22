@@ -110,8 +110,8 @@ public class CompiledMethodInfo {
         return mapLast(CompilationEntry::getNmethod, CompilationEntry.NmethodInfo::getCompilationKind);
     }
 
-    public Double getLastCompileEmitSeconds() {
-        return mapLast(CompilationEntry::getNmethod, CompilationEntry.NmethodInfo::getStampSeconds);
+    public Double getLastCompileEmitMillis() {
+        return mapLast(CompilationEntry::getNmethod, CompilationEntry.NmethodInfo::getStampMillis);
     }
 
     public Long getLastNativeSize() {
@@ -126,16 +126,16 @@ public class CompiledMethodInfo {
         return mapLast(CompilationEntry::getTask, CompilationEntry.TaskInfo::getFailureReason);
     }
 
-    public Double getLastCompileStartSeconds() {
-        return mapLast(CompilationEntry::getTask, CompilationEntry.TaskInfo::getStampSeconds);
+    public Double getLastCompileStartMillis() {
+        return mapLast(CompilationEntry::getTask, CompilationEntry.TaskInfo::getStampMillis);
     }
 
     public Long getLastiicount() {
         return mapLast(CompilationEntry::getQueued, CompilationEntry.QueuedInfo::getIicount);
     }
 
-    public Double getLastQueuedSeconds() {
-        return mapLast(CompilationEntry::getQueued, CompilationEntry.QueuedInfo::getStampSeconds);
+    public Double getLastQueuedMillis() {
+        return mapLast(CompilationEntry::getQueued, CompilationEntry.QueuedInfo::getStampMillis);
     }
 
     public List<CompilerCompilationCount> getCompilerCounts() {

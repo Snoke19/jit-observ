@@ -26,7 +26,7 @@ public class CompilationEntry {
     @AllArgsConstructor
     public static class QueuedInfo {
         private Map<String, String> attributes;
-        private Double stampSeconds;
+        private Double stampMillis;
         private Level level;
         private Long iicount;
         private Compiler compiler;
@@ -38,7 +38,7 @@ public class CompilationEntry {
     @AllArgsConstructor
     public static class TaskInfo {
         private Map<String, String> attributes;
-        private Double stampSeconds;
+        private Double stampMillis;
         private Compiler compiler;
         private Level level;
         private CompilationKind compilationKind;
@@ -57,7 +57,7 @@ public class CompilationEntry {
     @AllArgsConstructor
     public static class TaskDoneInfo {
         private Map<String, String> attributes;
-        private Double stampSeconds;
+        private Double stampMillis;
         private Boolean success;
         private Long nativeSize;
 
@@ -73,7 +73,7 @@ public class CompilationEntry {
     @AllArgsConstructor
     public static class NmethodInfo {
         private Map<String, String> attributes;
-        private Double stampSeconds;
+        private Double stampMillis;
         private Compiler compiler;
         private Level level;
         private CompilationKind compilationKind;

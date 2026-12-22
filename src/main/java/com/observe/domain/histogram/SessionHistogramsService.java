@@ -15,7 +15,6 @@ import java.util.TreeMap;
 public class SessionHistogramsService {
 
     private static final String ATTR_BYTES = "bytes";
-    private static final double MILLIS_PER_SECOND = 1_000.0;
 
     private final SessionService sessionService;
     private final CompiledMethodRepository compiledMethodRepository;
@@ -38,7 +37,7 @@ public class SessionHistogramsService {
         });
 
         return Histogram.aggregate(countByDurationMillis).stream()
-            .map(bin -> new HistogramPoint(bin.value() / MILLIS_PER_SECOND, bin.count()))
+            .map(bin -> new HistogramPoint(bin.value(), bin.count()))
             .toList();
     }
 
@@ -93,23 +92,23 @@ public class SessionHistogramsService {
             return null;
         }
 
-        Double startSeconds = entry.getTask().getStampSeconds();
-        Double endSeconds = entry.getNmethod().getStampSeconds();
+        Double startMillisValue = entry.getTask().getStampMillis();
+        Double endMillisValue = entry.getNmethod().getStampMillis();
 
-        if (isInvalidStamp(startSeconds) || isInvalidStamp(endSeconds)) {
+        if (isInvalidStamp(startMillisValue) || isInvalidStamp(endMillisValue)) {
             return null;
         }
 
-        long startMillis = (long) (startSeconds * MILLIS_PER_SECOND);
-        long endMillis = (long) (endSeconds * MILLIS_PER_SECOND);
+        long startMillis = startMillisValue.longValue();
+        long endMillis = endMillisValue.longValue();
 
         long durationMillis = endMillis - startMillis;
 
         return durationMillis >= 0 ? durationMillis : null;
     }
 
-    private boolean isInvalidStamp(Double stampSeconds) {
-        return stampSeconds == null || !Double.isFinite(stampSeconds) || stampSeconds == 0.0;
+    private boolean isInvalidStamp(Double stampMillis) {
+        return stampMillis == null || !Double.isFinite(stampMillis) || stampMillis == 0.0;
     }
 
     private boolean isC2n(CompilationEntry entry) {

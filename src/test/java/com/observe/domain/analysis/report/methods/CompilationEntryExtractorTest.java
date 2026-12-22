@@ -65,13 +65,13 @@ public class CompilationEntryExtractorTest {
         assertEquals("42", entry.getCompileId());
 
         assertNotNull(entry.getQueued());
-        assertEquals(123.456, entry.getQueued().getStampSeconds());
+        assertEquals(123456.0, entry.getQueued().getStampMillis());
         assertEquals(100L, entry.getQueued().getIicount());
         assertEquals(Level.fromValue(4).orElse(null), entry.getQueued().getLevel());
         assertFalse(entry.getQueued().getAttributes().isEmpty());
 
         assertNotNull(entry.getTask());
-        assertEquals(123.456, entry.getTask().getStampSeconds());
+        assertEquals(123456.0, entry.getTask().getStampMillis());
         assertEquals(100L, entry.getTask().getIicount());
         assertEquals(Compiler.C2, entry.getTask().getCompiler());
         assertEquals(CompilationKind.OSR, entry.getTask().getCompilationKind()); // Assumes CompilationKind.OSR exists
@@ -81,11 +81,11 @@ public class CompilationEntryExtractorTest {
         assertNotNull(entry.getTaskDone());
         assertTrue(entry.getTaskDone().getSuccess());
         assertEquals(2048L, entry.getTaskDone().getNativeSize());
-        assertEquals(123.456, entry.getTaskDone().getStampSeconds());
+        assertEquals(123456.0, entry.getTaskDone().getStampMillis());
         assertFalse(entry.getTaskDone().getAttributes().isEmpty());
 
         assertNotNull(entry.getNmethod());
-        assertEquals(123.456, entry.getNmethod().getStampSeconds());
+        assertEquals(123456.0, entry.getNmethod().getStampMillis());
         assertEquals(Compiler.C2, entry.getNmethod().getCompiler());
         assertEquals(CompilationKind.OSR, entry.getNmethod().getCompilationKind());
         assertEquals(Level.fromValue(4).orElse(null), entry.getNmethod().getLevel());
@@ -128,7 +128,7 @@ public class CompilationEntryExtractorTest {
 
         assertNotNull(entry.getTaskDone());
         assertTrue(entry.getTaskDone().getSuccess());
-        assertNull(entry.getTaskDone().getStampSeconds());
+        assertNull(entry.getTaskDone().getStampMillis());
     }
 
     @Test

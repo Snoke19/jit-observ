@@ -7,7 +7,7 @@ info:
     grouped by workspaces, and browse the parsed reports.
     Session/workspace `createdAt` values are ISO-8601 strings; parser
     `baseTimestamp` values are epoch milliseconds, and compilation timestamps
-    are JVM-uptime seconds. Errors use
+    are JVM-uptime milliseconds. Errors use
     `{ "code": "<FROZEN_CODE>", "message": "<human-readable>" }`; the frontend
     classifies failures by `code`, never by parsing `message`.
     Input validation (deterministic on both endpoints that apply it):
@@ -80,15 +80,15 @@ tags:
       Session-scoped frequency distributions of JIT compilation duration,
       compiled-method bytecode size, and compiled native-code size. Each
       distinct observed value is aggregated into one point whose `value` is
-      that exact sample value (whole milliseconds converted to seconds for
-      durations, bytes for sizes) and whose `count` is the number of samples
+      that exact sample value (milliseconds for durations, bytes for sizes)
+      and whose `count` is the number of samples
       with it. No range-based binning or empty buckets are produced. Points
       are sorted by `value` ascending; empty datasets return an empty array.
   - name: Code Cache
     description: >
       Session-scoped code cache events. Each event records the type of
       event (compilation, sweeper, or cache full), the log-relative
-      timestamp in JVM-uptime seconds, the free code cache size in bytes,
+      timestamp in JVM-uptime milliseconds, the free code cache size in bytes,
       and the native code size in bytes. Events are sorted chronologically.
 paths:
   /api/workspaces:
@@ -843,9 +843,9 @@ paths:
                               compilationKind: null
                             - compiler: null
                               compilationKind: null
-                          queuedSeconds: 2.5
-                          compileStartSeconds: 2.6
-                          methodEmitSeconds: null
+                          queuedMillis: 2500
+                          compileStartMillis: 2600
+                          methodEmitMillis: null
                     pagination:
                       limit: 50
                       offset: 0
@@ -1099,7 +1099,7 @@ paths:
                             count: '20000'
                             backedge_count: '0'
                             stamp: '2.5'
-                          stampSeconds: 2.5
+                          stampMillis: 2500
                           level: LEVEL_4
                         task:
                           attributes:
@@ -1113,7 +1113,7 @@ paths:
                             backedge_count: '0'
                             iicount: '20000'
                             stamp: '2.6'
-                          stampSeconds: 2.6
+                          stampMillis: 2600
                           compiler: C2
                           level: LEVEL_4
                           compilationKind: OSR
@@ -1135,7 +1135,7 @@ paths:
                             address: '0x7f000000'
                             entry: '0x7f000040'
                             stamp: '2.8'
-                          stampSeconds: 2.8
+                          stampMillis: 2800
                           compiler: C2
                           level: LEVEL_4
                           compilationKind: OSR
@@ -1229,7 +1229,7 @@ paths:
         contributes one sample; C2N compilations and entries without valid
         task-start and nmethod-emission timestamps are excluded. Equal
         durations are aggregated into one point; each point's `value` is that
-        duration divided by 1000 (seconds), and `count` is the number of
+        duration in milliseconds, and `count` is the number of
         compilation attempts with that duration. Points are sorted by value
         ascending. Returns an empty array when no eligible compilation has a
         valid duration.
@@ -1409,8 +1409,8 @@ paths:
         wrapper emissions appear as NMETHOD events (compilationKind C2N,
         compiler null unless the nmethod tag recorded one). TASK records are
         not timeline events.
-        `timestampSeconds` is the stamp of the event's lifecycle tag in
-        JVM-uptime seconds, preserving its fractional precision; equal
+        `timestampMillis` is the stamp of the event's lifecycle tag in
+        JVM-uptime milliseconds, preserving its fractional precision; equal
         timestamps keep the order in which JITWatch emitted the events.
         `method` is the compiled method this event belongs to (its
         compiled-methods `methodId`, member name, declaring class, return type
@@ -1454,13 +1454,13 @@ paths:
                   summary: A queued C1 compilation and its emitted nmethod
                   value:
                     - type: QUEUE
-                      timestampSeconds: 0.1
+                      timestampMillis: 100
                       method: { methodId: 44444444-4444-4444-4444-444444444444, methodName: hashCode, signature: java.lang.String, returnTypeName: int, paramTypeNames: [ ] }
                       compiler: null
                       compilationKind: null
                       level: LEVEL_3
                     - type: NMETHOD
-                      timestampSeconds: 0.11
+                      timestampMillis: 110
                       method: { methodId: 44444444-4444-4444-4444-444444444444, methodName: hashCode, signature: java.lang.String, returnTypeName: int, paramTypeNames: [ ] }
                       compiler: C1
                       compilationKind: null
@@ -1469,13 +1469,13 @@ paths:
                   summary: An OSR compilation (kind/level from each event's own stage)
                   value:
                     - type: QUEUE
-                      timestampSeconds: 2.5
+                      timestampMillis: 2500
                       method: { methodId: 55555555-5555-5555-5555-555555555555, methodName: loop, signature: com.example.Worker, returnTypeName: long, paramTypeNames: [ int ] }
                       compiler: null
                       compilationKind: OSR
                       level: LEVEL_4
                     - type: NMETHOD
-                      timestampSeconds: 2.6
+                      timestampMillis: 2600
                       method: { methodId: 55555555-5555-5555-5555-555555555555, methodName: loop, signature: com.example.Worker, returnTypeName: long, paramTypeNames: [ int ] }
                       compiler: C2
                       compilationKind: OSR
@@ -1523,7 +1523,7 @@ paths:
         Returns the code cache events for the session as a bare array,
         chronologically sorted. Each event records the type of event
         (compilation, sweeper, or cache full), the log-relative timestamp
-        in JVM-uptime seconds, the free code cache size in bytes, and the
+        in JVM-uptime milliseconds, the free code cache size in bytes, and the
         native code size in bytes.
         Lookup is scoped to the owning workspace, and both ids are matched
         case-insensitively. Answers 400 INVALID_REQUEST when either path id
@@ -1542,15 +1542,15 @@ paths:
                 basic:
                   value:
                     - type: COMPILATION
-                      timestampSeconds: 1.234
+                      timestampMillis: 1234
                       freeCodeCacheBytes: 104857600
                       nativeCodeSizeBytes: 2048
                     - type: SWEEPER
-                      timestampSeconds: 2.567
+                      timestampMillis: 2567
                       freeCodeCacheBytes: 104855552
                       nativeCodeSizeBytes: 2048
                     - type: CACHE_FULL
-                      timestampSeconds: 3.890
+                      timestampMillis: 3890
                       freeCodeCacheBytes: 0
                       nativeCodeSizeBytes: 104857600
                 empty:
@@ -2328,17 +2328,17 @@ components:
             attempt's compiler and kind; either field can be null.
           items:
             $ref: '#/components/schemas/CompilerCompilationCount'
-        queuedSeconds:
+        queuedMillis:
           type: number
           format: double
           nullable: true
-          description: Log-relative queue timestamp (JVM uptime seconds) of the last compilation; null when the tag is absent.
-        compileStartSeconds:
+          description: Log-relative queue timestamp (JVM uptime milliseconds) of the last compilation; null when the tag is absent.
+        compileStartMillis:
           type: number
           format: double
           nullable: true
           description: Log-relative start timestamp of the last compilation; null when the tag is absent.
-        methodEmitSeconds:
+        methodEmitMillis:
           type: number
           format: double
           nullable: true
@@ -2366,9 +2366,9 @@ components:
         - nativeSize
         - totalCompiles
         - compilerCounts
-        - queuedSeconds
-        - compileStartSeconds
-        - methodEmitSeconds
+        - queuedMillis
+        - compileStartMillis
+        - methodEmitMillis
     CompiledMethodInfo:
       type: object
       description: >
@@ -2456,7 +2456,7 @@ components:
       description: >
         One exact-value frequency point. `value` is an observed sample value,
         not a bin center. The unit of `value` is named by the endpoint:
-        seconds for compilation-times, bytes for bytecode-size and
+        milliseconds for compilation-times, bytes for bytecode-size and
         nativecode-size. Byte-size values are whole numbers serialized as
         JSON numbers (they may carry a `.0` fractional part).
       properties:
@@ -2484,11 +2484,11 @@ components:
             Lifecycle event kind. TASK records are not timeline events;
             native wrapper (C2N) emissions are NMETHOD events.
           enum: [ QUEUE, NMETHOD ]
-        timestampSeconds:
+        timestampMillis:
           type: number
           format: double
           description: >
-            Stamp of the event's lifecycle tag in JVM-uptime seconds, with its
+            Stamp of the event's lifecycle tag in JVM-uptime milliseconds, with its
             original fractional precision. Log-relative, not wall-clock.
         compileId:
           type: string
@@ -2535,7 +2535,7 @@ components:
             stage recorded no level. No C2-to-LEVEL_4 inference is applied.
       required:
         - type
-        - timestampSeconds
+        - timestampMillis
         - compileId
         - method
         - compiler
@@ -2659,7 +2659,7 @@ components:
           description: >
             Raw <task_queued> attributes for dynamic display. Typed fields below
             carry only the normalized values consumers compute with.
-        stampSeconds:
+        stampMillis:
           type: number
           format: double
           nullable: true
@@ -2669,7 +2669,7 @@ components:
           nullable: true
       required:
         - attributes
-        - stampSeconds
+        - stampMillis
         - level
     CompilationTaskInfo:
       type: object
@@ -2682,7 +2682,7 @@ components:
           description: >
             Raw <task> attributes for dynamic display. Typed fields below carry
             only the normalized values consumers compute with.
-        stampSeconds:
+        stampMillis:
           type: number
           format: double
           nullable: true
@@ -2705,7 +2705,7 @@ components:
             read the <nmethod> record instead.
       required:
         - attributes
-        - stampSeconds
+        - stampMillis
         - compiler
         - level
         - compilationKind
@@ -2734,7 +2734,7 @@ components:
           description: >
             Raw <nmethod> attributes for dynamic display. Typed fields below
             carry only the normalized values consumers compute with.
-        stampSeconds:
+        stampMillis:
           type: number
           format: double
           nullable: true
@@ -2757,7 +2757,7 @@ components:
             read this record.
       required:
         - attributes
-        - stampSeconds
+        - stampMillis
         - compiler
         - level
         - compilationKind
@@ -2812,16 +2812,16 @@ components:
       type: object
       description: >
         One code cache event observed during the session. Records the event
-        type, the log-relative timestamp in JVM-uptime seconds, and the
+        type, the log-relative timestamp in JVM-uptime milliseconds, and the
         code cache state at that moment.
       properties:
         type:
           $ref: '#/components/schemas/CodeCacheEventType'
-        timestampSeconds:
+        timestampMillis:
           type: number
           format: double
           description: >
-            Stamp of the event in JVM-uptime seconds, with its original
+            Stamp of the event in JVM-uptime milliseconds, with its original
             fractional precision. Log-relative, not wall-clock.
         freeCodeCacheBytes:
           type: integer
@@ -2835,7 +2835,7 @@ components:
           description: Native code size in bytes at the time of the event.
       required:
         - type
-        - timestampSeconds
+        - timestampMillis
         - freeCodeCacheBytes
         - nativeCodeSizeBytes
     CodeCacheEventType:

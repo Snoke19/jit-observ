@@ -45,7 +45,7 @@ public final class CompilationEntryExtractor {
 
         return QueuedInfo.builder()
             .attributes(copyOf(taskQueued.getAttributes()))
-            .stampSeconds(TagValues.stampSeconds(taskQueued))
+            .stampMillis(TagValues.stampMillis(taskQueued))
             .compiler(compiler(taskQueued))
             .level(level(taskQueued))
             .iicount(TagValues.longValue(taskQueued, ATTR_IICOUNT))
@@ -57,7 +57,7 @@ public final class CompilationEntryExtractor {
 
         return TaskInfo.builder()
             .attributes(copyOf(task.getAttributes()))
-            .stampSeconds(TagValues.stampSeconds(task))
+            .stampMillis(TagValues.stampMillis(task))
             .compiler(compiler(task))
             .level(level(task))
             .compilationKind(kind(task))
@@ -71,7 +71,7 @@ public final class CompilationEntryExtractor {
 
         return TaskDoneInfo.builder()
             .attributes(copyOf(taskDone.getAttributes()))
-            .stampSeconds(TagValues.stampSeconds(taskDone))
+            .stampMillis(TagValues.stampMillis(taskDone))
             .success(TagValues.bool(taskDone, ATTR_SUCCESS))
             .nativeSize(TagValues.longValue(taskDone, ATTR_NMSIZE))
             .build();
@@ -82,7 +82,7 @@ public final class CompilationEntryExtractor {
 
         return NmethodInfo.builder()
             .attributes(copyOf(nmethod.getAttributes()))
-            .stampSeconds(TagValues.stampSeconds(nmethod))
+            .stampMillis(TagValues.stampMillis(nmethod))
             .compiler(compiler(nmethod))
             .level(level(nmethod))
             .compilationKind(kind(nmethod))

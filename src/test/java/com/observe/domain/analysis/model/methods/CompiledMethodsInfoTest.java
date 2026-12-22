@@ -344,7 +344,7 @@ class CompiledMethodsInfoTest {
 
     private static CompilationEntry queuedOnlyEntry() {
         return CompilationEntry.builder()
-            .queued(CompilationEntry.QueuedInfo.builder().stampSeconds(1.0).build())
+            .queued(CompilationEntry.QueuedInfo.builder().stampMillis(1.0).build())
             .build();
     }
 

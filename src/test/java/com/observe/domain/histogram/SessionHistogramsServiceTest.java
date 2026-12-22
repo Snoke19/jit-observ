@@ -49,11 +49,11 @@ class SessionHistogramsServiceTest {
         CompilationEntry.CompilationEntryBuilder builder = CompilationEntry.builder().compileId(compileId);
 
         if (taskStamp != null) {
-            builder.task(CompilationEntry.TaskInfo.builder().stampSeconds(taskStamp).build());
+            builder.task(CompilationEntry.TaskInfo.builder().stampMillis(taskStamp).build());
         }
         if (nmethodStamp != null) {
             builder.nmethod(CompilationEntry.NmethodInfo.builder()
-                .stampSeconds(nmethodStamp)
+                .stampMillis(nmethodStamp)
                 .compilationKind(kind)
                 .attributes(bytes == null ? Map.of() : Map.of("bytes", bytes))
                 .build());
@@ -105,36 +105,83 @@ class SessionHistogramsServiceTest {
     }
 
     @Test
-    void compilation_times_returns_seconds_and_skips_c2n_and_invalid_stamps() {
+    void compilation_times_returns_millis_and_skips_c2n_and_invalid_stamps() {
         sessionExists();
         stubCompilationEntries(List.of(
-            compilation("1", 0.105, 0.110, null, null, null),
-            compilation("2", 1.000, 1.010, CompilationKind.C2N, null, null),
-            compilation("3", 0.0, 1.020, null, null, null),
-            compilation("4", null, 1.030, null, null, null),
-            compilation("5", 1.040, null, null, null, null)
+            compilation("1", 105.0, 110.0, null, null, null),
+            compilation("2", 1000.0, 1010.0, CompilationKind.C2N, null, null),
+            compilation("3", 0.0, 1020.0, null, null, null),
+            compilation("4", null, 1030.0, null, null, null),
+            compilation("5", 1040.0, null, null, null, null)
         ));
 
         List<HistogramPoint> result = service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT);
 
-        assertThat(result).containsExactly(new HistogramPoint(0.005, 1));
+        assertThat(result).containsExactly(new HistogramPoint(5.0, 1));
     }
 
     @Test
     void compilation_times_aggregates_duplicate_durations_in_ascending_order() {
         sessionExists();
         stubCompilationEntries(List.of(
-            compilation("1", 0.105, 0.110, null, null, null),
-            compilation("2", 0.105, 0.110, null, null, null),
-            compilation("3", 0.105, 0.125, null, null, null)
+            compilation("1", 105.0, 110.0, null, null, null),
+            compilation("2", 105.0, 110.0, null, null, null),
+            compilation("3", 105.0, 125.0, null, null, null)
         ));
 
         List<HistogramPoint> result = service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT);
 
         assertThat(result).containsExactly(
-            new HistogramPoint(0.005, 2),
-            new HistogramPoint(0.02, 1)
+            new HistogramPoint(5.0, 2),
+            new HistogramPoint(20.0, 1)
         );
+    }
+
+    @Test
+    void compilation_times_truncates_each_endpoint_before_subtraction_like_jitwatch() {
+        // JITWatch converts each endpoint independently: (long)(105.1) - (long)(100.9) = 105 - 100 = 5.
+        // Casting only the difference would give (long)(105.1 - 100.9) = (long)(4.2) = 4.
+        sessionExists();
+        stubCompilationEntries(List.of(
+            compilation("1", 100.9, 105.1, null, null, null),
+            compilation("2", 200.5, 207.9, null, null, null)
+        ));
+
+        List<HistogramPoint> result = service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT);
+
+        assertThat(result).containsExactly(
+            new HistogramPoint(5.0, 1),   // 105 - 100 = 5
+            new HistogramPoint(7.0, 1)    // 207 - 200 = 7
+        );
+    }
+
+    @Test
+    void compilation_times_handles_integer_millisecond_timestamps() {
+        sessionExists();
+        stubCompilationEntries(List.of(
+            compilation("1", 1000.0, 1005.0, null, null, null),
+            compilation("2", 2000.0, 2010.0, null, null, null)
+        ));
+
+        List<HistogramPoint> result = service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT);
+
+        assertThat(result).containsExactly(
+            new HistogramPoint(5.0, 1),
+            new HistogramPoint(10.0, 1)
+        );
+    }
+
+    @Test
+    void compilation_times_skips_negative_durations() {
+        sessionExists();
+        stubCompilationEntries(List.of(
+            compilation("1", 110.0, 105.0, null, null, null),  // end < start → negative
+            compilation("2", 100.0, 105.0, null, null, null)   // valid
+        ));
+
+        List<HistogramPoint> result = service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT);
+
+        assertThat(result).containsExactly(new HistogramPoint(5.0, 1));
     }
 
     @Test
