@@ -57,8 +57,8 @@ class CompilationTimelineExtractorTest {
      * fractional part of the second), so the extractor is exercised with the
      * same stamps a real parse produces.
      */
-    private static JITEvent event(String stampSeconds, EventType type, IMetaMember member) {
-        return new JITEvent(ParseUtil.parseStamp(stampSeconds), type, member);
+    private static JITEvent event(String stampMillis, EventType type, IMetaMember member) {
+        return new JITEvent(ParseUtil.parseStamp(stampMillis), type, member);
     }
 
     private static CompiledMethodInfo method(UUID methodId) {
@@ -101,7 +101,7 @@ class CompilationTimelineExtractorTest {
 
         CompilationTimelineEvent queue = timeline.get(0);
         assertThat(queue.getType()).isEqualTo(CompilationTimelineEvent.Type.QUEUE);
-        assertThat(queue.getTimestampSeconds()).isEqualTo(1.0);
+        assertThat(queue.getTimestampMillis()).isEqualTo(1000.0);
         assertThat(queue.getCompileId()).isEqualTo("7");
         assertThat(compilation.getCompileID()).isEqualTo("7");
         assertThat(queue.getMethod()).isNotNull();
@@ -116,7 +116,7 @@ class CompilationTimelineExtractorTest {
 
         CompilationTimelineEvent nmethod = timeline.get(1);
         assertThat(nmethod.getType()).isEqualTo(CompilationTimelineEvent.Type.NMETHOD);
-        assertThat(nmethod.getTimestampSeconds()).isEqualTo(2.5);
+        assertThat(nmethod.getTimestampMillis()).isEqualTo(2500.0);
         assertThat(nmethod.getCompileId()).isEqualTo("7");
         assertThat(nmethod.getMethod()).isSameAs(queue.getMethod());
         assertThat(nmethod.getCompiler()).isEqualTo(Compiler.C1);
@@ -443,8 +443,8 @@ class CompilationTimelineExtractorTest {
         // Distinct levels prove the original callback order survived the sort.
         assertThat(timeline).extracting(CompilationTimelineEvent::getLevel)
             .containsExactly(Level.LEVEL_4, Level.LEVEL_3);
-        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampSeconds)
-            .containsExactly(1.0, 1.0);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampMillis)
+            .containsExactly(1000.0, 1000.0);
     }
 
     @Test
@@ -474,8 +474,8 @@ class CompilationTimelineExtractorTest {
             null
         );
 
-        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampSeconds)
-            .containsExactly(1.1, 1.2, 1.9, 1.95);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampMillis)
+            .containsExactly(1100.0, 1200.0, 1900.0, 1950.0);
         assertThat(timeline).extracting(CompilationTimelineEvent::getLevel)
             .containsExactly(Level.LEVEL_3, Level.LEVEL_3, Level.LEVEL_4, Level.LEVEL_4);
     }
@@ -501,9 +501,9 @@ class CompilationTimelineExtractorTest {
         // its events by stamp (JITWatch reports 0 for it), so the events fall
         // back to the truncated whole-second event stamp and keep null
         // metadata instead of borrowing another attempt's values.
-        assertThat(timeline.get(0).getTimestampSeconds()).isEqualTo(1.0);
+        assertThat(timeline.get(0).getTimestampMillis()).isEqualTo(1000.0);
         assertThat(timeline.get(0).getLevel()).isNull();
-        assertThat(timeline.get(1).getTimestampSeconds()).isEqualTo(2.0);
+        assertThat(timeline.get(1).getTimestampMillis()).isEqualTo(2000.0);
         assertThat(timeline.get(1).getCompiler()).isNull();
         assertThat(timeline.get(1).getLevel()).isNull();
     }
@@ -529,8 +529,8 @@ class CompilationTimelineExtractorTest {
         // the events themselves and nothing is borrowed from the unrelated
         // compilation at 5s.
         assertThat(timeline).hasSize(2);
-        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampSeconds)
-            .containsExactly(1.0, 1.0);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampMillis)
+            .containsExactly(1000.0, 1000.0);
         assertThat(timeline).extracting(CompilationTimelineEvent::getCompiler)
             .containsNull();
         assertThat(timeline).extracting(CompilationTimelineEvent::getLevel)
@@ -547,7 +547,7 @@ class CompilationTimelineExtractorTest {
         );
 
         assertThat(timeline).hasSize(1);
-        assertThat(timeline.get(0).getTimestampSeconds()).isEqualTo(3.0);
+        assertThat(timeline.get(0).getTimestampMillis()).isEqualTo(3000.0);
         assertThat(timeline.get(0).getMethod()).isNull();
         assertThat(timeline.get(0).getCompiler()).isNull();
         assertThat(timeline.get(0).getLevel()).isNull();
@@ -690,7 +690,7 @@ class CompilationTimelineExtractorTest {
         assertThat(timeline).hasSize(2);
         CompilationTimelineEvent wrapper = timeline.get(1);
         assertThat(wrapper.getType()).isEqualTo(CompilationTimelineEvent.Type.NMETHOD);
-        assertThat(wrapper.getTimestampSeconds()).isEqualTo(1.4);
+        assertThat(wrapper.getTimestampMillis()).isEqualTo(1400.0);
         assertThat(wrapper.getCompiler()).isNull();
         assertThat(wrapper.getCompilationKind()).isEqualTo(CompilationKind.C2N);
     }
@@ -712,7 +712,7 @@ class CompilationTimelineExtractorTest {
         assertThat(timeline).hasSize(1);
         CompilationTimelineEvent wrapper = timeline.get(0);
         assertThat(wrapper.getType()).isEqualTo(CompilationTimelineEvent.Type.NMETHOD);
-        assertThat(wrapper.getTimestampSeconds()).isEqualTo(2.5);
+        assertThat(wrapper.getTimestampMillis()).isEqualTo(2500.0);
         assertThat(wrapper.getCompiler()).isEqualTo(Compiler.C2);
         assertThat(wrapper.getCompilationKind()).isEqualTo(CompilationKind.C2N);
         assertThat(wrapper.getLevel()).isEqualTo(Level.LEVEL_4);
@@ -762,8 +762,8 @@ class CompilationTimelineExtractorTest {
             null
         );
 
-        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampSeconds)
-            .containsExactly(1.9, 2.9);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampMillis)
+            .containsExactly(1900.0, 2900.0);
     }
 
     @Test
@@ -812,7 +812,7 @@ class CompilationTimelineExtractorTest {
         assertThat(timeline).hasSize(2);
         assertThat(timeline).extracting(CompilationTimelineEvent::getCompileId)
             .containsExactly("7", "7");
-        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampSeconds)
-            .containsExactly(1.0, 1.0);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampMillis)
+            .containsExactly(1000.0, 1000.0);
     }
 }

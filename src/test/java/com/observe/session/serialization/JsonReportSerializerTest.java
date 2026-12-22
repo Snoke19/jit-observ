@@ -325,15 +325,15 @@ class JsonReportSerializerTest {
             CompilationEntry emittedEntry = CompilationEntry.builder()
                 .compileId("1")
                 .queued(CompilationEntry.QueuedInfo.builder()
-                    .stampSeconds(1.0)
+                    .stampMillis(1.0)
                     .iicount(10000L)
                     .build())
                 .task(CompilationEntry.TaskInfo.builder()
-                    .stampSeconds(2.0)
+                    .stampMillis(2.0)
                     .build())
                 .nmethod(CompilationEntry.NmethodInfo.builder()
                     .attributes(java.util.Map.of("entry", "0xabc"))
-                    .stampSeconds(3.0)
+                    .stampMillis(3.0)
                     .compiler(Compiler.C2)
                     .compilationKind(CompilationKind.UNKNOWN)
                     .level(Level.LEVEL_4)
@@ -348,7 +348,7 @@ class JsonReportSerializerTest {
             method.addCompilation(CompilationEntry.builder()
                 .compileId("2")
                 .task(CompilationEntry.TaskInfo.builder()
-                    .stampSeconds(5.0)
+                    .stampMillis(5.0)
                     .failureReason("stale task")
                     .build())
                 .taskDone(CompilationEntry.TaskDoneInfo.builder()
@@ -391,7 +391,7 @@ class JsonReportSerializerTest {
         void test_timeline_events_survive_the_round_trip() throws IOException {
             CompilationTimelineEvent event = CompilationTimelineEvent.builder()
                 .type(CompilationTimelineEvent.Type.NMETHOD)
-                .timestampSeconds(1.25)
+                .timestampMillis(1.25)
                 .method(CompilationTimelineEvent.MethodRef.builder()
                     .methodId(METHOD_ID)
                     .methodName("work")
@@ -413,7 +413,7 @@ class JsonReportSerializerTest {
             assertThat(restored.getCompilationTimeline()).hasSize(1);
             CompilationTimelineEvent restoredEvent = restored.getCompilationTimeline().get(0);
             assertThat(restoredEvent.getType()).isEqualTo(CompilationTimelineEvent.Type.NMETHOD);
-            assertThat(restoredEvent.getTimestampSeconds()).isEqualTo(1.25);
+            assertThat(restoredEvent.getTimestampMillis()).isEqualTo(1.25);
             assertThat(restoredEvent.getMethod()).isNotNull();
             assertThat(restoredEvent.getMethod().getMethodId()).isEqualTo(METHOD_ID);
             assertThat(restoredEvent.getMethod().getMethodName()).isEqualTo("work");

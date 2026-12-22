@@ -28,18 +28,25 @@ class TagValuesTest {
 
     @Test
     void parses_stamps_with_fractional_precision_and_prefers_stamp_completed() {
-        assertThat(TagValues.stampSeconds(tagWith("stamp", "1.732"))).isEqualTo(1.732);
-        assertThat(TagValues.stampSeconds(tagWith("stamp", "0.000125"))).isEqualTo(0.000125);
-        assertThat(TagValues.stampSeconds(new Tag("task_queued", "stamp='1.0' stamp_completed='1.5'", true)))
-            .isEqualTo(1.5);
+        assertThat(TagValues.stampMillis(tagWith("stamp", "1.732"))).isEqualTo(1732.0);
+        assertThat(TagValues.stampMillis(tagWith("stamp", "0.000125"))).isEqualTo(0.125);
+        assertThat(TagValues.stampMillis(new Tag("task_queued", "stamp='1.0' stamp_completed='1.5'", true)))
+            .isEqualTo(1500.0);
+    }
+
+    @Test
+    void converts_seconds_to_millis_preserving_fractional_precision() {
+        // 10.123456 seconds → ~10123.456 milliseconds (double precision)
+        assertThat(TagValues.stampMillis(tagWith("stamp", "10.123456")))
+            .isCloseTo(10123.456, org.assertj.core.data.Offset.offset(0.001));
     }
 
     @Test
     void returns_null_for_missing_or_unparseable_stamps() {
-        assertThat(TagValues.stampSeconds(null)).isNull();
-        assertThat(TagValues.stampSeconds(new Tag("task", "", true))).isNull();
-        assertThat(TagValues.stampSeconds(tagWith("stamp", ""))).isNull();
-        assertThat(TagValues.stampSeconds(tagWith("stamp", "xyz"))).isNull();
+        assertThat(TagValues.stampMillis(null)).isNull();
+        assertThat(TagValues.stampMillis(new Tag("task", "", true))).isNull();
+        assertThat(TagValues.stampMillis(tagWith("stamp", ""))).isNull();
+        assertThat(TagValues.stampMillis(tagWith("stamp", "xyz"))).isNull();
     }
 
     @Test

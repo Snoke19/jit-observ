@@ -28,9 +28,9 @@ public class MethodDto extends AbstractMethodDto {
     private int totalCompiles;
     private List<CompilerCompilationCount> compilerCounts;
 
-    private Double queuedSeconds;
-    private Double compileStartSeconds;
-    private Double methodEmitSeconds;
+    private Double queuedMillis;
+    private Double compileStartMillis;
+    private Double methodEmitMillis;
 
     public record CompilerCompilationCount(
         Compiler compiler,

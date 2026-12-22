@@ -1,6 +1,6 @@
 package com.observe.domain.analysis.report.codecache;
 
-public record CodeCacheEventInfo(Type type, double timestampSeconds, long freeCodeCacheBytes) {
+public record CodeCacheEventInfo(Type type, double timestampMillis, long freeCodeCacheBytes) {
 
     public enum Type {
         COMPILATION,

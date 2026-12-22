@@ -44,7 +44,13 @@ public final class TagValues {
         return parseBool(string(tag, attribute));
     }
 
-    public static Double stampSeconds(Tag tag) {
+    /**
+     * Reads the {@code stamp} or {@code stamp_completed} attribute of a lifecycle tag
+     * and returns it in milliseconds, preserving fractional precision.
+     * HotSpot logs record these attributes in seconds; JITWatch event stamps are
+     * already in milliseconds.
+     */
+    public static Double stampMillis(Tag tag) {
         if (tag == null) return null;
 
         String completed = string(tag, "stamp_completed");
@@ -53,7 +59,7 @@ public final class TagValues {
         if (value == null) return null;
 
         try {
-            return Double.valueOf(value.trim());
+            return Double.valueOf(value.trim()) * 1_000.0;
         } catch (NumberFormatException notANumber) {
             log.warn("Unparseable '{}' attribute on <{}> tag: '{}'", completed != null ? "stamp_completed" : "stamp", tag.getName(), value);
             return null;

@@ -1165,7 +1165,7 @@ class ApiIntegrationTest {
         assertThat(timeline).hasSize(4);
 
         assertThat(timeline.get(0).get("type").asText()).isEqualTo("QUEUE");
-        assertThat(timeline.get(0).get("timestampSeconds").asDouble()).isEqualTo(0.1);
+        assertThat(timeline.get(0).get("timestampMillis").asDouble()).isEqualTo(100.0);
         JsonNode method = timeline.get(0).get("method");
         assertThat(method.get("methodName").asText()).isEqualTo("hashCode");
         assertThat(method.get("signature").asText()).isEqualTo("java.lang.String");
@@ -1181,7 +1181,7 @@ class ApiIntegrationTest {
         assertThat(timeline.get(0).get("compiler").isNull()).isTrue();
 
         assertThat(timeline.get(1).get("type").asText()).isEqualTo("NMETHOD");
-        assertThat(timeline.get(1).get("timestampSeconds").asDouble()).isEqualTo(0.11);
+        assertThat(timeline.get(1).get("timestampMillis").asDouble()).isEqualTo(110.0);
         assertThat(timeline.get(1).get("compiler").asText()).isEqualTo("C1");
 
         // Failed recompilation of the same method and a failed compilation of
@@ -1192,7 +1192,7 @@ class ApiIntegrationTest {
 
         double previous = -1.0;
         for (JsonNode event : timeline) {
-            double timestamp = event.get("timestampSeconds").asDouble();
+            double timestamp = event.get("timestampMillis").asDouble();
             assertThat(timestamp).isGreaterThanOrEqualTo(previous);
             previous = timestamp;
         }
@@ -1271,7 +1271,7 @@ class ApiIntegrationTest {
         // One emitted compilation: task stamp 0.105 -> nmethod stamp 0.110 = 5 ms.
         JsonNode compilationTimes = jsonBody(get(histogramPath + "compilation-times"));
         assertThat(compilationTimes).hasSize(1);
-        assertThat(compilationTimes.get(0).get("value").asDouble()).isEqualTo(0.005);
+        assertThat(compilationTimes.get(0).get("value").asDouble()).isEqualTo(5.0);
         assertThat(compilationTimes.get(0).get("count").asLong()).isEqualTo(1);
 
         // hashCode emitted bytes='60' then failed a recompilation without an

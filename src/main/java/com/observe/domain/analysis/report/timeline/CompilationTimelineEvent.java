@@ -17,7 +17,7 @@ import java.util.UUID;
 public class CompilationTimelineEvent {
 
     private Type type;
-    private Double timestampSeconds;
+    private Double timestampMillis;
     private String compileId;
     private MethodRef method;
     private Compiler compiler;
