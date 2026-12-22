@@ -1,7 +1,7 @@
 import {NavLink} from 'react-router';
 import {Activity, Braces, ChartColumn, ChartNoAxesCombined, type LucideIcon} from 'lucide-react';
 import {cn} from 'cn';
-import {sessionPath} from '@/features/sessions/sessionPath.ts';
+import {sessionPath} from '@/lib/router/sessionPath.ts';
 import {ANALYSIS_SECTIONS, type AnalysisSection, sectionHref} from './analysis-sections.ts';
 
 type AnalysisSidebarProps = {

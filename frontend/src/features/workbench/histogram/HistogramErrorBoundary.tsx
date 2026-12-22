@@ -1,5 +1,5 @@
 import {useParams} from 'react-router';
-import {sessionPath} from '@/features/sessions/sessionPath.ts';
+import {sessionPath} from '@/lib/router/sessionPath.ts';
 import LoaderErrorPanel from '@/features/workbench/LoaderErrorPanel.tsx';
 
 export default function HistogramErrorBoundary() {
