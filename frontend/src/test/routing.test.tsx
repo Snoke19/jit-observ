@@ -164,8 +164,8 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     }
     if (url.includes('/workspaces/ws-1/sessions/sess-1/histogram/')) {
         return Promise.resolve(jsonResponse([
-            {value: 0.001, count: 3},
-            {value: 0.004, count: 1},
+            {value: 1, count: 3},
+            {value: 4, count: 1},
         ]));
     }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods-packages')) {

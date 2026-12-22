@@ -3,8 +3,8 @@ import {API_BASE_URL} from '@/lib/api/client.ts';
 import {histogramLoader, parseHistogramType} from '@/features/workbench/histogram/histogramLoader.ts';
 
 const compilationTimesData = [
-    {value: 0.001, count: 3},
-    {value: 0.004, count: 1},
+    {value: 1, count: 3},
+    {value: 4, count: 1},
 ];
 
 const bytecodeData = [

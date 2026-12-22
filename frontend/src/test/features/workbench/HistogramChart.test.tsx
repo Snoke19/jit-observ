@@ -56,7 +56,7 @@ describe('HistogramChart', () => {
         const series = onlySeries(option);
 
         expect(xAxis.type).toBe('value');
-        expect(xAxis.axisLabel?.formatter?.(7)).toBe('7 s');
+        expect(xAxis.axisLabel?.formatter?.(7)).toBe('7 ms');
         expect(series.type).toBe('bar');
         expect(typeof series.barWidth).toBe('number');
         expect(series.data).toEqual([
@@ -66,7 +66,7 @@ describe('HistogramChart', () => {
             [12, 1],
             [15, 1],
         ]);
-        expect(tooltip.formatter?.({value: [7, 3]})).toBe('7 s: 3');
+        expect(tooltip.formatter?.({value: [7, 3]})).toBe('7 ms: 3');
     });
 
     it('formats byte-size axes and tooltips with the selected metric', () => {

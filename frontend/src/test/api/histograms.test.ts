@@ -2,8 +2,8 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {getHistogram} from '@/lib/api/histograms.ts';
 
 const POINTS = [
-    {value: 0.001, count: 3},
-    {value: 0.004, count: 1},
+    {value: 1, count: 3},
+    {value: 4, count: 1},
 ];
 
 function stubFetch(body: unknown) {
