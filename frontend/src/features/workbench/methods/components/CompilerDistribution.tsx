@@ -1,6 +1,6 @@
 import type {CSSProperties} from 'react';
 import type {CompilerCompilationCount} from '@/lib/api/types.ts';
-import {classificationEvent} from '@/lib/compiler-colors.ts';
+import {classificationEvent} from '@/lib/colors/compiler-colors.ts';
 
 type CompilerDistributionProps = {
     compilerCounts: readonly CompilerCompilationCount[];

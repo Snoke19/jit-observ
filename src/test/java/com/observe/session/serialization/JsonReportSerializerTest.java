@@ -1,8 +1,8 @@
 package com.observe.session.serialization;
 
-import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.model.CompilationTimelineEvent;
-import com.observe.domain.analysis.model.ParserInfo;
+import com.observe.domain.analysis.AnalysisReport;
+import com.observe.domain.analysis.report.parserinfo.ParserInfo;
+import com.observe.domain.analysis.report.timeline.CompilationTimelineEvent;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.session.serialization.JsonReportSerializer;

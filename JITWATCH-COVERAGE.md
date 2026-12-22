@@ -132,7 +132,7 @@ no intermediate schema.
 
 - parserName
 - parserVersion
-- logFormat
+- jitLogFormat
 
 ### Classes / classpath
 

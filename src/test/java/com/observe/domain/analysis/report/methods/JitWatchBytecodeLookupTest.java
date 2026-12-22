@@ -10,6 +10,7 @@ import com.observe.demo.PriceCalculator;
 import com.observe.domain.analysis.report.methods.JitWatchBytecodeLookup.Status;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
+import com.observe.domain.jitlog.extract.CompiledMethodsExtractor;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

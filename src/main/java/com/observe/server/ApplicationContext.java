@@ -1,5 +1,7 @@
 package com.observe.server;
 
+import com.observe.domain.codecache.CodeCacheController;
+import com.observe.domain.codecache.CodeCacheService;
 import com.observe.domain.compiled_methods.CompiledMethodService;
 import com.observe.domain.compiled_methods.CompiledMethodsController;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
@@ -32,6 +34,7 @@ import java.sql.SQLException;
 public final class ApplicationContext {
 
     private final SessionController sessionController;
+    private final CodeCacheController codeCacheController;
     private final CompiledMethodsController compiledMethodsController;
     private final SessionHistogramsController sessionHistogramsController;
     private final WorkspaceController workspaceController;
@@ -73,7 +76,9 @@ public final class ApplicationContext {
             WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);
             CompiledMethodService compiledMethodService = new CompiledMethodService(compiledMethodRepository, sessionRepository);
             SessionHistogramsService sessionHistogramsService = new SessionHistogramsService(sessionService, compiledMethodRepository);
+            CodeCacheService codeCacheService = new CodeCacheService(sessionService);
 
+            this.codeCacheController = new CodeCacheController(codeCacheService);
             this.compiledMethodsController = new CompiledMethodsController(compiledMethodService);
             this.sessionHistogramsController = new SessionHistogramsController(sessionHistogramsService);
             this.sessionController = new SessionController(sessionService);
@@ -105,6 +110,7 @@ public final class ApplicationContext {
     }
 
     public void registerRoutes(RoutesConfig routes) {
+        codeCacheController.register(routes);
         compiledMethodsController.register(routes);
         sessionController.register(routes);
         workspaceController.register(routes);

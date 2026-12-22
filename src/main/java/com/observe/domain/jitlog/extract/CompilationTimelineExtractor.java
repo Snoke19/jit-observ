@@ -1,8 +1,8 @@
-package com.observe.domain.analysis.report.timeline;
+package com.observe.domain.jitlog.extract;
 
 import com.chrisnewland.jitwatch.model.*;
-import com.observe.domain.analysis.model.CompilationTimelineEvent;
 import com.observe.domain.analysis.report.methods.TagValues;
+import com.observe.domain.analysis.report.timeline.CompilationTimelineEvent;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
 

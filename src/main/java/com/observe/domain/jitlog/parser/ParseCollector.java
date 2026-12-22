@@ -1,4 +1,4 @@
-package com.observe.domain.analysis.parser;
+package com.observe.domain.jitlog.parser;
 
 import com.chrisnewland.jitwatch.core.IJITListener;
 import com.chrisnewland.jitwatch.model.JITEvent;

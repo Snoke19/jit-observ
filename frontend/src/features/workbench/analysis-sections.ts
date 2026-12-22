@@ -25,6 +25,11 @@ export const ANALYSIS_SECTIONS: readonly AnalysisSection[] = [
         label: 'Histogram',
         path: 'histogram',
     },
+    {
+        id: 'free-code-cache',
+        label: 'Free Code Cache',
+        path: 'free-code-cache',
+    },
 ];
 
 export function sectionHref(section: AnalysisSection, sessionBase: string): string {

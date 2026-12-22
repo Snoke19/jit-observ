@@ -4,7 +4,7 @@ import {DataZoomComponent, GridComponent, TooltipComponent} from 'echarts/compon
 import {SVGRenderer} from 'echarts/renderers';
 import type {EChartsOption} from 'echarts';
 import {useMemo} from 'react';
-import {chartTheme} from '@/lib/chart-theme.ts';
+import {chartTheme} from '@/lib/charts/chart-theme.ts';
 import {
     CHART_GRID,
     chartAxisLabelStyle,
@@ -12,7 +12,7 @@ import {
     chartDataZoomOptions,
     chartSplitLineStyle,
     chartTooltipStyle,
-} from '@/lib/chart-style.ts';
+} from '@/lib/charts/chart-style.ts';
 import {formatBytes, formatCount, formatSeconds} from '@/lib/format.ts';
 import type {HistogramPoint} from '@/lib/api/types.ts';
 import type {HistogramType} from '@/lib/api/histograms.ts';

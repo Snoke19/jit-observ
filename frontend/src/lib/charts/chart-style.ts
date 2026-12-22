@@ -1,6 +1,6 @@
 import type {DataZoomComponentOption, EChartsOption, TooltipComponentOption} from 'echarts';
 import type {ChartTheme} from './chart-theme.ts';
-import type {TimelineColor} from './timeline-colors.ts';
+import type {TimelineColor} from '../colors/timeline-colors.ts';
 
 /**
  * Shared ECharts styling for every chart in the app: animation, colors,

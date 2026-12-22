@@ -1,6 +1,6 @@
 import type {CompiledMethod} from '@/lib/api/types.ts';
-import {classificationBadge} from '@/lib/compiler-colors.ts';
-import {levelBadge} from '@/lib/level-colors.ts';
+import {classificationBadge} from '@/lib/colors/compiler-colors.ts';
+import {levelBadge} from '@/lib/colors/level-colors.ts';
 import {Badge} from '@/components/ui/badge.tsx';
 import {TableCell, TableRow} from '@/components/ui/table.tsx';
 import {formatBytes, formatCount, formatSeconds} from '@/lib/format.ts';

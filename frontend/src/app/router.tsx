@@ -33,6 +33,9 @@ import MethodDetailsErrorBoundary from '@/features/workbench/methods/details/Met
 import {METHODS_ROUTE_ID, methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
 import {methodLoader, type MethodLoaderData} from '@/features/workbench/methods/details/methodLoader.ts';
 import {shouldRevalidateMethodsPagination, shouldRevalidateMethodsRoute} from './shouldRevalidate.ts';
+import {CODE_CACHE_ROUTE_ID, codeCacheLoader} from "@/features/workbench/codecache/codeCacheLoader.ts";
+import CodeCacheView from "@/features/workbench/codecache/CodeCacheView.tsx";
+import CodeCacheErrorBoundary from "@/features/workbench/codecache/CodeCacheErrorBoundary.tsx";
 
 /**
  * Route tree:
@@ -178,6 +181,19 @@ export function appRoutes(): RouteObject[] {
                                                         breadcrumb: {
                                                             label: 'Histogram',
                                                             to: '/workspaces/:workspaceId/sessions/:sessionId/histogram',
+                                                        },
+                                                    } satisfies BreadcrumbHandle,
+                                                },
+                                                {
+                                                    path: 'free-code-cache',
+                                                    id: CODE_CACHE_ROUTE_ID,
+                                                    loader: codeCacheLoader,
+                                                    Component: CodeCacheView,
+                                                    ErrorBoundary: CodeCacheErrorBoundary,
+                                                    handle: {
+                                                        breadcrumb: {
+                                                            label: 'Code Cache',
+                                                            to: '/workspaces/:workspaceId/sessions/:sessionId/code-cache',
                                                         },
                                                     } satisfies BreadcrumbHandle,
                                                 },

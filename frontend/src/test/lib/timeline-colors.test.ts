@@ -5,7 +5,7 @@ import {
     TIMELINE_INSTALLED_MARKER_COLOR,
     TIMELINE_QUEUE_COLOR,
     timelineEventPointColor,
-} from '@/lib/timeline-colors.ts';
+} from '@/lib/colors/timeline-colors.ts';
 
 describe('timeline colors', () => {
     it('uses the Method Details queue-wait color for QUEUE events', () => {

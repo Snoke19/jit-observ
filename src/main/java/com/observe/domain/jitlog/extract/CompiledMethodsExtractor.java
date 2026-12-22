@@ -1,8 +1,11 @@
-package com.observe.domain.analysis.report.methods;
+package com.observe.domain.jitlog.extract;
 
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
+import com.observe.domain.analysis.report.methods.BytecodeMetrics;
+import com.observe.domain.analysis.report.methods.ClassBytecodeResolver;
+import com.observe.domain.analysis.report.methods.CompilationEntryExtractor;
 import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodJson;

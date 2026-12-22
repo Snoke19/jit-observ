@@ -1,8 +1,8 @@
 import {classificationEvent} from './compiler-colors.ts';
-import type {CompilationKind} from './api/types/compilationKind.ts';
-import type {Compiler} from './api/types/compiler.ts';
-import {CompilationTimelineEventType} from './api/types/compilationTimelineEventType.ts';
-import type {CompilationTimelineEvent} from './api/types.ts';
+import type {CompilationKind} from '../api/types/compilationKind.ts';
+import type {Compiler} from '../api/types/compiler.ts';
+import {CompilationTimelineEventType} from '../api/types/compilationTimelineEventType.ts';
+import type {CompilationTimelineEvent} from '../api/types.ts';
 
 /**
  * Shared colors for the Method Details timeline, used by both the DOM bars

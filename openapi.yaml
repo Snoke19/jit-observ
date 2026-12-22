@@ -26,7 +26,7 @@ info:
     and a null workspaceName on the session list endpoint.
     UUID path ids are matched case-insensitively.
     NOTE: nested session operations (deletion, parser-info, methods,
-    compilation-timeline, histograms) are scoped to the owning workspace; referencing
+    compilation-timeline, histograms, code-cache) are scoped to the owning workspace; referencing
     another workspace's session returns 404. There is no single-session GET
     endpoint: use the workspace session list for summaries, or the full
     session responses from creation and upload.
@@ -74,7 +74,7 @@ tags:
     description: >
       One uploaded JIT log each, created and parsed synchronously by a single
       create-and-upload request. Nested operations (delete, parser-info,
-      methods, compilation-timeline, histograms) are scoped to the owning workspace.
+      methods, compilation-timeline, histograms, code-cache) are scoped to the owning workspace.
   - name: Histograms
     description: >
       Session-scoped frequency distributions of JIT compilation duration,
@@ -84,6 +84,12 @@ tags:
       durations, bytes for sizes) and whose `count` is the number of samples
       with it. No range-based binning or empty buckets are produced. Points
       are sorted by `value` ascending; empty datasets return an empty array.
+  - name: Code Cache
+    description: >
+      Session-scoped code cache events. Each event records the type of
+      event (compilation, sweeper, or cache full), the log-relative
+      timestamp in JVM-uptime seconds, the free code cache size in bytes,
+      and the native code size in bytes. Events are sorted chronologically.
 paths:
   /api/workspaces:
     get:
@@ -1340,9 +1346,9 @@ paths:
         method can contribute multiple samples when it has multiple
         compilations. Entries with a missing or zero native size are excluded;
         no separate C2N filter is applied. Equal sizes are aggregated into one
-        point; each point's `value` is that exact size in bytes, and `count`
-        is the number of compilation entries with that size. Points are sorted
-        by value ascending. Returns an empty array when no compilation has a
+        point; each point's `value` is that exact size in bytes, and `count` is
+        the number of compilation entries with that size. Points are sorted by
+        value ascending. Returns an empty array when no compilation has a
         usable native size.
         Lookup is scoped to the owning workspace. Both path ids are matched
         case-insensitively. A malformed id answers 400 INVALID_REQUEST; a
@@ -1499,6 +1505,67 @@ paths:
               examples:
                 unreadable:
                   value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/code-cache:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCodeCacheEvents
+      tags: [ Code Cache ]
+      summary: Get the code cache events for a session
+      description: >
+        Returns the code cache events for the session as a bare array,
+        chronologically sorted. Each event records the type of event
+        (compilation, sweeper, or cache full), the log-relative timestamp
+        in JVM-uptime seconds, the free code cache size in bytes, and the
+        native code size in bytes.
+        Lookup is scoped to the owning workspace, and both ids are matched
+        case-insensitively. Answers 400 INVALID_REQUEST when either path id
+        is malformed. Answers 404 SESSION_NOT_FOUND when the session does
+        not exist or belongs to another workspace.
+      responses:
+        '200':
+          description: Code cache events ordered by timestamp ascending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CodeCacheEventInfo'
+              examples:
+                basic:
+                  value:
+                    - type: COMPILATION
+                      timestampSeconds: 1.234
+                      freeCodeCacheBytes: 104857600
+                      nativeCodeSizeBytes: 2048
+                    - type: SWEEPER
+                      timestampSeconds: 2.567
+                      freeCodeCacheBytes: 104855552
+                      nativeCodeSizeBytes: 2048
+                    - type: CACHE_FULL
+                      timestampSeconds: 3.890
+                      freeCodeCacheBytes: 0
+                      nativeCodeSizeBytes: 104857600
+                empty:
+                  value: [ ]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Session does not exist or belongs to another workspace (SESSION_NOT_FOUND).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
         '500':
           $ref: '#/components/responses/ServerError'
 components:
@@ -2741,6 +2808,44 @@ components:
       type: string
       description: HotSpot compilation tier (level 0-4).
       enum: [ LEVEL_0, LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4 ]
+    CodeCacheEventInfo:
+      type: object
+      description: >
+        One code cache event observed during the session. Records the event
+        type, the log-relative timestamp in JVM-uptime seconds, and the
+        code cache state at that moment.
+      properties:
+        type:
+          $ref: '#/components/schemas/CodeCacheEventType'
+        timestampSeconds:
+          type: number
+          format: double
+          description: >
+            Stamp of the event in JVM-uptime seconds, with its original
+            fractional precision. Log-relative, not wall-clock.
+        freeCodeCacheBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Free code cache size in bytes at the time of the event.
+        nativeCodeSizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Native code size in bytes at the time of the event.
+      required:
+        - type
+        - timestampSeconds
+        - freeCodeCacheBytes
+        - nativeCodeSizeBytes
+    CodeCacheEventType:
+      type: string
+      description: >
+        Kind of code cache event.
+      enum:
+        - COMPILATION
+        - SWEEPER
+        - CACHE_FULL
     Error:
       type: object
       description: >

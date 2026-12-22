@@ -3,12 +3,12 @@ package com.observe.domain.analysis.report.methods;
 import com.chrisnewland.jitwatch.model.bytecode.LineTable;
 import com.chrisnewland.jitwatch.model.bytecode.MemberBytecode;
 
-record BytecodeMetrics(Integer sizeBytes,
-                       Integer instructionCount,
-                       Integer exceptionHandlerCount,
-                       Integer lineTableEntryCount,
-                       Integer firstSourceLine,
-                       Integer lastSourceLine) {
+public record BytecodeMetrics(Integer sizeBytes,
+                              Integer instructionCount,
+                              Integer exceptionHandlerCount,
+                              Integer lineTableEntryCount,
+                              Integer firstSourceLine,
+                              Integer lastSourceLine) {
 
     private static final BytecodeMetrics NONE = new BytecodeMetrics(
         null, null, null, null, null, null

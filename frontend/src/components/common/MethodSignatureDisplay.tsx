@@ -1,6 +1,6 @@
 import {Fragment, type ReactNode} from 'react';
 import {formatDeclaration, isConstructorName} from '@/lib/format.ts';
-import {methodSignatureClass, splitClassName} from '@/lib/method-signature-colors.ts';
+import {methodSignatureClass, splitClassName} from '@/lib/colors/method-signature-colors.ts';
 
 export type MethodSignatureDisplayProps = {
     returnTypeName: string | null;

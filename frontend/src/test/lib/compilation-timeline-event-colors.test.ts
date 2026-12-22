@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
-import {compilationTimelineEventBadge} from '@/lib/compilation-timeline-event-colors.ts';
+import {compilationTimelineEventBadge} from '@/lib/colors/compilation-timeline-event-colors.ts';
 import {
     COMPILATION_TIMELINE_EVENT_TYPE_LABELS,
     CompilationTimelineEventType,

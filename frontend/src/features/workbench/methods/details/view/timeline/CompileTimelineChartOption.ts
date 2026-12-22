@@ -1,6 +1,6 @@
 import type {EChartsOption} from 'echarts';
 import type {Attempt} from '@/features/workbench/methods/details/view/timeline/types.ts';
-import type {ChartTheme} from '@/lib/chart-theme.ts';
+import type {ChartTheme} from '@/lib/charts/chart-theme.ts';
 import {
     CHART_FONT_SIZE,
     chartAxisLabelStyle,
@@ -9,7 +9,7 @@ import {
     chartDataZoomOptions,
     chartMonoFont,
     chartSplitLineStyle,
-} from '@/lib/chart-style.ts';
+} from '@/lib/charts/chart-style.ts';
 import {formatSeconds} from '@/lib/format.ts';
 import {
     GRID_BOTTOM_PX,

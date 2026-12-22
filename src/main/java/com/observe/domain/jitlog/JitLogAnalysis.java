@@ -1,16 +1,13 @@
-package com.observe.domain.analysis;
+package com.observe.domain.jitlog;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.parser.LogFormat;
-import com.observe.domain.analysis.parser.ParseCollector;
-import com.observe.domain.analysis.parser.ParserFactory;
-import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
-import com.observe.domain.analysis.parser.configuration.ParserConfigurer;
+import com.observe.domain.analysis.AnalysisReport;
 import com.observe.domain.analysis.report.AnalysisReportFactory;
-import com.observe.domain.analysis.report.methods.CompiledMethodsExtractor;
+import com.observe.domain.analysis.report.parserinfo.ParserInfo;
 import com.observe.domain.analysis.report.parserinfo.ParserInfoExtractor;
+import com.observe.domain.jitlog.extract.CodeCacheEventsExtractor;
+import com.observe.domain.jitlog.extract.CompiledMethodsExtractor;
+import com.observe.domain.jitlog.parser.*;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import lombok.extern.slf4j.Slf4j;
@@ -21,9 +18,9 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 @Slf4j
-public final class SessionAnalysis {
+public final class JitLogAnalysis {
 
-    private SessionAnalysis() {
+    private JitLogAnalysis() {
     }
 
     /**
@@ -43,12 +40,12 @@ public final class SessionAnalysis {
      * applied to the other log's assembly), so parsing is serialized
      * process-wide. JITWatch 1.7.0 also exposes no automatic log-format
      * detection - the format comes from the request via
-     * {@link ParseConfiguration#getLogFormat()}.
+     * {@link ParseConfiguration#getJitLogFormat()}.
      */
-    public static synchronized SessionAnalysisResult parse(String sessionId,
-                                                           String name,
-                                                           Path logFile,
-                                                           ParseConfiguration configuration) throws SessionParseException {
+    public static synchronized JitLogAnalysisResult parse(String sessionId,
+                                                          String name,
+                                                          Path logFile,
+                                                          ParseConfiguration configuration) throws SessionParseException {
         if (sessionId == null || sessionId.isBlank()) {
             throw new SessionParseException("session id is null or blank");
         }
@@ -67,12 +64,12 @@ public final class SessionAnalysis {
         }
 
         ParseCollector collected = new ParseCollector();
-        LogFormat format = configuration.getLogFormat();
+        JitLogFormat format = configuration.getJitLogFormat();
         ParserConfigurer.ResolvedLocations locations;
 
         final AnalysisReport report;
         try {
-            ILogParser parser = ParserFactory.create(format, collected);
+            ILogParser parser = JitLogParserFactory.create(format, collected);
             locations = ParserConfigurer.configure(parser, input, configuration);
 
             log.info("Session analysis configuration: id={}, format={}, classes={}, sources={}",
@@ -86,6 +83,7 @@ public final class SessionAnalysis {
             AnalysisReportFactory factory = AnalysisReportFactory.builder()
                 .parserInfoExtractor(new ParserInfoExtractor(parser, format))
                 .compiledMethodsExtractor(new CompiledMethodsExtractor(parser))
+                .codeCacheEventsExtractor(new CodeCacheEventsExtractor(parser))
                 .logFile(name)
                 .collected(collected)
                 .configuredLocations(locations)
@@ -121,7 +119,7 @@ public final class SessionAnalysis {
             locations.sourceLocations().size()
         );
 
-        return new SessionAnalysisResult(status, report);
+        return new JitLogAnalysisResult(status, report);
     }
 
     /**

@@ -4,7 +4,14 @@ import {use as registerComponents} from 'echarts/core';
 import {SVGRenderer} from 'echarts/renderers';
 import type {EChartsOption} from 'echarts';
 import {useMemo} from 'react';
-import {chartTheme} from '@/lib/chart-theme.ts';
+import {formatCount, formatSeconds} from '@/lib/format.ts';
+import type {TimelinePoint} from '../model/timeline.ts';
+import {
+    compilationTimelineTooltipHtml
+} from "@/features/workbench/compilation-timeline/view/CompilationTimelineChartTooltip.ts";
+import {useEchartsChart, useEchartsOption} from '@/lib/charts/useEchartsChart.ts';
+import {chartTheme} from "@/lib/charts/chart-theme.ts";
+import {timelineEventPointColor} from "@/lib/colors/timeline-colors.ts";
 import {
     CHART_GRID,
     CHART_SYMBOL,
@@ -16,15 +23,8 @@ import {
     chartPointStyle,
     chartSelectedItemStyle,
     chartSplitLineStyle,
-    chartTooltipStyle,
-} from '@/lib/chart-style.ts';
-import {timelineEventPointColor} from '@/lib/timeline-colors.ts';
-import {formatCount, formatSeconds} from '@/lib/format.ts';
-import type {TimelinePoint} from '../model/timeline.ts';
-import {
-    compilationTimelineTooltipHtml
-} from "@/features/workbench/compilation-timeline/view/CompilationTimelineChartTooltip.ts";
-import {useEchartsChart, useEchartsOption} from '@/lib/charts/useEchartsChart.ts';
+    chartTooltipStyle
+} from "@/lib/charts/chart-style.ts";
 
 registerComponents([LineChart, ScatterChart, GridComponent, TooltipComponent, SVGRenderer, DataZoomComponent]);
 

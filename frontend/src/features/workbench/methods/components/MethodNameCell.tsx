@@ -3,7 +3,7 @@ import {Badge} from '@/components/ui/badge.tsx';
 import {MethodSignatureDisplay} from '@/components/common/MethodSignatureDisplay.tsx';
 import type {CompilationKind} from '@/lib/api/types/compilationKind.ts';
 import type {Compiler} from '@/lib/api/types/compiler.ts';
-import {kindBadge} from '@/lib/compiler-colors.ts';
+import {kindBadge} from '@/lib/colors/compiler-colors.ts';
 
 type MethodNameCellProps = {
     returnTypeName: string | null;

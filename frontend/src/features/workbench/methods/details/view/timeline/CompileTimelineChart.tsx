@@ -5,7 +5,7 @@ import {init, use as registerComponents} from 'echarts/core';
 import {SVGRenderer} from 'echarts/renderers';
 import {useEffect, useMemo, useRef} from 'react';
 import type {Attempt} from '@/features/workbench/methods/details/view/timeline/types.ts';
-import {chartTheme} from '@/lib/chart-theme.ts';
+import {chartTheme} from '@/lib/charts/chart-theme.ts';
 import {useThemeRevision} from '@/lib/charts/useEchartsChart.ts';
 import {GRID_BOTTOM_PX, ROW_HEIGHT_PX, RULER_HEIGHT_PX} from './CompileTimelineChartConstants.ts';
 import {buildRowModels, type TimelineRowModel} from './CompileTimelineChartModel.ts';

@@ -4,8 +4,8 @@ import type {CompiledMethodsStatistics} from '@/lib/api/types.ts';
 import {Compiler} from '@/lib/api/types/compiler.ts';
 import {CompilationKind} from '@/lib/api/types/compilationKind.ts';
 import {Level} from '@/lib/api/types/level.ts';
-import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
-import {levelBadge} from '@/lib/level-colors.ts';
+import {classificationBadge, kindBadge} from '@/lib/colors/compiler-colors.ts';
+import {levelBadge} from '@/lib/colors/level-colors.ts';
 
 type StatisticsPanelProps = {
     statistics: CompiledMethodsStatistics;
