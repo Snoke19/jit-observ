@@ -292,8 +292,7 @@ export type CodeCacheEventType = z.infer<typeof CodeCacheEventTypeSchema>;
 export const CodeCacheEventInfoSchema = z.object({
     type: CodeCacheEventTypeSchema,
     timestampMillis: num,
-    freeCodeCacheBytes: num,
-    nativeCodeSizeBytes: num,
+    freeCodeCacheBytes: num
 });
 export type CodeCacheEventInfo = z.infer<typeof CodeCacheEventInfoSchema>;
 
