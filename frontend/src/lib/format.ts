@@ -63,6 +63,21 @@ export function formatLogSeconds(seconds: number): string {
     return `${Math.round(seconds * 1000) / 1000} s`;
 }
 
+const millisFormatter = new Intl.NumberFormat('en-US', {maximumFractionDigits: 3});
+
+/**
+ * Log-relative timestamps and durations in milliseconds (JVM uptime ms from
+ * the HotSpot log). Comma thousands separator, period decimal separator,
+ * up to 3 fractional digits to preserve fractional-millisecond precision.
+ * These are not wall-clock instants, so they never go through Date.
+ * Examples: 12 → "12 ms", 1250 → "1,250 ms", 1250.5 → "1,250.5 ms",
+ * 0.125 → "0.125 ms".
+ */
+export function formatMillis(value: number | null): string {
+    if (value === null) return 'N/A';
+    return `${millisFormatter.format(value)} ms`;
+}
+
 /**
  * Renders a backend ISO-8601 instant in the browser's local timezone as
  * `YYYY-MM-DD HH:mm`. Backend values are absolute instants; only presentation

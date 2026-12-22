@@ -82,7 +82,7 @@ function pagedOptions(
 const events: CompilationTimelineEvent[] = [
     {
         type: 'QUEUE',
-        timestampSeconds: 1,
+        timestampMillis: 1000,
         compileId: '10',
         method: options[0],
         compiler: null,
@@ -91,7 +91,7 @@ const events: CompilationTimelineEvent[] = [
     },
     {
         type: 'NMETHOD',
-        timestampSeconds: 1,
+        timestampMillis: 1000,
         compileId: '11',
         method: options[1],
         compiler: 'C2',
@@ -100,7 +100,7 @@ const events: CompilationTimelineEvent[] = [
     },
     {
         type: 'NMETHOD',
-        timestampSeconds: 3,
+        timestampMillis: 3000,
         compileId: '12',
         method: options[0],
         compiler: 'C1',
@@ -109,7 +109,7 @@ const events: CompilationTimelineEvent[] = [
     },
     {
         type: 'QUEUE',
-        timestampSeconds: 4,
+        timestampMillis: 4000,
         compileId: '13',
         method: null,
         compiler: null,

@@ -1,33 +1,33 @@
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 
-export function queued(stampSeconds: number | null): NonNullable<CompilationTimelineEntry['queued']> {
+export function queued(stampMillis: number | null): NonNullable<CompilationTimelineEntry['queued']> {
     return {
-        stampSeconds,
+        stampMillis,
         level: null,
     };
 }
 
-export function task(stampSeconds: number | null): NonNullable<CompilationTimelineEntry['task']> {
+export function task(stampMillis: number | null): NonNullable<CompilationTimelineEntry['task']> {
     return {
-        stampSeconds,
+        stampMillis,
         compiler: null,
         level: null,
         compilationKind: null,
     };
 }
 
-export function nmethod(stampSeconds: number | null): NonNullable<CompilationTimelineEntry['nmethod']> {
+export function nmethod(stampMillis: number | null): NonNullable<CompilationTimelineEntry['nmethod']> {
     return {
-        stampSeconds,
+        stampMillis,
         compiler: null,
         level: null,
         compilationKind: null,
     };
 }
 
-export function taskDone(stampSeconds: number | null): NonNullable<CompilationTimelineEntry['taskDone']> {
+export function taskDone(stampMillis: number | null): NonNullable<CompilationTimelineEntry['taskDone']> {
     return {
-        stampSeconds,
+        stampMillis,
     };
 }
 

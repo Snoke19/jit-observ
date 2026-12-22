@@ -98,9 +98,9 @@ function seedMethodsReport(): CompiledMethodsReport {
         nativeSize: 1024,
         totalCompiles: 1,
         compilerCounts: [{compiler: 'C2' as const, compilationKind: null}],
-        queuedSeconds: 1,
-        compileStartSeconds: 1.5,
-        methodEmitSeconds: 2,
+        queuedMillis: 1000,
+        compileStartMillis: 1500,
+        methodEmitMillis: 2000,
     };
     return {methods: [method]};
 }

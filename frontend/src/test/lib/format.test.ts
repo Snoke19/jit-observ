@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {formatBytes, formatDeclaration, formatLocalTimestamp, formatSeconds} from '@/lib/format.ts';
+import {formatBytes, formatDeclaration, formatLocalTimestamp, formatMillis, formatSeconds} from '@/lib/format.ts';
 
 // vite.config.ts pins TZ to America/New_York, so these expectations are local time.
 describe('formatLocalTimestamp', () => {
@@ -63,6 +63,23 @@ describe('formatSeconds', () => {
         expect(formatSeconds(1209600)).toBe('2 w');
         expect(formatSeconds(6574365)).toBe('2.5 mo');
         expect(formatSeconds(63113904)).toBe('2 y');
+    });
+});
+
+describe('formatMillis', () => {
+    it('formats integer milliseconds with thousands separator and ms suffix', () => {
+        expect(formatMillis(12)).toBe('12 ms');
+        expect(formatMillis(1250)).toBe('1,250 ms');
+        expect(formatMillis(12500)).toBe('12,500 ms');
+    });
+
+    it('preserves fractional millisecond precision', () => {
+        expect(formatMillis(1250.5)).toBe('1,250.5 ms');
+        expect(formatMillis(0.125)).toBe('0.125 ms');
+    });
+
+    it('marks null values as N/A', () => {
+        expect(formatMillis(null)).toBe('N/A');
     });
 });
 

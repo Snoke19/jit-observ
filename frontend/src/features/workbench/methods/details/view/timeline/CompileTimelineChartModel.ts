@@ -26,40 +26,40 @@ export interface TimelineRowModel {
     execPaint: TimelineColor;
 }
 
-export function validSeconds(value: number | null): number | null {
+export function validMillis(value: number | null): number | null {
     return value !== null && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-export function queuedSeconds(entry: CompilationTimelineEntry): number | null {
-    return entry.queued?.stampSeconds ?? null;
+export function queuedMillis(entry: CompilationTimelineEntry): number | null {
+    return entry.queued?.stampMillis ?? null;
 }
 
-export function compileStartSeconds(entry: CompilationTimelineEntry): number | null {
-    return entry.task?.stampSeconds ?? null;
+export function compileStartMillis(entry: CompilationTimelineEntry): number | null {
+    return entry.task?.stampMillis ?? null;
 }
 
-export function methodEmitSeconds(entry: CompilationTimelineEntry): number | null {
-    return entry.nmethod?.stampSeconds ?? null;
+export function methodEmitMillis(entry: CompilationTimelineEntry): number | null {
+    return entry.nmethod?.stampMillis ?? null;
 }
 
-export function taskDoneSeconds(entry: CompilationTimelineEntry): number | null {
-    return entry.taskDone?.stampSeconds ?? null;
+export function taskDoneMillis(entry: CompilationTimelineEntry): number | null {
+    return entry.taskDone?.stampMillis ?? null;
 }
 
 export function computeDomainMax(entries: CompilationTimelineEntry[]): number {
     return entries
-        .flatMap(entry => [queuedSeconds(entry), compileStartSeconds(entry), methodEmitSeconds(entry)])
+        .flatMap(entry => [queuedMillis(entry), compileStartMillis(entry), methodEmitMillis(entry)])
         .reduce<number>((max, value) => {
-            const seconds = validSeconds(value);
-            return seconds !== null && seconds > max ? seconds : max;
+            const millis = validMillis(value);
+            return millis !== null && millis > max ? millis : max;
         }, 0);
 }
 
 function buildRowModel({key, entry}: Attempt): TimelineRowModel {
-    const queuedAt = validSeconds(queuedSeconds(entry));
-    const startedAt = validSeconds(compileStartSeconds(entry));
-    const emittedAt = validSeconds(methodEmitSeconds(entry));
-    const taskDoneAt = validSeconds(taskDoneSeconds(entry));
+    const queuedAt = validMillis(queuedMillis(entry));
+    const startedAt = validMillis(compileStartMillis(entry));
+    const emittedAt = validMillis(methodEmitMillis(entry));
+    const taskDoneAt = validMillis(taskDoneMillis(entry));
 
     const hasQueue = queuedAt !== null && startedAt !== null && startedAt >= queuedAt;
     const hasCompile = startedAt !== null && emittedAt !== null && emittedAt >= startedAt;

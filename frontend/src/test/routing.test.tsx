@@ -107,17 +107,17 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
             compilationTimelineEntries: [{
                 compileId: '1', failureReason: null, taskFailed: false, stale: false, emitted: true,
                 queued: {
-                    attributes: {iicount: '100'}, stampSeconds: 1, level: 'LEVEL_4',
+                    attributes: {iicount: '100'}, stampMillis: 1000, level: 'LEVEL_4',
                 },
                 task: {
                     attributes: {bytes: '60', count: '100', backedge_count: '0'},
-                    stampSeconds: 1.5, compiler: 'C2', level: 'LEVEL_4', compilationKind: 'OSR',
+                    stampMillis: 1500, compiler: 'C2', level: 'LEVEL_4', compilationKind: 'OSR',
                 },
                 taskDone: {
                     attributes: {success: '1', nmsize: '1024'},
                 },
                 nmethod: {
-                    attributes: {}, stampSeconds: 2, compiler: 'C2', level: 'LEVEL_4', compilationKind: 'OSR',
+                    attributes: {}, stampMillis: 2000, compiler: 'C2', level: 'LEVEL_4', compilationKind: 'OSR',
                 },
             }, {
                 compileId: '2',
@@ -136,7 +136,7 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
         return Promise.resolve(jsonResponse([
             {
                 type: 'QUEUE',
-                timestampSeconds: 0.1,
+                timestampMillis: 100,
                 compileId: '3',
                 method: {
                     methodId: 'method-1',
@@ -149,7 +149,7 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
             },
             {
                 type: 'NMETHOD',
-                timestampSeconds: 0.2,
+                timestampMillis: 200,
                 compileId: '3',
                 method: {
                     methodId: 'method-1',
@@ -259,9 +259,9 @@ function seedMethodsReport(): CompiledMethodsReport {
         nativeSize: 1024,
         totalCompiles: 1,
         compilerCounts: [{compiler: 'C2', compilationKind: null}],
-        queuedSeconds: 1,
-        compileStartSeconds: 1.5,
-        methodEmitSeconds: 2,
+        queuedMillis: 1000,
+        compileStartMillis: 1500,
+        methodEmitMillis: 2000,
     };
     return {
         methods: [method],

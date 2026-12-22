@@ -7,7 +7,7 @@ import {CodeCacheChart} from '@/features/workbench/codecache/CodeCacheChart.tsx'
 import {codeCacheEventStyle} from '@/lib/colors/code-cache-event-colors.ts';
 import type {CodeCacheEventInfo} from '@/lib/api/types.ts';
 import {toSrgb} from '@/lib/charts/chart-theme.ts';
-import {formatBytes, formatSeconds} from '@/lib/format.ts';
+import {formatBytes, formatMillis} from '@/lib/format.ts';
 
 const chart = vi.hoisted(() => ({
     setOption: vi.fn(),
@@ -21,9 +21,9 @@ vi.mock('echarts/core', () => ({
 }));
 
 const EVENTS: CodeCacheEventInfo[] = [
-    {type: 'COMPILATION', timestampSeconds: 1.985, freeCodeCacheBytes: 616000, nativeCodeSizeBytes: 4096},
-    {type: 'SWEEPER', timestampSeconds: 90, freeCodeCacheBytes: 2048, nativeCodeSizeBytes: 8192},
-    {type: 'CACHE_FULL', timestampSeconds: 3600, freeCodeCacheBytes: 0, nativeCodeSizeBytes: 12288},
+    {type: 'COMPILATION', timestampMillis: 1985, freeCodeCacheBytes: 616000, nativeCodeSizeBytes: 4096},
+    {type: 'SWEEPER', timestampMillis: 90000, freeCodeCacheBytes: 2048, nativeCodeSizeBytes: 8192},
+    {type: 'CACHE_FULL', timestampMillis: 3600000, freeCodeCacheBytes: 0, nativeCodeSizeBytes: 12288},
 ];
 
 const TOKEN_VALUES: Record<CodeCacheEventInfo['type'], string> = {
@@ -73,7 +73,7 @@ describe('CodeCacheChart', () => {
                 const style = codeCacheEventStyle(event.type);
                 const output = format({
                     data: {
-                        value: [event.timestampSeconds, event.freeCodeCacheBytes],
+                        value: [event.timestampMillis, event.freeCodeCacheBytes],
                         type: event.type,
                         nativeCodeSizeBytes: event.nativeCodeSizeBytes,
                     },
@@ -81,7 +81,7 @@ describe('CodeCacheChart', () => {
 
                 expect(output).toContain(style.label);
                 expect(output).toContain(event.type);
-                expect(output).toContain(formatSeconds(event.timestampSeconds));
+                expect(output).toContain(formatMillis(event.timestampMillis));
                 expect(output).toContain(formatBytes(event.freeCodeCacheBytes));
                 expect(output).toContain(toSrgb(TOKEN_VALUES[event.type]));
                 if (event.type === 'COMPILATION') {
@@ -119,7 +119,7 @@ describe('CodeCacheChart', () => {
             symbolSize?: (value: number | number[], params: unknown) => number;
         }>)[0];
         expect(series.data).toEqual(EVENTS.map(event => ({
-            value: [event.timestampSeconds, event.freeCodeCacheBytes],
+            value: [event.timestampMillis, event.freeCodeCacheBytes],
             type: event.type,
             nativeCodeSizeBytes: event.nativeCodeSizeBytes,
         })));
@@ -134,10 +134,10 @@ describe('CodeCacheChart', () => {
     });
 
     it('keeps every event with fractional timestamps as a distinct data item', () => {
-        const timestamps = [1.0, 1.02, 1.20, 1.85, 2.0, 2.34, 3.0];
-        const events: CodeCacheEventInfo[] = timestamps.map((timestampSeconds, index) => ({
+        const timestamps = [1.0, 1200, 1200, 1.85, 2.0, 2.34, 3.0];
+        const events: CodeCacheEventInfo[] = timestamps.map((timestampMillis, index) => ({
             type: index % 2 === 0 ? 'COMPILATION' : 'SWEEPER',
-            timestampSeconds,
+            timestampMillis,
             freeCodeCacheBytes: 500000 - index * 1000,
             nativeCodeSizeBytes: 1024 + index,
         }));
@@ -163,9 +163,9 @@ describe('CodeCacheChart', () => {
 
     it('offsets markers at identical coordinates without changing their data coordinates', () => {
         const events: CodeCacheEventInfo[] = [
-            {type: 'COMPILATION', timestampSeconds: 1.02, freeCodeCacheBytes: 100, nativeCodeSizeBytes: 1024},
-            {type: 'SWEEPER', timestampSeconds: 1.02, freeCodeCacheBytes: 100, nativeCodeSizeBytes: 0},
-            {type: 'CACHE_FULL', timestampSeconds: 1.20, freeCodeCacheBytes: 100, nativeCodeSizeBytes: 0},
+            {type: 'COMPILATION', timestampMillis: 1200, freeCodeCacheBytes: 100, nativeCodeSizeBytes: 1024},
+            {type: 'SWEEPER', timestampMillis: 1200, freeCodeCacheBytes: 100, nativeCodeSizeBytes: 0},
+            {type: 'CACHE_FULL', timestampMillis: 1200, freeCodeCacheBytes: 100, nativeCodeSizeBytes: 0},
         ];
 
         render(<CodeCacheChart data={events}/>);
@@ -181,7 +181,7 @@ describe('CodeCacheChart', () => {
         expect(first).not.toEqual([0, 0]);
         expect(second).not.toEqual([0, 0]);
         expect(series.symbolOffset?.([], {dataIndex: 2})).toEqual([0, 0]);
-        expect(series.data?.map(item => item.value)).toEqual([[1.02, 100], [1.02, 100], [1.20, 100]]);
+        expect(series.data?.map(item => item.value)).toEqual([[1200, 100], [1200, 100], [1200, 100]]);
     });
 
     it('keeps the item tooltip independent from a snapped vertical axis pointer', () => {
@@ -225,7 +225,7 @@ describe('CodeCacheChart', () => {
         const format = tooltipFormatter(capturedOption());
 
         const compilation = format({
-            data: {value: [1.985, 616000], type: 'COMPILATION', nativeCodeSizeBytes: 4096},
+            data: {value: [1985, 616000], type: 'COMPILATION', nativeCodeSizeBytes: 4096},
         });
         expect(compilation).toContain('Native code size');
         expect(compilation).toContain(formatBytes(4096));
@@ -240,13 +240,13 @@ describe('CodeCacheChart', () => {
 
         for (const nativeCodeSizeBytes of [undefined, null, Number.NaN, Number.POSITIVE_INFINITY, -1, '4096']) {
             const output = format({
-                data: {value: [1.985, 616000], type: 'COMPILATION', nativeCodeSizeBytes},
+                data: {value: [1985, 616000], type: 'COMPILATION', nativeCodeSizeBytes},
             });
             expect(output).toContain('Compilation');
             expect(output).not.toContain('Native code size');
             expect(output).not.toContain('0 B');
         }
-        const missing = format({data: {value: [1.985, 616000], type: 'COMPILATION'}});
+        const missing = format({data: {value: [1985, 616000], type: 'COMPILATION'}});
         expect(missing).not.toContain('Native code size');
         expect(missing).not.toContain('0 B');
     });
