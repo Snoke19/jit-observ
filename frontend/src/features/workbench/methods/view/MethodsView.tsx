@@ -56,10 +56,7 @@ export function MethodsView({
                     </div>
                 ) : null}
                 {report.methods.length > 0 ? (
-                    <MethodsTable
-                        methods={report.methods}
-                        pagination={pagination}
-                    />
+                    <MethodsTable methods={report.methods} pagination={pagination}/>
                 ) : null}
             </TableCard>
         </div>

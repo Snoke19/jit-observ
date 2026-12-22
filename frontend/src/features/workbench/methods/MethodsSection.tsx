@@ -13,10 +13,10 @@ import type {CompiledMethodsStatistics, PackageOption} from '@/lib/api/types.ts'
 import {getMethodPackages, getMethodsStatistics} from '@/lib/api/methods.ts';
 import {methodsLoader} from './methodsLoader.ts';
 import {useMethodsFilterParams} from './hooks/useMethodsFilterParams.ts';
-import {MethodsView} from './components/MethodsView.tsx';
 import {usePagination} from "@/hooks/usePagination.ts";
 import UnavailableNotice from "../UnavailableNotice.tsx";
 import {LoadingState} from "@/components/common/LoadingState.tsx";
+import {MethodsView} from "@/features/workbench/methods/view/MethodsView.tsx";
 
 type MethodsMetadataState =
     | { kind: 'loading'; key: string }

@@ -23,12 +23,6 @@ type MethodsFilterInputProps = {
     countVisible: number;
 };
 
-function getMatchingPackages(packages: readonly PackageOption[], draft: string, selected: readonly string[]) {
-    const needle = draft.trim().toLowerCase();
-    const selectedSet = new Set(selected);
-    return packages.filter(o => !selectedSet.has(o.name) && (needle === '' || o.name.toLowerCase().includes(needle)));
-}
-
 export function MethodsFilterInput({
                                        appliedQuery,
                                        onApplyQuery,
@@ -188,4 +182,10 @@ export function MethodsFilterInput({
             />
         </div>
     );
+}
+
+function getMatchingPackages(packages: readonly PackageOption[], draft: string, selected: readonly string[]) {
+    const needle = draft.trim().toLowerCase();
+    const selectedSet = new Set(selected);
+    return packages.filter(o => !selectedSet.has(o.name) && (needle === '' || o.name.toLowerCase().includes(needle)));
 }
