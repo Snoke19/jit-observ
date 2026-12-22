@@ -55,9 +55,21 @@ describe('formatMillis', () => {
         expect(formatMillis(12500)).toBe('12,500 ms');
     });
 
-    it('preserves fractional millisecond precision', () => {
+    it('preserves fractional millisecond precision up to 3 decimal places', () => {
         expect(formatMillis(1250.5)).toBe('1,250.5 ms');
         expect(formatMillis(0.125)).toBe('0.125 ms');
+        expect(formatMillis(1.234)).toBe('1.234 ms');
+    });
+
+    it('preserves fractional precision beyond 3 decimal places', () => {
+        expect(formatMillis(1.2345)).toBe('1.2345 ms');
+        expect(formatMillis(0.123456)).toBe('0.123456 ms');
+    });
+
+    it('handles zero and negative values', () => {
+        expect(formatMillis(0)).toBe('0 ms');
+        expect(formatMillis(-5)).toBe('-5 ms');
+        expect(formatMillis(-1250.5)).toBe('-1,250.5 ms');
     });
 
     it('marks null values as N/A', () => {

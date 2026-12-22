@@ -24,15 +24,16 @@ export function formatBytes(bytes: number | null): string {
     return `${value.toFixed(fractionDigits)} ${BYTE_UNITS[unit]}`;
 }
 
-const millisFormatter = new Intl.NumberFormat('en-US', {maximumFractionDigits: 3});
+const millisFormatter = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 21});
 
 /**
  * Log-relative timestamps and durations in milliseconds (JVM uptime ms from
  * the HotSpot log). Comma thousands separator, period decimal separator,
- * up to 3 fractional digits to preserve fractional-millisecond precision.
- * These are not wall-clock instants, so they never go through Date.
+ * full fractional precision preserved (up to 21 significant digits, covering
+ * the entire double precision range). These are not wall-clock instants, so
+ * they never go through Date.
  * Examples: 12 → "12 ms", 1250 → "1,250 ms", 1250.5 → "1,250.5 ms",
- * 0.125 → "0.125 ms".
+ * 1.2345 → "1.2345 ms", 0.123456 → "0.123456 ms".
  */
 export function formatMillis(value: number | null): string {
     if (value === null) return 'N/A';

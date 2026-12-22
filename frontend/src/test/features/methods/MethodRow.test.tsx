@@ -82,6 +82,56 @@ describe('MethodRow classification rendering', () => {
     });
 });
 
+describe('MethodRow measurement cell tooltips', () => {
+    afterEach(cleanup);
+
+    it('tooltip matches visible formatted value with ms suffix for time measurements', () => {
+        render(<MemoryRouter><MethodRow method={method({
+            queuedMillis: 1250.5,
+            compileStartMillis: 1500,
+            methodEmitMillis: 2000,
+            nativeSize: 1024,
+        })} destination={METHOD_PATH}/></MemoryRouter>);
+
+        // The queued measurement cell shows "1,250.5 ms" with matching tooltip
+        const queuedCell = screen.getByText('1,250.5 ms');
+        expect(queuedCell.getAttribute('title')).toBe('1,250.5 ms');
+
+        // The compile start cell shows "1,500 ms" with matching tooltip
+        const startCell = screen.getByText('1,500 ms');
+        expect(startCell.getAttribute('title')).toBe('1,500 ms');
+
+        // The method emit cell shows "2,000 ms" with matching tooltip
+        const emitCell = screen.getByText('2,000 ms');
+        expect(emitCell.getAttribute('title')).toBe('2,000 ms');
+    });
+
+    it('tooltip matches visible formatted value for non-time measurements', () => {
+        render(<MemoryRouter><MethodRow method={method({nativeSize: 1024})} destination={METHOD_PATH}/></MemoryRouter>);
+
+        // The native size cell shows "1.0 KB" with matching tooltip
+        const nativeCell = screen.getByText('1.0 KB');
+        expect(nativeCell.getAttribute('title')).toBe('1.0 KB');
+    });
+
+    it('null measurement cells have no tooltip', () => {
+        render(<MemoryRouter><MethodRow method={method({
+            queuedMillis: null,
+            compileStartMillis: null,
+            methodEmitMillis: null,
+            nativeSize: null,
+        })} destination={METHOD_PATH}/></MemoryRouter>);
+
+        const naCells = screen.getAllByText('N/A');
+        for (const cell of naCells) {
+            const container = cell.closest('div');
+            if (container) {
+                expect(container.getAttribute('title')).toBeNull();
+            }
+        }
+    });
+});
+
 describe('MethodRow navigation', () => {
     afterEach(cleanup);
 

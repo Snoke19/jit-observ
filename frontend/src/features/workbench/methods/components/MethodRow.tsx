@@ -20,7 +20,7 @@ function MeasurementCell({value, format}: MeasurementCellProps) {
     return (
         <TableCell>
             <div className="truncate font-mono text-xs tabular-nums text-muted-foreground"
-                 title={value !== null ? String(value) : undefined}>
+                 title={value !== null ? format(value) : undefined}>
                 {format(value)}
             </div>
         </TableCell>
