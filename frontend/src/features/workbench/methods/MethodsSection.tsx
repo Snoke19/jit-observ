@@ -16,6 +16,7 @@ import {useMethodsFilterParams} from './hooks/useMethodsFilterParams.ts';
 import {MethodsView} from './components/MethodsView.tsx';
 import {usePagination} from "@/hooks/usePagination.ts";
 import UnavailableNotice from "../UnavailableNotice.tsx";
+import {LoadingState} from "@/components/common/LoadingState.tsx";
 
 type MethodsMetadataState =
     | { kind: 'loading'; key: string }
@@ -118,7 +119,7 @@ export default function MethodsSection() {
     }
 
     if (metadataState.key !== metadataKey || metadataState.kind === 'loading') {
-        return <div role="status" className="p-6 text-sm text-muted-foreground">Loading methods...</div>;
+        return <LoadingState label="Loading methods..."/>;
     }
 
     if (metadataState.kind === 'unavailable') {

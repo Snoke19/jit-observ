@@ -1,9 +1,9 @@
-import {TableCell} from '@/components/ui/table.tsx';
-import {Badge} from '@/components/ui/badge.tsx';
-import {MethodSignatureDisplay} from '@/components/common/MethodSignatureDisplay.tsx';
-import type {CompilationKind} from '@/lib/api/types/compilationKind.ts';
-import type {Compiler} from '@/lib/api/types/compiler.ts';
+import type {CompilationKind} from "@/lib/api/types/compilationKind.ts";
+import type {Compiler} from "@/lib/api/types/compiler.ts";
 import {kindBadge} from '@/lib/colors/compiler-colors.ts';
+import {TableCell} from '@/components/ui/table.tsx';
+import {MethodSignatureDisplay} from "@/components/common/MethodSignatureDisplay.tsx";
+import {ClassificationBadge} from "@/components/common/ClassificationBadge.tsx";
 
 type MethodNameCellProps = {
     returnTypeName: string | null;
@@ -32,11 +32,11 @@ export function MethodNameCell({
                                         methodName={methodName}
                                         signature={signature}
                                         trailing={kindPill !== null && (
-                                            <Badge variant="ghost"
-                                                   className={`shrink-0 font-mono text-[10px] ${kindPill.className}`}
-                                                   title={`Last compilation kind: ${kindPill.title}`}>
-                                                {kindPill.label}
-                                            </Badge>
+                                            <ClassificationBadge
+                                                badge={kindPill}
+                                                className="shrink-0 font-mono text-[10px]"
+                                                titlePrefix="Last compilation kind: "
+                                            />
                                         )}/>
             </div>
         </TableCell>

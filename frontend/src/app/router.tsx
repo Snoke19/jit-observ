@@ -26,16 +26,16 @@ import HistogramView from '@/features/workbench/histogram/HistogramView.tsx';
 import HistogramErrorBoundary from '@/features/workbench/histogram/HistogramErrorBoundary.tsx';
 import {HISTOGRAM_ROUTE_ID, histogramLoader} from '@/features/workbench/histogram/histogramLoader.ts';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
-import MethodDetailsSection from '@/features/workbench/methods/details/MethodDetailsSection.tsx';
 import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
-import MethodDetailsErrorBoundary from '@/features/workbench/methods/details/MethodDetailsErrorBoundary.tsx';
 
 import {METHODS_ROUTE_ID, methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
-import {methodLoader, type MethodLoaderData} from '@/features/workbench/methods/details/methodLoader.ts';
 import {shouldRevalidateMethodsPagination, shouldRevalidateMethodsRoute} from './shouldRevalidate.ts';
 import {CODE_CACHE_ROUTE_ID, codeCacheLoader} from "@/features/workbench/codecache/codeCacheLoader.ts";
 import CodeCacheView from "@/features/workbench/codecache/CodeCacheView.tsx";
 import CodeCacheErrorBoundary from "@/features/workbench/codecache/CodeCacheErrorBoundary.tsx";
+import {methodLoader, type MethodLoaderData} from "@/features/workbench/method-details/methodLoader.ts";
+import MethodDetailsSection from "@/features/workbench/method-details/MethodDetailsSection.tsx";
+import MethodDetailsErrorBoundary from "@/features/workbench/method-details/MethodDetailsErrorBoundary.tsx";
 
 /**
  * Route tree:

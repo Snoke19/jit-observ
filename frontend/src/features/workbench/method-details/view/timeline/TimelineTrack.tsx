@@ -1,7 +1,6 @@
 import {memo, type ReactNode, useMemo, useState} from 'react';
 import type {Attempt} from './types.ts';
 import {CompilationDetails} from '../CompilationDetails.tsx';
-import {CompileTimelineChart} from '@/features/workbench/methods/details/view/timeline/CompileTimelineChart.tsx';
 import {chartTheme} from '@/lib/charts/chart-theme.ts';
 import {chartPaintColor} from '@/lib/charts/chart-style.ts';
 import {
@@ -11,6 +10,7 @@ import {
 } from '@/lib/colors/timeline-colors.ts';
 import {cn} from 'cn';
 import {useThemeRevision} from "@/hooks/useThemeRevision.ts";
+import {CompileTimelineChart} from "@/features/workbench/method-details/view/timeline/CompileTimelineChart.tsx";
 
 const FRAME_CLASS = 'mt-3 flex max-h-96 overflow-y-auto overflow-x-hidden rounded-[10px] border border-border';
 

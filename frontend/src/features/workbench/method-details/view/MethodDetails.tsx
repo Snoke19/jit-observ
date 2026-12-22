@@ -1,6 +1,6 @@
 import type {CompiledMethodInfo} from '@/lib/api/types.ts';
-import MethodTimeline from '@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx';
-import {MethodSummary} from '@/features/workbench/methods/details/view/MethodSummary.tsx';
+import {MethodSummary} from "@/features/workbench/method-details/view/MethodSummary.tsx";
+import MethodTimeline from "@/features/workbench/method-details/view/timeline/MethodTimeline.tsx";
 
 type MethodDetailsProps = {
     method: CompiledMethodInfo;
