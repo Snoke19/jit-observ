@@ -155,6 +155,15 @@
     --sidebar-accent-foreground: oklch(0.28 0.008 255);
     --sidebar-border: oklch(0.89 0.006 255);
     --sidebar-ring: oklch(0.62 0.02 255);
+
+    /*
+     * Code Cache event colors — dedicated colors for code cache lifecycle events.
+     * Compilation is the primary measurement, Sweep is quieter, and Cache Full
+     * is the most prominent event.
+    */
+    --code-cache-event-compilation: oklch(0.48 0.08 250);
+    --code-cache-event-sweeper: oklch(0.50 0.08 175);
+    --code-cache-event-full: oklch(0.50 0.16 25);
 }
 
 .dark {
@@ -313,6 +322,10 @@
     --radius-4xl: calc(var(--radius) * 2.6);
     --font-mono: 'JetBrains Mono Variable', monospace;
     --font-heading: var(--font-mono);
+
+    --code-cache-event-compilation: oklch(0.75 0.09 250);
+    --code-cache-event-sweeper: oklch(0.76 0.08 175);
+    --code-cache-event-full: oklch(0.75 0.14 25);
 }
 
 @layer base {

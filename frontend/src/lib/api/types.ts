@@ -285,3 +285,16 @@ export const ErrorBodySchema = z.object({
     code: ErrorCodeSchema,
     message: text,
 });
+
+export const CodeCacheEventTypeSchema = z.enum(["COMPILATION", "SWEEPER", "CACHE_FULL"]);
+export type CodeCacheEventType = z.infer<typeof CodeCacheEventTypeSchema>;
+
+export const CodeCacheEventInfoSchema = z.object({
+    type: CodeCacheEventTypeSchema,
+    timestampSeconds: num,
+    freeCodeCacheBytes: num,
+    nativeCodeSizeBytes: num,
+});
+export type CodeCacheEventInfo = z.infer<typeof CodeCacheEventInfoSchema>;
+
+export const CodeCacheEventInfoArraySchema = z.array(CodeCacheEventInfoSchema);
