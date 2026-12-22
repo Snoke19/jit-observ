@@ -12,7 +12,7 @@ export default function CodeCacheView() {
         (navigation.state === 'loading' && navigation.location?.pathname === location.pathname) ||
         revalidator.state !== 'idle';
 
-    const hasCompilationEvents = loaderData.data.some(event => event.type === 'COMPILATION');
+    const hasEvents = loaderData.data.length > 0;
 
     return (
         <section className="flex min-h-0 flex-col gap-4" aria-busy={isRefetching}>
@@ -20,7 +20,7 @@ export default function CodeCacheView() {
                 <div className="min-w-0">
                     <h1 className="text-lg font-semibold tracking-tight">Code Cache</h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Free code cache capacity over JVM uptime, sampled at compilation events.
+                        Free code cache capacity over JVM uptime, including compilation, sweeper, and cache-full events.
                     </p>
                 </div>
                 {isRefetching && (
@@ -31,7 +31,7 @@ export default function CodeCacheView() {
                 )}
             </header>
 
-            {!hasCompilationEvents ? (
+            {!hasEvents ? (
                 <div className="rounded-lg border border-dashed border-border px-6 py-12 text-center">
                     <p className="text-sm text-muted-foreground">
                         No code cache measurements available for this session.

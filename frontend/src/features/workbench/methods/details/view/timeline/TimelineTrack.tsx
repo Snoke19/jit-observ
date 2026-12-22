@@ -2,13 +2,13 @@ import {memo, type ReactNode, useMemo, useState} from 'react';
 import type {Attempt} from './types.ts';
 import {CompilationDetails} from '../CompilationDetails.tsx';
 import {CompileTimelineChart} from '@/features/workbench/methods/details/view/timeline/CompileTimelineChart.tsx';
-import {chartTheme} from '@/lib/chart-theme.ts';
-import {chartPaintColor} from '@/lib/chart-style.ts';
+import {chartTheme} from '@/lib/charts/chart-theme.ts';
+import {chartPaintColor} from '@/lib/charts/chart-style.ts';
 import {
     TIMELINE_FAILED_MARKER_COLOR,
     TIMELINE_INSTALLED_MARKER_COLOR,
     TIMELINE_QUEUE_COLOR,
-} from '@/lib/timeline-colors.ts';
+} from '@/lib/colors/timeline-colors.ts';
 import {cn} from 'cn';
 import {useThemeRevision} from "@/hooks/useThemeRevision.ts";
 

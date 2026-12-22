@@ -11,8 +11,6 @@ import java.util.Objects;
 
 public final class CodeCacheEventsExtractor {
 
-    private static final double MILLIS_PER_SECOND = 1_000.0;
-
     private final IReadOnlyJITDataModel model;
 
     public CodeCacheEventsExtractor(ILogParser parser) {
@@ -38,9 +36,8 @@ public final class CodeCacheEventsExtractor {
     private CodeCacheEventInfo toInfo(CodeCacheEvent event) {
         return new CodeCacheEventInfo(
             CodeCacheEventInfo.Type.valueOf(event.getEventType().name()),
-            event.getStamp() / MILLIS_PER_SECOND,
-            event.getFreeCodeCache(),
-            event.getNativeCodeSize()
+            event.getStamp(),
+            event.getFreeCodeCache()
         );
     }
 }

@@ -1,5 +1,3 @@
-import {compilationTimelineEventBadge} from '@/lib/compilation-timeline-event-colors.ts';
-import {classificationBadge, kindBadge} from '@/lib/compiler-colors.ts';
 import {
     formatCount,
     formatDeclaration,
@@ -7,11 +5,13 @@ import {
     type MethodDeclaration,
     methodDeclarationParts
 } from '@/lib/format.ts';
-import {levelBadge} from '@/lib/level-colors.ts';
-import {methodSignatureClass, type MethodSignaturePart, splitClassName} from '@/lib/method-signature-colors.ts';
 import {attr, html, raw, type SafeHtml} from '@/lib/safe-html.ts';
 import {cn} from 'cn';
 import type {TimelinePoint} from '../model/timeline.ts';
+import {methodSignatureClass, type MethodSignaturePart, splitClassName} from "@/lib/colors/method-signature-colors.ts";
+import {classificationBadge, kindBadge} from "@/lib/colors/compiler-colors.ts";
+import {levelBadge} from "@/lib/colors/level-colors.ts";
+import {compilationTimelineEventBadge} from "@/lib/colors/compilation-timeline-event-colors.ts";
 
 const PILL_CLASS =
     'inline-flex h-[18px] items-center justify-center rounded-md px-1.5 text-[10px] font-semibold leading-none tracking-[0.02em] whitespace-nowrap';

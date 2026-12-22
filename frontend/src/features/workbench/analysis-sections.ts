@@ -26,9 +26,9 @@ export const ANALYSIS_SECTIONS: readonly AnalysisSection[] = [
         path: 'histogram',
     },
     {
-        id: 'code-cache',
-        label: 'Code Cache',
-        path: 'code-cache',
+        id: 'free-code-cache',
+        label: 'Free Code Cache',
+        path: 'free-code-cache',
     },
 ];
 

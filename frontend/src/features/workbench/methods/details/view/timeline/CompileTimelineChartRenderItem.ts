@@ -1,7 +1,7 @@
 import {graphic} from 'echarts/core';
 import type {CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams, CustomSeriesRenderItemReturn,} from 'echarts';
-import type {ChartTheme} from '@/lib/chart-theme.ts';
-import {CHART_FONT_SIZE, chartMonoFont, chartPaintColor} from '@/lib/chart-style.ts';
+import type {ChartTheme} from '@/lib/charts/chart-theme.ts';
+import {CHART_FONT_SIZE, chartMonoFont, chartPaintColor} from '@/lib/charts/chart-style.ts';
 import {
     BADGE_HEIGHT_PX,
     BADGE_RADIUS_PX,
@@ -19,7 +19,7 @@ import {
     TIMELINE_FAILED_MARKER_COLOR,
     TIMELINE_INSTALLED_MARKER_COLOR,
     TIMELINE_QUEUE_COLOR,
-} from '@/lib/timeline-colors.ts';
+} from '@/lib/colors/timeline-colors.ts';
 import type {TimelineRowModel} from './CompileTimelineChartModel.ts';
 
 type GroupChildren = NonNullable<Extract<CustomSeriesRenderItemReturn, { type: 'group' }>['children']>;

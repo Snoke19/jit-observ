@@ -4,7 +4,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {EChartsOption} from 'echarts';
 import {CompilationTimelineView} from '@/features/workbench/compilation-timeline/view/CompilationTimelineChartView.tsx';
 import type {CompilationTimelineEvent, MethodOption} from '@/lib/api/types.ts';
-import {toSrgb as toSrgbExpected} from '@/lib/chart-theme.ts';
+import {CHART_SYMBOL} from '@/lib/charts/chart-style.ts';
+import {toSrgb as toSrgbExpected} from '@/lib/charts/chart-theme.ts';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 
@@ -189,7 +190,11 @@ function allSeries(option: EChartsOption): SeriesLike[] {
 }
 
 function selectedSeries(option: EChartsOption): SeriesLike | undefined {
-    return allSeries(option).find(series => series.type === 'scatter');
+    return allSeries(option).find(series => series.name === 'Selected method');
+}
+
+function globalScatterSeries(option: EChartsOption): SeriesLike | undefined {
+    return allSeries(option).find(series => series.type === 'scatter' && series.name === 'JIT events');
 }
 
 function itemCoordinates(item: unknown): unknown[] {
@@ -224,12 +229,51 @@ function formatScatterItem(option: EChartsOption, dataIndex: number): string {
     });
 }
 
-function formatTooltip(option: EChartsOption, x: number): string {
-    const scatter = selectedSeries(option);
-    const dataIndex = (scatter?.data ?? []).findIndex(item => itemCoordinates(item)[0] === x);
-    if (dataIndex >= 0) return formatScatterItem(option, dataIndex);
+function formatGlobalScatterItem(option: EChartsOption, dataIndex: number): string {
+    const scatter = globalScatterSeries(option);
+    if (!scatter) throw new Error('expected a global scatter series');
+    const item = scatter.data?.[dataIndex];
+    const formatter = scatter.tooltip?.formatter ?? tooltipFormatter(option);
+    return formatter({
+        seriesType: 'scatter',
+        seriesName: scatter.name,
+        seriesIndex: allSeries(option).indexOf(scatter),
+        dataIndex,
+        data: item,
+        value: itemCoordinates(item),
+    });
+}
 
-    // No highlighted dot at this timestamp: hover reaches only the global line.
+// Hovers the first plotted point at `x` across every scatter series (global and,
+// when a method is selected, the selected-method overlay) and formats its tooltip.
+// Falls back to the global line formatter (which resolves no carried point) when
+// nothing is plotted at `x`.
+function formatTooltip(option: EChartsOption, x: number): string {
+    const scatterSeries = allSeries(option).filter(series => series.type === 'scatter');
+    // The selected-method overlay is drawn on top (z: 10), so when it exists a
+    // hovered `x` resolves to its event first; otherwise fall back to the global
+    // scatter series that holds every event.
+    const ordered = [...scatterSeries].sort((a, b) =>
+        (b.name === 'Selected method' ? 1 : 0) - (a.name === 'Selected method' ? 1 : 0),
+    );
+    for (const scatter of ordered) {
+        const dataIndex = (scatter.data ?? []).findIndex(item => itemCoordinates(item)[0] === x);
+        if (dataIndex >= 0) {
+            const item = scatter.data?.[dataIndex];
+            const formatter = scatter.tooltip?.formatter ?? tooltipFormatter(option);
+            return formatter({
+                seriesType: 'scatter',
+                seriesName: scatter.name,
+                seriesIndex: allSeries(option).indexOf(scatter),
+                dataIndex,
+                data: item,
+                value: itemCoordinates(item),
+            });
+        }
+    }
+
+    // No plotted point at this x: hover reaches only the global line, which carries
+    // no `TimelinePoint`, so the tooltip resolves to empty.
     return tooltipFormatter(option)({
         seriesType: 'line',
         seriesName: 'JIT events',
@@ -665,19 +709,25 @@ describe('CompilationTimelineView', () => {
         expect(yAxis.axisLabel?.formatter?.(1234)).toBe('1,234');
     });
 
-    it('shows symbols only up to eighty points', () => {
+    it('renders a marker for every event regardless of dataset size', () => {
         const {rerender} = render(<CompilationTimelineView events={[
             nmethod(0, '1'),
             nmethod(1, '2'),
         ]}/>);
 
-        expect(onlySeries(capturedOption()).showSymbol).toBe(true);
+        const small = globalScatterSeries(capturedOption());
+        expect(small?.data).toHaveLength(2);
+        expect(small?.symbolSize).toBe(CHART_SYMBOL.size);
 
         rerender(<CompilationTimelineView events={
                                               Array.from({length: 81}, (_, index) => nmethod(index, String(index + 1)))
                                           }/>);
 
-        expect(onlySeries(capturedOption()).showSymbol).toBe(false);
+        // Symbols are no longer gated by the 80-point line limit: every event keeps
+        // its own marker on the scatter series.
+        const large = globalScatterSeries(capturedOption());
+        expect(large?.data).toHaveLength(81);
+        expect(large?.symbolSize).toBe(CHART_SYMBOL.size);
     });
 
     it('keeps every point of a large dataset without lossy sampling', () => {
@@ -790,22 +840,28 @@ describe('CompilationTimelineView', () => {
         expect(secondHtml).not.toContain('Event 2');
     });
 
-    it('shows tooltips only for the selected method and keeps every point plotted', () => {
+    it('shows a tooltip for every global event even when no method is selected', () => {
         const events = [
             withMethod(nmethod(1, '1'), 'm-a'),
             withMethod(nmethod(2, '2'), 'm-b'),
             withMethod(nmethod(3, '3'), 'm-a'),
-            event('QUEUE', 4, '4'),
+            event('QUEUE', 4, '4'),   // no method metadata
         ];
         const {rerender} = render(<CompilationTimelineView events={events}/>);
 
-        // No selection: no tooltip anywhere, but every event stays on the timeline.
-        expect(formatTooltip(capturedOption(), 1)).toBe('');
-        expect(formatTooltip(capturedOption(), 2)).toBe('');
+        // No selection: every global event, including one without method metadata,
+        // displays its own tooltip. Every event stays on the timeline.
+        expect(formatTooltip(capturedOption(), 1)).toContain('Event 1');
+        expect(formatTooltip(capturedOption(), 2)).toContain('Event 2');
+        expect(formatTooltip(capturedOption(), 3)).toContain('Event 3');
+        expect(formatTooltip(capturedOption(), 4)).toContain('Event 4');
+        expect(formatGlobalScatterItem(capturedOption(), 3)).toContain('Event 4');
         expect(seriesData(capturedOption())).toEqual([[1, 1], [2, 2], [3, 3], [4, 4]]);
 
         rerender(<CompilationTimelineView events={events} selectedMethod={selectedMethod('m-a')}/>);
 
+        // With a method selected, only its events keep tooltips; every event is still
+        // plotted but non-matching events no longer display a tooltip.
         expect(formatTooltip(capturedOption(), 1)).toContain('Event 1');
         expect(formatTooltip(capturedOption(), 2)).toBe('');
         expect(formatTooltip(capturedOption(), 3)).toContain('Event 3');
@@ -819,11 +875,12 @@ describe('CompilationTimelineView', () => {
         expect(formatTooltip(capturedOption(), 3)).toBe('');
         expect(seriesData(capturedOption())).toEqual([[1, 1], [2, 2], [3, 3], [4, 4]]);
 
-        // Selection cleared: tooltips are disabled again.
+        // Selection cleared: every global event displays its tooltip again.
         rerender(<CompilationTimelineView events={events} selectedMethod={null}/>);
 
-        expect(formatTooltip(capturedOption(), 1)).toBe('');
-        expect(formatTooltip(capturedOption(), 2)).toBe('');
+        expect(formatTooltip(capturedOption(), 1)).toContain('Event 1');
+        expect(formatTooltip(capturedOption(), 2)).toContain('Event 2');
+        expect(formatTooltip(capturedOption(), 4)).toContain('Event 4');
         expect(seriesData(capturedOption())).toEqual([[1, 1], [2, 2], [3, 3], [4, 4]]);
     });
 
@@ -836,9 +893,10 @@ describe('CompilationTimelineView', () => {
         ];
         const {rerender} = render(<CompilationTimelineView events={events}/>);
 
-        // No selection: global line only, no highlighted dots.
+        // No selection: global line plus a scatter marker for every event, but no
+        // selected-method overlay.
         const globalSeries = allSeries(capturedOption())[0];
-        expect(allSeries(capturedOption()).map(series => series.type)).toEqual(['line']);
+        expect(allSeries(capturedOption()).map(series => series.type)).toEqual(['line', 'scatter']);
         expect(selectedSeries(capturedOption())).toBeUndefined();
         expect(seriesData(capturedOption())).toEqual([[1, 1], [1, 2], [2, 3], [4, 4]]);
 
@@ -847,7 +905,8 @@ describe('CompilationTimelineView', () => {
         const option = capturedOption();
         const scatter = selectedSeries(option);
         expect(scatter?.type).toBe('scatter');
-        expect(allSeries(option).filter(series => series.type === 'scatter')).toHaveLength(1);
+        // The global scatter holds every event; the selected overlay holds only m-a.
+        expect(allSeries(option).filter(series => series.type === 'scatter')).toHaveLength(2);
         // Only m-a events (indexes 1 and 2 after chronological sorting), at their exact coordinates.
         expect(selectedSeriesCoordinates(option)).toEqual([[1, 1], [1, 2]]);
         expect(allSeries(option)[0]).toEqual(globalSeries);
@@ -864,13 +923,13 @@ describe('CompilationTimelineView', () => {
 
         rerender(<CompilationTimelineView events={events} selectedMethod={null}/>);
 
-        // No scatter series in the option, and replaceMerge drops the stale one from ECharts.
+        // No selected-method overlay, but the global scatter (every event) remains.
         expect(selectedSeries(capturedOption())).toBeUndefined();
-        expect(allSeries(capturedOption()).map(series => series.type)).toEqual(['line']);
+        expect(allSeries(capturedOption()).map(series => series.type)).toEqual(['line', 'scatter']);
         expect(allSeries(capturedOption())[0]).toEqual(globalSeries);
         expect(chart.setOption.mock.calls.at(-1)?.[1]).toEqual({replaceMerge: ['series']});
         expect(seriesData(capturedOption())).toEqual([[1, 1], [1, 2], [2, 3], [4, 4]]);
-        expect(formatTooltip(capturedOption(), 1)).toBe('');
+        expect(formatTooltip(capturedOption(), 1)).toContain('Event 1');
     });
 
     it('does not show another method event sharing the hovered timestamp', () => {
@@ -1219,5 +1278,90 @@ describe('CompilationTimelineView', () => {
 
         expect(screen.getByText('No compilation events recorded for this session.')).toBeTruthy();
         expect(chart.setOption).not.toHaveBeenCalled();
+    });
+
+    it('excludes invalid timestamps from the scatter series and reports the count', () => {
+        render(<CompilationTimelineView events={[
+            nmethod(1, '1'),
+            event('QUEUE', null, '2'),
+            event('NMETHOD', Number.NaN, '3'),
+            nmethod(4, '4'),
+        ]}/>);
+
+        expect(screen.getByText('2 events without a valid timestamp were excluded.')).toBeTruthy();
+        expect(globalScatterSeries(capturedOption())?.data).toHaveLength(2);
+        expect(seriesData(capturedOption())).toEqual([[1, 1], [4, 2]]);
+    });
+
+    it('plots a separate scatter point for every event sharing a timestamp', () => {
+        render(<CompilationTimelineView events={[
+            event('QUEUE', 1.25, '12'),
+            nmethod(1.25, '13'),
+            nmethod(1.3, '14'),
+        ]}/>);
+
+        const scatter = globalScatterSeries(capturedOption());
+        expect(scatter?.data).toHaveLength(3);
+        expect(itemCoordinates(scatter?.data?.[0])).toEqual([1.25, 1]);
+        expect(itemCoordinates(scatter?.data?.[1])).toEqual([1.25, 2]);
+        expect(itemCoordinates(scatter?.data?.[2])).toEqual([1.3, 3]);
+    });
+
+    it('keeps events without method metadata on the global scatter series', () => {
+        render(<CompilationTimelineView events={[
+            event('QUEUE', 1, '1'),
+            event('NMETHOD', 2, '2'),
+        ]}/>);
+
+        const scatter = globalScatterSeries(capturedOption());
+        expect(scatter?.data).toHaveLength(2);
+        expect((scatter?.data?.[0] as { point?: unknown } | undefined)?.point).toBeTruthy();
+        expect((scatter?.data?.[1] as { point?: unknown } | undefined)?.point).toBeTruthy();
+        expect(formatTooltip(capturedOption(), 1)).toContain('Event 1');
+        expect(formatTooltip(capturedOption(), 2)).toContain('Event 2');
+    });
+
+    it('gives every global event a corresponding scatter data item', () => {
+        const events = [
+            nmethod(0, '1'),
+            event('QUEUE', 1, '2'),
+            nmethod(1, '3'),
+            event('QUEUE', 1, '4'),
+        ];
+        render(<CompilationTimelineView events={events}/>);
+
+        expect(globalScatterSeries(capturedOption())?.data).toHaveLength(events.length);
+        expect(seriesData(capturedOption())).toHaveLength(events.length);
+    });
+
+    it('shows only the hovered event when several global events share a timestamp', () => {
+        const events = [
+            event('QUEUE', 5, '45'),
+            nmethod(5, '42'),
+        ];
+        render(<CompilationTimelineView events={events}/>);
+
+        const firstHtml = formatGlobalScatterItem(capturedOption(), 0);
+        expect(eventRows(firstHtml)).toEqual([1]);
+        expect(firstHtml).toContain('Compile ID: 45');
+        expect(firstHtml).not.toContain('Compile ID: 42');
+        expect(firstHtml).not.toContain('Event 2');
+
+        const secondHtml = formatGlobalScatterItem(capturedOption(), 1);
+        expect(eventRows(secondHtml)).toEqual([2]);
+        expect(secondHtml).toContain('Compile ID: 42');
+        expect(secondHtml).not.toContain('Compile ID: 45');
+        expect(secondHtml).not.toContain('Event 1');
+    });
+
+    it('keeps every event of a large dataset on the scatter series without aggregation', () => {
+        const count = 2001;
+        render(<CompilationTimelineView events={
+                                            Array.from({length: count}, (_, index) => nmethod(index, String(index + 1)))
+                                        }/>);
+
+        const scatter = globalScatterSeries(capturedOption());
+        expect(scatter?.data).toHaveLength(count);
+        expect(seriesData(capturedOption())).toHaveLength(count);
     });
 });

@@ -241,11 +241,11 @@ describe('CompilationTimelineSection', {timeout: 15000}, () => {
         expect(heading.compareDocumentPosition(methodLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
         await waitFor(() => {
-            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter']);
+            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter', 'scatter']);
         });
         const selectedOption = lastChartOption();
         expect(selectedOption.series?.[0].data).toEqual([[1, 1], [1, 2], [3, 3], [4, 4]]);
-        expect(selectedOption.series?.[1].data?.map(item => (item as { value?: unknown }).value))
+        expect(selectedOption.series?.[2].data?.map(item => (item as { value?: unknown }).value))
             .toEqual([[1, 1], [3, 3]]);
 
         fireEvent.click(clearButton(selector)!);
@@ -255,7 +255,7 @@ describe('CompilationTimelineSection', {timeout: 15000}, () => {
         expect(clearButton(selector)).toBeNull();
         expect(fetchMock).toHaveBeenCalledTimes(1);
         await waitFor(() => {
-            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line']);
+            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter']);
         });
         expect(lastChartOption().series?.[0].data).toEqual([[1, 1], [1, 2], [3, 3], [4, 4]]);
     });
@@ -537,7 +537,7 @@ describe('CompilationTimelineSection', {timeout: 15000}, () => {
         fireEvent.click(await screen.findByRole('option', {name: /compute\(int\)/}));
         const methodLink = await screen.findByRole('link', {name: /compute/});
         await waitFor(() => {
-            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter']);
+            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter', 'scatter']);
         });
 
         openOptions(selector);
@@ -553,9 +553,9 @@ describe('CompilationTimelineSection', {timeout: 15000}, () => {
         expect(methodLink.getAttribute('href')).toBe('/workspaces/ws-1/sessions/sess-1/methods/m-1');
         expect(methodLink.textContent).toContain('compute(int)');
         await waitFor(() => {
-            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter']);
+            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter', 'scatter']);
         });
-        expect(lastChartOption().series?.[1].data?.map(item => (item as { value?: unknown }).value))
+        expect(lastChartOption().series?.[2].data?.map(item => (item as { value?: unknown }).value))
             .toEqual([[1, 1], [3, 3]]);
         expect(clearButton(selector)).not.toBeNull();
 
@@ -563,7 +563,7 @@ describe('CompilationTimelineSection', {timeout: 15000}, () => {
 
         await waitFor(() => expect(screen.queryByRole('link', {name: /compute/})).toBeNull());
         await waitFor(() => {
-            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line']);
+            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter']);
         });
         expect(lastChartOption().series?.[0].data).toEqual([[1, 1], [1, 2], [3, 3], [4, 4]]);
     });

@@ -1,9 +1,9 @@
 import type {Attempt} from '@/features/workbench/methods/details/view/timeline/types.ts';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import {compilationKindOf, compilerOf, levelOf} from '@/lib/compilation.ts';
-import {kindBadge, visibleCompilerBadge} from '@/lib/compiler-colors.ts';
-import {levelBadge, levelToken} from '@/lib/level-colors.ts';
-import {TIMELINE_FAILED_BAR_COLOR, type TimelineColor, timelineExecutionColor} from '@/lib/timeline-colors.ts';
+import {kindBadge, visibleCompilerBadge} from '@/lib/colors/compiler-colors.ts';
+import {levelBadge, levelToken} from '@/lib/colors/level-colors.ts';
+import {TIMELINE_FAILED_BAR_COLOR, type TimelineColor, timelineExecutionColor} from '@/lib/colors/timeline-colors.ts';
 
 export type Outcome = 'installed' | 'failed' | 'unknown';
 

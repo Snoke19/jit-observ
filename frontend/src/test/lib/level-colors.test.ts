@@ -1,8 +1,8 @@
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
-import {levelBadge} from '@/lib/level-colors.ts';
-import {classificationBadge} from '@/lib/compiler-colors.ts';
+import {levelBadge} from '@/lib/colors/level-colors.ts';
+import {classificationBadge} from '@/lib/colors/compiler-colors.ts';
 import {Level, LEVEL_META} from '@/lib/api/types/level.ts';
 
 const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');

@@ -185,7 +185,7 @@ export function appRoutes(): RouteObject[] {
                                                     } satisfies BreadcrumbHandle,
                                                 },
                                                 {
-                                                    path: 'code-cache',
+                                                    path: 'free-code-cache',
                                                     id: CODE_CACHE_ROUTE_ID,
                                                     loader: codeCacheLoader,
                                                     Component: CodeCacheView,
