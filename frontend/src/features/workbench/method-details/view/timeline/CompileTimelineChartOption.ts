@@ -1,5 +1,5 @@
 import type {EChartsOption} from 'echarts';
-import type {Attempt} from '@/features/workbench/methods/details/view/timeline/types.ts';
+import type {Attempt} from '@/features/workbench/method-details/view/timeline/types.ts';
 import type {ChartTheme} from '@/lib/charts/chart-theme.ts';
 import {
     CHART_FONT_SIZE,

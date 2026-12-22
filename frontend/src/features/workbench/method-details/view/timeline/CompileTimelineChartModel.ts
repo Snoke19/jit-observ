@@ -1,4 +1,4 @@
-import type {Attempt} from '@/features/workbench/methods/details/view/timeline/types.ts';
+import type {Attempt} from '@/features/workbench/method-details/view/timeline/types.ts';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import {getCompilationKind, getCompilationLevel, getCompiler} from '@/lib/compilation-metadata.ts';
 import {kindBadge, visibleCompilerBadge} from '@/lib/colors/compiler-colors.ts';

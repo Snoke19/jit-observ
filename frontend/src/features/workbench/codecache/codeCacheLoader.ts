@@ -8,8 +8,11 @@ export type CodeCacheLoaderData = {
     data: CodeCacheEventInfo[];
 };
 
-export const codeCacheLoader = createSessionLoader(
-    async ({workspaceId, sessionId, request}): Promise<CodeCacheLoaderData> => {
+export const codeCacheLoader = createSessionLoader(async ({
+                                                              workspaceId,
+                                                              sessionId,
+                                                              request
+                                                          }): Promise<CodeCacheLoaderData> => {
         const data = await getCodeCacheEvents(workspaceId, sessionId, request.signal);
         return {data};
     },
