@@ -1,11 +1,11 @@
 import {useState} from 'react';
 import {useLoaderData, useParams, useRevalidator} from 'react-router';
 import type {CompilationTimelineEvent, MethodOption} from '@/lib/api/types.ts';
-import ReportUnavailableNotice from '@/features/workbench/ReportUnavailableNotice.tsx';
 import {compilationTimelineLoader} from './compilationTimelineLoader.ts';
 import {useMethodOptions} from './hooks/useMethodOptions.ts';
 import {CompilationTimelineView} from './view/CompilationTimelineChartView.tsx';
 import {MethodSelector} from './view/MethodSelector.tsx';
+import UnavailableNotice from "@/features/workbench/UnavailableNotice.tsx";
 
 export default function CompilationTimelineSection() {
     const data = useLoaderData<typeof compilationTimelineLoader>();
@@ -14,7 +14,7 @@ export default function CompilationTimelineSection() {
 
     if (data.kind === 'unavailable') {
         return (
-            <ReportUnavailableNotice
+            <UnavailableNotice
                 message="The compilation timeline needs a completed session report."
                 onRetry={() => revalidate.revalidate()}
             />

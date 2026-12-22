@@ -12,7 +12,7 @@ type LoaderErrorPanelProps = {
     backLabel: string;
 };
 
-export default function LoaderErrorPanel({action, loadingText, backTo, backLabel}: LoaderErrorPanelProps) {
+export default function RouteErrorPanel({action, loadingText, backTo, backLabel}: LoaderErrorPanelProps) {
     const navigate = useNavigate();
     const revalidate = useRevalidator();
     const error = useRouteError();

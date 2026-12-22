@@ -1,12 +1,12 @@
 import {useParams} from 'react-router';
 import {sessionPath} from '@/lib/router/sessionPath.ts';
-import LoaderErrorPanel from '@/features/workbench/LoaderErrorPanel.tsx';
+import RouteErrorPanel from "../RouteErrorPanel.tsx";
 
 export default function HistogramErrorBoundary() {
     const {workspaceId, sessionId} = useParams();
 
     return (
-        <LoaderErrorPanel
+        <RouteErrorPanel
             action="load the histogram"
             loadingText="Loading histogram..."
             backTo={sessionPath(workspaceId ?? '', sessionId)}

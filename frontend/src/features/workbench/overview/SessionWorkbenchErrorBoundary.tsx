@@ -1,12 +1,12 @@
 import {useParams} from 'react-router';
 import {sessionPath} from '@/lib/router/sessionPath.ts';
-import LoaderErrorPanel from '@/features/workbench/LoaderErrorPanel.tsx';
+import RouteErrorPanel from "@/features/workbench/RouteErrorPanel.tsx";
 
 export default function SessionWorkbenchErrorBoundary() {
     const {workspaceId} = useParams();
 
     return (
-        <LoaderErrorPanel
+        <RouteErrorPanel
             action="load parser info"
             loadingText="Loading session..."
             backTo={sessionPath(workspaceId ?? '')}

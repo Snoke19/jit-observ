@@ -1,12 +1,12 @@
 import {useParams} from 'react-router';
 import {sessionPath} from '@/lib/router/sessionPath.ts';
-import LoaderErrorPanel from '@/features/workbench/LoaderErrorPanel.tsx';
+import RouteErrorPanel from "@/features/workbench/RouteErrorPanel.tsx";
 
 export default function MethodDetailsErrorBoundary() {
     const {workspaceId, sessionId} = useParams();
 
     return (
-        <LoaderErrorPanel
+        <RouteErrorPanel
             action="load method details"
             loadingText="Loading method details..."
             backTo={`${sessionPath(workspaceId ?? '', sessionId)}/methods`}

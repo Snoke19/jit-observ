@@ -2,9 +2,9 @@ import {ChartNoAxesCombined} from 'lucide-react';
 import {Badge} from '@/components/ui/badge.tsx';
 import {cn} from 'cn';
 import type {ParserState, SessionHeader} from '../sessionLoader.ts';
-import ReportUnavailableNotice from '@/features/workbench/ReportUnavailableNotice.tsx';
 import {ParserReportView} from "@/features/workbench/overview/views/ParserReportView.tsx";
 import type {ReactNode} from "react";
+import UnavailableNotice from "../../UnavailableNotice.tsx";
 
 type OverviewViewProps = {
     sessionId: string;
@@ -74,9 +74,7 @@ export function SessionOverviewView({sessionId, session, parser}: OverviewViewPr
 
             <Panel title="JIT Parser Report" headingId="parser-report-heading">
                 {parser.status === 'unavailable' ? (
-                    <ReportUnavailableNotice
-                        message="Parser info becomes available after the compilation log is processed."
-                    />
+                    <UnavailableNotice message="Parser info becomes available after the compilation log is processed."/>
                 ) : (
                     <ParserReportView info={parser.info}/>
                 )}
