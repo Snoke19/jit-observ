@@ -18,9 +18,9 @@ export function seedMethod(overrides: Partial<CompiledMethod> = {}): CompiledMet
         nativeSize: 1024,
         totalCompiles: 1,
         compilerCounts: [{compiler: 'C2', compilationKind: null}],
-        queuedSeconds: 1.0,
-        compileStartSeconds: 1.5,
-        methodEmitSeconds: 2.0,
+        queuedMillis: 1000,
+        compileStartMillis: 1500,
+        methodEmitMillis: 2000,
         ...overrides,
     };
 }

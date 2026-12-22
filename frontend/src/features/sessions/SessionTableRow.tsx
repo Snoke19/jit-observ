@@ -4,7 +4,7 @@ import {TableCell, TableRow} from "@/components/ui/table";
 import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge.tsx";
 import {useTableRowNavigation} from '@/hooks/useTableRowNavigation.ts';
-import {sessionPath} from '@/features/sessions/sessionPath.ts';
+import {sessionPath} from '@/lib/router/sessionPath.ts';
 import type {SessionState, SessionStatus, SessionSummary} from "@/lib/api/types.ts";
 
 type SessionTableRowProps = {

@@ -54,7 +54,7 @@ it('accepts a queued method with one compiler/kind pair and no emitted compiler'
         methodId: 'method-3', compileId: '3', signature: null, methodName: 'queued', returnTypeName: 'void',
         paramTypeNames: [], lastCompiler: null,
         lastCompilationKind: null, lastLevel: 'LEVEL_1', iicount: 100, nativeSize: null,
-        queuedSeconds: 0.3, compileStartSeconds: null, methodEmitSeconds: null, totalCompiles: 1,
+        queuedMillis: 300, compileStartMillis: null, methodEmitMillis: null, totalCompiles: 1,
         compilerCounts: [{compiler: null, compilationKind: null}]
     };
     expect(CompiledMethodSchema.parse(row)).toEqual(row);
@@ -65,7 +65,7 @@ it('accepts a method whose last compilation carries no tier', () => {
         methodId: 'method-stale', compileId: null, signature: null, methodName: 'stale', returnTypeName: 'void',
         paramTypeNames: ['int'], lastCompiler: null,
         lastCompilationKind: null, lastLevel: null, iicount: null, nativeSize: null,
-        queuedSeconds: null, compileStartSeconds: null, methodEmitSeconds: null,
+        queuedMillis: null, compileStartMillis: null, methodEmitMillis: null,
         totalCompiles: 1, compilerCounts: [{compiler: null, compilationKind: null}]
     };
     expect(CompiledMethodSchema.parse(row)).toEqual(row);

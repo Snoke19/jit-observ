@@ -3,7 +3,7 @@ import {COMPILATION_KIND_LABELS} from '@/lib/api/types/compilationKind.ts';
 import type {Compiler} from '@/lib/api/types/compiler.ts';
 import {COMPILER_LABELS} from '@/lib/api/types/compiler.ts';
 import type {CompilationTimelineEntry} from "../api/types.ts";
-import {compilerOf} from "../compilation.ts";
+import {getCompiler} from "../compilation-metadata.ts";
 
 /**
  * Central color mapping for compiler / compilation-kind classification.
@@ -180,7 +180,7 @@ const OUTLINE_CLASSES: Record<Exclude<Family, null>, string> = {
 const NEUTRAL_OUTLINE_CLASS = 'border text-muted-foreground';
 
 export function visibleCompilerBadge(entry: CompilationTimelineEntry) {
-    const compiler = compilerOf(entry);
+    const compiler = getCompiler(entry);
     return compiler ? classificationBadge(compiler, null) : null;
 }
 

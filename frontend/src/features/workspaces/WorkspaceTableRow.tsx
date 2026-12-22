@@ -4,7 +4,7 @@ import {Button} from '@/components/ui/button.tsx';
 import {TableCell, TableRow} from '@/components/ui/table.tsx';
 import {formatLocalTimestamp} from '@/lib/format.ts';
 import {useTableRowNavigation} from '@/hooks/useTableRowNavigation.ts';
-import {sessionPath} from '@/features/sessions/sessionPath.ts';
+import {sessionPath} from '@/lib/router/sessionPath.ts';
 import type {WorkspaceSummary} from '@/lib/api/types.ts';
 
 type WorkspaceRowProps = {

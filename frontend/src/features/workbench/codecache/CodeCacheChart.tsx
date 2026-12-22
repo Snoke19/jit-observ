@@ -18,7 +18,7 @@ import {
 } from '@/lib/charts/chart-style.ts';
 import type {CodeCacheEventInfo} from '@/lib/api/types.ts';
 import {useEchartsChart, useEchartsOption} from '@/lib/charts/useEchartsChart.ts';
-import {formatBytes, formatSeconds} from '@/lib/format.ts';
+import {formatBytes, formatMillis} from '@/lib/format.ts';
 import {attr, html} from '@/lib/safe-html.ts';
 
 registerComponents([DataZoomComponent, GridComponent, TooltipComponent, LineChart, SVGRenderer]);
@@ -59,7 +59,7 @@ function codeCacheTooltipHtml(params: unknown, theme: ChartTheme): string {
     const style = codeCacheEventStyle(event.type);
     const color = theme.token(style.token);
     const tint = theme.token(style.token, 0.1);
-    const [timestampSeconds, freeCodeCacheBytes] = event.value;
+    const [timestampMillis, freeCodeCacheBytes] = event.value;
 
     return html`
         <div class="mb-2.5 flex max-w-100 min-w-0 flex-col gap-1.5">
@@ -73,7 +73,7 @@ function codeCacheTooltipHtml(params: unknown, theme: ChartTheme): string {
             </div>
             <div class="flex items-baseline justify-between gap-3 text-[11px] leading-[1.4]">
                 <span ${attr('style', theme.muted && `color:${theme.muted}`)}>JVM uptime</span>
-                <span class="tabular-nums">${formatSeconds(timestampSeconds)}</span>
+                <span class="tabular-nums">${formatMillis(timestampMillis)}</span>
             </div>
             <div class="flex items-baseline justify-between gap-3 text-[11px] leading-[1.4]">
                 <span ${attr('style', theme.muted && `color:${theme.muted}`)}>Free code cache</span>
@@ -91,7 +91,7 @@ export function CodeCacheChart({data}: CodeCacheChartProps) {
         const theme = chartTheme();
 
         const events: CodeCacheChartEvent[] = data.map(event => ({
-            value: [event.timestampSeconds, event.freeCodeCacheBytes],
+            value: [event.timestampMillis, event.freeCodeCacheBytes],
             type: event.type,
         }));
 
@@ -124,7 +124,7 @@ export function CodeCacheChart({data}: CodeCacheChartProps) {
                 splitLine: {show: false},
                 axisLabel: {
                     ...chartAxisLabelStyle(theme, 12),
-                    formatter: (value: number) => formatSeconds(value),
+                    formatter: (value: number) => formatMillis(value),
                 },
             },
             yAxis: {

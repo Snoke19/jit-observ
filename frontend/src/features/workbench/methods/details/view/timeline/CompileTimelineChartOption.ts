@@ -10,7 +10,7 @@ import {
     chartMonoFont,
     chartSplitLineStyle,
 } from '@/lib/charts/chart-style.ts';
-import {formatSeconds} from '@/lib/format.ts';
+import {formatMillis} from '@/lib/format.ts';
 import {
     GRID_BOTTOM_PX,
     GRID_RIGHT_PX,
@@ -25,10 +25,7 @@ import {computeDomainMax, type TimelineRowModel} from './CompileTimelineChartMod
 import {createRenderItem} from './CompileTimelineChartRenderItem.ts';
 
 function formatAxisTick(value: number): string {
-    if (value > 0 && value < 1) {
-        return `${Number((value * 1000).toPrecision(3))} ms`;
-    }
-    return formatSeconds(value);
+    return formatMillis(value);
 }
 
 function buildTimelineOption(data: readonly Attempt[],

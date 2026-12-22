@@ -23,12 +23,12 @@ const methodResponse = {
         emitted: true,
         queued: {
             attributes: {iicount: '42'},
-            stampSeconds: 1.25,
+            stampMillis: 1250,
             level: 'LEVEL_4',
         },
         task: {
             attributes: {bytes: '60', count: '42', backedge_count: '0'},
-            stampSeconds: 1.5,
+            stampMillis: 1500,
             compiler: 'C2',
             level: 'LEVEL_4',
             compilationKind: 'OSR',
@@ -38,7 +38,7 @@ const methodResponse = {
         },
         nmethod: {
             attributes: {},
-            stampSeconds: 1.75,
+            stampMillis: 1750,
             compiler: 'C2',
             level: 'LEVEL_4',
             compilationKind: 'OSR',

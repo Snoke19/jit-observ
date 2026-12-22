@@ -3,7 +3,7 @@ import {classificationBadge} from '@/lib/colors/compiler-colors.ts';
 import {levelBadge} from '@/lib/colors/level-colors.ts';
 import {Badge} from '@/components/ui/badge.tsx';
 import {TableCell, TableRow} from '@/components/ui/table.tsx';
-import {formatBytes, formatCount, formatSeconds} from '@/lib/format.ts';
+import {formatBytes, formatCount, formatMillis} from '@/lib/format.ts';
 import {useTableRowNavigation} from '@/hooks/useTableRowNavigation.ts';
 import {CompilerDistribution} from './CompilerDistribution.tsx';
 import {MethodNameCell} from './MethodNameCell.tsx';
@@ -63,9 +63,9 @@ export const MethodRow = memo(function MethodRow({method, destination}: MethodRo
                 <CompilerDistribution compilerCounts={method.compilerCounts}/>
             </TableCell>
             <MeasurementCell value={method.nativeSize} format={formatBytes}/>
-            <MeasurementCell value={method.queuedSeconds} format={formatSeconds}/>
-            <MeasurementCell value={method.compileStartSeconds} format={formatSeconds}/>
-            <MeasurementCell value={method.methodEmitSeconds} format={formatSeconds}/>
+            <MeasurementCell value={method.queuedMillis} format={formatMillis}/>
+            <MeasurementCell value={method.compileStartMillis} format={formatMillis}/>
+            <MeasurementCell value={method.methodEmitMillis} format={formatMillis}/>
         </TableRow>
     );
 });

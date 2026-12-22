@@ -13,7 +13,7 @@ import {
     chartSplitLineStyle,
     chartTooltipStyle,
 } from '@/lib/charts/chart-style.ts';
-import {formatBytes, formatCount, formatSeconds} from '@/lib/format.ts';
+import {formatBytes, formatCount, formatMillis} from '@/lib/format.ts';
 import type {HistogramPoint} from '@/lib/api/types.ts';
 import type {HistogramType} from '@/lib/api/histograms.ts';
 import {useEchartsChart, useEchartsOption} from '@/lib/charts/useEchartsChart.ts';
@@ -32,8 +32,8 @@ const AXIS_CONFIG: Record<HistogramType, {
     seriesName: string
 }> = {
     'compilation-times': {
-        xAxisName: 'Duration (seconds)',
-        xFormatter: (v: number) => formatSeconds(v),
+        xAxisName: 'Duration (ms)',
+        xFormatter: (v: number) => formatMillis(v),
         yAxisName: 'Compilations',
         seriesName: 'Compilation count',
     },

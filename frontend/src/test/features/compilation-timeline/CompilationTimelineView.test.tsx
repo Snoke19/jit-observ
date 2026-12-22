@@ -88,12 +88,12 @@ vi.mock('echarts/core', () => ({
 
 function event(
     type: CompilationTimelineEvent['type'],
-    timestampSeconds: number | null,
+    timestampMillis: number | null,
     compileId: string | null,
 ): CompilationTimelineEvent {
     return {
         type,
-        timestampSeconds,
+        timestampMillis,
         compileId,
         method: null,
         compiler: null,
@@ -102,8 +102,8 @@ function event(
     };
 }
 
-function nmethod(timestampSeconds: number, compileId: string): CompilationTimelineEvent {
-    return event('NMETHOD', timestampSeconds, compileId);
+function nmethod(timestampMillis: number, compileId: string): CompilationTimelineEvent {
+    return event('NMETHOD', timestampMillis, compileId);
 }
 
 // Attaches a bare method ref (no name/signature, so no method block renders)

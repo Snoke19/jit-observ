@@ -130,9 +130,9 @@ export const CompiledMethodSchema = z.object({
     lastLevel: LevelSchema.nullable(),
     iicount: num.nullable(),
     nativeSize: num.nullable(),
-    queuedSeconds: num.nullable(),
-    compileStartSeconds: num.nullable(),
-    methodEmitSeconds: num.nullable(),
+    queuedMillis: num.nullable(),
+    compileStartMillis: num.nullable(),
+    methodEmitMillis: num.nullable(),
     totalCompiles: num,
     compilerCounts: CompilerCompilationCountSchema.array(),
 });
@@ -199,7 +199,7 @@ export const CompilationTimelineEventTypeSchema = z.enum(Object.values(Compilati
 
 export const CompilationTimelineEventSchema = z.object({
     type: CompilationTimelineEventTypeSchema,
-    timestampSeconds: num.nullable(),
+    timestampMillis: num.nullable(),
     compileId: text.nullable(),
     method: CompilationTimelineMethodRefSchema.nullable(),
     compiler: CompilerSchema.nullable(),
@@ -211,13 +211,13 @@ export const CompilationTimelineEventArraySchema = z.array(CompilationTimelineEv
 
 export const CompilationQueuedInfoSchema = z.object({
     attributes: z.record(text, text).optional(),
-    stampSeconds: num.nullable(),
+    stampMillis: num.nullable(),
     level: LevelSchema.nullable(),
 });
 
 export const CompilationTaskInfoSchema = z.object({
     attributes: z.record(text, text).optional(),
-    stampSeconds: num.nullable(),
+    stampMillis: num.nullable(),
     compiler: CompilerSchema.nullable(),
     level: LevelSchema.nullable(),
     compilationKind: CompilationKindSchema.nullable(),
@@ -225,12 +225,12 @@ export const CompilationTaskInfoSchema = z.object({
 
 export const CompilationTaskDoneInfoSchema = z.object({
     attributes: z.record(text, text).optional(),
-    stampSeconds: num.nullable().optional(),
+    stampMillis: num.nullable().optional(),
 });
 
 export const CompilationNmethodInfoSchema = z.object({
     attributes: z.record(text, text).optional(),
-    stampSeconds: num.nullable(),
+    stampMillis: num.nullable(),
     compiler: CompilerSchema.nullable(),
     level: LevelSchema.nullable(),
     compilationKind: CompilationKindSchema.nullable(),
@@ -291,9 +291,8 @@ export type CodeCacheEventType = z.infer<typeof CodeCacheEventTypeSchema>;
 
 export const CodeCacheEventInfoSchema = z.object({
     type: CodeCacheEventTypeSchema,
-    timestampSeconds: num,
-    freeCodeCacheBytes: num,
-    nativeCodeSizeBytes: num,
+    timestampMillis: num,
+    freeCodeCacheBytes: num
 });
 export type CodeCacheEventInfo = z.infer<typeof CodeCacheEventInfoSchema>;
 

@@ -4,7 +4,7 @@ import {use as registerComponents} from 'echarts/core';
 import {SVGRenderer} from 'echarts/renderers';
 import type {EChartsOption} from 'echarts';
 import {useMemo} from 'react';
-import {formatCount, formatSeconds} from '@/lib/format.ts';
+import {formatCount, formatMillis} from '@/lib/format.ts';
 import type {TimelinePoint} from '../model/timeline.ts';
 import {
     compilationTimelineTooltipHtml
@@ -107,7 +107,7 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
                 splitLine: {show: false},
                 axisLabel: {
                     ...chartAxisLabelStyle(theme, 12),
-                    formatter: (value: number) => formatSeconds(value),
+                    formatter: (value: number) => formatMillis(value),
                 },
             },
 
