@@ -138,6 +138,53 @@ class SessionHistogramsServiceTest {
     }
 
     @Test
+    void compilation_times_truncates_each_endpoint_before_subtraction_like_jitwatch() {
+        // JITWatch converts each endpoint independently: (long)(105.1) - (long)(100.9) = 105 - 100 = 5.
+        // Casting only the difference would give (long)(105.1 - 100.9) = (long)(4.2) = 4.
+        sessionExists();
+        stubCompilationEntries(List.of(
+            compilation("1", 100.9, 105.1, null, null, null),
+            compilation("2", 200.5, 207.9, null, null, null)
+        ));
+
+        List<HistogramPoint> result = service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT);
+
+        assertThat(result).containsExactly(
+            new HistogramPoint(5.0, 1),   // 105 - 100 = 5
+            new HistogramPoint(7.0, 1)    // 207 - 200 = 7
+        );
+    }
+
+    @Test
+    void compilation_times_handles_integer_millisecond_timestamps() {
+        sessionExists();
+        stubCompilationEntries(List.of(
+            compilation("1", 1000.0, 1005.0, null, null, null),
+            compilation("2", 2000.0, 2010.0, null, null, null)
+        ));
+
+        List<HistogramPoint> result = service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT);
+
+        assertThat(result).containsExactly(
+            new HistogramPoint(5.0, 1),
+            new HistogramPoint(10.0, 1)
+        );
+    }
+
+    @Test
+    void compilation_times_skips_negative_durations() {
+        sessionExists();
+        stubCompilationEntries(List.of(
+            compilation("1", 110.0, 105.0, null, null, null),  // end < start → negative
+            compilation("2", 100.0, 105.0, null, null, null)   // valid
+        ));
+
+        List<HistogramPoint> result = service.findCompilationTimesHistogram(WORKSPACE_ID, SESSION_ID_TEXT);
+
+        assertThat(result).containsExactly(new HistogramPoint(5.0, 1));
+    }
+
+    @Test
     void bytecode_sizes_uses_exact_values_and_skips_unusable_bytes() {
         sessionExists();
         stubLastEmittedCompilations(List.of(

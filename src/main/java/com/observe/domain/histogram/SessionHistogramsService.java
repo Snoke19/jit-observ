@@ -92,14 +92,17 @@ public class SessionHistogramsService {
             return null;
         }
 
-        Double startMillis = entry.getTask().getStampMillis();
-        Double endMillis = entry.getNmethod().getStampMillis();
+        Double startMillisValue = entry.getTask().getStampMillis();
+        Double endMillisValue = entry.getNmethod().getStampMillis();
 
-        if (isInvalidStamp(startMillis) || isInvalidStamp(endMillis)) {
+        if (isInvalidStamp(startMillisValue) || isInvalidStamp(endMillisValue)) {
             return null;
         }
 
-        long durationMillis = (long) (endMillis - startMillis);
+        long startMillis = startMillisValue.longValue();
+        long endMillis = endMillisValue.longValue();
+
+        long durationMillis = endMillis - startMillis;
 
         return durationMillis >= 0 ? durationMillis : null;
     }
