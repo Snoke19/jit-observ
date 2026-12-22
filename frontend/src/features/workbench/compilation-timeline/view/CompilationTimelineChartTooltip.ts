@@ -1,7 +1,7 @@
 import {
     formatCount,
     formatDeclaration,
-    formatSeconds,
+    formatMillis,
     type MethodDeclaration,
     methodDeclarationParts
 } from '@/lib/format.ts';
@@ -119,7 +119,7 @@ export function compilationTimelineTooltipHtml(timestamp: number, eventsAtTimest
     const rowsHtml = eventsAtTimestamp.map(point => compilationTimelineTooltipEventHtml(point, mutedColor));
 
     return html`
-        <div class="mb-0.5 font-semibold">${formatSeconds(timestamp)}</div>
+        <div class="mb-0.5 font-semibold">${formatMillis(timestamp)}</div>
         ${summaryHtml}
         ${rowsHtml}
     `.value;
