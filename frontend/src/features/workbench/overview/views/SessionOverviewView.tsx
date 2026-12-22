@@ -2,9 +2,9 @@ import {ChartNoAxesCombined} from 'lucide-react';
 import {Badge} from '@/components/ui/badge.tsx';
 import {cn} from 'cn';
 import type {ParserState, SessionHeader} from '../sessionLoader.ts';
-import {Panel} from '@/features/workbench/overview/components/Panel.tsx';
 import ReportUnavailableNotice from '@/features/workbench/ReportUnavailableNotice.tsx';
-import {ParserReport} from "@/features/workbench/overview/parser-report/ParserReport.tsx";
+import {ParserReportView} from "@/features/workbench/overview/views/ParserReportView.tsx";
+import type {ReactNode} from "react";
 
 type OverviewViewProps = {
     sessionId: string;
@@ -31,7 +31,7 @@ const statusBadgeConfig: Record<NonNullable<SessionHeader['status']>, BadgeConfi
     ERROR: {variant: 'destructive', dotClassName: 'bg-destructive'},
 };
 
-export function OverviewView({sessionId, session, parser}: OverviewViewProps) {
+export function SessionOverviewView({sessionId, session, parser}: OverviewViewProps) {
     const sessionDisplayName = session?.name ?? sessionId;
     const logFileName = parser.status === 'success' ? parser.info.logFile : null;
     const logFormat = parser.status === 'success' && parser.info.logFormat !== 'Unknown' ? parser.info.logFormat : null;
@@ -78,7 +78,7 @@ export function OverviewView({sessionId, session, parser}: OverviewViewProps) {
                         message="Parser info becomes available after the compilation log is processed."
                     />
                 ) : (
-                    <ParserReport info={parser.info}/>
+                    <ParserReportView info={parser.info}/>
                 )}
             </Panel>
         </div>
@@ -109,5 +109,32 @@ function StatusBadge({status}: { status: SessionHeader['status'] }) {
             <StatusDot className={dotClassName}/>
             {status}
         </Badge>
+    );
+}
+
+type PanelProps = {
+    title: string;
+    headingId: string;
+    description?: ReactNode;
+    className?: string;
+    children: ReactNode;
+};
+
+function Panel({title, headingId, description, className, children}: PanelProps) {
+    return (
+        <section aria-labelledby={headingId}
+                 className={cn('rounded-lg border bg-card p-3 text-card-foreground shadow-sm sm:p-4', className)}>
+            <div className="mb-3">
+                <h2 id={headingId} className="font-heading text-base font-semibold text-foreground">
+                    {title}
+                </h2>
+                {description && (
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        {description}
+                    </p>
+                )}
+            </div>
+            {children}
+        </section>
     );
 }

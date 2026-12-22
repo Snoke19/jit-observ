@@ -21,9 +21,9 @@ vi.mock('echarts/core', () => ({
 }));
 
 const EVENTS: CodeCacheEventInfo[] = [
-    {type: 'COMPILATION', timestampMillis: 1985, freeCodeCacheBytes: 616000, nativeCodeSizeBytes: 4096},
-    {type: 'SWEEPER', timestampMillis: 90000, freeCodeCacheBytes: 2048, nativeCodeSizeBytes: 8192},
-    {type: 'CACHE_FULL', timestampMillis: 3600000, freeCodeCacheBytes: 0, nativeCodeSizeBytes: 12288},
+    {type: 'COMPILATION', timestampMillis: 1985, freeCodeCacheBytes: 616000},
+    {type: 'SWEEPER', timestampMillis: 90000, freeCodeCacheBytes: 2048},
+    {type: 'CACHE_FULL', timestampMillis: 3600000, freeCodeCacheBytes: 0},
 ];
 
 const TOKEN_VALUES: Record<CodeCacheEventInfo['type'], string> = {
@@ -74,8 +74,7 @@ describe('CodeCacheChart', () => {
                 const output = format({
                     data: {
                         value: [event.timestampMillis, event.freeCodeCacheBytes],
-                        type: event.type,
-                        nativeCodeSizeBytes: event.nativeCodeSizeBytes,
+                        type: event.type
                     },
                 });
 
@@ -84,12 +83,7 @@ describe('CodeCacheChart', () => {
                 expect(output).toContain(formatMillis(event.timestampMillis));
                 expect(output).toContain(formatBytes(event.freeCodeCacheBytes));
                 expect(output).toContain(toSrgb(TOKEN_VALUES[event.type]));
-                if (event.type === 'COMPILATION') {
-                    expect(output).toContain('Native code size');
-                    expect(output).toContain(formatBytes(event.nativeCodeSizeBytes));
-                } else {
-                    expect(output).not.toContain('Native code size');
-                }
+                expect(output).not.toContain('Native code size');
             }
         } finally {
             for (const type of Object.keys(TOKEN_VALUES) as CodeCacheEventInfo['type'][]) {
@@ -120,8 +114,7 @@ describe('CodeCacheChart', () => {
         }>)[0];
         expect(series.data).toEqual(EVENTS.map(event => ({
             value: [event.timestampMillis, event.freeCodeCacheBytes],
-            type: event.type,
-            nativeCodeSizeBytes: event.nativeCodeSizeBytes,
+            type: event.type
         })));
 
         const params = (type: CodeCacheEventInfo['type']) => ({data: {value: [1, 2], type}});
@@ -163,9 +156,9 @@ describe('CodeCacheChart', () => {
 
     it('offsets markers at identical coordinates without changing their data coordinates', () => {
         const events: CodeCacheEventInfo[] = [
-            {type: 'COMPILATION', timestampMillis: 1200, freeCodeCacheBytes: 100, nativeCodeSizeBytes: 1024},
-            {type: 'SWEEPER', timestampMillis: 1200, freeCodeCacheBytes: 100, nativeCodeSizeBytes: 0},
-            {type: 'CACHE_FULL', timestampMillis: 1200, freeCodeCacheBytes: 100, nativeCodeSizeBytes: 0},
+            {type: 'COMPILATION', timestampMillis: 1200, freeCodeCacheBytes: 100},
+            {type: 'SWEEPER', timestampMillis: 1200, freeCodeCacheBytes: 100},
+            {type: 'CACHE_FULL', timestampMillis: 1200, freeCodeCacheBytes: 100},
         ];
 
         render(<CodeCacheChart data={events}/>);

@@ -11,10 +11,10 @@ import {SessionErrorBoundary} from '@/features/sessions/SessionErrorBoundary.tsx
 import {workspacesLoader} from '@/features/workspaces/workspacesLoader.ts';
 import SessionsPage from '@/features/sessions/SessionsPage.tsx';
 import {SESSIONS_ROUTE_ID, sessionsLoader, type SessionsLoaderData} from '@/features/sessions/sessionsLoader.ts';
-import SessionWorkbench from '@/features/workbench/overview/SessionWorkbench.tsx';
+import SessionWorkbenchLayout from '@/features/workbench/overview/SessionWorkbenchLayout.tsx';
 import SessionWorkbenchErrorBoundary from '@/features/workbench/overview/SessionWorkbenchErrorBoundary.tsx';
 import {SESSION_ROUTE_ID, sessionLoader, type SessionLoaderData,} from '@/features/workbench/overview/sessionLoader.ts';
-import {OverviewSection} from '@/features/workbench/overview/views/OverviewSection.tsx';
+import {SessionOverviewSection} from '@/features/workbench/overview/SessionOverviewSection.tsx';
 import CompilationTimelineSection from '@/features/workbench/compilation-timeline/CompilationTimelineSection.tsx';
 import CompilationTimelineErrorBoundary
     from '@/features/workbench/compilation-timeline/CompilationTimelineErrorBoundary.tsx';
@@ -117,7 +117,7 @@ export function appRoutes(): RouteObject[] {
                                             id: SESSION_ROUTE_ID,
                                             loader: sessionLoader,
                                             shouldRevalidate: shouldRevalidateMethodsPagination,
-                                            Component: SessionWorkbench,
+                                            Component: SessionWorkbenchLayout,
                                             ErrorBoundary: SessionWorkbenchErrorBoundary,
                                             handle: {
                                                 breadcrumb: {
@@ -128,7 +128,7 @@ export function appRoutes(): RouteObject[] {
                                             children: [
                                                 {
                                                     index: true,
-                                                    Component: OverviewSection,
+                                                    Component: SessionOverviewSection,
                                                 },
                                                 {
                                                     path: 'compilation-timeline',

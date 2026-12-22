@@ -2,7 +2,7 @@ import {cleanup, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it} from 'vitest';
 import type {ParserInfo} from '@/lib/api/types.ts';
 import type {ParserState} from '@/features/workbench/overview/sessionLoader.ts';
-import {OverviewView} from '@/features/workbench/overview/views/OverviewView.tsx';
+import {SessionOverviewView} from '@/features/workbench/overview/views/SessionOverviewView.tsx';
 
 function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
     return {
@@ -42,7 +42,7 @@ function renderReport(overrides: Partial<ParserInfo> = {}) {
     };
 
     return render(
-        <OverviewView
+        <SessionOverviewView
             sessionId="session-1"
             session={null}
             parser={parser}
@@ -52,7 +52,7 @@ function renderReport(overrides: Partial<ParserInfo> = {}) {
 
 afterEach(cleanup);
 
-describe('OverviewView parser report', () => {
+describe('SessionOverviewView parser report', () => {
     it('renders a populated report with all sections and counts', () => {
         renderReport();
 
@@ -74,7 +74,7 @@ describe('OverviewView parser report', () => {
         const parser: ParserState = {status: 'unavailable'};
 
         render(
-            <OverviewView sessionId="session-1" session={null} parser={parser}/>,
+            <SessionOverviewView sessionId="session-1" session={null} parser={parser}/>,
         );
 
         expect(

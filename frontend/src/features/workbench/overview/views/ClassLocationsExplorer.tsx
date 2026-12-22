@@ -1,10 +1,10 @@
 import {type ReactNode, useMemo, useState} from "react";
 import {ScrollArea} from "@/components/ui/scroll-area.tsx";
-import {Search} from "lucide-react";
-import {Input} from "@/components/ui/input.tsx";
 import {cn} from "cn";
 import {formatNumber} from "@/lib/format.ts";
 import {Button} from "@/components/ui/button.tsx";
+import {SearchInput} from '@/features/workbench/overview/components/SearchInput.tsx';
+import {NoFilterResults} from '@/features/workbench/overview/components/NoFilterResults.tsx';
 
 const CLASS_LOCATION_KIND = {
     ALL: 'All',
@@ -16,13 +16,6 @@ const CLASS_LOCATION_KIND = {
     JDK_INTERNAL: 'JDK internal',
     OTHER: 'Other'
 } as const;
-
-type ListSearchInput = {
-    label: string;
-    value: string;
-    onValueChange: (value: string) => void;
-    placeholder: string;
-}
 
 type FilterChipProps = {
     label: string;
@@ -134,7 +127,7 @@ export function ClassLocationsExplorer({title, locations, applicationPackage}: C
                         </div>
                     )}
                     {showSearch && (
-                        <ListSearchInput
+                        <SearchInput
                             label="Filter class locations"
                             value={query}
                             onValueChange={setQuery}
@@ -177,9 +170,7 @@ export function ClassLocationsExplorer({title, locations, applicationPackage}: C
                     </ScrollArea>
                 </>
             ) : (
-                <p role="status" className="mt-2 rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">
-                    No entries match your filter.
-                </p>
+                <NoFilterResults/>
             )}
         </div>
     );
@@ -194,26 +185,6 @@ function TintedBadge({className, children}: { className: string; children: React
             )}>
       {children}
     </span>
-    );
-}
-
-function ListSearchInput({label, value, onValueChange, placeholder}: ListSearchInput) {
-    return (
-        <div className="relative">
-            <Search
-                aria-hidden="true"
-                size={16}
-                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-                type="search"
-                aria-label={label}
-                value={value}
-                onChange={(event) => onValueChange(event.target.value)}
-                placeholder={placeholder}
-                className="h-9 border-transparent bg-muted/50 pl-8"
-            />
-        </div>
     );
 }
 

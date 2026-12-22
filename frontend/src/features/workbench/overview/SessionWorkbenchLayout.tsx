@@ -3,7 +3,7 @@ import {AnalysisSidebar} from '@/features/workbench/AnalysisSidebar.tsx';
 import {sessionLoader} from './sessionLoader.ts';
 import {ApiError} from '@/lib/api/client.ts';
 
-export default function SessionWorkbench() {
+export default function SessionWorkbenchLayout() {
     const {workspaceId, sessionId} = useParams();
     if (!workspaceId || !sessionId) {
         throw new ApiError('INVALID_REQUEST', 'Missing workspace or session id.', 400);
