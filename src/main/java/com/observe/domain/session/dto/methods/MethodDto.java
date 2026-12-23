@@ -1,8 +1,8 @@
 package com.observe.domain.session.dto.methods;
 
-import com.observe.domain.analysis.model.methods.CompilationKind;
-import com.observe.domain.analysis.model.methods.Compiler;
-import com.observe.domain.analysis.model.methods.Level;
+import com.observe.domain.compiled_methods.model.CompilationKind;
+import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.compiled_methods.model.Level;
 import lombok.*;
 
 import java.util.List;
@@ -28,9 +28,9 @@ public class MethodDto extends AbstractMethodDto {
     private int totalCompiles;
     private List<CompilerCompilationCount> compilerCounts;
 
-    private Double queuedSeconds;
-    private Double compileStartSeconds;
-    private Double methodEmitSeconds;
+    private Double queuedMillis;
+    private Double compileStartMillis;
+    private Double methodEmitMillis;
 
     public record CompilerCompilationCount(
         Compiler compiler,

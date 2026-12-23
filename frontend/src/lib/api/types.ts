@@ -130,15 +130,20 @@ export const CompiledMethodSchema = z.object({
     lastLevel: LevelSchema.nullable(),
     iicount: num.nullable(),
     nativeSize: num.nullable(),
-    queuedSeconds: num.nullable(),
-    compileStartSeconds: num.nullable(),
-    methodEmitSeconds: num.nullable(),
+    queuedMillis: num.nullable(),
+    compileStartMillis: num.nullable(),
+    methodEmitMillis: num.nullable(),
     totalCompiles: num,
     compilerCounts: CompilerCompilationCountSchema.array(),
 });
 export type CompiledMethod = z.infer<typeof CompiledMethodSchema>;
 
 export const CompiledMethodsReportSchema = z.object({
+    methods: CompiledMethodSchema.array(),
+});
+export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
+
+export const CompiledMethodsStatisticsSchema = z.object({
     compiledMemberCount: num,
     compilationCount: num,
     emittedCount: num,
@@ -148,9 +153,24 @@ export const CompiledMethodsReportSchema = z.object({
     compilationKindsCount: z.partialRecord(CompilationKindSchema, num),
     levelsCount: z.partialRecord(LevelSchema, num),
     nativeBytesKnown: num,
-    methods: CompiledMethodSchema.array(),
 });
-export type CompiledMethodsReport = z.infer<typeof CompiledMethodsReportSchema>;
+export type CompiledMethodsStatistics = z.infer<typeof CompiledMethodsStatisticsSchema>;
+
+export const PaginationMetaSchema = z.object({
+    limit: num.int().min(1).max(500),
+    offset: num.int().nonnegative(),
+    total: num.int().nonnegative(),
+    totalPages: num.int().nonnegative(),
+    hasNext: flag,
+    hasPrevious: flag,
+});
+export type PaginationMeta = z.infer<typeof PaginationMetaSchema>;
+
+export const PagedCompiledMethodsReportSchema = z.object({
+    data: CompiledMethodsReportSchema,
+    pagination: PaginationMetaSchema,
+});
+export type PagedCompiledMethodsReport = z.infer<typeof PagedCompiledMethodsReportSchema>;
 
 export const MethodOptionSchema = z.object({
     methodId: text,
@@ -160,7 +180,11 @@ export const MethodOptionSchema = z.object({
     paramTypeNames: strings.nullable(),
 });
 export type MethodOption = z.infer<typeof MethodOptionSchema>;
-export const MethodOptionArraySchema = z.array(MethodOptionSchema);
+export const PagedMethodOptionsSchema = z.object({
+    data: MethodOptionSchema.array(),
+    pagination: PaginationMetaSchema,
+});
+export type PagedMethodOptions = z.infer<typeof PagedMethodOptionsSchema>;
 
 export const CompilationTimelineMethodRefSchema = z.object({
     methodId: text,
@@ -175,7 +199,7 @@ export const CompilationTimelineEventTypeSchema = z.enum(Object.values(Compilati
 
 export const CompilationTimelineEventSchema = z.object({
     type: CompilationTimelineEventTypeSchema,
-    timestampSeconds: num.nullable(),
+    timestampMillis: num.nullable(),
     compileId: text.nullable(),
     method: CompilationTimelineMethodRefSchema.nullable(),
     compiler: CompilerSchema.nullable(),
@@ -187,13 +211,13 @@ export const CompilationTimelineEventArraySchema = z.array(CompilationTimelineEv
 
 export const CompilationQueuedInfoSchema = z.object({
     attributes: z.record(text, text).optional(),
-    stampSeconds: num.nullable(),
+    stampMillis: num.nullable(),
     level: LevelSchema.nullable(),
 });
 
 export const CompilationTaskInfoSchema = z.object({
     attributes: z.record(text, text).optional(),
-    stampSeconds: num.nullable(),
+    stampMillis: num.nullable(),
     compiler: CompilerSchema.nullable(),
     level: LevelSchema.nullable(),
     compilationKind: CompilationKindSchema.nullable(),
@@ -201,12 +225,12 @@ export const CompilationTaskInfoSchema = z.object({
 
 export const CompilationTaskDoneInfoSchema = z.object({
     attributes: z.record(text, text).optional(),
-    stampSeconds: num.nullable().optional(),
+    stampMillis: num.nullable().optional(),
 });
 
 export const CompilationNmethodInfoSchema = z.object({
     attributes: z.record(text, text).optional(),
-    stampSeconds: num.nullable(),
+    stampMillis: num.nullable(),
     compiler: CompilerSchema.nullable(),
     level: LevelSchema.nullable(),
     compilationKind: CompilationKindSchema.nullable(),
@@ -250,7 +274,26 @@ export type MethodPackageCounts = z.infer<typeof MethodPackageCountsSchema>;
 
 export type PackageOption = { name: string; count: number };
 
+export const HistogramPointSchema = z.object({
+    value: num,
+    count: num,
+});
+export type HistogramPoint = z.infer<typeof HistogramPointSchema>;
+export const HistogramPointArraySchema = z.array(HistogramPointSchema);
+
 export const ErrorBodySchema = z.object({
     code: ErrorCodeSchema,
     message: text,
 });
+
+export const CodeCacheEventTypeSchema = z.enum(["COMPILATION", "SWEEPER", "CACHE_FULL"]);
+export type CodeCacheEventType = z.infer<typeof CodeCacheEventTypeSchema>;
+
+export const CodeCacheEventInfoSchema = z.object({
+    type: CodeCacheEventTypeSchema,
+    timestampMillis: num,
+    freeCodeCacheBytes: num
+});
+export type CodeCacheEventInfo = z.infer<typeof CodeCacheEventInfoSchema>;
+
+export const CodeCacheEventInfoArraySchema = z.array(CodeCacheEventInfoSchema);

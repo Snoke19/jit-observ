@@ -9,14 +9,12 @@ export type TimelinePoint = {
 export function buildTimelinePoints(events: readonly CompilationTimelineEvent[]): TimelinePoint[] {
     return events
         .filter(hasValidTimestamp)
-        .sort((a, b) => a.timestampSeconds - b.timestampSeconds)
-        .map((event, index) => ({timestamp: event.timestampSeconds, index: index + 1, event}));
+        .sort((a, b) => a.timestampMillis - b.timestampMillis)
+        .map((event, index) => ({timestamp: event.timestampMillis, index: index + 1, event}));
 }
 
 function hasValidTimestamp(event: CompilationTimelineEvent): event is CompilationTimelineEvent & {
-    timestampSeconds: number;
+    timestampMillis: number;
 } {
-    return event.timestampSeconds !== null
-        && Number.isFinite(event.timestampSeconds)
-        && event.timestampSeconds >= 0;
+    return event.timestampMillis !== null && Number.isFinite(event.timestampMillis) && event.timestampMillis >= 0;
 }

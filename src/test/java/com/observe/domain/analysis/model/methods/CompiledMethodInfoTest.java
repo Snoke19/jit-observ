@@ -1,5 +1,7 @@
 package com.observe.domain.analysis.model.methods;
 
+import com.observe.domain.compiled_methods.model.*;
+import com.observe.domain.compiled_methods.model.Compiler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -14,71 +16,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CompiledMethodInfoTest {
 
-    @Nested
-    @DisplayName("lastCompilation")
-    class LastCompilation {
-
-        @Test
-        void returns_the_last_attempt_in_log_order() {
-            CompiledMethodInfo method = CompiledMethodInfo.builder().memberName("run").build();
-            CompilationEntry first = emitted("1");
-            CompilationEntry last = emitted("2");
-
-            method.addCompilation(first);
-            method.addCompilation(last);
-
-            assertThat(method.lastCompilation()).isSameAs(last);
-            assertThat(method.getLastCompileId()).isEqualTo("2");
-        }
-
-        @Test
-        void skips_trailing_null_entries() {
-            CompilationEntry entry = emitted("1");
-            CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(Arrays.asList(entry, null)))
-                .build();
-
-            assertThat(method.lastCompilation()).isSameAs(entry);
-        }
-
-        @Test
-        void empty_history_has_no_last_attempt_or_derived_values() {
-            CompiledMethodInfo method = CompiledMethodInfo.builder().memberName("run").build();
-
-            assertThat(method.lastCompilation()).isNull();
-            assertThat(method.getLastCompileId()).isNull();
-            assertThat(method.getLastNmethodCompiler()).isNull();
-            assertThat(method.getLastCompilationKind()).isNull();
-            assertThat(method.getLastLevel()).isNull();
-            assertThat(method.getLastiicount()).isNull();
-            assertThat(method.getLastFailureReason()).isNull();
-            assertThat(method.getLastNativeSize()).isNull();
-            assertThat(method.getLastQueuedSeconds()).isNull();
-            assertThat(method.getLastCompileStartSeconds()).isNull();
-            assertThat(method.getLastCompileEmitSeconds()).isNull();
-            assertThat(method.getLastStale()).isFalse();
-        }
-
-        @Test
-        void timestamps_delegate_to_the_last_attempt() {
-            CompiledMethodInfo method = CompiledMethodInfo.builder().build();
-            method.addCompilation(CompilationEntry.builder()
-                .compileId("1")
-                .queued(CompilationEntry.QueuedInfo.builder().stampSeconds(1.0).build())
-                .task(CompilationEntry.TaskInfo.builder().stampSeconds(2.0).build())
-                .nmethod(CompilationEntry.NmethodInfo.builder().stampSeconds(3.0).build())
-                .build());
-            method.addCompilation(CompilationEntry.builder()
-                .compileId("2")
-                .queued(CompilationEntry.QueuedInfo.builder().stampSeconds(4.0).build())
-                .task(CompilationEntry.TaskInfo.builder().stampSeconds(5.0).build())
-                .nmethod(CompilationEntry.NmethodInfo.builder().stampSeconds(6.0).build())
-                .build());
-
-            assertThat(method.getLastQueuedSeconds()).isEqualTo(4.0);
-            assertThat(method.getLastCompileStartSeconds()).isEqualTo(5.0);
-            assertThat(method.getLastCompileEmitSeconds()).isEqualTo(6.0);
-        }
+    private static CompilationEntry queuedOnlyWith1Id() {
+        return CompilationEntry.builder()
+            .compileId("1")
+            .queued(CompilationEntry.QueuedInfo.builder().stampMillis(1.0).build())
+            .build();
     }
 
     @Nested
@@ -91,7 +33,7 @@ class CompiledMethodInfoTest {
 
             method.addCompilation(null);
 
-            assertThat(method.getCompilations()).isEmpty();
+            assertThat(method.getCompilationEntries()).isEmpty();
             assertThat(method.getCompilerCountsSum()).isZero();
             assertThat(method.isEmitted()).isFalse();
         }
@@ -105,7 +47,9 @@ class CompiledMethodInfoTest {
             method.addCompilation(first);
             method.addCompilation(second);
 
-            assertThat(method.getCompilations()).containsExactly(first, second);
+            assertThat(method.getCompilationEntries())
+                .extracting(CompilationEntry::getCompileId)
+                .containsExactly("1", "2");
         }
 
         @Test
@@ -121,7 +65,7 @@ class CompiledMethodInfoTest {
 
             assertThat(method.getEmittedCount()).isEqualTo(1);
             assertThat(method.isEmitted()).isTrue();
-            assertThat(method.getCompilations()).hasSize(2);
+            assertThat(method.getCompilationEntries()).hasSize(2);
             assertThat(method.getCompilerCountsSum()).isEqualTo(2);
         }
     }
@@ -133,46 +77,50 @@ class CompiledMethodInfoTest {
         @Test
         void view_is_unmodifiable() {
             CompiledMethodInfo method = CompiledMethodInfo.builder().build();
-            List<CompilationEntry> view = method.getCompilations();
+            List<CompilationEntry> view = method.getCompilationEntries();
 
             assertThatThrownBy(() -> view.add(emitted("1")))
                 .isInstanceOf(UnsupportedOperationException.class);
         }
 
         @Test
-        void view_is_live_not_a_snapshot() {
+        void view_is_a_snapshot() {
             CompiledMethodInfo method = CompiledMethodInfo.builder().build();
-            List<CompilationEntry> view = method.getCompilations();
+            List<CompilationEntry> view = method.getCompilationEntries();
 
             method.addCompilation(emitted("1"));
 
-            assertThat(view).hasSize(1);
+            assertThat(view).isEmpty();
+            assertThat(method.getCompilationEntries()).hasSize(1);
         }
     }
 
     @Nested
-    @DisplayName("builder-supplied compilation list")
+    @DisplayName("builder-supplied compilations json")
     class BuilderSuppliedCompilations {
 
         @Test
-        void emitted_count_is_not_derived_from_the_supplied_list() {
+        void emitted_count_is_derived_from_the_supplied_json() {
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(List.of(emitted("1"))))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(emitted("1")))))
                 .build();
 
-            assertThat(method.getCompilations()).hasSize(1);
-            assertThat(method.getEmittedCount()).isZero();
-            assertThat(method.isEmitted()).isFalse();
+            assertThat(method.getCompilationEntries()).hasSize(1);
+            assertThat(method.getEmittedCount()).isEqualTo(1);
+            assertThat(method.isEmitted()).isTrue();
         }
 
         @Test
-        void add_compilation_fails_on_an_immutable_supplied_list() {
+        void add_compilation_appends_to_the_supplied_json() {
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(List.of())
+                .compilations(CompiledMethodJson.writeCompilations(List.of(emitted("1"))))
                 .build();
 
-            assertThatThrownBy(() -> method.addCompilation(emitted("1")))
-                .isInstanceOf(UnsupportedOperationException.class);
+            method.addCompilation(emitted("2"));
+
+            assertThat(method.getCompilationEntries())
+                .extracting(CompilationEntry::getCompileId)
+                .containsExactly("1", "2");
         }
     }
 
@@ -197,7 +145,7 @@ class CompiledMethodInfoTest {
         void task_compiler_is_ignored_when_there_is_no_nmethod() {
             CompiledMethodInfo method = CompiledMethodInfo.builder().build();
             method.addCompilation(CompilationEntry.builder()
-                .task(CompilationEntry.TaskInfo.builder().compiler(Compiler.C2).build())
+                .task(CompilationEntry.TaskInfo.builder().compiler(com.observe.domain.compiled_methods.model.Compiler.C2).build())
                 .build());
 
             assertThat(method.getLastNmethodCompiler()).isNull();
@@ -207,13 +155,13 @@ class CompiledMethodInfoTest {
         void last_compiler_wins_over_earlier_attempts() {
             CompiledMethodInfo method = CompiledMethodInfo.builder().build();
             method.addCompilation(CompilationEntry.builder()
-                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(Compiler.C1).build())
+                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(com.observe.domain.compiled_methods.model.Compiler.C1).build())
                 .build());
             method.addCompilation(CompilationEntry.builder()
-                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(Compiler.C2).build())
+                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(com.observe.domain.compiled_methods.model.Compiler.C2).build())
                 .build());
 
-            assertThat(method.getLastNmethodCompiler()).isEqualTo(Compiler.C2);
+            assertThat(method.getLastNmethodCompiler()).isEqualTo(com.observe.domain.compiled_methods.model.Compiler.C2);
         }
 
         @Test
@@ -253,26 +201,26 @@ class CompiledMethodInfoTest {
         void last_element_non_null_returns_on_first_iteration() {
             CompilationEntry entry = emitted("1");
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(List.of(entry)))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(entry))))
                 .build();
 
-            assertThat(method.lastCompilation()).isSameAs(entry);
+            assertThat(method.lastCompilation().getCompileId()).isEqualTo(entry.getCompileId());
         }
 
         @Test
         void trailing_nulls_are_skipped_until_a_non_null_entry_is_found() {
             CompilationEntry entry = emitted("1");
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(Arrays.asList(entry, null, null)))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(entry, null, null))))
                 .build();
 
-            assertThat(method.lastCompilation()).isSameAs(entry);
+            assertThat(method.lastCompilation().getCompileId()).isEqualTo(entry.getCompileId());
         }
 
         @Test
         void all_entries_null_falls_through_the_loop_to_null() {
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(Arrays.asList(null, null, null)))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(null, null, null))))
                 .build();
 
             assertThat(method.lastCompilation()).isNull();
@@ -293,7 +241,7 @@ class CompiledMethodInfoTest {
         @Test
         void null_entries_are_filtered_out() {
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(Arrays.asList(null, emitted("1"), null)))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(null, emitted("1"), null))))
                 .build();
 
             assertThat(method.getCompilerCounts()).hasSize(1);
@@ -302,7 +250,7 @@ class CompiledMethodInfoTest {
         @Test
         void all_null_entries_produce_an_empty_list() {
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(Arrays.asList(null, null)))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(null, null))))
                 .build();
 
             assertThat(method.getCompilerCounts()).isEmpty();
@@ -313,12 +261,12 @@ class CompiledMethodInfoTest {
             CompilationEntry entry = CompilationEntry.builder()
                 .compileId("1")
                 .nmethod(CompilationEntry.NmethodInfo.builder()
-                    .compiler(Compiler.C2)
+                    .compiler(com.observe.domain.compiled_methods.model.Compiler.C2)
                     .compilationKind(CompilationKind.OSR)
                     .build())
                 .build();
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(List.of(entry)))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(entry))))
                 .build();
 
             CompilerCompilationCount result = method.getCompilerCounts().get(0);
@@ -332,7 +280,7 @@ class CompiledMethodInfoTest {
             CompilationEntry first = emitted("1");
             CompilationEntry second = emitted("2");
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(List.of(first, second)))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(first, second))))
                 .build();
 
             List<CompilerCompilationCount> result = method.getCompilerCounts();
@@ -344,13 +292,13 @@ class CompiledMethodInfoTest {
         @Test
         void duplicate_equivalent_entries_are_not_deduplicated() {
             CompilationEntry first = CompilationEntry.builder()
-                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(Compiler.C1).build())
+                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(com.observe.domain.compiled_methods.model.Compiler.C1).build())
                 .build();
             CompilationEntry second = CompilationEntry.builder()
                 .nmethod(CompilationEntry.NmethodInfo.builder().compiler(Compiler.C1).build())
                 .build();
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(List.of(first, second)))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(first, second))))
                 .build();
 
             assertThat(method.getCompilerCounts()).hasSize(2);
@@ -364,10 +312,70 @@ class CompiledMethodInfoTest {
             .build();
     }
 
-    private static CompilationEntry queuedOnlyWith1Id() {
-        return CompilationEntry.builder()
-            .compileId("1")
-            .queued(CompilationEntry.QueuedInfo.builder().stampSeconds(1.0).build())
-            .build();
+    @Nested
+    @DisplayName("lastCompilation")
+    class LastCompilation {
+
+        @Test
+        void returns_the_last_attempt_in_log_order() {
+            CompiledMethodInfo method = CompiledMethodInfo.builder().memberName("run").build();
+            CompilationEntry first = emitted("1");
+            CompilationEntry last = emitted("2");
+
+            method.addCompilation(first);
+            method.addCompilation(last);
+
+            assertThat(method.lastCompilation().getCompileId()).isEqualTo("2");
+            assertThat(method.getLastCompileId()).isEqualTo("2");
+        }
+
+        @Test
+        void skips_trailing_null_entries() {
+            CompilationEntry entry = emitted("1");
+            CompiledMethodInfo method = CompiledMethodInfo.builder()
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(entry, null))))
+                .build();
+
+            assertThat(method.lastCompilation().getCompileId()).isEqualTo(entry.getCompileId());
+        }
+
+        @Test
+        void empty_history_has_no_last_attempt_or_derived_values() {
+            CompiledMethodInfo method = CompiledMethodInfo.builder().memberName("run").build();
+
+            assertThat(method.lastCompilation()).isNull();
+            assertThat(method.getLastCompileId()).isNull();
+            assertThat(method.getLastNmethodCompiler()).isNull();
+            assertThat(method.getLastCompilationKind()).isNull();
+            assertThat(method.getLastLevel()).isNull();
+            assertThat(method.getLastiicount()).isNull();
+            assertThat(method.getLastFailureReason()).isNull();
+            assertThat(method.getLastNativeSize()).isNull();
+            assertThat(method.getLastQueuedMillis()).isNull();
+            assertThat(method.getLastCompileStartMillis()).isNull();
+            assertThat(method.getLastCompileEmitMillis()).isNull();
+            assertThat(method.getLastStale()).isFalse();
+        }
+
+        @Test
+        void timestamps_delegate_to_the_last_attempt() {
+            CompiledMethodInfo method = CompiledMethodInfo.builder().build();
+            method.addCompilation(CompilationEntry.builder()
+                .compileId("1")
+                .queued(CompilationEntry.QueuedInfo.builder().stampMillis(1.0).build())
+                .task(CompilationEntry.TaskInfo.builder().stampMillis(2.0).build())
+                .nmethod(CompilationEntry.NmethodInfo.builder().stampMillis(3.0).build())
+                .build());
+            method.addCompilation(CompilationEntry.builder()
+                .compileId("2")
+                .queued(CompilationEntry.QueuedInfo.builder().stampMillis(4.0).build())
+                .task(CompilationEntry.TaskInfo.builder().stampMillis(5.0).build())
+                .nmethod(CompilationEntry.NmethodInfo.builder().stampMillis(6.0).build())
+                .build());
+
+            assertThat(method.getLastQueuedMillis()).isEqualTo(4.0);
+            assertThat(method.getLastCompileStartMillis()).isEqualTo(5.0);
+            assertThat(method.getLastCompileEmitMillis()).isEqualTo(6.0);
+        }
     }
 }

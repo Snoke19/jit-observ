@@ -139,7 +139,7 @@ Because `-XX:+TraceClassLoading` is gone, modern logs contribute no class-loader
 
 If none of those locations contains the hidden class file, the parser sets
 `sawUnresolvableLambdaClass` / `sawUnresolvableDefineHiddenClass` and builds the warning that
-`SessionAnalysis.computeWarning` turns into the session status warning plus
+`JitLogAnalysis.computeWarning` turns into the session status warning plus
 `ERR: Hidden/dynamic class files could not be located; see parse log for details.`
 
 Nothing is dropped from the report. What is lost is bytecode/source for the affected methods. The file must still exist

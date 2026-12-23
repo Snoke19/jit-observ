@@ -1,5 +1,7 @@
 package com.observe.domain.analysis.model.methods;
 
+import com.observe.domain.compiled_methods.model.*;
+import com.observe.domain.compiled_methods.model.Compiler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -247,50 +249,10 @@ class CompiledMethodsInfoTest {
         }
     }
 
-    @Nested
-    @DisplayName("getCompilers")
-    class GetCompilers {
-
-        @Test
-        void empty_when_no_entries() {
-            CompiledMethodsInfo info = new CompiledMethodsInfo();
-
-            assertThat(info.getCompilers()).isEmpty();
-        }
-
-        @Test
-        void groups_and_counts_by_compiler() {
-            CompiledMethodInfo method = method("a");
-            method.addCompilation(compiledBy(Compiler.C1));
-            method.addCompilation(compiledBy(Compiler.C1));
-            method.addCompilation(compiledBy(Compiler.C2));
-
-            CompiledMethodsInfo info = CompiledMethodsInfo.of(List.of(method));
-
-            assertThat(info.getCompilers())
-                .containsEntry(Compiler.C1, 2L)
-                .containsEntry(Compiler.C2, 1L);
-        }
-
-        @Test
-        void excludes_c2n_entries_even_though_they_have_a_compiler() {
-            CompiledMethodInfo method = method("a");
-            method.addCompilation(c2nC2Entry());
-
-            CompiledMethodsInfo info = CompiledMethodsInfo.of(List.of(method));
-
-            assertThat(info.getCompilers()).isEmpty();
-        }
-
-        @Test
-        void excludes_entries_with_no_compiler() {
-            CompiledMethodInfo method = method("a");
-            method.addCompilation(queuedOnlyEntry());
-
-            CompiledMethodsInfo info = CompiledMethodsInfo.of(List.of(method));
-
-            assertThat(info.getCompilers()).isEmpty();
-        }
+    private static CompilationEntry compiledBy(com.observe.domain.compiled_methods.model.Compiler compiler) {
+        return CompilationEntry.builder()
+            .nmethod(CompilationEntry.NmethodInfo.builder().compiler(compiler).build())
+            .build();
     }
 
     @Nested
@@ -323,31 +285,48 @@ class CompiledMethodsInfoTest {
     }
 
     @Nested
-    @DisplayName("getLevelsCount")
-    class GetLevelsCount {
+    @DisplayName("getCompilers")
+    class GetCompilers {
 
         @Test
-        void groups_and_counts_by_resolved_level() {
-            CompiledMethodInfo method = method("a");
-            method.addCompilation(withLevel(Level.LEVEL_1));
-            method.addCompilation(withLevel(Level.LEVEL_1));
-            method.addCompilation(withLevel(Level.LEVEL_4));
+        void empty_when_no_entries() {
+            CompiledMethodsInfo info = new CompiledMethodsInfo();
 
-            CompiledMethodsInfo info = CompiledMethodsInfo.of(List.of(method));
-
-            assertThat(info.getLevelsCount())
-                .containsEntry(Level.LEVEL_1, 2L)
-                .containsEntry(Level.LEVEL_4, 1L);
+            assertThat(info.getCompilers()).isEmpty();
         }
 
         @Test
-        void excludes_entries_that_resolve_to_no_level() {
+        void groups_and_counts_by_compiler() {
             CompiledMethodInfo method = method("a");
-            method.addCompilation(compiledBy(Compiler.C1)); // no explicit level, not C2 -> null
+            method.addCompilation(compiledBy(com.observe.domain.compiled_methods.model.Compiler.C1));
+            method.addCompilation(compiledBy(com.observe.domain.compiled_methods.model.Compiler.C1));
+            method.addCompilation(compiledBy(com.observe.domain.compiled_methods.model.Compiler.C2));
 
             CompiledMethodsInfo info = CompiledMethodsInfo.of(List.of(method));
 
-            assertThat(info.getLevelsCount()).isEmpty();
+            assertThat(info.getCompilers())
+                .containsEntry(com.observe.domain.compiled_methods.model.Compiler.C1, 2L)
+                .containsEntry(com.observe.domain.compiled_methods.model.Compiler.C2, 1L);
+        }
+
+        @Test
+        void excludes_c2n_entries_even_though_they_have_a_compiler() {
+            CompiledMethodInfo method = method("a");
+            method.addCompilation(c2nC2Entry());
+
+            CompiledMethodsInfo info = CompiledMethodsInfo.of(List.of(method));
+
+            assertThat(info.getCompilers()).isEmpty();
+        }
+
+        @Test
+        void excludes_entries_with_no_compiler() {
+            CompiledMethodInfo method = method("a");
+            method.addCompilation(queuedOnlyEntry());
+
+            CompiledMethodsInfo info = CompiledMethodsInfo.of(List.of(method));
+
+            assertThat(info.getCompilers()).isEmpty();
         }
     }
 
@@ -365,7 +344,7 @@ class CompiledMethodsInfoTest {
 
     private static CompilationEntry queuedOnlyEntry() {
         return CompilationEntry.builder()
-            .queued(CompilationEntry.QueuedInfo.builder().stampSeconds(1.0).build())
+            .queued(CompilationEntry.QueuedInfo.builder().stampMillis(1.0).build())
             .build();
     }
 
@@ -387,10 +366,33 @@ class CompiledMethodsInfoTest {
             .build();
     }
 
-    private static CompilationEntry compiledBy(Compiler compiler) {
-        return CompilationEntry.builder()
-            .nmethod(CompilationEntry.NmethodInfo.builder().compiler(compiler).build())
-            .build();
+    @Nested
+    @DisplayName("getLevelsCount")
+    class GetLevelsCount {
+
+        @Test
+        void groups_and_counts_by_resolved_level() {
+            CompiledMethodInfo method = method("a");
+            method.addCompilation(withLevel(Level.LEVEL_1));
+            method.addCompilation(withLevel(Level.LEVEL_1));
+            method.addCompilation(withLevel(Level.LEVEL_4));
+
+            CompiledMethodsInfo info = CompiledMethodsInfo.of(List.of(method));
+
+            assertThat(info.getLevelsCount())
+                .containsEntry(Level.LEVEL_1, 2L)
+                .containsEntry(Level.LEVEL_4, 1L);
+        }
+
+        @Test
+        void excludes_entries_that_resolve_to_no_level() {
+            CompiledMethodInfo method = method("a");
+            method.addCompilation(compiledBy(com.observe.domain.compiled_methods.model.Compiler.C1)); // no explicit level, not C2 -> null
+
+            CompiledMethodsInfo info = CompiledMethodsInfo.of(List.of(method));
+
+            assertThat(info.getLevelsCount()).isEmpty();
+        }
     }
 
     private static CompilationEntry c2nC2Entry() {

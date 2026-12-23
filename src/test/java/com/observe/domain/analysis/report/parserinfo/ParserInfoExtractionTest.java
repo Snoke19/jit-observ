@@ -3,15 +3,10 @@ package com.observe.domain.analysis.report.parserinfo;
 import com.chrisnewland.jitwatch.model.MetaClass;
 import com.chrisnewland.jitwatch.model.MetaPackage;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.SessionAnalysis;
-import com.observe.domain.analysis.SessionAnalysisResult;
-import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.parser.LogFormat;
-import com.observe.domain.analysis.parser.ParseCollector;
-import com.observe.domain.analysis.parser.ParserFactory;
-import com.observe.domain.analysis.parser.configuration.ParseConfiguration;
-import com.observe.domain.analysis.parser.configuration.ParserConfigurer;
 import com.observe.domain.analysis.report.AnalysisReportFactory;
+import com.observe.domain.jitlog.JitLogAnalysis;
+import com.observe.domain.jitlog.JitLogAnalysisResult;
+import com.observe.domain.jitlog.parser.*;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.BeforeEach;
@@ -90,9 +85,9 @@ class ParserInfoExtractionTest {
 
     private ParserInfo parse() throws SessionParseException {
         ParseCollector collected = new ParseCollector();
-        ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, collected);
+        ILogParser parser = JitLogParserFactory.create(JitLogFormat.HOTSPOT, collected);
 
-        ParseConfiguration parseConfiguration = new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString());
+        ParseConfiguration parseConfiguration = new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString());
         ParserConfigurer.ResolvedLocations configuredLocations = ParserConfigurer.configure(parser, logFile, parseConfiguration);
 
         try {
@@ -102,7 +97,7 @@ class ParserInfoExtractionTest {
         }
 
         return AnalysisReportFactory.builder()
-            .parserInfoExtractor(new ParserInfoExtractor(parser, LogFormat.HOTSPOT))
+            .parserInfoExtractor(new ParserInfoExtractor(parser, JitLogFormat.HOTSPOT))
             .logFile("hotspot.log")
             .collected(collected)
             .configuredLocations(configuredLocations)
@@ -207,7 +202,7 @@ class ParserInfoExtractionTest {
             assertThat(info.getBaseTimestamp()).isEqualTo(1791305269617L);
             assertThat(info.getParserName()).isEqualTo("JITWatch");
             assertThat(info.getParserVersion()).isEqualTo("1.7.0");
-            assertThat(info.getLogFormat()).isEqualTo(LogFormat.HOTSPOT.displayName());
+            assertThat(info.getLogFormat()).isEqualTo(JitLogFormat.HOTSPOT.displayName());
         }
 
         @Test
@@ -318,7 +313,7 @@ class ParserInfoExtractionTest {
             assertThat(info.getVmVersion()).isEqualTo("21.0.2+13-LTS");
             assertThat(info.getParserName()).isEqualTo(ParserInfoExtractor.PARSER_NAME);
             assertThat(info.getParserVersion()).isEqualTo(ParserInfoExtractor.PARSER_VERSION);
-            assertThat(info.getLogFormat()).isEqualTo(LogFormat.HOTSPOT.displayName());
+            assertThat(info.getLogFormat()).isEqualTo(JitLogFormat.HOTSPOT.displayName());
             assertThat(info.getJdkMajorVersion()).isEqualTo(21);
             assertThat(info.getBaseTimestamp()).isEqualTo(1791305269617L);
 
@@ -480,7 +475,7 @@ class ParserInfoExtractionTest {
 
         private List<String> registeredClassNames() throws SessionParseException {
             ParseCollector collected = new ParseCollector();
-            ILogParser parser = ParserFactory.create(LogFormat.HOTSPOT, collected);
+            ILogParser parser = JitLogParserFactory.create(JitLogFormat.HOTSPOT, collected);
             parser.getConfig().setClassLocations(List.of(tempDir.resolve("target/classes").toString()));
             try {
                 parser.processLogFile(logFile.toFile(), collected);
@@ -710,8 +705,8 @@ class ParserInfoExtractionTest {
                 <task_queued compile_id='1' method='com.example.Foo run ()V' bytes='2' count='1' iicount='1' level='3' stamp='0.1'/>
                 """);
 
-            SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
+            JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
+                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
 
             assertThat(result.status()).isEqualTo(Session.Status.WARN);
             assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
@@ -733,8 +728,8 @@ class ParserInfoExtractionTest {
                 </hotspot_log>
                 """);
 
-            SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
+            JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
+                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
 
             assertThat(result.status()).isEqualTo(Session.Status.OK);
             assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
@@ -756,8 +751,8 @@ class ParserInfoExtractionTest {
                 """);
             // No target/classes under tempDir — auto-derivation finds nothing.
 
-            SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
+            JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
+                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
 
             assertThat(result.status()).isEqualTo(Session.Status.WARN);
             assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
@@ -772,7 +767,7 @@ class ParserInfoExtractionTest {
 
     @Nested
     @DisplayName("log format selection")
-    class LogFormatSelection {
+    class JitLogFormatSelection {
 
         private static final String SIMPLE_LOG = """
             <?xml version='1.0' encoding='UTF-8'?>
@@ -800,11 +795,11 @@ class ParserInfoExtractionTest {
         void test_explicit_hotspot_selection_is_recorded() throws Exception {
             writeSimpleLog();
 
-            SessionAnalysisResult result = SessionAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
+            JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
+                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
 
             assertThat(result.report().getParserInfo().getLogFormat())
-                .isEqualTo(LogFormat.HOTSPOT.displayName());
+                .isEqualTo(JitLogFormat.HOTSPOT.displayName());
         }
 
         @Test
@@ -812,14 +807,14 @@ class ParserInfoExtractionTest {
         void test_unregistered_format_fails_with_clear_error() throws Exception {
             writeSimpleLog();
 
-            for (LogFormat unsupported : List.of(LogFormat.J9, LogFormat.GRAAL)) {
-                assertThatThrownBy(() -> SessionAnalysis.parse("id", "name", logFile,
+            for (JitLogFormat unsupported : List.of(JitLogFormat.J9, JitLogFormat.GRAAL)) {
+                assertThatThrownBy(() -> JitLogAnalysis.parse("id", "name", logFile,
                     new ParseConfiguration(unsupported, tempDir.toString(), jdkHome.toString())))
                     .isInstanceOf(SessionParseException.class)
                     .hasMessageContaining("Failed to parse/build report")
                     .hasCauseInstanceOf(IllegalArgumentException.class)
                     .hasRootCauseMessage("No parser registered for format: " + unsupported.displayName()
-                        + ". This build supports only: " + LogFormat.HOTSPOT.displayName());
+                        + ". This build supports only: " + JitLogFormat.HOTSPOT.displayName());
             }
         }
     }
@@ -828,9 +823,9 @@ class ParserInfoExtractionTest {
     @DisplayName("edge cases in the input log")
     class EdgeCases {
 
-        private SessionAnalysisResult analyze() throws SessionParseException {
-            return SessionAnalysis.parse("edge", "hotspot.log", logFile,
-                new ParseConfiguration(LogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
+        private JitLogAnalysisResult analyze() throws SessionParseException {
+            return JitLogAnalysis.parse("edge", "hotspot.log", logFile,
+                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
         }
 
         @Test
@@ -939,7 +934,7 @@ class ParserInfoExtractionTest {
                 </hotspot_log>
                 """);
 
-            SessionAnalysisResult result = analyze();
+            JitLogAnalysisResult result = analyze();
             ParserInfo info = result.report().getParserInfo();
 
             assertThat(info.isHasParseError()).isFalse();
@@ -973,7 +968,7 @@ class ParserInfoExtractionTest {
                 </hotspot_log>
                 """);
 
-            SessionAnalysisResult result = analyze();
+            JitLogAnalysisResult result = analyze();
             ParserInfo info = result.report().getParserInfo();
 
             assertThat(result.status()).isEqualTo(Session.Status.ERROR);

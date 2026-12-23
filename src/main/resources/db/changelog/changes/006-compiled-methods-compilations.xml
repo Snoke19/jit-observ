@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <changeSet id="006a-compiled-methods-table" author="jit-observ">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*)
+                                         FROM sqlite_master
+                                         WHERE type = 'table'
+                                           AND name = 'compiled_methods'</sqlCheck>
+        </preConditions>
+        <comment>Create compiled_methods for databases created before it was added to schema.sql</comment>
+        <sql>CREATE TABLE IF NOT EXISTS compiled_methods
+        (
+            method_id
+            TEXT
+            NOT
+            NULL,
+            session_id
+            TEXT
+            NOT
+            NULL,
+
+            class_signature
+            TEXT,
+            member_name
+            TEXT,
+            return_type_name
+            TEXT,
+            param_type_names
+            TEXT,
+
+            modifiers
+            TEXT,
+            constructor
+            INTEGER
+            NOT
+            NULL
+            DEFAULT
+            0,
+
+            bytecode_size_bytes
+            INTEGER,
+            bytecode_instruction_count
+            INTEGER,
+            exception_handler_count
+            INTEGER,
+            line_table_entry_count
+            INTEGER,
+            first_source_line
+            INTEGER,
+            last_source_line
+            INTEGER,
+
+            created_at
+            INTEGER
+            NOT
+            NULL,
+
+            compilations
+            TEXT
+            NOT
+            NULL
+            DEFAULT
+            '[]',
+
+            PRIMARY
+            KEY
+             (
+            session_id,
+            method_id
+             ),
+            FOREIGN KEY
+             (
+                 session_id
+             )
+            REFERENCES sessions
+             (
+                 id
+             )
+            ON DELETE CASCADE
+            )</sql>
+        <sql>CREATE INDEX IF NOT EXISTS idx_compiled_methods_session_id
+            ON compiled_methods (session_id)</sql>
+        <sql>CREATE INDEX IF NOT EXISTS idx_compiled_methods_class_signature
+            ON compiled_methods (session_id, class_signature)</sql>
+        <sql>CREATE INDEX IF NOT EXISTS idx_compiled_methods_member_name
+            ON compiled_methods (session_id, member_name)</sql>
+    </changeSet>
+
+    <changeSet id="006b-compiled-methods-compilations" author="jit-observ">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*)
+                                         FROM pragma_table_info('compiled_methods')
+                                         WHERE name = 'compilations'</sqlCheck>
+        </preConditions>
+        <comment>Store the raw compilation entries JSON on compiled_methods</comment>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN compilations TEXT NOT NULL DEFAULT '[]'</sql>
+    </changeSet>
+</databaseChangeLog>

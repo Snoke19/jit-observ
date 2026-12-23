@@ -2,55 +2,21 @@ import {describe, expect, it} from 'vitest';
 import {
     CompilationTimelineEntrySchema,
     CompilationTimelineEventArraySchema,
-    CompiledMethodsReportSchema
+    CompiledMethodsReportSchema,
+    CompiledMethodsStatisticsSchema,
 } from '@/lib/api/types.ts';
 
 describe('CompiledMethodsReportSchema', () => {
-    it('accepts sparse enum-keyed compilation counts', () => {
+    it('accepts the paginated methods payload without session aggregates', () => {
         const result = CompiledMethodsReportSchema.safeParse({
-            compiledMemberCount: 1,
-            compilationCount: 1,
-            emittedCount: 1,
-            failedCount: 0,
-            staleCount: 0,
-            compilersCount: {C2: 1},
-            compilationKindsCount: {},
-            levelsCount: {LEVEL_4: 1},
-            nativeBytesKnown: 128,
             methods: [],
         });
 
         expect(result.success).toBe(true);
     });
 
-    it('rejects unknown enum keys in compilation counts', () => {
-        const result = CompiledMethodsReportSchema.safeParse({
-            compiledMemberCount: 0,
-            compilationCount: 0,
-            emittedCount: 0,
-            failedCount: 0,
-            staleCount: 0,
-            compilersCount: {GRAAL: 1},
-            compilationKindsCount: {},
-            levelsCount: {},
-            nativeBytesKnown: 0,
-            methods: [],
-        });
-
-        expect(result.success).toBe(false);
-    });
-
     it('accepts missing method type metadata', () => {
         const result = CompiledMethodsReportSchema.safeParse({
-            compiledMemberCount: 0,
-            compilationCount: 0,
-            emittedCount: 0,
-            failedCount: 0,
-            staleCount: 0,
-            compilersCount: {},
-            compilationKindsCount: {},
-            levelsCount: {},
-            nativeBytesKnown: 0,
             methods: [{
                 methodId: 'method-unknown',
                 compileId: null,
@@ -63,15 +29,49 @@ describe('CompiledMethodsReportSchema', () => {
                 lastLevel: null,
                 iicount: null,
                 nativeSize: null,
-                queuedSeconds: null,
-                compileStartSeconds: null,
-                methodEmitSeconds: null,
+                queuedMillis: null,
+                compileStartMillis: null,
+                methodEmitMillis: null,
                 totalCompiles: 0,
                 compilerCounts: [],
             }],
         });
 
         expect(result.success).toBe(true);
+    });
+});
+
+describe('CompiledMethodsStatisticsSchema', () => {
+    it('accepts sparse enum-keyed compilation counts', () => {
+        const result = CompiledMethodsStatisticsSchema.safeParse({
+            compiledMemberCount: 1,
+            compilationCount: 1,
+            emittedCount: 1,
+            failedCount: 0,
+            staleCount: 0,
+            compilersCount: {C2: 1},
+            compilationKindsCount: {},
+            levelsCount: {LEVEL_4: 1},
+            nativeBytesKnown: 128,
+        });
+
+        expect(result.success).toBe(true);
+    });
+
+    it('rejects unknown enum keys in compilation counts', () => {
+        const result = CompiledMethodsStatisticsSchema.safeParse({
+            compiledMemberCount: 0,
+            compilationCount: 0,
+            emittedCount: 0,
+            failedCount: 0,
+            staleCount: 0,
+            compilersCount: {GRAAL: 1},
+            compilationKindsCount: {},
+            levelsCount: {},
+            nativeBytesKnown: 0,
+        });
+
+        expect(result.success).toBe(false);
     });
 });
 
@@ -93,23 +93,23 @@ describe('CompilationTimelineEntrySchema', () => {
             emitted: true,
             queued: {
                 attributes: {count: '500'},
-                stampSeconds: 0.1,
+                stampMillis: 100,
                 level: 'LEVEL_3',
             },
             task: {
                 attributes: {count: '3500'},
-                stampSeconds: 0.105,
+                stampMillis: 105,
                 compiler: 'C2',
                 level: 'LEVEL_4',
                 compilationKind: 'OSR',
             },
             taskDone: {
                 attributes: {success: '1', nmsize: '256'},
-                stampSeconds: 0.112,
+                stampMillis: 112,
             },
             nmethod: {
                 attributes: {address: '0x1000', entry: '0x1040'},
-                stampSeconds: 0.11,
+                stampMillis: 110,
                 compiler: 'C2',
                 level: 'LEVEL_4',
                 compilationKind: 'OSR',
@@ -123,7 +123,7 @@ describe('CompilationTimelineEntrySchema', () => {
 describe('CompilationTimelineEventArraySchema', () => {
     const baseEvent = {
         type: 'QUEUE',
-        timestampSeconds: 0.125,
+        timestampMillis: 125,
         compileId: '7',
         compiler: 'C2',
         compilationKind: 'OSR',

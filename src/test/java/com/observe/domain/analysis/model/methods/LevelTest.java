@@ -1,5 +1,6 @@
 package com.observe.domain.analysis.model.methods;
 
+import com.observe.domain.compiled_methods.model.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

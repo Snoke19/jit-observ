@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {classificationBadge, classificationEvent, kindBadge} from '@/lib/compiler-colors.ts';
+import {classificationBadge, classificationEvent, kindBadge} from '@/lib/colors/compiler-colors.ts';
 
 /**
  * Pins the classification mapping: every valid (compiler, kind) pair and

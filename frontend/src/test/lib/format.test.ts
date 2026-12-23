@@ -1,7 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {formatBytes, formatDeclaration, formatLocalTimestamp, formatSeconds} from '@/lib/format.ts';
+import {formatBytes, formatDeclaration, formatLocalTimestamp, formatMillis} from '@/lib/format.ts';
 
-// vite.config.ts pins TZ to America/New_York, so these expectations are local time.
 describe('formatLocalTimestamp', () => {
     it('converts a UTC timestamp to local time', () => {
         expect(formatLocalTimestamp('2026-10-06T10:00:00Z')).toBe('2026-10-06 06:00',);
@@ -49,26 +48,35 @@ describe('formatBytes', () => {
     });
 });
 
-describe('formatSeconds', () => {
-    it('formats log seconds with millisecond precision and marks missing values', () => {
-        expect(formatSeconds(1.9854)).toBe('1.985 s');
-        expect(formatSeconds(null)).toBe('N/A');
+describe('formatMillis', () => {
+    it('formats integer milliseconds with thousands separator and ms suffix', () => {
+        expect(formatMillis(12)).toBe('12 ms');
+        expect(formatMillis(1250)).toBe('1,250 ms');
+        expect(formatMillis(12500)).toBe('12,500 ms');
     });
 
-    it('gradates to larger units as the value grows', () => {
-        expect(formatSeconds(59.999)).toBe('59.999 s');
-        expect(formatSeconds(90)).toBe('1.5 min');
-        expect(formatSeconds(7200)).toBe('2 h');
-        expect(formatSeconds(90000)).toBe('1.04 d');
-        expect(formatSeconds(1209600)).toBe('2 w');
-        expect(formatSeconds(6574365)).toBe('2.5 mo');
-        expect(formatSeconds(63113904)).toBe('2 y');
+    it('preserves fractional millisecond precision up to 3 decimal places', () => {
+        expect(formatMillis(1250.5)).toBe('1,250.5 ms');
+        expect(formatMillis(0.125)).toBe('0.125 ms');
+        expect(formatMillis(1.234)).toBe('1.234 ms');
+    });
+
+    it('preserves fractional precision beyond 3 decimal places', () => {
+        expect(formatMillis(1.2345)).toBe('1.2345 ms');
+        expect(formatMillis(0.123456)).toBe('0.123456 ms');
+    });
+
+    it('handles zero and negative values', () => {
+        expect(formatMillis(0)).toBe('0 ms');
+        expect(formatMillis(-5)).toBe('-5 ms');
+        expect(formatMillis(-1250.5)).toBe('-1,250.5 ms');
+    });
+
+    it('marks null values as N/A', () => {
+        expect(formatMillis(null)).toBe('N/A');
     });
 });
 
-// The shared declaration formatter behind MethodSummary and the timeline
-// tooltip title. MethodSummary renders the declaring class on its own line,
-// so qualification stays opt-in; the tooltip opts in.
 describe('formatDeclaration', () => {
     it('joins modifiers, return type and parameters', () => {
         expect(formatDeclaration({
@@ -96,7 +104,6 @@ describe('formatDeclaration', () => {
     });
 
     it('drops the return type for <init> members without a constructor flag', () => {
-        // Timeline refs carry no constructor flag and no modifiers.
         expect(formatDeclaration({methodName: '<init>', returnTypeName: 'void', paramTypeNames: ['int']}))
             .toBe('<init>(int)');
     });

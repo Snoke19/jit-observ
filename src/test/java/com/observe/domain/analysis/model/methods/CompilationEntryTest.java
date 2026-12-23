@@ -1,9 +1,13 @@
 package com.observe.domain.analysis.model.methods;
 
-import com.observe.domain.analysis.model.methods.CompilationEntry.NmethodInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.QueuedInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.TaskDoneInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.TaskInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry;
+import com.observe.domain.compiled_methods.model.CompilationEntry.NmethodInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.QueuedInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.TaskDoneInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.TaskInfo;
+import com.observe.domain.compiled_methods.model.CompilationKind;
+import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.compiled_methods.model.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -129,7 +133,7 @@ class CompilationEntryTest {
         @Test
         void null_when_task_done_stage_is_absent() {
             CompilationEntry entry = CompilationEntry.builder()
-                .task(TaskInfo.builder().compiler(Compiler.C2).build())
+                .task(TaskInfo.builder().compiler(com.observe.domain.compiled_methods.model.Compiler.C2).build())
                 .build();
 
             assertThat(entry.getTaskDone()).isNull();
@@ -255,7 +259,7 @@ class CompilationEntryTest {
         @Test
         void falls_back_to_level_4_for_c2_without_explicit_level() {
             CompilationEntry entry = CompilationEntry.builder()
-                .nmethod(NmethodInfo.builder().compiler(Compiler.C2).build())
+                .nmethod(NmethodInfo.builder().compiler(com.observe.domain.compiled_methods.model.Compiler.C2).build())
                 .build();
 
             assertThat(entry.getLevel()).isEqualTo(Level.LEVEL_4);
@@ -351,10 +355,10 @@ class CompilationEntryTest {
         @Test
         void returns_queued_stamp_when_present() {
             CompilationEntry entry = CompilationEntry.builder()
-                .queued(QueuedInfo.builder().stampSeconds(1.2).build())
+                .queued(QueuedInfo.builder().stampMillis(1.2).build())
                 .build();
 
-            assertThat(entry.getQueued().getStampSeconds()).isEqualTo(1.2);
+            assertThat(entry.getQueued().getStampMillis()).isEqualTo(1.2);
         }
 
         @Test
@@ -363,13 +367,13 @@ class CompilationEntryTest {
                 .queued(QueuedInfo.builder().build())
                 .build();
 
-            assertThat(entry.getQueued().getStampSeconds()).isNull();
+            assertThat(entry.getQueued().getStampMillis()).isNull();
         }
 
         @Test
         void null_when_queued_stage_is_absent() {
             CompilationEntry entry = CompilationEntry.builder()
-                .task(TaskInfo.builder().stampSeconds(2.0).build())
+                .task(TaskInfo.builder().stampMillis(2.0).build())
                 .build();
 
             assertThat(entry.getQueued()).isNull();
@@ -383,10 +387,10 @@ class CompilationEntryTest {
         @Test
         void returns_task_stamp_when_present() {
             CompilationEntry entry = CompilationEntry.builder()
-                .task(TaskInfo.builder().stampSeconds(1.3).build())
+                .task(TaskInfo.builder().stampMillis(1.3).build())
                 .build();
 
-            assertThat(entry.getTask().getStampSeconds()).isEqualTo(1.3);
+            assertThat(entry.getTask().getStampMillis()).isEqualTo(1.3);
         }
 
         @Test
@@ -395,13 +399,13 @@ class CompilationEntryTest {
                 .task(TaskInfo.builder().build())
                 .build();
 
-            assertThat(entry.getTask().getStampSeconds()).isNull();
+            assertThat(entry.getTask().getStampMillis()).isNull();
         }
 
         @Test
         void null_when_task_stage_is_absent() {
             CompilationEntry entry = CompilationEntry.builder()
-                .queued(QueuedInfo.builder().stampSeconds(1.0).build())
+                .queued(QueuedInfo.builder().stampMillis(1.0).build())
                 .build();
 
             assertThat(entry.getTask()).isNull();
@@ -415,10 +419,10 @@ class CompilationEntryTest {
         @Test
         void returns_nmethod_stamp_when_present() {
             CompilationEntry entry = CompilationEntry.builder()
-                .nmethod(NmethodInfo.builder().stampSeconds(1.4).build())
+                .nmethod(NmethodInfo.builder().stampMillis(1.4).build())
                 .build();
 
-            assertThat(entry.getNmethod().getStampSeconds()).isEqualTo(1.4);
+            assertThat(entry.getNmethod().getStampMillis()).isEqualTo(1.4);
         }
 
         @Test
@@ -427,13 +431,13 @@ class CompilationEntryTest {
                 .nmethod(NmethodInfo.builder().build())
                 .build();
 
-            assertThat(entry.getNmethod().getStampSeconds()).isNull();
+            assertThat(entry.getNmethod().getStampMillis()).isNull();
         }
 
         @Test
         void null_when_nmethod_stage_is_absent() {
             CompilationEntry entry = CompilationEntry.builder()
-                .task(TaskInfo.builder().stampSeconds(1.1).build())
+                .task(TaskInfo.builder().stampMillis(1.1).build())
                 .build();
 
             assertThat(entry.getNmethod()).isNull();

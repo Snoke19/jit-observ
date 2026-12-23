@@ -1,11 +1,11 @@
 package com.observe.session.mapper;
 
-import com.observe.domain.analysis.model.methods.*;
-import com.observe.domain.analysis.model.methods.CompilationEntry.NmethodInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.QueuedInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.TaskDoneInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.TaskInfo;
-import com.observe.domain.analysis.model.methods.Compiler;
+import com.observe.domain.compiled_methods.model.*;
+import com.observe.domain.compiled_methods.model.CompilationEntry.NmethodInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.QueuedInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.TaskDoneInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.TaskInfo;
+import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.session.dto.methods.CompilationTimelineEntryDto;
 import com.observe.domain.session.dto.methods.MethodInfoDto;
 import com.observe.domain.session.mapper.MethodInfoMapper;
@@ -166,7 +166,7 @@ class MethodInfoMapperTest {
             dto.getCompilationTimelineEntries().clear();
 
             assertThat(dto.getCompilationTimelineEntries()).isEmpty();
-            assertThat(info.getCompilations()).hasSize(1);
+            assertThat(info.getCompilationEntries()).hasSize(1);
         }
 
         @Test
@@ -175,7 +175,7 @@ class MethodInfoMapperTest {
                 .compileId("1")
                 .build();
             CompiledMethodInfo info = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(Arrays.asList(null, entry)))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(null, entry))))
                 .build();
 
             MethodInfoDto dto = mapper.toDto(info);
@@ -186,18 +186,18 @@ class MethodInfoMapperTest {
         }
 
         @Test
-        void timeline_reflects_the_list_even_when_emitted_count_is_stale() {
+        void timeline_reflects_the_list_and_emitted_flag() {
             CompilationEntry emitted = CompilationEntry.builder()
                 .compileId("1")
                 .nmethod(NmethodInfo.builder().build())
                 .build();
             CompiledMethodInfo info = CompiledMethodInfo.builder()
-                .compilations(new ArrayList<>(List.of(emitted)))
+                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(emitted))))
                 .build();
 
             MethodInfoDto dto = mapper.toDto(info);
 
-            assertThat(info.isEmitted()).isFalse();
+            assertThat(info.isEmitted()).isTrue();
             assertThat(dto.getCompilationTimelineEntries()).hasSize(1);
             assertThat(dto.getCompilationTimelineEntries().get(0).getNmethod()).isNotNull();
         }
@@ -238,7 +238,7 @@ class MethodInfoMapperTest {
 
             assertThat(dto.getQueued()).isNotNull();
             assertThat(dto.getQueued().getAttributes()).isNull();
-            assertThat(dto.getQueued().getStampSeconds()).isNull();
+            assertThat(dto.getQueued().getStampMillis()).isNull();
             assertThat(dto.getQueued().getLevel()).isNull();
 
             assertThat(dto.getTask()).isNotNull();
@@ -249,7 +249,7 @@ class MethodInfoMapperTest {
             assertThat(dto.getTaskDone().getAttributes()).isNull();
 
             assertThat(dto.getNmethod()).isNotNull();
-            assertThat(dto.getNmethod().getStampSeconds()).isNull();
+            assertThat(dto.getNmethod().getStampMillis()).isNull();
 
             assertThat(dto.isTaskFailed()).isFalse();
         }
@@ -260,14 +260,14 @@ class MethodInfoMapperTest {
                 .compileId("test_compile_id")
                 .queued(QueuedInfo.builder()
                     .attributes(Map.of("key", "value"))
-                    .stampSeconds(1.2)
+                    .stampMillis(1.2)
                     .level(Level.LEVEL_1)
                     .iicount(10_000L)
                     .build()
                 )
                 .task(TaskInfo.builder()
                     .attributes(Map.of("key1", "value1"))
-                    .stampSeconds(1.3)
+                    .stampMillis(1.3)
                     .compiler(Compiler.C2)
                     .level(Level.LEVEL_2)
                     .compilationKind(CompilationKind.OSR)
@@ -281,7 +281,7 @@ class MethodInfoMapperTest {
                     .build())
                 .nmethod(NmethodInfo.builder()
                     .attributes(Map.of("key3", "value3"))
-                    .stampSeconds(1.4)
+                    .stampMillis(1.4)
                     .compiler(Compiler.C2)
                     .level(Level.LEVEL_3)
                     .compilationKind(CompilationKind.C2N)
@@ -297,11 +297,11 @@ class MethodInfoMapperTest {
             assertThat(dto.getQueued()).isNotNull();
             assertThat(dto.getQueued().getAttributes()).containsExactlyEntriesOf(Map.of("key", "value"));
             assertThat(dto.getQueued().getLevel()).isEqualTo(Level.LEVEL_1);
-            assertThat(dto.getQueued().getStampSeconds()).isEqualTo(1.2);
+            assertThat(dto.getQueued().getStampMillis()).isEqualTo(1.2);
 
             assertThat(dto.getTask()).isNotNull();
             assertThat(dto.getTask().getAttributes()).containsExactlyEntriesOf(Map.of("key1", "value1"));
-            assertThat(dto.getTask().getStampSeconds()).isEqualTo(1.3);
+            assertThat(dto.getTask().getStampMillis()).isEqualTo(1.3);
             assertThat(dto.getTask().getCompiler()).isEqualTo(Compiler.C2);
             assertThat(dto.getTask().getLevel()).isEqualTo(Level.LEVEL_2);
             assertThat(dto.getTask().getCompilationKind()).isEqualTo(CompilationKind.OSR);
@@ -311,7 +311,7 @@ class MethodInfoMapperTest {
 
             assertThat(dto.getNmethod()).isNotNull();
             assertThat(dto.getNmethod().getAttributes()).containsExactlyEntriesOf(Map.of("key3", "value3"));
-            assertThat(dto.getNmethod().getStampSeconds()).isEqualTo(1.4);
+            assertThat(dto.getNmethod().getStampMillis()).isEqualTo(1.4);
             assertThat(dto.getNmethod().getCompiler()).isEqualTo(Compiler.C2);
             assertThat(dto.getNmethod().getLevel()).isEqualTo(Level.LEVEL_3);
             assertThat(dto.getNmethod().getCompilationKind()).isEqualTo(CompilationKind.C2N);
@@ -320,14 +320,14 @@ class MethodInfoMapperTest {
         @Test
         void each_section_is_mapped_independently() {
             CompilationTimelineEntryDto queuedOnly = mapper.toTimelineEntryDto(
-                CompilationEntry.builder().queued(QueuedInfo.builder().stampSeconds(1.0).build()).build());
+                CompilationEntry.builder().queued(QueuedInfo.builder().stampMillis(1.0).build()).build());
             assertThat(queuedOnly.getQueued()).isNotNull();
             assertThat(queuedOnly.getTask()).isNull();
             assertThat(queuedOnly.getTaskDone()).isNull();
             assertThat(queuedOnly.getNmethod()).isNull();
 
             CompilationTimelineEntryDto taskOnly = mapper.toTimelineEntryDto(
-                CompilationEntry.builder().task(TaskInfo.builder().stampSeconds(1.1).build()).build());
+                CompilationEntry.builder().task(TaskInfo.builder().stampMillis(1.1).build()).build());
             assertThat(taskOnly.getTask()).isNotNull();
             assertThat(taskOnly.getQueued()).isNull();
             assertThat(taskOnly.getTaskDone()).isNull();
@@ -341,7 +341,7 @@ class MethodInfoMapperTest {
             assertThat(doneOnly.getNmethod()).isNull();
 
             CompilationTimelineEntryDto nmethodOnly = mapper.toTimelineEntryDto(
-                CompilationEntry.builder().nmethod(NmethodInfo.builder().stampSeconds(1.2).build()).build());
+                CompilationEntry.builder().nmethod(NmethodInfo.builder().stampMillis(1.2).build()).build());
             assertThat(nmethodOnly.getNmethod()).isNotNull();
             assertThat(nmethodOnly.getQueued()).isNull();
             assertThat(nmethodOnly.getTask()).isNull();
@@ -351,16 +351,16 @@ class MethodInfoMapperTest {
         @Test
         void timestamps_are_copied_without_rounding() {
             CompilationEntry entry = CompilationEntry.builder()
-                .queued(QueuedInfo.builder().stampSeconds(0.123456789).build())
-                .task(TaskInfo.builder().stampSeconds(1.000000001).build())
-                .nmethod(NmethodInfo.builder().stampSeconds(12345.678901234).build())
+                .queued(QueuedInfo.builder().stampMillis(0.123456789).build())
+                .task(TaskInfo.builder().stampMillis(1.000000001).build())
+                .nmethod(NmethodInfo.builder().stampMillis(12345.678901234).build())
                 .build();
 
             CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(entry);
 
-            assertThat(dto.getQueued().getStampSeconds()).isEqualTo(0.123456789);
-            assertThat(dto.getTask().getStampSeconds()).isEqualTo(1.000000001);
-            assertThat(dto.getNmethod().getStampSeconds()).isEqualTo(12345.678901234);
+            assertThat(dto.getQueued().getStampMillis()).isEqualTo(0.123456789);
+            assertThat(dto.getTask().getStampMillis()).isEqualTo(1.000000001);
+            assertThat(dto.getNmethod().getStampMillis()).isEqualTo(12345.678901234);
         }
 
         @Test
@@ -530,8 +530,8 @@ class MethodInfoMapperTest {
             @Test
             void false_when_nmethod_absent_even_if_task_finished() {
                 CompilationEntry entry = CompilationEntry.builder()
-                    .queued(QueuedInfo.builder().stampSeconds(1.0).build())
-                    .task(TaskInfo.builder().stampSeconds(1.1).build())
+                    .queued(QueuedInfo.builder().stampMillis(1.0).build())
+                    .task(TaskInfo.builder().stampMillis(1.1).build())
                     .taskDone(TaskDoneInfo.builder().success(true).build())
                     .build();
 
@@ -555,7 +555,7 @@ class MethodInfoMapperTest {
         void maps_all_exposed_fields() {
             QueuedInfo queued = QueuedInfo.builder()
                 .attributes(Map.of("key", "value"))
-                .stampSeconds(1.2)
+                .stampMillis(1.2)
                 .level(Level.LEVEL_1)
                 .iicount(10_000L)
                 .build();
@@ -563,7 +563,7 @@ class MethodInfoMapperTest {
             CompilationTimelineEntryDto.QueuedInfoDto dto = mapper.toQueuedInfoDto(queued);
 
             assertThat(dto.getAttributes()).containsExactlyEntriesOf(Map.of("key", "value"));
-            assertThat(dto.getStampSeconds()).isEqualTo(1.2);
+            assertThat(dto.getStampMillis()).isEqualTo(1.2);
             assertThat(dto.getLevel()).isEqualTo(Level.LEVEL_1);
         }
     }
@@ -581,7 +581,7 @@ class MethodInfoMapperTest {
         void maps_all_exposed_fields() {
             TaskInfo task = TaskInfo.builder()
                 .attributes(Map.of("key1", "value1"))
-                .stampSeconds(1.3)
+                .stampMillis(1.3)
                 .compiler(Compiler.C2)
                 .level(Level.LEVEL_2)
                 .compilationKind(CompilationKind.OSR)
@@ -592,7 +592,7 @@ class MethodInfoMapperTest {
             CompilationTimelineEntryDto.TaskInfoDto dto = mapper.toTaskInfoDto(task);
 
             assertThat(dto.getAttributes()).containsExactlyEntriesOf(Map.of("key1", "value1"));
-            assertThat(dto.getStampSeconds()).isEqualTo(1.3);
+            assertThat(dto.getStampMillis()).isEqualTo(1.3);
             assertThat(dto.getCompiler()).isEqualTo(Compiler.C2);
             assertThat(dto.getLevel()).isEqualTo(Level.LEVEL_2);
             assertThat(dto.getCompilationKind()).isEqualTo(CompilationKind.OSR);
@@ -612,7 +612,7 @@ class MethodInfoMapperTest {
         void maps_all_exposed_fields() {
             TaskDoneInfo taskDone = TaskDoneInfo.builder()
                 .attributes(Map.of("key2", "value2"))
-                .stampSeconds(0.112)
+                .stampMillis(0.112)
                 .success(false)
                 .nativeSize(4096L)
                 .build();
@@ -620,7 +620,7 @@ class MethodInfoMapperTest {
             CompilationTimelineEntryDto.TaskDoneInfoDto dto = mapper.toTaskDoneInfoDto(taskDone);
 
             assertThat(dto.getAttributes()).containsExactlyEntriesOf(Map.of("key2", "value2"));
-            assertThat(dto.getStampSeconds()).isEqualTo(0.112);
+            assertThat(dto.getStampMillis()).isEqualTo(0.112);
         }
     }
 
@@ -637,7 +637,7 @@ class MethodInfoMapperTest {
         void maps_all_exposed_fields() {
             NmethodInfo nmethod = NmethodInfo.builder()
                 .attributes(Map.of("key3", "value3"))
-                .stampSeconds(1.4)
+                .stampMillis(1.4)
                 .compiler(Compiler.C2)
                 .level(Level.LEVEL_3)
                 .compilationKind(CompilationKind.C2N)
@@ -646,7 +646,7 @@ class MethodInfoMapperTest {
             CompilationTimelineEntryDto.NmethodInfoDto dto = mapper.toNmethodInfoDto(nmethod);
 
             assertThat(dto.getAttributes()).containsExactlyEntriesOf(Map.of("key3", "value3"));
-            assertThat(dto.getStampSeconds()).isEqualTo(1.4);
+            assertThat(dto.getStampMillis()).isEqualTo(1.4);
             assertThat(dto.getCompiler()).isEqualTo(Compiler.C2);
             assertThat(dto.getLevel()).isEqualTo(Level.LEVEL_3);
             assertThat(dto.getCompilationKind()).isEqualTo(CompilationKind.C2N);

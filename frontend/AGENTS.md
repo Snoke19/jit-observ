@@ -105,6 +105,11 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
     failures throw into `MethodsErrorBoundary` (retry revalidates, back goes
     to the overview). Filtering/sorting stay
     client-side in `useMethodsQuery`.
+  - Histogram: the `histogram` child route runs `histogramLoader`
+    (`features/workbench/histogram/histogramLoader.ts`) when entered, keyed by
+    the `type` (default `compilation-times`) search param; failures throw into
+    `HistogramErrorBoundary`. The backend reads SQLite rather than the report
+    file, so there is no unavailable-report state.
   - `request.signal` is passed into every loader API call, so React Router
     aborts interrupted navigations.
 - Folder structure: `src/app/` (root, routes, layout, pages), `src/features/{workspaces,sessions,workbench}/`
@@ -149,12 +154,13 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   `bg-success/10`, `text-warning`, `bg-destructive/10`, …) and stock spacing/type scales; never raw
   palette colors or hex. Status colors live in the `--success`/`--warning`/`--destructive` token pairs.
   Compiler/compilation-kind classification is separate: `--compiler-*` tokens in `src/index.css` (hue per family, shared
-  tonal ladder) mapped centrally in `src/lib/compiler-colors.ts` — never reuse success/warning/destructive/info/chart
+  tonal ladder) mapped centrally in `src/lib/colors/compiler-colors.ts` — never reuse
+  success/warning/destructive/info/chart
   hues for classification, and never hand-roll classification classes in components. Level (tier) classification follows
-  the same pattern: `--level-*` tokens in `src/index.css` mapped centrally in `src/lib/level-colors.ts`.
+  the same pattern: `--level-*` tokens in `src/index.css` mapped centrally in `src/lib/colors/level-colors.ts`.
   Method-signature
   styling (code syntax, neutral) is centralized too: `--sig-*` tokens in `src/index.css` mapped in
-  `src/lib/method-signature-colors.ts`.
+  `src/lib/colors/method-signature-colors.ts`.
   `DESIGN.md` (Obsidian Telemetry) and `references/` are superseded history, not the current spec.
 - Icons are explicit Lucide React components. Inside `Button`, pass them as children with
   `data-icon="inline-start"`/`"inline-end"`; icon-only buttons need an `aria-label` (a `title` may mirror it

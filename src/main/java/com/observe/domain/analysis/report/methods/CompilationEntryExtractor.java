@@ -3,14 +3,14 @@ package com.observe.domain.analysis.report.methods;
 import com.chrisnewland.jitwatch.model.Compilation;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.model.Task;
-import com.observe.domain.analysis.model.methods.CompilationEntry;
-import com.observe.domain.analysis.model.methods.CompilationEntry.NmethodInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.QueuedInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.TaskDoneInfo;
-import com.observe.domain.analysis.model.methods.CompilationEntry.TaskInfo;
-import com.observe.domain.analysis.model.methods.CompilationKind;
-import com.observe.domain.analysis.model.methods.Compiler;
-import com.observe.domain.analysis.model.methods.Level;
+import com.observe.domain.compiled_methods.model.CompilationEntry;
+import com.observe.domain.compiled_methods.model.CompilationEntry.NmethodInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.QueuedInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.TaskDoneInfo;
+import com.observe.domain.compiled_methods.model.CompilationEntry.TaskInfo;
+import com.observe.domain.compiled_methods.model.CompilationKind;
+import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.compiled_methods.model.Level;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -45,7 +45,7 @@ public final class CompilationEntryExtractor {
 
         return QueuedInfo.builder()
             .attributes(copyOf(taskQueued.getAttributes()))
-            .stampSeconds(TagValues.stampSeconds(taskQueued))
+            .stampMillis(TagValues.stampMillis(taskQueued))
             .compiler(compiler(taskQueued))
             .level(level(taskQueued))
             .iicount(TagValues.longValue(taskQueued, ATTR_IICOUNT))
@@ -57,7 +57,7 @@ public final class CompilationEntryExtractor {
 
         return TaskInfo.builder()
             .attributes(copyOf(task.getAttributes()))
-            .stampSeconds(TagValues.stampSeconds(task))
+            .stampMillis(TagValues.stampMillis(task))
             .compiler(compiler(task))
             .level(level(task))
             .compilationKind(kind(task))
@@ -71,7 +71,7 @@ public final class CompilationEntryExtractor {
 
         return TaskDoneInfo.builder()
             .attributes(copyOf(taskDone.getAttributes()))
-            .stampSeconds(TagValues.stampSeconds(taskDone))
+            .stampMillis(TagValues.stampMillis(taskDone))
             .success(TagValues.bool(taskDone, ATTR_SUCCESS))
             .nativeSize(TagValues.longValue(taskDone, ATTR_NMSIZE))
             .build();
@@ -82,7 +82,7 @@ public final class CompilationEntryExtractor {
 
         return NmethodInfo.builder()
             .attributes(copyOf(nmethod.getAttributes()))
-            .stampSeconds(TagValues.stampSeconds(nmethod))
+            .stampMillis(TagValues.stampMillis(nmethod))
             .compiler(compiler(nmethod))
             .level(level(nmethod))
             .compilationKind(kind(nmethod))

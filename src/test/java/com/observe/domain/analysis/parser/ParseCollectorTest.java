@@ -2,6 +2,7 @@ package com.observe.domain.analysis.parser;
 
 import com.chrisnewland.jitwatch.model.EventType;
 import com.chrisnewland.jitwatch.model.JITEvent;
+import com.observe.domain.jitlog.parser.ParseCollector;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

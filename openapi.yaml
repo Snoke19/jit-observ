@@ -7,7 +7,7 @@ info:
     grouped by workspaces, and browse the parsed reports.
     Session/workspace `createdAt` values are ISO-8601 strings; parser
     `baseTimestamp` values are epoch milliseconds, and compilation timestamps
-    are JVM-uptime seconds. Errors use
+    are JVM-uptime milliseconds. Errors use
     `{ "code": "<FROZEN_CODE>", "message": "<human-readable>" }`; the frontend
     classifies failures by `code`, never by parsing `message`.
     Input validation (deterministic on both endpoints that apply it):
@@ -26,7 +26,7 @@ info:
     and a null workspaceName on the session list endpoint.
     UUID path ids are matched case-insensitively.
     NOTE: nested session operations (deletion, parser-info, methods,
-    compilation-timeline) are scoped to the owning workspace; referencing
+    compilation-timeline, histograms, code-cache) are scoped to the owning workspace; referencing
     another workspace's session returns 404. There is no single-session GET
     endpoint: use the workspace session list for summaries, or the full
     session responses from creation and upload.
@@ -39,9 +39,13 @@ info:
     by an earlier application version still load; clients consume only the JSON
     resources below and must not depend on the on-disk layout. A report written
     by a version that did not build a section has that section null, which the
-    parser-info and methods endpoints answer with 404 REPORT_READ_FAILED; the
+    parser-info endpoint answers with 404 REPORT_READ_FAILED; the
     compilation-timeline endpoint answers an empty array for a missing
-    timeline section.
+    timeline section. Compiled-method endpoints read the compiled methods
+    persisted alongside the session during upload, so a session with no stored
+    methods (including a legacy session whose report was written before
+    compiled methods were persisted) answers an empty list/page or zero
+    statistics.
     The stored report file is capped at 64 MiB; a larger file is treated as
     unreadable (422 REPORT_READ_FAILED).
     CORS: every path also accepts OPTIONS (preflight) and answers 204 with no
@@ -70,7 +74,22 @@ tags:
     description: >
       One uploaded JIT log each, created and parsed synchronously by a single
       create-and-upload request. Nested operations (delete, parser-info,
-      methods, compilation-timeline) are scoped to the owning workspace.
+      methods, compilation-timeline, histograms, code-cache) are scoped to the owning workspace.
+  - name: Histograms
+    description: >
+      Session-scoped frequency distributions of JIT compilation duration,
+      compiled-method bytecode size, and compiled native-code size. Each
+      distinct observed value is aggregated into one point whose `value` is
+      that exact sample value (milliseconds for durations, bytes for sizes)
+      and whose `count` is the number of samples
+      with it. No range-based binning or empty buckets are produced. Points
+      are sorted by `value` ascending; empty datasets return an empty array.
+  - name: Code Cache
+    description: >
+      Session-scoped code cache events. Each event records the type of
+      event (compilation, sweeper, or cache full), the log-relative
+      timestamp in JVM-uptime milliseconds, the free code cache size in bytes,
+      and the native code size in bytes. Events are sorted chronologically.
 paths:
   /api/workspaces:
     get:
@@ -701,7 +720,7 @@ paths:
     get:
       operationId: getCompiledMethods
       tags: [ Sessions ]
-      summary: Get the compiled-methods analysis of a session
+      summary: Get a page of compiled-method analysis for a session
       parameters:
         - name: packageFilter
           in: query
@@ -713,11 +732,10 @@ paths:
             includes `com.observe.demo.Alpha` but excludes
             `com.observer.Alpha`. Blank, absent, or whitespace-only values mean
             no package filtering; a token that matches no class yields an empty
-            `methods` array. Methods without a
-            declaring class (hidden classes, generated lambdas) are excluded
-            while any token is set. The `methods` array and the aggregate
-            counter fields are both scoped to the matching rows: the counters
-            describe what `packageFilter` and `search` select together.
+            page. Methods without a declaring class (hidden classes, generated
+            lambdas) are excluded while any token is set. Filtering happens
+            before pagination; `pagination.total` is the number of matching
+            methods.
           schema: { type: string }
           example: 'com.observe.demo,java.util.concurrent'
         - name: search
@@ -728,17 +746,35 @@ paths:
             word appears case-insensitively in its member name, declaring
             class, or the compiler, compilation kind or level of its last
             compilation. Blank, absent, or whitespace-only values mean no text
-             filtering. `search` narrows the rows and aggregate counters that
-             survive `packageFilter` further.
+            filtering. `search` narrows the matching set after `packageFilter`
+            and before pagination.
           schema: { type: string }
           example: 'compute'
+        - name: limit
+          in: query
+          required: false
+          description: >
+            Number of methods per page. Defaults to 50; maximum is 500. Values
+            outside 1–500 answer 400 INVALID_REQUEST.
+          schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+        - name: offset
+          in: query
+          required: false
+          description: >
+            Zero-based number of matching methods to skip. Defaults to 0;
+            negative values answer 400 INVALID_REQUEST.
+          schema: { type: integer, minimum: 0, default: 0 }
       description: >
-        Returns the compiled-methods section of the persisted report, flattened
-        to one row per method: aggregate compilation counters plus the method's
-        current (last) compilation state. Every method with at least one
-        compilation record is listed; failed and unfinished attempts included,
-        methods JITWatch never compiled excluded. Rows are ordered by declaring
+        Returns a page of the compiled-methods section of the persisted report,
+        flattened to one row per method: the method's current (last) compilation
+        state. Every method with at least one compilation record is eligible;
+        failed and unfinished attempts are included, while methods JITWatch
+        never compiled are excluded. Matching rows are ordered by declaring
         class, then by member name (the report's own sort order).
+        `pagination.total` counts all rows matching `packageFilter` and
+        `search` before applying `limit` and `offset`; the page-local method
+        list is independent of session-wide aggregates, which are served by
+        the dedicated statistics endpoint.
         `signature` is the declaring class's fully-qualified name (not a JVM
         method signature) and `methodName` is the member name; together they
         identify the method.
@@ -747,50 +783,137 @@ paths:
         `compileId` identifies it. `totalCompiles` is the number of recorded
         attempts and `compilerCounts` records them as one entry per attempt,
         so the array length equals `totalCompiles`.
-        The aggregate counters always describe the rows listed in `methods` —
-        with no filter parameters they describe the whole report, and every
-        filter narrows them together with the rows.
-        Counts describe compilation attempts unless the name says otherwise:
-        `compiledMemberCount` counts distinct methods with at least one emitted
-        nmethod, `emittedCount` attempts that produced an nmethod, `failedCount`
-        attempts whose completion record reported failure
-        (`taskDone.success=false`; see `CompilationTimelineEntry.taskFailed`),
-        `staleCount` attempts whose failure reason is exactly `stale task`, and
-        `nativeBytesKnown` the
-        sum of known native sizes (unknown sizes are excluded, not zeroed).
-        The failure counters are independent: a stale attempt whose completion
-        also reported `success=false` is counted in both.
-         `compilersCount`, `compilationKindsCount`, and `levelsCount` group
-         attempts by their recorded classifications.
+        `data.methods` contains only the requested page.
+        `search` and `packageFilter` are applied together: `search` narrows the
+        package-filtered set before pagination.
         The three compilation time fields are log-relative (JVM uptime
         seconds), not wall-clock instants.
         Lookup is scoped to the owning workspace, and both ids are matched
         case-insensitively.
-        Answers 400 INVALID_REQUEST when either path id is malformed. Answers
-        404 SESSION_NOT_FOUND when the session does not exist or belongs to
-        another workspace. Answers 404 REPORT_READ_FAILED when the session
-        exists but is not DONE (        PENDING, RUNNING, or FAILED), has no report
-        file on disk, or the readable report has no compiled-methods section
-        (reports written before this section existed). Answers 422
-        REPORT_READ_FAILED when a report file exists but cannot be read or
-        deserialized (including a stored report larger than 64 MiB). Reports
-        are JSON documents and are not migrated: the only recovery for an
-        unreadable report is to delete the session and upload the log again.
+        Reads the compiled methods persisted for the session during upload; a
+        session with no stored methods (including a legacy report without
+        persisted methods) answers an empty page with `pagination.total` 0.
+        Answers 400 INVALID_REQUEST when either path id is malformed or
+        `limit`/`offset` is not a valid integer or is out of range. Answers 404
+        SESSION_NOT_FOUND when the session does not exist or belongs to another
+        workspace.
       responses:
         '200':
           description: >
-            The compiled-methods report. All counter fields are always
-            present (0 when empty) and `methods` is always present (empty when
-            no method was compiled); nullable per-method fields are marked in
-            the schema. `compilerCounts` carries one entry per recorded
-            attempt, in log order.
+            A page of the compiled-methods report. `data.methods` contains the
+            methods for this page (empty when the page has no methods);
+            `pagination.total` counts all matching methods before pagination.
+            Nullable per-method fields are marked in the schema.
+            `compilerCounts` carries one entry per recorded attempt, in log
+            order.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CompiledMethodsReport'
+                $ref: '#/components/schemas/PagedCompiledMethodsReport'
               examples:
                 basic:
                   summary: One method with a C1 emission followed by a C2 attempt without an nmethod
+                  value:
+                    data:
+                      methods:
+                        - methodId: 44444444-4444-4444-4444-444444444444
+                          compileId: '42'
+                          methodName: bar
+                          signature: com.example.Foo
+                          returnTypeName: int
+                          paramTypeNames:
+                            - long
+                          modifiers: public
+                          constructor: false
+                          bytecodeSizeBytes: 18
+                          bytecodeInstructionCount: 7
+                          exceptionHandlerCount: 0
+                          lineTableEntryCount: 3
+                          firstSourceLine: 42
+                          lastSourceLine: 47
+                          stale: false
+                          lastCompiler: null
+                          lastCompilationKind: null
+                          lastLevel: LEVEL_4
+                          iicount: 20000
+                          nativeSize: null
+                          totalCompiles: 2
+                          compilerCounts:
+                            - compiler: C1
+                              compilationKind: null
+                            - compiler: null
+                              compilationKind: null
+                          queuedMillis: 2500
+                          compileStartMillis: 2600
+                          methodEmitMillis: null
+                    pagination:
+                      limit: 50
+                      offset: 0
+                      total: 1
+                      totalPages: 1
+                      hasNext: false
+                      hasPrevious: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: SESSION_NOT_FOUND when the session does not exist or belongs to another workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/methods/statistics:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCompiledMethodsStatistics
+      tags: [ Sessions ]
+      summary: Get session-wide compiled-method statistics
+      description: >
+        Returns aggregate compilation counters and classification distributions
+        over every compiled method of the session. Statistics are independent of
+        methods-list pagination and of `search` / `packageFilter`: they always
+        cover the whole session. Counts describe compilation attempts unless
+        the name says otherwise: `compiledMemberCount` counts distinct methods
+        with at least one emitted nmethod, `emittedCount` attempts that
+        produced an nmethod, `failedCount` attempts whose completion record
+        reported failure (`taskDone.success=false`; see
+        `CompilationTimelineEntry.taskFailed`), `staleCount` attempts whose
+        failure reason is exactly `stale task`, and `nativeBytesKnown` the sum
+        of known native sizes (unknown sizes are excluded, not zeroed). The
+        failure counters are independent: a stale attempt whose completion also
+        reported `success=false` is counted in both. `compilersCount`,
+        `compilationKindsCount`, and `levelsCount` group attempts by their
+        recorded classifications.
+        Reads the compiled methods persisted for the session during upload; a
+        session with no stored methods (including a legacy report without
+        persisted methods) answers all-zero counters and empty distribution
+        maps. Lookup is scoped to the owning workspace, and both ids are matched
+        case-insensitively. Answers 400 INVALID_REQUEST when either path id is
+        malformed. Answers 404 SESSION_NOT_FOUND when the session does not
+        exist or belongs to another workspace.
+      responses:
+        '200':
+          description: >
+            Session-wide statistics. All counter fields are always present
+            (0 when empty) and distribution maps are empty when there are no
+            matching attempts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompiledMethodsStatistics'
+              examples:
+                basic:
                   value:
                     compiledMemberCount: 1
                     compilationCount: 2
@@ -803,45 +926,10 @@ paths:
                     levelsCount:
                       LEVEL_3: 1
                     nativeBytesKnown: 1234
-                    methods:
-                      - methodId: 44444444-4444-4444-4444-444444444444
-                        compileId: '42'
-                        methodName: bar
-                        signature: com.example.Foo
-                        returnTypeName: int
-                        paramTypeNames:
-                          - long
-                        modifiers: public
-                        constructor: false
-                        bytecodeSizeBytes: 18
-                        bytecodeInstructionCount: 7
-                        exceptionHandlerCount: 0
-                        lineTableEntryCount: 3
-                        firstSourceLine: 42
-                        lastSourceLine: 47
-                        stale: false
-                        lastCompiler: null
-                        lastCompilationKind: null
-                        lastLevel: LEVEL_4
-                        iicount: 20000
-                        nativeSize: null
-                        totalCompiles: 2
-                        compilerCounts:
-                          - compiler: C1
-                            compilationKind: null
-                          - compiler: null
-                            compilationKind: null
-                        queuedSeconds: 2.5
-                        compileStartSeconds: 2.6
-                        methodEmitSeconds: null
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
-          description: >
-            SESSION_NOT_FOUND when the session does not exist or belongs to
-            another workspace; REPORT_READ_FAILED when the session exists but
-            is not DONE, has no report file, or the readable report has no
-            compiled-methods section.
+          description: SESSION_NOT_FOUND when the session does not exist or belongs to another workspace.
           content:
             application/json:
               schema:
@@ -849,17 +937,6 @@ paths:
               examples:
                 sessionNotFound:
                   value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
-                reportMissing:
-                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
-        '422':
-          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              examples:
-                unreadable:
-                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -874,51 +951,81 @@ paths:
     get:
       operationId: getMethodOptions
       tags: [ Sessions ]
-      summary: Get lightweight identity options for every compiled method
+      summary: Get a page of lightweight identity options for compiled methods
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: >
+            Free-text filter for the method options. Matching is
+            case-insensitive substring matching: an option matches when the
+            search term appears anywhere in its member name or its declaring
+            class signature (not whole-word matching). Blank, absent, or
+            whitespace-only values disable filtering. `search` narrows the
+            matching set before pagination.
+          schema: { type: string }
+          example: 'process'
+        - name: limit
+          in: query
+          required: false
+          description: >
+            Number of method options per page. Defaults to 50; maximum is 500.
+            Values outside 1–500 answer 400 INVALID_REQUEST.
+          schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+        - name: offset
+          in: query
+          required: false
+          description: >
+            Zero-based number of matching method options to skip. Defaults to
+            0; negative values answer 400 INVALID_REQUEST.
+          schema: { type: integer, minimum: 0, default: 0 }
       description: >
-        Returns one entry per compiled method with only the fields a method
-        selector needs: the method id plus the member's structured name parts.
-        Entries keep the report's own order (declaring class, then member name),
-        and `methodId` is the stable identifier accepted by the method-detail
-        endpoint. Nothing is filtered, searched or paginated. Unlike the methods
-        list, the type names retain their package qualifiers, exactly as stored
-        in the report.
+        Returns a page of lightweight identity options for the compiled methods
+        of the session: the method id plus the member's structured name parts.
+        Matching options are ordered by declaring class, then by member name,
+        then by method id, so pages are deterministic. `pagination.total`
+        counts all options matching `search` before applying `limit` and
+        `offset`. `methodId` is the stable identifier accepted by the
+        method-detail endpoint. Unlike the methods list, the type names retain
+        their package qualifiers, exactly as stored.
+        Reads the compiled methods persisted for the session during upload; a
+        session with no stored methods answers an empty page with
+        `pagination.total` 0.
         Lookup is scoped to the owning workspace, and both ids are matched
         case-insensitively. Answers 400 INVALID_REQUEST when either path id is
-        malformed. Answers 404 SESSION_NOT_FOUND when the session does not
-        exist or belongs to another workspace. Answers 404 REPORT_READ_FAILED
-        when the session exists but is not DONE, has no report file on disk, or
-        the readable report has no compiled-methods section (reports written
-        before this section existed). Answers 422 REPORT_READ_FAILED when a
-        report file exists but cannot be read or deserialized (including a
-        stored report larger than 64 MiB).
+        malformed or `limit`/`offset` is not a valid integer or is out of
+        range. Answers 404 SESSION_NOT_FOUND when the session does not exist or
+        belongs to another workspace.
       responses:
         '200':
           description: >
-            The method options in report order. Always an array; empty when the
-            report lists no compiled methods.
+            A page of method options. `data` contains the options for this page
+            (empty when the page has no options); `pagination.total` counts all
+            matching options before pagination.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/MethodOption'
+                $ref: '#/components/schemas/PagedMethodOptions'
               examples:
                 basic:
                   value:
-                    - methodId: 44444444-4444-4444-4444-444444444444
-                      methodName: bar
-                      signature: com.example.Foo
-                      returnTypeName: int
-                      paramTypeNames: [ long ]
+                    data:
+                      - methodId: 44444444-4444-4444-4444-444444444444
+                        methodName: bar
+                        signature: com.example.Foo
+                        returnTypeName: int
+                        paramTypeNames: [ long ]
+                    pagination:
+                      limit: 25
+                      offset: 0
+                      total: 143
+                      totalPages: 6
+                      hasNext: true
+                      hasPrevious: false
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
-          description: >
-            SESSION_NOT_FOUND when the session does not exist or belongs to
-            another workspace; REPORT_READ_FAILED when the session exists but
-            is not DONE, has no report file, or the readable report has no
-            compiled-methods section.
+          description: SESSION_NOT_FOUND when the session does not exist or belongs to another workspace.
           content:
             application/json:
               schema:
@@ -926,17 +1033,6 @@ paths:
               examples:
                 sessionNotFound:
                   value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
-                reportMissing:
-                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
-        '422':
-          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              examples:
-                unreadable:
-                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -1003,7 +1099,7 @@ paths:
                             count: '20000'
                             backedge_count: '0'
                             stamp: '2.5'
-                          stampSeconds: 2.5
+                          stampMillis: 2500
                           level: LEVEL_4
                         task:
                           attributes:
@@ -1017,7 +1113,7 @@ paths:
                             backedge_count: '0'
                             iicount: '20000'
                             stamp: '2.6'
-                          stampSeconds: 2.6
+                          stampMillis: 2600
                           compiler: C2
                           level: LEVEL_4
                           compilationKind: OSR
@@ -1039,7 +1135,7 @@ paths:
                             address: '0x7f000000'
                             entry: '0x7f000040'
                             stamp: '2.8'
-                          stampSeconds: 2.8
+                          stampMillis: 2800
                           compiler: C2
                           level: LEVEL_4
                           compilationKind: OSR
@@ -1048,9 +1144,8 @@ paths:
         '404':
           description: >
             SESSION_NOT_FOUND when the session does not exist or belongs to
-            another workspace; REPORT_READ_FAILED when the session has no
-            readable compiled-methods report; METHOD_NOT_FOUND when no method
-            has the supplied valid UUID.
+            another workspace; METHOD_NOT_FOUND when no stored method has the
+            supplied valid UUID.
           content:
             application/json:
               schema:
@@ -1058,19 +1153,8 @@ paths:
               examples:
                 sessionNotFound:
                   value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
-                reportMissing:
-                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
                 methodNotFound:
                   value: { code: METHOD_NOT_FOUND, message: 'Method not found' }
-        '422':
-          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              examples:
-                unreadable:
-                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -1095,8 +1179,9 @@ paths:
         such as `java.util` is selectable. Methods without a declaring class
         (hidden classes, generated lambdas) are not attributed to any package.
         Lookup is scoped to the owning workspace, and both ids are matched
-        case-insensitively. The same 400 / 404 / 422 rules as the methods
-        endpoint apply.
+        case-insensitively. The same 400 / 404 rules as the methods
+        endpoint apply; a session with no stored methods answers an empty
+        object.
       responses:
         '200':
           description: >
@@ -1115,11 +1200,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
-          description: >
-            SESSION_NOT_FOUND when the session does not exist or belongs to
-            another workspace; REPORT_READ_FAILED when the session exists but
-            is not DONE, has no report file, or the readable report has no
-            compiled-methods section.
+          description: SESSION_NOT_FOUND when the session does not exist or belongs to another workspace.
           content:
             application/json:
               schema:
@@ -1127,17 +1208,181 @@ paths:
               examples:
                 sessionNotFound:
                   value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
-                reportMissing:
-                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
-        '422':
-          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/histogram/compilation-times:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCompilationTimesHistogram
+      tags: [ Histograms ]
+      summary: Get the JIT compilation-time histogram
+      description: >
+        Returns a bare array of exact-value frequency points over
+        whole-millisecond compilation durations. Each eligible compilation
+        contributes one sample; C2N compilations and entries without valid
+        task-start and nmethod-emission timestamps are excluded. Equal
+        durations are aggregated into one point; each point's `value` is that
+        duration in milliseconds, and `count` is the number of
+        compilation attempts with that duration. Points are sorted by value
+        ascending. Returns an empty array when no eligible compilation has a
+        valid duration.
+        Lookup is scoped to the owning workspace. Both path ids are matched
+        case-insensitively. A malformed id answers 400 INVALID_REQUEST; a
+        session that does not exist or belongs to another workspace answers
+        404 SESSION_NOT_FOUND.
+      responses:
+        '200':
+          description: Compilation-duration frequency points ordered by duration ascending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HistogramPoint'
+              examples:
+                basic:
+                  value:
+                    - value: 0.001
+                      count: 3
+                    - value: 0.004
+                      count: 1
+                empty:
+                  value: [ ]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Session does not exist or belongs to another workspace (SESSION_NOT_FOUND).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
-                unreadable:
-                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/histogram/bytecode-size:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getBytecodeSizeHistogram
+      tags: [ Histograms ]
+      summary: Get the bytecode-size-per-method histogram
+      description: >
+        Returns a bare array of exact-value frequency points of
+        compiled-method bytecode size. Each method contributes at most one
+        sample, using the bytes attribute from that method's last compilation
+        nmethod record. Methods without a usable bytes attribute are excluded.
+        Equal sizes are aggregated into one point; each point's `value` is
+        that exact size in bytes, and `count` is the number of methods with
+        that size. This is not a per-compilation distribution. Points are
+        sorted by value ascending. Returns an empty array when no method has a
+        usable size.
+        Lookup is scoped to the owning workspace. Both path ids are matched
+        case-insensitively. A malformed id answers 400 INVALID_REQUEST; a
+        session that does not exist or belongs to another workspace answers
+        404 SESSION_NOT_FOUND.
+      responses:
+        '200':
+          description: Bytecode-size frequency points ordered by size ascending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HistogramPoint'
+              examples:
+                basic:
+                  value:
+                    - value: 24
+                      count: 5
+                    - value: 48
+                      count: 2
+                empty:
+                  value: [ ]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Session does not exist or belongs to another workspace (SESSION_NOT_FOUND).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/histogram/nativecode-size:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getNativeCodeSizeHistogram
+      tags: [ Histograms ]
+      summary: Get the native-code-size-per-compilation histogram
+      description: >
+        Returns a bare array of exact-value frequency points of compilation-entry
+        native-code size. Each compilation entry with a non-zero native size
+        recorded on its task-done data (nmsize) contributes one sample; a
+        method can contribute multiple samples when it has multiple
+        compilations. Entries with a missing or zero native size are excluded;
+        no separate C2N filter is applied. Equal sizes are aggregated into one
+        point; each point's `value` is that exact size in bytes, and `count` is
+        the number of compilation entries with that size. Points are sorted by
+        value ascending. Returns an empty array when no compilation has a
+        usable native size.
+        Lookup is scoped to the owning workspace. Both path ids are matched
+        case-insensitively. A malformed id answers 400 INVALID_REQUEST; a
+        session that does not exist or belongs to another workspace answers
+        404 SESSION_NOT_FOUND.
+      responses:
+        '200':
+          description: Native-code-size frequency points ordered by size ascending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HistogramPoint'
+              examples:
+                basic:
+                  value:
+                    - value: 120
+                      count: 2
+                    - value: 240
+                      count: 1
+                empty:
+                  value: [ ]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Session does not exist or belongs to another workspace (SESSION_NOT_FOUND).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -1164,8 +1409,8 @@ paths:
         wrapper emissions appear as NMETHOD events (compilationKind C2N,
         compiler null unless the nmethod tag recorded one). TASK records are
         not timeline events.
-        `timestampSeconds` is the stamp of the event's lifecycle tag in
-        JVM-uptime seconds, preserving its fractional precision; equal
+        `timestampMillis` is the stamp of the event's lifecycle tag in
+        JVM-uptime milliseconds, preserving its fractional precision; equal
         timestamps keep the order in which JITWatch emitted the events.
         `method` is the compiled method this event belongs to (its
         compiled-methods `methodId`, member name, declaring class, return type
@@ -1209,13 +1454,13 @@ paths:
                   summary: A queued C1 compilation and its emitted nmethod
                   value:
                     - type: QUEUE
-                      timestampSeconds: 0.1
+                      timestampMillis: 100
                       method: { methodId: 44444444-4444-4444-4444-444444444444, methodName: hashCode, signature: java.lang.String, returnTypeName: int, paramTypeNames: [ ] }
                       compiler: null
                       compilationKind: null
                       level: LEVEL_3
                     - type: NMETHOD
-                      timestampSeconds: 0.11
+                      timestampMillis: 110
                       method: { methodId: 44444444-4444-4444-4444-444444444444, methodName: hashCode, signature: java.lang.String, returnTypeName: int, paramTypeNames: [ ] }
                       compiler: C1
                       compilationKind: null
@@ -1224,13 +1469,13 @@ paths:
                   summary: An OSR compilation (kind/level from each event's own stage)
                   value:
                     - type: QUEUE
-                      timestampSeconds: 2.5
+                      timestampMillis: 2500
                       method: { methodId: 55555555-5555-5555-5555-555555555555, methodName: loop, signature: com.example.Worker, returnTypeName: long, paramTypeNames: [ int ] }
                       compiler: null
                       compilationKind: OSR
                       level: LEVEL_4
                     - type: NMETHOD
-                      timestampSeconds: 2.6
+                      timestampMillis: 2600
                       method: { methodId: 55555555-5555-5555-5555-555555555555, methodName: loop, signature: com.example.Worker, returnTypeName: long, paramTypeNames: [ int ] }
                       compiler: C2
                       compilationKind: OSR
@@ -1260,6 +1505,67 @@ paths:
               examples:
                 unreadable:
                   value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/code-cache:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getCodeCacheEvents
+      tags: [ Code Cache ]
+      summary: Get the code cache events for a session
+      description: >
+        Returns the code cache events for the session as a bare array,
+        chronologically sorted. Each event records the type of event
+        (compilation, sweeper, or cache full), the log-relative timestamp
+        in JVM-uptime milliseconds, the free code cache size in bytes, and the
+        native code size in bytes.
+        Lookup is scoped to the owning workspace, and both ids are matched
+        case-insensitively. Answers 400 INVALID_REQUEST when either path id
+        is malformed. Answers 404 SESSION_NOT_FOUND when the session does
+        not exist or belongs to another workspace.
+      responses:
+        '200':
+          description: Code cache events ordered by timestamp ascending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CodeCacheEventInfo'
+              examples:
+                basic:
+                  value:
+                    - type: COMPILATION
+                      timestampMillis: 1234
+                      freeCodeCacheBytes: 104857600
+                      nativeCodeSizeBytes: 2048
+                    - type: SWEEPER
+                      timestampMillis: 2567
+                      freeCodeCacheBytes: 104855552
+                      nativeCodeSizeBytes: 2048
+                    - type: CACHE_FULL
+                      timestampMillis: 3890
+                      freeCodeCacheBytes: 0
+                      nativeCodeSizeBytes: 104857600
+                empty:
+                  value: [ ]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Session does not exist or belongs to another workspace (SESSION_NOT_FOUND).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
         '500':
           $ref: '#/components/responses/ServerError'
 components:
@@ -1676,21 +1982,37 @@ components:
     CompiledMethodsReport:
       type: object
       description: >
-        Mirrors MethodsGeneralDto, the flattened view of
-        com.observe.domain.analysis.model.methods.CompiledMethodsInfo. One
-        entry per method matching the filter parameters (every method with at
-        least one compilation record when no filters are set), plus aggregate
-        counters computed over those entries; all counters are always present
-        (0 when empty).
+        Mirrors MethodsGeneralDto, the flattened list view of
+        com.observe.domain.compiled_methods.model.CompiledMethodsInfo. One
+        entry per method in the current page matching the filter parameters;
+        the complete filtered match count is provided by the sibling pagination
+        metadata. Session-wide aggregates live on the dedicated statistics
+        endpoint and schema.
+      properties:
+        methods:
+          type: array
+          description: >
+            Methods on this page matching `packageFilter` and `search` together,
+            ordered by declaring class, then by member name.
+          items:
+            $ref: '#/components/schemas/CompiledMethod'
+      required:
+        - methods
+    CompiledMethodsStatistics:
+      type: object
+      description: >
+        Mirrors CompiledMethodsStatisticsDto: aggregate compilation counters and
+        classification distributions over every compiled method of the session,
+        independent of methods-list filters and pagination.
       properties:
         compiledMemberCount:
           type: integer
           minimum: 0
-          description: Distinct methods with at least one emitted nmethod (at most methods.length).
+          description: Distinct methods with at least one emitted nmethod.
         compilationCount:
           type: integer
           minimum: 0
-          description: Compilation attempts recorded for the listed methods.
+          description: Compilation attempts recorded for the session's methods.
         emittedCount:
           type: integer
           minimum: 0
@@ -1752,13 +2074,6 @@ components:
           format: int64
           minimum: 0
           description: Sum of known native sizes; unknown sizes are excluded, not zeroed.
-        methods:
-          type: array
-          description: >
-            Methods matching `packageFilter` and `search` together, ordered by
-            declaring class, then by member name.
-          items:
-            $ref: '#/components/schemas/CompiledMethod'
       required:
         - compiledMemberCount
         - compilationCount
@@ -1769,7 +2084,62 @@ components:
         - compilationKindsCount
         - levelsCount
         - nativeBytesKnown
-        - methods
+    PagedCompiledMethodsReport:
+      type: object
+      description: >
+        One page of compiled-method data with metadata for the complete filtered
+        result set.
+      properties:
+        data:
+          $ref: '#/components/schemas/CompiledMethodsReport'
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+      required: [ data, pagination ]
+    PagedMethodOptions:
+      type: object
+      description: >
+        One page of method options with metadata for the complete filtered
+        result set.
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MethodOption'
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+      required: [ data, pagination ]
+    PaginationMeta:
+      type: object
+      description: >
+        Page selection and counts for the complete filtered result set.
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 500
+          description: Maximum number of entries requested per page.
+        offset:
+          type: integer
+          minimum: 0
+          description: Number of matching entries skipped before this page.
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            Total number of entries matching the filters, before pagination.
+        totalPages:
+          type: integer
+          minimum: 0
+          description: >
+            Number of pages for the matching result set and requested limit.
+        hasNext:
+          type: boolean
+          description: Whether another page follows this page.
+        hasPrevious:
+          type: boolean
+          description: Whether the offset is greater than zero.
+      required: [ limit, offset, total, totalPages, hasNext, hasPrevious ]
     MethodPackageCounts:
       type: object
       description: >
@@ -1958,17 +2328,17 @@ components:
             attempt's compiler and kind; either field can be null.
           items:
             $ref: '#/components/schemas/CompilerCompilationCount'
-        queuedSeconds:
+        queuedMillis:
           type: number
           format: double
           nullable: true
-          description: Log-relative queue timestamp (JVM uptime seconds) of the last compilation; null when the tag is absent.
-        compileStartSeconds:
+          description: Log-relative queue timestamp (JVM uptime milliseconds) of the last compilation; null when the tag is absent.
+        compileStartMillis:
           type: number
           format: double
           nullable: true
           description: Log-relative start timestamp of the last compilation; null when the tag is absent.
-        methodEmitSeconds:
+        methodEmitMillis:
           type: number
           format: double
           nullable: true
@@ -1996,9 +2366,9 @@ components:
         - nativeSize
         - totalCompiles
         - compilerCounts
-        - queuedSeconds
-        - compileStartSeconds
-        - methodEmitSeconds
+        - queuedMillis
+        - compileStartMillis
+        - methodEmitMillis
     CompiledMethodInfo:
       type: object
       description: >
@@ -2081,6 +2451,25 @@ components:
         - firstSourceLine
         - lastSourceLine
         - compilationTimelineEntries
+    HistogramPoint:
+      type: object
+      description: >
+        One exact-value frequency point. `value` is an observed sample value,
+        not a bin center. The unit of `value` is named by the endpoint:
+        milliseconds for compilation-times, bytes for bytecode-size and
+        nativecode-size. Byte-size values are whole numbers serialized as
+        JSON numbers (they may carry a `.0` fractional part).
+      properties:
+        value:
+          type: number
+          format: double
+          description: Distinct observed sample value in the endpoint's unit.
+        count:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Number of samples with that exact value.
+      required: [ value, count ]
     CompilationTimelineEvent:
       type: object
       description: >
@@ -2095,11 +2484,11 @@ components:
             Lifecycle event kind. TASK records are not timeline events;
             native wrapper (C2N) emissions are NMETHOD events.
           enum: [ QUEUE, NMETHOD ]
-        timestampSeconds:
+        timestampMillis:
           type: number
           format: double
           description: >
-            Stamp of the event's lifecycle tag in JVM-uptime seconds, with its
+            Stamp of the event's lifecycle tag in JVM-uptime milliseconds, with its
             original fractional precision. Log-relative, not wall-clock.
         compileId:
           type: string
@@ -2146,7 +2535,7 @@ components:
             stage recorded no level. No C2-to-LEVEL_4 inference is applied.
       required:
         - type
-        - timestampSeconds
+        - timestampMillis
         - compileId
         - method
         - compiler
@@ -2270,7 +2659,7 @@ components:
           description: >
             Raw <task_queued> attributes for dynamic display. Typed fields below
             carry only the normalized values consumers compute with.
-        stampSeconds:
+        stampMillis:
           type: number
           format: double
           nullable: true
@@ -2280,7 +2669,7 @@ components:
           nullable: true
       required:
         - attributes
-        - stampSeconds
+        - stampMillis
         - level
     CompilationTaskInfo:
       type: object
@@ -2293,7 +2682,7 @@ components:
           description: >
             Raw <task> attributes for dynamic display. Typed fields below carry
             only the normalized values consumers compute with.
-        stampSeconds:
+        stampMillis:
           type: number
           format: double
           nullable: true
@@ -2316,7 +2705,7 @@ components:
             read the <nmethod> record instead.
       required:
         - attributes
-        - stampSeconds
+        - stampMillis
         - compiler
         - level
         - compilationKind
@@ -2345,7 +2734,7 @@ components:
           description: >
             Raw <nmethod> attributes for dynamic display. Typed fields below
             carry only the normalized values consumers compute with.
-        stampSeconds:
+        stampMillis:
           type: number
           format: double
           nullable: true
@@ -2368,7 +2757,7 @@ components:
             read this record.
       required:
         - attributes
-        - stampSeconds
+        - stampMillis
         - compiler
         - level
         - compilationKind
@@ -2419,6 +2808,44 @@ components:
       type: string
       description: HotSpot compilation tier (level 0-4).
       enum: [ LEVEL_0, LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4 ]
+    CodeCacheEventInfo:
+      type: object
+      description: >
+        One code cache event observed during the session. Records the event
+        type, the log-relative timestamp in JVM-uptime milliseconds, and the
+        code cache state at that moment.
+      properties:
+        type:
+          $ref: '#/components/schemas/CodeCacheEventType'
+        timestampMillis:
+          type: number
+          format: double
+          description: >
+            Stamp of the event in JVM-uptime milliseconds, with its original
+            fractional precision. Log-relative, not wall-clock.
+        freeCodeCacheBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Free code cache size in bytes at the time of the event.
+        nativeCodeSizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Native code size in bytes at the time of the event.
+      required:
+        - type
+        - timestampMillis
+        - freeCodeCacheBytes
+        - nativeCodeSizeBytes
+    CodeCacheEventType:
+      type: string
+      description: >
+        Kind of code cache event.
+      enum:
+        - COMPILATION
+        - SWEEPER
+        - CACHE_FULL
     Error:
       type: object
       description: >

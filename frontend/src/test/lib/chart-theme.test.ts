@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it} from 'vitest';
-import {chartTheme, toSrgb} from '@/lib/chart-theme.ts';
+import {chartTheme, toSrgb} from '@/lib/charts/chart-theme.ts';
 
 afterEach(() => {
     document.documentElement.style.removeProperty('--chart-1');

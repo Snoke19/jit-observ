@@ -11,10 +11,10 @@ import {SessionErrorBoundary} from '@/features/sessions/SessionErrorBoundary.tsx
 import {workspacesLoader} from '@/features/workspaces/workspacesLoader.ts';
 import SessionsPage from '@/features/sessions/SessionsPage.tsx';
 import {SESSIONS_ROUTE_ID, sessionsLoader, type SessionsLoaderData} from '@/features/sessions/sessionsLoader.ts';
-import SessionWorkbench from '@/features/workbench/overview/SessionWorkbench.tsx';
+import SessionWorkbenchLayout from '@/features/workbench/overview/SessionWorkbenchLayout.tsx';
 import SessionWorkbenchErrorBoundary from '@/features/workbench/overview/SessionWorkbenchErrorBoundary.tsx';
 import {SESSION_ROUTE_ID, sessionLoader, type SessionLoaderData,} from '@/features/workbench/overview/sessionLoader.ts';
-import {OverviewSection} from '@/features/workbench/overview/views/OverviewSection.tsx';
+import {SessionOverviewSection} from '@/features/workbench/overview/SessionOverviewSection.tsx';
 import CompilationTimelineSection from '@/features/workbench/compilation-timeline/CompilationTimelineSection.tsx';
 import CompilationTimelineErrorBoundary
     from '@/features/workbench/compilation-timeline/CompilationTimelineErrorBoundary.tsx';
@@ -22,13 +22,20 @@ import {
     COMPILATION_TIMELINE_ROUTE_ID,
     compilationTimelineLoader
 } from '@/features/workbench/compilation-timeline/compilationTimelineLoader.ts';
+import HistogramView from '@/features/workbench/histogram/HistogramView.tsx';
+import HistogramErrorBoundary from '@/features/workbench/histogram/HistogramErrorBoundary.tsx';
+import {HISTOGRAM_ROUTE_ID, histogramLoader} from '@/features/workbench/histogram/histogramLoader.ts';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
-import MethodDetailsSection from '@/features/workbench/methods/details/MethodDetailsSection.tsx';
 import MethodsErrorBoundary from '@/features/workbench/methods/MethodsErrorBoundary.tsx';
-import MethodDetailsErrorBoundary from '@/features/workbench/methods/details/MethodDetailsErrorBoundary.tsx';
 
 import {METHODS_ROUTE_ID, methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
-import {methodLoader, type MethodLoaderData} from '@/features/workbench/methods/details/methodLoader.ts';
+import {shouldRevalidateMethodsPagination, shouldRevalidateMethodsRoute} from './shouldRevalidate.ts';
+import {CODE_CACHE_ROUTE_ID, codeCacheLoader} from "@/features/workbench/codecache/codeCacheLoader.ts";
+import CodeCacheView from "@/features/workbench/codecache/CodeCacheView.tsx";
+import CodeCacheErrorBoundary from "@/features/workbench/codecache/CodeCacheErrorBoundary.tsx";
+import {methodLoader, type MethodLoaderData} from "@/features/workbench/method-details/methodLoader.ts";
+import MethodDetailsSection from "@/features/workbench/method-details/MethodDetailsSection.tsx";
+import MethodDetailsErrorBoundary from "@/features/workbench/method-details/MethodDetailsErrorBoundary.tsx";
 
 /**
  * Route tree:
@@ -91,6 +98,7 @@ export function appRoutes(): RouteObject[] {
                                     path: 'workspaces/:workspaceId/sessions',
                                     id: SESSIONS_ROUTE_ID,
                                     loader: sessionsLoader,
+                                    shouldRevalidate: shouldRevalidateMethodsPagination,
                                     ErrorBoundary: SessionErrorBoundary,
                                     HydrateFallback: () => <RouteLoading label="Loading sessions..."/>,
                                     handle: {
@@ -108,7 +116,8 @@ export function appRoutes(): RouteObject[] {
                                             path: ':sessionId',
                                             id: SESSION_ROUTE_ID,
                                             loader: sessionLoader,
-                                            Component: SessionWorkbench,
+                                            shouldRevalidate: shouldRevalidateMethodsPagination,
+                                            Component: SessionWorkbenchLayout,
                                             ErrorBoundary: SessionWorkbenchErrorBoundary,
                                             handle: {
                                                 breadcrumb: {
@@ -119,7 +128,7 @@ export function appRoutes(): RouteObject[] {
                                             children: [
                                                 {
                                                     index: true,
-                                                    Component: OverviewSection,
+                                                    Component: SessionOverviewSection,
                                                 },
                                                 {
                                                     path: 'compilation-timeline',
@@ -138,6 +147,7 @@ export function appRoutes(): RouteObject[] {
                                                     path: 'methods',
                                                     id: METHODS_ROUTE_ID,
                                                     loader: methodsLoader,
+                                                    shouldRevalidate: shouldRevalidateMethodsRoute,
                                                     Component: MethodsSection,
                                                     ErrorBoundary: MethodsErrorBoundary,
                                                     handle: {
@@ -160,6 +170,32 @@ export function appRoutes(): RouteObject[] {
                                                             } satisfies BreadcrumbHandle<MethodLoaderData>,
                                                         },
                                                     ],
+                                                },
+                                                {
+                                                    path: 'histogram',
+                                                    id: HISTOGRAM_ROUTE_ID,
+                                                    loader: histogramLoader,
+                                                    Component: HistogramView,
+                                                    ErrorBoundary: HistogramErrorBoundary,
+                                                    handle: {
+                                                        breadcrumb: {
+                                                            label: 'Histogram',
+                                                            to: '/workspaces/:workspaceId/sessions/:sessionId/histogram',
+                                                        },
+                                                    } satisfies BreadcrumbHandle,
+                                                },
+                                                {
+                                                    path: 'free-code-cache',
+                                                    id: CODE_CACHE_ROUTE_ID,
+                                                    loader: codeCacheLoader,
+                                                    Component: CodeCacheView,
+                                                    ErrorBoundary: CodeCacheErrorBoundary,
+                                                    handle: {
+                                                        breadcrumb: {
+                                                            label: 'Code Cache',
+                                                            to: '/workspaces/:workspaceId/sessions/:sessionId/code-cache',
+                                                        },
+                                                    } satisfies BreadcrumbHandle,
                                                 },
                                             ],
                                         },

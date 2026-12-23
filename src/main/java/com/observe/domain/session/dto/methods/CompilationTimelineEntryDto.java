@@ -1,8 +1,8 @@
 package com.observe.domain.session.dto.methods;
 
-import com.observe.domain.analysis.model.methods.CompilationKind;
-import com.observe.domain.analysis.model.methods.Compiler;
-import com.observe.domain.analysis.model.methods.Level;
+import com.observe.domain.compiled_methods.model.CompilationKind;
+import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.compiled_methods.model.Level;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -31,7 +31,7 @@ public class CompilationTimelineEntryDto {
     @AllArgsConstructor
     public static class QueuedInfoDto {
         private Map<String, String> attributes;
-        private Double stampSeconds;
+        private Double stampMillis;
         private Level level;
     }
 
@@ -41,7 +41,7 @@ public class CompilationTimelineEntryDto {
     @AllArgsConstructor
     public static class TaskInfoDto {
         private Map<String, String> attributes;
-        private Double stampSeconds;
+        private Double stampMillis;
         private Compiler compiler;
         private Level level;
         private CompilationKind compilationKind;
@@ -53,7 +53,7 @@ public class CompilationTimelineEntryDto {
     @AllArgsConstructor
     public static class TaskDoneInfoDto {
         private Map<String, String> attributes;
-        private Double stampSeconds;
+        private Double stampMillis;
     }
 
     @Data
@@ -62,7 +62,7 @@ public class CompilationTimelineEntryDto {
     @AllArgsConstructor
     public static class NmethodInfoDto {
         private Map<String, String> attributes;
-        private Double stampSeconds;
+        private Double stampMillis;
         private Compiler compiler;
         private Level level;
         private CompilationKind compilationKind;

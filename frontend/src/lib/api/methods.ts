@@ -2,20 +2,24 @@ import {apiFetch} from './client';
 import {
     type CompiledMethodInfo,
     CompiledMethodInfoSchema,
-    type CompiledMethodsReport,
-    CompiledMethodsReportSchema,
-    type MethodOption,
-    MethodOptionArraySchema,
+    type CompiledMethodsStatistics,
+    CompiledMethodsStatisticsSchema,
     type MethodPackageCounts,
     MethodPackageCountsSchema,
-    type PackageOption
+    type PackageOption,
+    type PagedCompiledMethodsReport,
+    PagedCompiledMethodsReportSchema,
+    type PagedMethodOptions,
+    PagedMethodOptionsSchema
 } from './types';
 
 export function getCompiledMethods(workspaceId: string,
                                    sessionId: string,
                                    signal?: AbortSignal,
                                    packageFilter?: string,
-                                   search?: string): Promise<CompiledMethodsReport> {
+                                   search?: string,
+                                   limit?: number,
+                                   offset?: number): Promise<PagedCompiledMethodsReport> {
     const params = new URLSearchParams();
     if (packageFilter) {
         params.set('packageFilter', packageFilter);
@@ -23,12 +27,18 @@ export function getCompiledMethods(workspaceId: string,
     if (search) {
         params.set('search', search);
     }
+    if (limit !== undefined) {
+        params.set('limit', String(limit));
+    }
+    if (offset !== undefined) {
+        params.set('offset', String(offset));
+    }
 
     const queryString = params.toString();
     const query = queryString ? `?${queryString}` : '';
     return apiFetch(
         `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods${query}`,
-        CompiledMethodsReportSchema,
+        PagedCompiledMethodsReportSchema,
         {signal},
     );
 }
@@ -44,10 +54,39 @@ export function getCompiledMethod(workspaceId: string,
     );
 }
 
-export function getMethodOptions(workspaceId: string, sessionId: string, signal?: AbortSignal): Promise<MethodOption[]> {
+export function getMethodsStatistics(workspaceId: string,
+                                     sessionId: string,
+                                     signal?: AbortSignal): Promise<CompiledMethodsStatistics> {
     return apiFetch(
-        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/options`,
-        MethodOptionArraySchema,
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/statistics`,
+        CompiledMethodsStatisticsSchema,
+        {signal},
+    );
+}
+
+export function getMethodOptions(workspaceId: string,
+                                 sessionId: string,
+                                 signal?: AbortSignal,
+                                 search?: string,
+                                 limit?: number,
+                                 offset?: number): Promise<PagedMethodOptions> {
+    const params = new URLSearchParams();
+    const trimmedSearch = search?.trim();
+    if (trimmedSearch) {
+        params.set('search', trimmedSearch);
+    }
+    if (limit !== undefined) {
+        params.set('limit', String(limit));
+    }
+    if (offset !== undefined) {
+        params.set('offset', String(offset));
+    }
+
+    const queryString = params.toString();
+    const query = queryString ? `?${queryString}` : '';
+    return apiFetch(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/options${query}`,
+        PagedMethodOptionsSchema,
         {signal},
     );
 }

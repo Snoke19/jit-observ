@@ -16,6 +16,8 @@
 
 ---
 
+![JIT Observatory Preview](docs/img.png)
+
 ## What is JIT Observatory?
 
 The JVM does much more than execute Java bytecode.
@@ -333,7 +335,7 @@ The session creation endpoint requires:
 
 | Field              | Description                                                                     |
 |--------------------|---------------------------------------------------------------------------------|
-| `logFormat`        | Log format key. The current build registers the HotSpot parser.                 |
+| `jitLogFormat`     | Log format key. The current build registers the HotSpot parser.                 |
 | `projectDirectory` | Existing, readable project base directory used for class and source resolution. |
 | `jdkHome`          | JDK installation used for source resolution.                                    |
 

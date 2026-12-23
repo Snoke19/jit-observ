@@ -1,14 +1,16 @@
 package com.observe.domain.analysis.report;
 
-import com.observe.domain.analysis.model.AnalysisReport;
-import com.observe.domain.analysis.model.CompilationTimelineEvent;
-import com.observe.domain.analysis.model.ParserInfo;
-import com.observe.domain.analysis.model.methods.CompiledMethodsInfo;
-import com.observe.domain.analysis.parser.ParseCollector;
-import com.observe.domain.analysis.parser.configuration.ParserConfigurer;
-import com.observe.domain.analysis.report.methods.CompiledMethodsExtractor;
+import com.observe.domain.analysis.AnalysisReport;
+import com.observe.domain.analysis.report.codecache.CodeCacheEventInfo;
+import com.observe.domain.analysis.report.parserinfo.ParserInfo;
 import com.observe.domain.analysis.report.parserinfo.ParserInfoExtractor;
-import com.observe.domain.analysis.report.timeline.CompilationTimelineExtractor;
+import com.observe.domain.analysis.report.timeline.CompilationTimelineEvent;
+import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
+import com.observe.domain.jitlog.extract.CodeCacheEventsExtractor;
+import com.observe.domain.jitlog.extract.CompilationTimelineExtractor;
+import com.observe.domain.jitlog.extract.CompiledMethodsExtractor;
+import com.observe.domain.jitlog.parser.ParseCollector;
+import com.observe.domain.jitlog.parser.ParserConfigurer;
 import lombok.Builder;
 
 import java.util.List;
@@ -19,6 +21,7 @@ public final class AnalysisReportFactory {
 
     private final ParserInfoExtractor parserInfoExtractor;
     private final CompiledMethodsExtractor compiledMethodsExtractor;
+    private final CodeCacheEventsExtractor codeCacheEventsExtractor;
 
     private final String logFile;
     private final ParseCollector collected;
@@ -37,6 +40,15 @@ public final class AnalysisReportFactory {
             .map(c -> CompilationTimelineExtractor.extract(c.jitEvents(), compiledMethods))
             .orElse(List.of());
 
-        return new AnalysisReport(parserInfo, compiledMethods, timeline);
+        List<CodeCacheEventInfo> codeCacheEvents = Optional.ofNullable(codeCacheEventsExtractor)
+            .map(CodeCacheEventsExtractor::extract)
+            .orElse(List.of());
+
+        return AnalysisReport.builder()
+            .parserInfo(parserInfo)
+            .compiledMethodsInfo(compiledMethods)
+            .compilationTimeline(timeline)
+            .codeCacheEvents(codeCacheEvents)
+            .build();
     }
 }

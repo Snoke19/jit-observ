@@ -1,11 +1,11 @@
 import {useState} from 'react';
 import {useLoaderData, useParams, useRevalidator} from 'react-router';
-import type {CompilationTimelineEvent} from '@/lib/api/types.ts';
-import ReportUnavailableNotice from '@/features/workbench/ReportUnavailableNotice.tsx';
+import type {CompilationTimelineEvent, MethodOption} from '@/lib/api/types.ts';
 import {compilationTimelineLoader} from './compilationTimelineLoader.ts';
 import {useMethodOptions} from './hooks/useMethodOptions.ts';
-import {CompilationTimelineView} from './view/CompilationTimelineView.tsx';
+import {CompilationTimelineView} from './view/CompilationTimelineChartView.tsx';
 import {MethodSelector} from './view/MethodSelector.tsx';
+import UnavailableNotice from "@/features/workbench/UnavailableNotice.tsx";
 
 export default function CompilationTimelineSection() {
     const data = useLoaderData<typeof compilationTimelineLoader>();
@@ -14,7 +14,7 @@ export default function CompilationTimelineSection() {
 
     if (data.kind === 'unavailable') {
         return (
-            <ReportUnavailableNotice
+            <UnavailableNotice
                 message="The compilation timeline needs a completed session report."
                 onRetry={() => revalidate.revalidate()}
             />
@@ -34,12 +34,9 @@ function CompilationTimelineReport({events}: CompilationTimelineReportProps) {
         throw new Error('CompilationTimelineSection rendered outside its route: workspaceId and sessionId are required');
     }
 
-    const [selectedMethodId, setSelectedMethodId] = useState('');
+    const [selectedMethod, setSelectedMethod] = useState<MethodOption | null>(null);
     const [optionsRequested, setOptionsRequested] = useState(false);
-    const optionsState = useMethodOptions(workspaceId, sessionId, optionsRequested);
-    const selectedMethod = optionsState.kind === 'ready'
-        ? optionsState.options.find(option => option.methodId === selectedMethodId) ?? null
-        : null;
+    const methodOptions = useMethodOptions(workspaceId, sessionId, optionsRequested);
     const selectedMethodHref = selectedMethod
         ? `/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/${encodeURIComponent(selectedMethod.methodId)}`
         : null;
@@ -50,8 +47,15 @@ function CompilationTimelineReport({events}: CompilationTimelineReportProps) {
             selectedMethod={selectedMethod}
             selectedMethodHref={selectedMethodHref}
             methodSelector={
-                <MethodSelector state={optionsState} value={selectedMethodId} onChange={setSelectedMethodId}
-                                onOpen={() => setOptionsRequested(true)}/>
+                <MethodSelector
+                    state={methodOptions.state}
+                    search={methodOptions.search}
+                    selectedMethod={selectedMethod}
+                    onSelect={setSelectedMethod}
+                    onSearchChange={methodOptions.setSearch}
+                    onLoadMore={methodOptions.loadMore}
+                    onOpen={() => setOptionsRequested(true)}
+                />
             }
         />
     );

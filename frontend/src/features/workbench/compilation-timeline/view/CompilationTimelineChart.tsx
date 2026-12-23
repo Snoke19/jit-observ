@@ -1,21 +1,33 @@
 import {LineChart, ScatterChart} from 'echarts/charts';
 import {DataZoomComponent, GridComponent, TooltipComponent} from 'echarts/components';
-import type {EChartsType} from 'echarts/core';
-import {init, use as registerComponents} from 'echarts/core';
+import {use as registerComponents} from 'echarts/core';
 import {SVGRenderer} from 'echarts/renderers';
 import type {EChartsOption} from 'echarts';
-import {useEffect, useMemo, useRef, useState} from 'react';
-import {chartTheme} from '@/lib/chart-theme.ts';
-import {timelineEventPointColor} from '@/lib/timeline-colors.ts';
-import {formatCount, formatSeconds} from '@/lib/format.ts';
+import {useMemo} from 'react';
+import {formatCount, formatMillis} from '@/lib/format.ts';
 import type {TimelinePoint} from '../model/timeline.ts';
 import {
     compilationTimelineTooltipHtml
-} from "@/features/workbench/compilation-timeline/view/compilation-timeline-tooltip.ts";
+} from "@/features/workbench/compilation-timeline/view/CompilationTimelineChartTooltip.ts";
+import {useEchartsChart, useEchartsOption} from '@/lib/charts/useEchartsChart.ts';
+import {chartTheme} from "@/lib/charts/chart-theme.ts";
+import {timelineEventPointColor} from "@/lib/colors/timeline-colors.ts";
+import {
+    CHART_GRID,
+    CHART_SYMBOL,
+    chartAxisLabelStyle,
+    chartBaseOption,
+    chartDataZoomOptions,
+    chartGlobalLineSeriesStyle,
+    chartPaintColor,
+    chartPointStyle,
+    chartSelectedItemStyle,
+    chartSplitLineStyle,
+    chartTooltipStyle
+} from "@/lib/charts/chart-style.ts";
 
 registerComponents([LineChart, ScatterChart, GridComponent, TooltipComponent, SVGRenderer, DataZoomComponent]);
 
-const SYMBOL_LIMIT = 80;
 const GLOBAL_SERIES_NAME = 'JIT events';
 const SELECTED_SERIES_NAME = 'Selected method';
 const SELECTED_SERIES_ID = 'selected-method-scatter';
@@ -37,25 +49,14 @@ type CompilationTimelineChartProps = {
 }
 
 export function CompilationTimelineChart({points, selectedMethodId}: CompilationTimelineChartProps) {
-    const elementRef = useRef<HTMLDivElement>(null);
-    const chartRef = useRef<EChartsType | null>(null);
-    const [themeRevision, setThemeRevision] = useState(0);
-
-    useEffect(() => {
-        const observer = new MutationObserver(() => setThemeRevision(revision => revision + 1));
-        observer.observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
-        return () => observer.disconnect();
-    }, []);
+    const {elementRef, chartRef, themeRevision} = useEchartsChart();
 
     const option = useMemo<EChartsOption>(() => {
         void themeRevision;
         const theme = chartTheme();
 
         const lineColor = theme.line;
-        const borderColor = theme.border;
         const mutedColor = theme.muted;
-        const surfaceColor = theme.surface;
-        const textColor = theme.text;
 
         const lastPoint = points.at(-1);
         const maxIndex = lastPoint?.index ?? 0;
@@ -66,10 +67,8 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
 
         const pointStyle = (point: TimelinePoint) => {
             const paint = timelineEventPointColor(point.event);
-            const color = theme.token(paint.token, paint.alpha) ?? lineColor;
-            return paint.outline
-                ? {color: surfaceColor, borderColor: color}
-                : {color};
+            const color = chartPaintColor(theme, paint) ?? lineColor;
+            return chartPointStyle(theme, color, Boolean(paint.outline));
         };
 
         const resolveSelectedPoint = (params: unknown): TimelinePoint | undefined => {
@@ -88,28 +87,12 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
         };
 
         return {
-            animation: false,
-            color: lineColor ? [lineColor] : undefined,
-            textStyle: {fontFamily: theme.fontFamily},
+            ...chartBaseOption(theme),
 
-            grid: {
-                containLabel: true,
-                left: 15,
-                right: 25,
-                top: 16,
-                bottom: 90
-            },
+            grid: {...CHART_GRID},
 
             tooltip: {
-                trigger: 'item',
-                confine: true,
-                extraCssText: 'max-width: min(420px, calc(100vw - 32px)); overflow-wrap: anywhere; white-space: normal; box-shadow: none;',
-                backgroundColor: surfaceColor,
-                borderColor,
-                borderWidth: 1,
-                borderRadius: 8,
-                padding: [8, 12],
-                textStyle: {color: textColor, fontFamily: theme.fontFamily, fontSize: 12},
+                ...chartTooltipStyle(theme),
                 formatter: formatSelectedTooltip,
             },
 
@@ -123,11 +106,8 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
                 max: 'dataMax',
                 splitLine: {show: false},
                 axisLabel: {
-                    color: mutedColor,
-                    fontSize: 11,
-                    hideOverlap: true,
-                    margin: 12,
-                    formatter: (value: number) => formatSeconds(value),
+                    ...chartAxisLabelStyle(theme, 12),
+                    formatter: (value: number) => formatMillis(value),
                 },
             },
 
@@ -142,12 +122,9 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
                 min: 0,
                 max: yAxisMax,
                 minInterval: 1,
-                splitLine: {lineStyle: {color: borderColor, type: 'dashed'}},
+                splitLine: chartSplitLineStyle(theme),
                 axisLabel: {
-                    color: mutedColor,
-                    fontSize: 11,
-                    hideOverlap: true,
-                    margin: 12,
+                    ...chartAxisLabelStyle(theme, 12),
                     formatter: (value: number) => formatCount(Math.round(value)),
                 },
             },
@@ -158,16 +135,10 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
                     type: 'line',
                     step: 'end',
                     data: points.map(point => [point.timestamp, point.index]),
-                    showSymbol: points.length <= SYMBOL_LIMIT,
+                    showSymbol: points.length <= CHART_SYMBOL.showLimit,
                     symbol: 'circle',
-                    symbolSize: 5,
-                    itemStyle: {
-                        color: lineColor,
-                        borderColor: surfaceColor,
-                        borderWidth: 1,
-                    },
-                    lineStyle: {color: lineColor, width: 1.5},
-                    areaStyle: {color: lineColor, opacity: 0.07},
+                    symbolSize: CHART_SYMBOL.size,
+                    ...chartGlobalLineSeriesStyle(theme),
                     connectNulls: false,
                     sampling: 'none',
                     tooltip: {show: false},
@@ -182,13 +153,9 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
                         itemStyle: pointStyle(point),
                     })),
                     symbol: 'circle',
-                    symbolSize: 10,
-                    itemStyle: {
-                        borderColor: surfaceColor,
-                        borderWidth: 2,
-                        opacity: 1,
-                    },
-                    emphasis: {scale: 1.2},
+                    symbolSize: CHART_SYMBOL.selectedSize,
+                    itemStyle: chartSelectedItemStyle(theme),
+                    emphasis: {scale: CHART_SYMBOL.selectedEmphasisScale},
                     tooltip: {
                         trigger: 'item' as const,
                         formatter: formatSelectedTooltip,
@@ -197,63 +164,15 @@ export function CompilationTimelineChart({points, selectedMethodId}: Compilation
                 }] : []),
             ],
 
-            dataZoom: [
-                {
-                    type: 'inside',
-                    xAxisIndex: 0,
-                    filterMode: 'none',
-                    zoomOnMouseWheel: true,
-                    moveOnMouseMove: true,
-                    moveOnMouseWheel: false,
-                },
-                {
-                    type: 'slider',
-                    xAxisIndex: 0,
-                    height: 32,
-                    bottom: 20,
-                    borderColor,
-                    backgroundColor: 'transparent',
-                    fillerColor: theme.lineFaint ?? 'transparent',
-                    handleStyle: {color: mutedColor ?? borderColor},
-                    moveHandleStyle: {color: borderColor},
-                    textStyle: {color: mutedColor, fontSize: 11},
-                    dataBackground: {
-                        lineStyle: {color: borderColor, opacity: 0.6},
-                        areaStyle: {color: borderColor, opacity: 0.15},
-                    },
-                    selectedDataBackground: {
-                        lineStyle: {color: lineColor ?? borderColor, opacity: 0.6},
-                        areaStyle: theme.lineFaint
-                            ? {color: theme.lineFaint, opacity: 1}
-                            : {color: lineColor ?? borderColor, opacity: 0.08},
-                    },
-                },
-            ],
+            dataZoom: chartDataZoomOptions(theme, {
+                height: 32,
+                bottom: 20,
+                selectedDataBackground: true,
+            }),
         };
     }, [points, selectedMethodId, themeRevision]);
 
-    useEffect(() => {
-        const element = elementRef.current;
-        if (!element) return;
-
-        const chart = init(element, undefined, {renderer: 'svg'});
-        chartRef.current = chart;
-
-        const resizeObserver = typeof ResizeObserver === 'undefined'
-            ? null
-            : new ResizeObserver(() => chart.resize());
-        resizeObserver?.observe(element);
-
-        return () => {
-            resizeObserver?.disconnect();
-            chart.dispose();
-            chartRef.current = null;
-        };
-    }, []);
-
-    useEffect(() => {
-        chartRef.current?.setOption(option, {replaceMerge: ['series']});
-    }, [option]);
+    useEchartsOption(chartRef, option, {replaceMerge: ['series']});
 
     return (
         <div ref={elementRef} role="img" aria-label="Compilation timeline chart"

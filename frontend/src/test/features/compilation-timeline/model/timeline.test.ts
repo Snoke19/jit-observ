@@ -4,12 +4,12 @@ import {buildTimelinePoints} from '@/features/workbench/compilation-timeline/mod
 
 function event(
     type: CompilationTimelineEvent['type'],
-    timestampSeconds: number | null,
+    timestampMillis: number | null,
     compileId: string | null = null,
 ): CompilationTimelineEvent {
     return {
         type,
-        timestampSeconds,
+        timestampMillis,
         compileId,
         method: null,
         compiler: null,
@@ -122,7 +122,7 @@ describe('buildTimelinePoints', () => {
         expect(points.map(point => point.index)).toEqual(points.map((_, index) => index + 1));
 
         // The caller's array is not reordered by the sort.
-        expect(events.map(e => e.timestampSeconds))
+        expect(events.map(e => e.timestampMillis))
             .toEqual([3, null, 1, 1, Number.NaN, 2, -1]);
     });
 
