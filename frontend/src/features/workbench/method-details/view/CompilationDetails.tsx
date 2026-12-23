@@ -45,12 +45,12 @@ type Outcome = 'installed' | 'failed' | 'unknown';
 const STAGES: Array<{
     key: LifecycleStageKey;
     title: string;
-    pick: (c: CompilationTimelineEntry) => Record<string, string> | undefined
+    pick: (c: CompilationTimelineEntry) => { attributes?: Record<string, string> } | null
 }> = [
-    {key: 'queued', title: 'Queued', pick: c => c.queued?.attributes},
-    {key: 'task', title: 'Task', pick: c => c.task?.attributes},
-    {key: 'nmethod', title: 'Nmethod', pick: c => c.nmethod?.attributes},
-    {key: 'taskDone', title: 'Task Done', pick: c => c.taskDone?.attributes},
+    {key: 'queued', title: 'Queued', pick: c => c.queued},
+    {key: 'task', title: 'Task', pick: c => c.task},
+    {key: 'nmethod', title: 'Nmethod', pick: c => c.nmethod},
+    {key: 'taskDone', title: 'Task Done', pick: c => c.taskDone},
 ];
 
 const OUTCOME_BADGE: Record<Outcome, { label: string; className: string }> = {
@@ -78,16 +78,18 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
     const hover = useHoveredLabel();
 
     const stages: Stage[] = STAGES.map(({key, title, pick}) => {
-        const attributes = pick(compilation);
-        const fields = attributes ? toFields(attributes) : [];
-        const failed = key === 'taskDone' && compilation.taskFailed && fields.length > 0;
-        const status: LifecycleStageStatus = failed ? 'failed' : fields.length > 0 ? 'present' : 'absent';
-        const emptyText = key === 'nmethod' && compilation.taskFailed ? 'Not installed' : 'Not recorded';
+        const event = pick(compilation);
+        const fields = event?.attributes ? toFields(event.attributes) : [];
+        const failed = key === 'taskDone' && event !== null && compilation.taskFailed;
+        const status: LifecycleStageStatus = event === null ? 'absent' : failed ? 'failed' : 'present';
+        const emptyText = event === null
+            ? key === 'nmethod' && compilation.taskFailed ? 'Not installed' : 'Not recorded'
+            : 'No attributes recorded.';
         return {key, title, status, fields, emptyText};
     });
 
     const outcome: Outcome = compilation.taskFailed ? 'failed' : compilation.installed ? 'installed' : 'unknown';
-    const hasAnyFields = stages.some(s => s.fields.length > 0);
+    const hasAnyEvents = stages.some(s => s.status !== 'absent');
 
     const compiler = getCompiler(compilation);
     const kind = getCompilationKind(compilation);
@@ -110,7 +112,7 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
                 <FailureReasonNotice reason={compilation.failureReason}/>
             )}
 
-            {hasAnyFields && (
+            {hasAnyEvents && (
                 <StagePipeline stages={stages} hover={hover}/>
             )}
 
@@ -230,9 +232,21 @@ function StageContent({stage, hover}: { stage: Stage; hover: ReturnType<typeof u
     const style = lifecycleStageStyle(stage.key, stage.status);
 
     if (stage.fields.length === 0) {
+        if (stage.status === 'absent') {
+            return (
+                <div
+                    className="flex min-h-12 items-center justify-center rounded-lg border border-dashed border-border/50 px-2 py-2 text-center text-xs text-muted-foreground/60">
+                    {stage.emptyText}
+                </div>
+            );
+        }
+
         return (
             <div
-                className="flex min-h-12 items-center justify-center rounded-lg border border-dashed border-border/50 px-2 py-2 text-xs text-muted-foreground/60">
+                className={cn(
+                    'flex min-h-12 items-center justify-center rounded-lg border border-border/70 border-t-2 bg-muted/10 px-2 py-2 text-center text-xs text-muted-foreground',
+                    style.cardAccent,
+                )}>
                 {stage.emptyText}
             </div>
         );

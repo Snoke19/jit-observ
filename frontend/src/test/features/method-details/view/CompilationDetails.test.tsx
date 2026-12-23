@@ -85,4 +85,60 @@ describe('CompilationDetails', () => {
         expect(screen.getByText('L3')).not.toBeNull();
         expect(screen.getAllByText('Not recorded')).toHaveLength(2);
     });
+
+    it('shows an existing stage event with empty attributes as present', () => {
+        render(<CompilationDetails
+            compilation={entry({
+                compileId: '10',
+                queued: {attributes: {}, stampMillis: 100, level: null},
+            })}
+        />);
+
+        expect(screen.getByText('Queued').className).toContain('text-timeline-event-queue');
+        expect(screen.getByText('No attributes recorded.')).not.toBeNull();
+        expect(screen.getAllByText('Not recorded')).toHaveLength(3);
+    });
+
+    it('shows an existing stage event without an attributes object as present', () => {
+        render(<CompilationDetails
+            compilation={entry({
+                compileId: '11',
+                queued: {stampMillis: 100, level: null},
+            })}
+        />);
+
+        expect(screen.getByText('Queued').className).toContain('text-timeline-event-queue');
+        expect(screen.getByText('No attributes recorded.')).not.toBeNull();
+        expect(screen.getAllByText('Not recorded')).toHaveLength(3);
+    });
+
+    it('keeps a failed Task Done stage failed when its attributes are empty', () => {
+        render(<CompilationDetails
+            compilation={entry({
+                compileId: '12',
+                taskFailed: true,
+                queued,
+                task,
+                taskDone: {attributes: {}, stampMillis: 130},
+            })}
+        />);
+
+        expect(screen.getByText('Task Done').className).toContain('text-destructive');
+        expect(screen.getByText('No attributes recorded.')).not.toBeNull();
+        expect(screen.getByText('Not installed')).not.toBeNull();
+    });
+
+    it('shows genuinely missing events as absent', () => {
+        render(<CompilationDetails
+            compilation={entry({
+                compileId: '13',
+                queued,
+            })}
+        />);
+
+        expect(screen.getByText('Queued').className).toContain('text-timeline-event-queue');
+        expect(screen.getByText('Task').className).toContain('text-muted-foreground/60');
+        expect(screen.queryByText('No attributes recorded.')).toBeNull();
+        expect(screen.getAllByText('Not recorded')).toHaveLength(3);
+    });
 });
