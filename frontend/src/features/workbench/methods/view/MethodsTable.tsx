@@ -1,5 +1,5 @@
 import {cn} from 'cn';
-import {useLocation} from 'react-router';
+import {useLocation, useSearchParams} from 'react-router';
 import type {CompiledMethod, CompilerCompilationCount} from '@/lib/api/types.ts';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table.tsx';
 import {
@@ -16,6 +16,8 @@ import {levelBadge} from "@/lib/colors/level-colors.ts";
 import {ClassificationBadge} from "@/components/common/ClassificationBadge.tsx";
 import {formatBytes, formatCount, formatMillis} from "@/lib/format.ts";
 import {MethodSignatureDisplay} from "@/components/common/MethodSignatureDisplay.tsx";
+import {parsePackageTokens} from "../hooks/useMethodsFilterParams.ts";
+import {MethodsFilterInput} from './MethodsFilterInput.tsx';
 
 const COLUMNS = [
     {label: 'Compile Id'},
@@ -37,6 +39,13 @@ type MethodsTableProps = {
 
 export function MethodsTable({methods, pagination}: MethodsTableProps) {
     const location = useLocation();
+    const [searchParams] = useSearchParams();
+
+    const hasActiveFilters = parsePackageTokens(searchParams.getAll('packageFilter')).length > 0
+        || (searchParams.get('search')?.trim() ?? '') !== '';
+    const emptyMessage = pagination.total === 0 && !hasActiveFilters
+        ? 'No compilation attempts were recorded for this session.'
+        : 'No methods match the current search and filters.';
 
     return (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -44,6 +53,13 @@ export function MethodsTable({methods, pagination}: MethodsTableProps) {
                 className="min-h-40 flex-1 overflow-auto **:data-[slot=table-container]:overflow-visible">
                 <Table className={cn(dataTableClassName, 'min-w-4xl')}>
                     <TableHeader className={cn(dataTableHeaderClassName, 'sticky top-0 z-10 bg-card')}>
+                        <TableRow className="bg-muted/50 hover:bg-transparent">
+                            <TableHead colSpan={COLUMNS.length}>
+                                <div className="max-w-2xl font-normal normal-case">
+                                    <MethodsFilterInput countVisible={pagination.total}/>
+                                </div>
+                            </TableHead>
+                        </TableRow>
                         <TableRow className="bg-muted/50 hover:bg-transparent">
                             {COLUMNS.map(column => (
                                 <TableHead key={column.label} className={column.width}>
@@ -53,7 +69,15 @@ export function MethodsTable({methods, pagination}: MethodsTableProps) {
                         </TableRow>
                     </TableHeader>
                     <TableBody className={cn(dataTableBodyClassName, '[&_tr]:h-14 [&_td]:h-14')}>
-                        {methods.map((method, index) => (
+                        {methods.length === 0 ? (
+                            <TableRow className="hover:bg-transparent">
+                                <TableCell colSpan={COLUMNS.length}>
+                                    <div role="status" className="p-6 text-center text-sm text-muted-foreground">
+                                        {emptyMessage}
+                                    </div>
+                                </TableCell>
+                            </TableRow>
+                        ) : methods.map((method, index) => (
                             <MethodRow
                                 key={methodKey(method, pagination.offset + index)}
                                 method={method}
@@ -63,7 +87,7 @@ export function MethodsTable({methods, pagination}: MethodsTableProps) {
                     </TableBody>
                 </Table>
             </div>
-            <Pagination pagination={pagination}/>
+            {methods.length > 0 && <Pagination pagination={pagination}/>}
         </div>
     );
 }

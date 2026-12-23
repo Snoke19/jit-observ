@@ -200,22 +200,26 @@ describe('pagination revalidation', () => {
         vi.unstubAllGlobals();
     });
 
-    it('loads parent data and all methods datasets on initial methods page entry', async () => {
+    it('loads parent data and methods datasets on initial methods page entry', async () => {
         renderApp('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0');
 
-        await waitFor(() => expect(requestsFor('/sessions/sess-1/methods')).toBe(1),);
+        await waitFor(() => {
+            expect(requestsFor('/sessions/sess-1/methods')).toBe(1);
+            expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(1);
+        });
 
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(1);
         expect(fetchMock.mock.calls.some(([url]) =>
             String(url).endsWith('/sessions/sess-1/parser-info'))).toBe(true);
-        expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(1);
-        expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(1);
+        // Package options load lazily on the first search-field interaction.
+        expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(0);
     });
 
     it('does not re-fetch sessions or parser-info during pagination-only navigation', async () => {
         const router = renderApp('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0');
 
         await screen.findByPlaceholderText('Search or filter by package...');
+        await screen.findByText('Compilation attempts');
 
         const initialSessions = requestsFor('/api/workspaces/ws-1/sessions');
         const initialParserInfo = requestsFor('/parser-info');
@@ -227,7 +231,7 @@ describe('pagination revalidation', () => {
         expect(initialParserInfo).toBe(1);
         expect(initialMethods).toBe(1);
         expect(initialStatistics).toBe(1);
-        expect(initialPackages).toBe(1);
+        expect(initialPackages).toBe(0);
 
         await act(async () => {
             router.navigate('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=10');
@@ -245,10 +249,11 @@ describe('pagination revalidation', () => {
         expect(requestsFor('/parser-info')).toBe(initialParserInfo);
     });
 
-    it('does not re-fetch sessions/parser-info on search change, but methods loader fetches all datasets', async () => {
+    it('does not re-fetch sessions, parser-info or session metadata on search change', async () => {
         const router = renderApp('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0');
 
         await screen.findByPlaceholderText('Search or filter by package...');
+        await screen.findByText('Compilation attempts');
 
         const initialSessions = requestsFor('/api/workspaces/ws-1/sessions');
         const initialParserInfo = requestsFor('/parser-info');
@@ -264,10 +269,11 @@ describe('pagination revalidation', () => {
         await waitFor(() => expect(router.state.location.search).toContain('search=run'));
         await waitFor(() => {
             expect(requestsFor('/sessions/sess-1/methods')).toBe(initialMethods + 1);
-            expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(initialStatistics + 1);
-            expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(initialPackages + 1);
         });
 
+        // Only the paged methods report reloads; session-level metadata is unchanged.
+        expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(initialStatistics);
+        expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(initialPackages);
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(initialSessions);
         expect(requestsFor('/parser-info')).toBe(initialParserInfo);
     });
@@ -276,6 +282,7 @@ describe('pagination revalidation', () => {
         const router = renderApp('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0');
 
         await screen.findByPlaceholderText('Search or filter by package...');
+        await screen.findByText('Compilation attempts');
 
         const initialSessions = requestsFor('/api/workspaces/ws-1/sessions');
         const initialParserInfo = requestsFor('/parser-info');
@@ -295,6 +302,7 @@ describe('pagination revalidation', () => {
     it('does not re-fetch parent loaders on a package-filter-only change', async () => {
         const router = renderApp('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0');
         await screen.findByPlaceholderText('Search or filter by package...');
+        await screen.findByText('Compilation attempts');
 
         const initialSessions = requestsFor('/api/workspaces/ws-1/sessions');
         const initialParserInfo = requestsFor('/parser-info');
@@ -308,10 +316,11 @@ describe('pagination revalidation', () => {
         await waitFor(() => expect(router.state.location.search).toContain('packageFilter=com.demo'));
         await waitFor(() => {
             expect(requestsFor('/sessions/sess-1/methods')).toBe(initialMethods + 1);
-            expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(initialStatistics + 1);
-            expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(initialPackages + 1);
         });
 
+        // Only the paged methods report reloads; session-level metadata is unchanged.
+        expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(initialStatistics);
+        expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(initialPackages);
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(initialSessions);
         expect(requestsFor('/parser-info')).toBe(initialParserInfo);
     });
@@ -319,6 +328,7 @@ describe('pagination revalidation', () => {
     it('does not re-fetch parent loaders when search, package filter and pagination change together', async () => {
         const router = renderApp('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0');
         await screen.findByPlaceholderText('Search or filter by package...');
+        await screen.findByText('Compilation attempts');
 
         const initialSessions = requestsFor('/api/workspaces/ws-1/sessions');
         const initialParserInfo = requestsFor('/parser-info');
@@ -332,10 +342,11 @@ describe('pagination revalidation', () => {
         await waitFor(() => expect(router.state.location.search).toContain('offset=20'));
         await waitFor(() => {
             expect(requestsFor('/sessions/sess-1/methods')).toBe(initialMethods + 1);
-            expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(initialStatistics + 1);
-            expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(initialPackages + 1);
         });
 
+        // Only the paged methods report reloads; session-level metadata is unchanged.
+        expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(initialStatistics);
+        expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(initialPackages);
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(initialSessions);
         expect(requestsFor('/parser-info')).toBe(initialParserInfo);
     });
@@ -343,17 +354,21 @@ describe('pagination revalidation', () => {
     it('navigating to a genuinely different session fetches all datasets for the new session', async () => {
         const router = renderApp('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0');
         await screen.findByPlaceholderText('Search or filter by package...');
+        await screen.findByText('Compilation attempts');
 
         const sess1Methods = requestsFor('/sessions/sess-1/methods');
 
         await act(async () => {
             await router.navigate('/workspaces/ws-1/sessions/sess-2/methods?limit=10&offset=0');
         });
-        await waitFor(() => expect(requestsFor('/sessions/sess-2/methods')).toBe(1));
+        await waitFor(() => {
+            expect(requestsFor('/sessions/sess-2/methods')).toBe(1);
+            expect(requestsFor('/sessions/sess-2/methods/statistics')).toBe(1);
+        });
 
         expect(requestsFor('/sessions/sess-2/parser-info')).toBe(1);
         expect(requestsFor('/sessions/sess-2/methods/statistics')).toBe(1);
-        expect(requestsFor('/sessions/sess-2/methods-packages')).toBe(1);
+        expect(requestsFor('/sessions/sess-2/methods-packages')).toBe(0);
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(1);
         expect(requestsFor('/sessions/sess-1/methods')).toBe(sess1Methods);
 
@@ -364,23 +379,47 @@ describe('pagination revalidation', () => {
     it('explicit same-URL navigation re-runs all three loaders', async () => {
         const router = renderApp('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0');
         await screen.findByPlaceholderText('Search or filter by package...');
+        await screen.findByText('Compilation attempts');
 
-        await act(async () => {
-            await router.navigate('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0');
+        // Hold the methods request open so the navigation's loading state stays
+        // observable. Instant mock responses collapse idle -> loading -> idle
+        // before React renders, hiding the same-URL refresh signal from the
+        // metadata hook.
+        let resolveMethods!: (response: Response) => void;
+        fetchMock.mockImplementation((input, init) => {
+            if (String(input).split('?')[0].endsWith('/sessions/sess-1/methods')) {
+                return new Promise<Response>((resolve) => {
+                    resolveMethods = resolve;
+                });
+            }
+            return defaultFetch(input, init);
+        });
+
+        act(() => {
+            void router.navigate('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0');
         });
 
         await waitFor(() => {
             expect(requestsFor('/sessions/sess-1/methods')).toBe(2);
+            // The same-URL refresh signal re-runs the session metadata requests.
             expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(2);
-            expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(2);
         });
+
+        await act(async () => {
+            resolveMethods(jsonResponse(seedPagedMethodsReport()));
+        });
+
+        await waitFor(() => expect(router.state.navigation.state).toBe('idle'));
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2);
         expect(requestsFor('/parser-info')).toBe(2);
+        // Packages were never requested: they load lazily on search-field interaction.
+        expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(0);
     });
 
     it('router.revalidate() re-runs all three loaders', async () => {
         const router = renderApp('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0');
         await screen.findByPlaceholderText('Search or filter by package...');
+        await screen.findByText('Compilation attempts');
 
         await act(async () => {
             router.revalidate();
@@ -389,15 +428,16 @@ describe('pagination revalidation', () => {
         await waitFor(() => {
             expect(requestsFor('/sessions/sess-1/methods')).toBe(2);
             expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(2);
-            expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(2);
         });
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(2);
         expect(requestsFor('/parser-info')).toBe(2);
+        expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(0);
     });
 
     it('hash-only navigation re-runs no loaders', async () => {
         const router = renderApp('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0');
         await screen.findByPlaceholderText('Search or filter by package...');
+        await screen.findByText('Compilation attempts');
 
         await act(async () => {
             await router.navigate('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=0#row-5');
@@ -408,7 +448,7 @@ describe('pagination revalidation', () => {
         expect(requestsFor('/parser-info')).toBe(1);
         expect(requestsFor('/sessions/sess-1/methods')).toBe(1);
         expect(requestsFor('/sessions/sess-1/methods/statistics')).toBe(1);
-        expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(1);
+        expect(requestsFor('/sessions/sess-1/methods-packages')).toBe(0);
     });
 
     it('query change on an unrelated route (sessions list) preserves default revalidation', async () => {
@@ -457,6 +497,7 @@ describe('pagination revalidation', () => {
             methodsCalls[0].resolve(pageForOffset(0));
         });
         await screen.findByPlaceholderText('Search or filter by package...');
+        await screen.findByText('Compilation attempts');
 
         const initialSessions = requestsFor('/api/workspaces/ws-1/sessions');
         const initialParserInfo = requestsFor('/parser-info');
@@ -465,7 +506,7 @@ describe('pagination revalidation', () => {
         const initialStatistics = requestsFor('/sessions/sess-1/methods/statistics');
         const initialPackages = requestsFor('/sessions/sess-1/methods-packages');
         expect(initialStatistics).toBe(1);
-        expect(initialPackages).toBe(1);
+        expect(initialPackages).toBe(0);
 
         // Two rapid navigations while the previous Methods request is still pending.
         act(() => {
@@ -491,7 +532,7 @@ describe('pagination revalidation', () => {
         await waitFor(() => {
             expect(router.state.location.search).toContain('offset=20');
             const data = router.state.loaderData[METHODS_ROUTE_ID] as MethodsLoaderData;
-            expect(data.kind).toBe('report');
+            expect(data.pagination.offset).toBe(20);
         });
         await act(async () => {
             methodsCalls[1].resolve(pageForOffset(10));
@@ -500,11 +541,8 @@ describe('pagination revalidation', () => {
         // Final URL and the data the page renders correspond to the latest offset.
         const finalData = router.state.loaderData[METHODS_ROUTE_ID] as MethodsLoaderData;
         expect(router.state.location.search).toContain('offset=20');
-        expect(finalData.kind).toBe('report');
-        if (finalData.kind === 'report') {
-            expect(finalData.pagination.offset).toBe(20);
-            expect(finalData.report.methods[0]?.methodName).toBe('page-20');
-        }
+        expect(finalData.pagination.offset).toBe(20);
+        expect(finalData.report.methods[0]?.methodName).toBe('page-20');
 
         expect(requestsFor('/api/workspaces/ws-1/sessions')).toBe(initialSessions);
         expect(requestsFor('/parser-info')).toBe(initialParserInfo);

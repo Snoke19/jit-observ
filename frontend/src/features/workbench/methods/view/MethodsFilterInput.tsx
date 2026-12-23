@@ -1,135 +1,84 @@
-import type {KeyboardEvent} from 'react';
-import {useId, useRef, useState} from 'react';
+import {useCallback, useId, useRef, useState} from 'react';
+import {useLocation, useNavigation, useParams, useSearchParams} from 'react-router';
 import {Search, X} from 'lucide-react';
 import {Badge} from '@/components/ui/badge.tsx';
 import {InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput} from '@/components/ui/input-group.tsx';
 import type {PackageOption} from '@/lib/api/types.ts';
-import {useDebouncedApply} from '@/hooks/useDebouncedApply.ts';
-import {useListHighlight} from '@/hooks/useListHighlight.ts';
+import {getMethodPackages} from '@/lib/api/methods.ts';
+import {useMethodsFilterCombobox} from '../hooks/useMethodsFilterCombobox.ts';
+import {useMethodsFilterParams} from '../hooks/useMethodsFilterParams.ts';
 import {PackageSuggestionsPopover} from './PackageSuggestionsPopover.tsx';
 
-const MAX_VISIBLE_SUGGESTIONS = 50;
-const SEARCH_APPLY_DEBOUNCE_MS = 300;
-
 type MethodsFilterInputProps = {
-    appliedQuery: string;
-    onApplyQuery: (value: string) => void;
-    packages: readonly PackageOption[];
-    packagesLoading?: boolean;
-    selected: readonly string[];
-    onSelect: (token: string) => void;
-    onRemove: (token: string) => void;
-    onClear: () => void;
     countVisible: number;
 };
 
-export function MethodsFilterInput({
-                                       appliedQuery,
-                                       onApplyQuery,
-                                       packages,
-                                       packagesLoading = false,
-                                       selected,
-                                       onSelect,
-                                       onRemove,
-                                       onClear,
-                                       countVisible,
-                                   }: MethodsFilterInputProps) {
+export function MethodsFilterInput({countVisible}: MethodsFilterInputProps) {
+    const location = useLocation();
+    const navigation = useNavigation();
+    const [, setSearchParams] = useSearchParams();
+    const {workspaceId, sessionId} = useParams();
+
+    const search = navigation.location?.search ?? location.search;
+    const {
+        tokens: selected,
+        query: appliedQuery,
+        setQuery: onApplyQuery,
+        addToken: onSelect,
+        removeToken: onRemove,
+        clearAll: onClear,
+    } = useMethodsFilterParams({search, setSearchParams});
+
+    const [packages, setPackages] = useState<readonly PackageOption[]>([]);
+    const [packagesLoading, setPackagesLoading] = useState(false);
+    const [packagesLoaded, setPackagesLoaded] = useState(false);
+    const packagesRequested = useRef(false);
+
+    const loadPackages = useCallback(() => {
+        if (packagesRequested.current || !workspaceId || !sessionId) return;
+        packagesRequested.current = true;
+        setPackagesLoading(true);
+        getMethodPackages(workspaceId, sessionId)
+            .then(result => {
+                setPackages(result);
+                setPackagesLoaded(true);
+            })
+            .catch(() => {
+                packagesRequested.current = false;
+            })
+            .finally(() => setPackagesLoading(false));
+    }, [workspaceId, sessionId]);
+
     const containerRef = useRef<HTMLDivElement>(null);
-    const inputRef = useRef<HTMLInputElement>(null);
     const listBoxId = useId();
-    const [open, setOpen] = useState(false);
 
-    const {draft, setDraft, applyNow: applyDraft, reset: resetDraft, cancel: cancelApply} =
-        useDebouncedApply(appliedQuery, onApplyQuery, SEARCH_APPLY_DEBOUNCE_MS);
+    const {
+        inputRef,
+        draft,
+        matches,
+        visible,
+        highlightIndex,
+        popoverOpen,
+        close,
+        select,
+        removePackage,
+        handleClear,
+        handleQueryChange,
+        handleClick,
+        handleKeyDown,
+    } = useMethodsFilterCombobox({
+        appliedQuery, onApplyQuery, packages, packagesLoading, packagesLoaded, selected, onSelect, onRemove, onClear,
+    });
 
-    const matches = getMatchingPackages(packages, draft, selected);
-    const visibleSuggestions = matches.slice(0, MAX_VISIBLE_SUGGESTIONS);
-    const {index: highlightIndex, moveNext, movePrev, clear: clearHighlight, setHighlightedKey} =
-        useListHighlight(visibleSuggestions, o => o.name);
+    const handleInputClick = () => {
+        loadPackages();
+        handleClick();
+    };
 
-    const popoverOpen = open && (packagesLoading || matches.length > 0);
-
-    function close() {
-        setOpen(false);
-        clearHighlight();
-    }
-
-    function select(name: string) {
-        cancelApply();
-        onSelect(name);
-        resetDraft();
-        close();
-        inputRef.current?.focus();
-    }
-
-    function removePackage(token: string) {
-        cancelApply();
-        setDraft(appliedQuery);
-        onRemove(token);
-        inputRef.current?.focus();
-    }
-
-    function handleClear() {
-        resetDraft();
-        onClear();
-        inputRef.current?.focus();
-    }
-
-    function handleQueryChange(value: string) {
-        setDraft(value);
-        clearHighlight();
-        setOpen(packagesLoading || getMatchingPackages(packages, value, selected).length > 0);
-    }
-
-    function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-        switch (event.key) {
-            case 'ArrowDown':
-                event.preventDefault();
-                if (visibleSuggestions.length === 0) return;
-                if (!open) {
-                    setOpen(true);
-                    setHighlightedKey(visibleSuggestions[0]?.name ?? null);
-                    return;
-                }
-                moveNext();
-
-                break;
-            case 'ArrowUp':
-                event.preventDefault();
-                if (visibleSuggestions.length === 0) return;
-                if (!open) {
-                    setOpen(true);
-                    setHighlightedKey(visibleSuggestions.at(-1)?.name ?? null);
-                    return;
-                }
-                movePrev();
-
-                break;
-            case 'Enter': {
-                event.preventDefault();
-                const trimmed = draft.trim();
-                const exact = trimmed ? packages.find(o => o.name === trimmed) : undefined;
-                if (highlightIndex >= 0) select(visibleSuggestions[highlightIndex].name);
-                else if (exact && !selected.includes(exact.name)) select(exact.name);
-                else if (exact) close();
-                else if (trimmed && visibleSuggestions.length > 0) select(visibleSuggestions[0].name);
-                else applyDraft();
-
-                break;
-            }
-            case 'Backspace':
-                if (!draft && selected.length > 0) removePackage(selected[selected.length - 1]);
-
-                break;
-            case 'Escape':
-                if (open) {
-                    event.preventDefault();
-                    close();
-                }
-
-                break;
-        }
-    }
+    const handleInputChange = (value: string) => {
+        loadPackages();
+        handleQueryChange(value);
+    };
 
     return (
         <div ref={containerRef} className="relative w-full min-w-0">
@@ -152,10 +101,8 @@ export function MethodsFilterInput({
                 <InputGroupInput
                     ref={inputRef}
                     value={draft}
-                    onChange={e => handleQueryChange(e.target.value)}
-                    onClick={() => {
-                        if (matches.length > 0 || packagesLoading) setOpen(true);
-                    }}
+                    onChange={e => handleInputChange(e.target.value)}
+                    onClick={handleInputClick}
                     onKeyDown={handleKeyDown}
                     placeholder="Search or filter by package..."
                     autoComplete="off"
@@ -175,17 +122,11 @@ export function MethodsFilterInput({
                 onOpenChange={close}
                 loading={packagesLoading}
                 matches={matches}
-                visible={visibleSuggestions}
+                visible={visible}
                 listBoxId={listBoxId}
                 highlightIndex={highlightIndex}
                 onSelect={select}
             />
         </div>
     );
-}
-
-function getMatchingPackages(packages: readonly PackageOption[], draft: string, selected: readonly string[]) {
-    const needle = draft.trim().toLowerCase();
-    const selectedSet = new Set(selected);
-    return packages.filter(o => !selectedSet.has(o.name) && (needle === '' || o.name.toLowerCase().includes(needle)));
 }

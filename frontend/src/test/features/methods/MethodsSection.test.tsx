@@ -2,16 +2,13 @@ import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/reac
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createMemoryRouter, type LoaderFunctionArgs, RouterProvider} from 'react-router';
 import MethodsSection from '@/features/workbench/methods/MethodsSection.tsx';
+import MethodDetailsSection from '@/features/workbench/method-details/MethodDetailsSection.tsx';
+import {methodLoader} from '@/features/workbench/method-details/methodLoader.ts';
 import type {MethodsLoaderData} from '@/features/workbench/methods/methodsLoader.ts';
-import type {CompiledMethodsStatistics, PackageOption, PaginationMeta} from '@/lib/api/types.ts';
+import type {CompiledMethodsStatistics, PaginationMeta} from '@/lib/api/types.ts';
 import {seedMethod, seedReport} from './seeds.ts';
 
 const fetchMock = vi.fn();
-
-const PACKAGES: PackageOption[] = [
-    {name: 'com.demo', count: 2},
-    {name: 'java.lang', count: 5},
-];
 
 function seedStatistics(overrides: Partial<CompiledMethodsStatistics> = {}): CompiledMethodsStatistics {
     return {
@@ -28,12 +25,50 @@ function seedStatistics(overrides: Partial<CompiledMethodsStatistics> = {}): Com
     };
 }
 
+const METHOD_INFO = {
+    methodId: 'method-1',
+    methodName: 'run',
+    signature: 'example.Foo',
+    returnTypeName: 'void',
+    paramTypeNames: ['int'],
+    modifiers: null,
+    constructor: false,
+    bytecodeSizeBytes: null,
+    bytecodeInstructionCount: null,
+    exceptionHandlerCount: null,
+    lineTableEntryCount: null,
+    firstSourceLine: null,
+    lastSourceLine: null,
+    compilationTimelineEntries: [],
+};
+
+function jsonResponse(data: unknown, status = 200): Response {
+    return new Response(JSON.stringify(data), {
+        status,
+        headers: {'Content-Type': 'application/json'},
+    });
+}
+
+/** Session-level metadata endpoints, loaded by useMethodsMetadata — not the loader. */
+function mockMetadataFetch(statisticsResponse?: () => Response) {
+    fetchMock.mockImplementation(async (input) => {
+        const pathname = String(input).split('?')[0];
+        if (pathname.endsWith('/methods/statistics')) {
+            return statisticsResponse ? statisticsResponse() : jsonResponse(seedStatistics());
+        }
+        if (pathname.endsWith('/methods-packages')) {
+            return jsonResponse({'java.lang': 5, 'com.demo': 2});
+        }
+        if (pathname.endsWith('/methods/method-1')) {
+            return jsonResponse(METHOD_INFO);
+        }
+        return jsonResponse({code: 'INTERNAL_ERROR', message: 'unexpected endpoint'}, 500);
+    });
+}
+
 function reportResult(report: ReturnType<typeof seedReport>, pagination: Partial<PaginationMeta> = {}): MethodsLoaderData {
     return {
-        kind: 'report',
         report,
-        statistics: seedStatistics(),
-        packages: PACKAGES,
         pagination: {
             limit: 50,
             offset: 0,
@@ -57,6 +92,14 @@ function renderSection(
                 loader,
                 Component: MethodsSection,
                 errorElement: <div>Route Error</div>,
+                children: [
+                    {
+                        path: ':methodId',
+                        loader: methodLoader,
+                        Component: MethodDetailsSection,
+                        errorElement: <div>Route Error</div>,
+                    },
+                ],
             },
         ],
         {initialEntries: [initialEntry]},
@@ -70,6 +113,7 @@ describe('MethodsSection', () => {
     beforeEach(() => {
         vi.stubGlobal('fetch', fetchMock);
         fetchMock.mockReset();
+        mockMetadataFetch();
     });
 
     afterEach(() => {
@@ -77,20 +121,31 @@ describe('MethodsSection', () => {
         vi.unstubAllGlobals();
     });
 
-    it('renders unavailable notice when report is unavailable and retries loader on click', async () => {
-        const loader = vi.fn<() => MethodsLoaderData>()
-            .mockReturnValueOnce({kind: 'unavailable'})
-            .mockReturnValueOnce(reportResult(seedReport([seedMethod({methodName: 'recovered'})])));
+    it('renders the methods list with statistics as metadata and packages fetched on first search-field click', async () => {
+        const alpha = seedMethod({compileId: '1', methodName: 'zeta'});
+        const beta = seedMethod({compileId: '2', methodName: 'alpha'});
+        const report = seedReport([alpha, beta]);
 
-        renderSection(loader);
+        const {container} = renderSection(() => reportResult(report));
 
-        expect(await screen.findByText('The compiled-methods analysis needs a completed session report.')).not.toBeNull();
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(await screen.findByPlaceholderText('Search or filter by package...')).not.toBeNull();
+        expect(await screen.findByText('Compilation attempts')).not.toBeNull();
 
-        fireEvent.click(screen.getByText('Retry'));
+        const rows = Array.from(container.querySelectorAll('tbody tr'));
+        expect(rows[0].textContent).toContain('zeta');
+        expect(rows[1].textContent).toContain('alpha');
 
-        expect(await screen.findByText('recovered')).not.toBeNull();
-        expect(loader).toHaveBeenCalledTimes(2);
+        // Statistics load as session metadata; package options stay lazy until
+        // the first interaction with the search field.
+        let paths = fetchMock.mock.calls.map(([input]) => String(input).split('?')[0]);
+        expect(paths.some(path => path.endsWith('/methods/statistics'))).toBe(true);
+        expect(paths.some(path => path.endsWith('/methods-packages'))).toBe(false);
+
+        fireEvent.click(screen.getByPlaceholderText('Search or filter by package...'));
+        await waitFor(() => {
+            paths = fetchMock.mock.calls.map(([input]) => String(input).split('?')[0]);
+            expect(paths.some(path => path.endsWith('/methods-packages'))).toBe(true);
+        });
     });
 
     it('shows empty-session message when there are no matching methods and no filters are active', async () => {
@@ -110,25 +165,6 @@ describe('MethodsSection', () => {
             '/workspaces/ws-1/sessions/sess-1/methods?search=missing',
         );
         expect(await screen.findByText('No methods match the current search and filters.')).not.toBeNull();
-    });
-
-    it('renders the statistics panel above the filter input and table for a populated report', async () => {
-        const alpha = seedMethod({compileId: '1', methodName: 'zeta'});
-        const beta = seedMethod({compileId: '2', methodName: 'alpha'});
-        const report = seedReport([alpha, beta]);
-
-        const {container} = renderSection(() => reportResult(report));
-
-        expect(await screen.findByPlaceholderText('Search or filter by package...')).not.toBeNull();
-        const compiledMethods = await screen.findByText('Compiled methods');
-        expect(compiledMethods).not.toBeNull();
-        expect(screen.getByText('Compilation attempts')).not.toBeNull();
-        expect(compiledMethods.compareDocumentPosition(screen.getByPlaceholderText('Search or filter by package...'))
-            & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        const rows = Array.from(container.querySelectorAll('tbody tr'));
-        expect(rows[0].textContent).toContain('zeta');
-        expect(rows[1].textContent).toContain('alpha');
-        expect(screen.getByText('Method').closest('button')).toBeNull();
     });
 
     it('shows the total matching count and page range instead of the page row count', async () => {
@@ -180,11 +216,21 @@ describe('MethodsSection', () => {
         });
     });
 
-    it('renders statistics and package options from loader data without client requests', async () => {
-        renderSection(() => reportResult(seedReport([seedMethod({methodName: 'loaded'})])));
+    it('renders MethodDetailsSection for a nested method route instead of the list', async () => {
+        renderSection(
+            () => reportResult(seedReport([seedMethod({methodName: 'run'})])),
+            '/workspaces/ws-1/sessions/sess-1/methods/method-1',
+        );
 
-        expect(await screen.findByText('loaded')).not.toBeNull();
-        expect(screen.getByText('Compilation attempts')).not.toBeNull();
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(await screen.findByRole('heading', {name: 'Method Details'})).not.toBeNull();
+        expect(screen.queryByPlaceholderText('Search or filter by package...')).toBeNull();
+    });
+
+    it('surfaces metadata loading errors through the route error boundary', async () => {
+        mockMetadataFetch(() => jsonResponse({code: 'INTERNAL_ERROR', message: 'statistics exploded'}, 500));
+
+        renderSection(() => reportResult(seedReport([seedMethod({methodName: 'run'})])));
+
+        expect(await screen.findByText('Route Error')).not.toBeNull();
     });
 });

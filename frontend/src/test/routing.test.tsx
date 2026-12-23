@@ -349,7 +349,7 @@ function currentPath(): string {
 }
 
 function requestsFor(path: string): number {
-    return fetchMock.mock.calls.filter(([url]) => String(url).endsWith(path)).length;
+    return fetchMock.mock.calls.filter(([url]) => String(url).split('?')[0].endsWith(path)).length;
 }
 
 function openWorkspace(index: number) {
@@ -834,11 +834,11 @@ describe('routes', () => {
         expect(runName.closest('td')?.textContent).toContain('void run(int)');
         expect(currentPath()).toBe('/workspaces/ws-1/sessions/sess-1/methods');
 
-        // Statistics and package options are loaded by the Methods loader and
-        // rendered alongside the paged table.
+        // Statistics load as session metadata; package options load lazily on
+        // the first search-field interaction, not on page entry.
         expect(await screen.findByText('Compilation attempts')).not.toBeNull();
         expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods/statistics')).toBe(1);
-        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods-packages')).toBe(1);
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods-packages')).toBe(0);
         const statisticsRequest = fetchMock.mock.calls.find(([url]) =>
             String(url).endsWith('/api/workspaces/ws-1/sessions/sess-1/methods/statistics'));
         expect(String(statisticsRequest?.[0])).not.toContain('?');
@@ -909,6 +909,7 @@ describe('routes', () => {
     it('adds the opened method name as the final breadcrumb without reloading Methods data', async () => {
         const router = renderRoute('/workspaces/ws-1/sessions/sess-1/methods');
         await screen.findByPlaceholderText('Search or filter by package...');
+        await screen.findByText('Compilation attempts');
 
         const initialSessionsRequests = requestsFor('/api/workspaces/ws-1/sessions');
         const initialParserInfoRequests = requestsFor('/api/workspaces/ws-1/sessions/sess-1/parser-info');
@@ -917,7 +918,7 @@ describe('routes', () => {
         const initialPackageRequests = requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods-packages');
         expect(initialMethodsRequests).toBe(1);
         expect(initialStatisticsRequests).toBe(1);
-        expect(initialPackageRequests).toBe(1);
+        expect(initialPackageRequests).toBe(0);
 
         fireEvent.click((await screen.findByText('run')).closest('td')!);
 
@@ -949,7 +950,10 @@ describe('routes', () => {
         await screen.findByPlaceholderText('Search or filter by package...');
         await waitFor(() => expect(within(navigation).queryByText('run')).toBeNull());
         expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods')).toBe(initialMethodsRequests);
-        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods/statistics')).toBe(initialStatisticsRequests);
+        // Returning from method details remounts the statistics panel, which
+        // refetches the session statistics; the methods report itself is not reloaded.
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods/statistics'))
+            .toBe(initialStatisticsRequests + 1);
         expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods-packages')).toBe(initialPackageRequests);
 
         fireEvent.click((await screen.findByText('run')).closest('td')!);
