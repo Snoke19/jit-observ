@@ -14,7 +14,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -51,39 +50,33 @@ class CompilationTagsExtractorTest {
         return tags.stream().map(CompilationTagInfo::tagName).toList();
     }
 
-    private static List<CompilationTagInfo> allTags(CompilationEntry entry) {
-        return Stream.<List<CompilationTagInfo>>of(
-            entry.getQueued() == null ? List.of() : entry.getQueued().getAdditionalTags(),
-            entry.getTask() == null ? List.of() : entry.getTask().getAdditionalTags(),
-            entry.getTaskDone() == null ? List.of() : entry.getTaskDone().getAdditionalTags(),
-            entry.getNmethod() == null ? List.of() : entry.getNmethod().getAdditionalTags()
-        ).flatMap(List::stream).toList();
-    }
-
     @Test
     void assigns_additional_children_to_each_main_record() {
         Tag queued = tag("task_queued", "compile_id='1'",
-            tag("queued_detail", "stamp=' 1.0 '", tag("queued_leaf", "value='42'")));
+            tag("queued_detail", "stamp=' 1.0 '",
+                tag("queued_leaf", "value='42'"),
+                tag("queued_leaf_2", "value='43'")));
         Task task = task(tag("task_detail", "stamp='2.0'", tag("task_leaf", "value='task'")));
         Tag taskDone = tag("task_done", "success='1'",
             tag("done_detail", "stamp='3.0'", tag("done_leaf", "value='done'")));
-        Tag nmethod = tag("nmethod", "compile_id='1'", tag("nmethod_detail", "address='0x1'"));
+        Tag nmethod = tag("nmethod", "compile_id='1'",
+            tag("nmethod_detail", "address='0x1'", tag("nmethod_leaf", "value='nmethod'")));
 
         CompilationEntry entry = CompilationEntryExtractor.toEntry(
             compilation(queued, task, taskDone, nmethod));
 
-        assertThat(names(entry.getQueued().getAdditionalTags()))
-            .containsExactly("queued_detail", "queued_leaf");
-        assertThat(names(entry.getTask().getAdditionalTags()))
-            .containsExactly("task_detail", "task_leaf");
-        assertThat(names(entry.getTaskDone().getAdditionalTags()))
-            .containsExactly("done_detail", "done_leaf");
+        assertThat(names(entry.getQueued().getAdditionalTags())).containsExactly("queued_detail");
+        assertThat(names(entry.getTask().getAdditionalTags())).containsExactly("task_detail");
+        assertThat(names(entry.getTaskDone().getAdditionalTags())).containsExactly("done_detail");
         assertThat(names(entry.getNmethod().getAdditionalTags())).containsExactly("nmethod_detail");
-        assertThat(entry.getQueued().getAdditionalTags().get(0).attributes())
-            .containsEntry("stamp", " 1.0 ");
-        assertThat(entry.getQueued().getAdditionalTags().get(1).attributes())
-            .containsEntry("value", "42");
-        assertThat(allTags(entry)).doesNotHaveDuplicates();
+
+        CompilationTagInfo queuedDetail = entry.getQueued().getAdditionalTags().get(0);
+        assertThat(queuedDetail.attributes()).containsEntry("stamp", " 1.0 ");
+        assertThat(names(queuedDetail.children())).containsExactly("queued_leaf", "queued_leaf_2");
+        assertThat(queuedDetail.children().get(0).attributes()).containsEntry("value", "42");
+        assertThat(names(entry.getTask().getAdditionalTags().get(0).children())).containsExactly("task_leaf");
+        assertThat(names(entry.getTaskDone().getAdditionalTags().get(0).children())).containsExactly("done_leaf");
+        assertThat(names(entry.getNmethod().getAdditionalTags().get(0).children())).containsExactly("nmethod_leaf");
     }
 
     @Test
@@ -99,12 +92,12 @@ class CompilationTagsExtractorTest {
         CompilationEntry entry = CompilationEntryExtractor.toEntry(compilation);
 
         assertThat(names(entry.getTask().getAdditionalTags())).containsExactly("task_before", "task_after");
-        assertThat(names(entry.getTaskDone().getAdditionalTags())).containsExactly("done_detail", "done_leaf");
-        assertThat(allTags(entry)).doesNotHaveDuplicates();
+        assertThat(names(entry.getTaskDone().getAdditionalTags())).containsExactly("done_detail");
+        assertThat(names(entry.getTaskDone().getAdditionalTags().get(0).children())).containsExactly("done_leaf");
     }
 
     @Test
-    void task_traps_stay_dedicated_and_their_descendants_remain_generic() {
+    void task_traps_are_excluded_with_entire_subtree() {
         Tag trap = tag("uncommon_trap", "bci='10' reason='class_check'", tag("jvms", "bci='10'"));
         Task task = task(trap, tag("eliminate_allocation", "type='scalar_replaced'"));
 
@@ -112,8 +105,7 @@ class CompilationTagsExtractorTest {
 
         assertThat(entry.getTask().getUncommonTraps()).hasSize(1);
         assertThat(entry.getTask().getUncommonTraps().get(0).attributes()).containsEntry("reason", "class_check");
-        assertThat(names(entry.getTask().getAdditionalTags())).containsExactly("jvms", "eliminate_allocation");
-        assertThat(allTags(entry)).extracting(CompilationTagInfo::tagName).doesNotContain("uncommon_trap");
+        assertThat(names(entry.getTask().getAdditionalTags())).containsExactly("eliminate_allocation");
     }
 
     @Test
@@ -130,12 +122,12 @@ class CompilationTagsExtractorTest {
 
         assertThat(entry.getTask().getUncommonTraps()).isEmpty();
         assertThat(entry.getTask().getAdditionalTags()).isEmpty();
-        assertThat(names(entry.getTaskDone().getAdditionalTags()))
-            .containsExactly("uncommon_trap", "jvms");
-        assertThat(entry.getTaskDone().getAdditionalTags().get(0).attributes())
+        assertThat(names(entry.getTaskDone().getAdditionalTags())).containsExactly("uncommon_trap");
+        CompilationTagInfo trapInfo = entry.getTaskDone().getAdditionalTags().get(0);
+        assertThat(names(trapInfo.children())).containsExactly("jvms");
+        assertThat(trapInfo.attributes())
             .containsEntry("bci", "10")
             .containsEntry("reason", "class_check");
-        assertThat(allTags(entry)).doesNotHaveDuplicates();
     }
 
     @Test
@@ -158,18 +150,22 @@ class CompilationTagsExtractorTest {
         CompilationEntry entry = CompilationEntryExtractor.toEntry(compilation);
 
         assertThat(entry.getTask().getUncommonTraps()).extracting(UncommonTrapInfo::bci).containsExactly(10, 20);
-        assertThat(names(entry.getTask().getAdditionalTags())).containsExactly("phase", "jvms");
-        assertThat(names(entry.getTaskDone().getAdditionalTags())).containsExactly("uncommon_trap", "jvms", "done_detail", "uncommon_trap", "jvms");
-        assertThat(allTags(entry)).doesNotHaveDuplicates();
+        assertThat(names(entry.getTask().getAdditionalTags())).containsExactly("phase");
+        assertThat(entry.getTask().getAdditionalTags().get(0).children()).isEmpty();
+        assertThat(names(entry.getTaskDone().getAdditionalTags())).containsExactly("uncommon_trap", "done_detail");
+        assertThat(names(entry.getTaskDone().getAdditionalTags().get(0).children())).containsExactly("jvms");
+        assertThat(names(entry.getTaskDone().getAdditionalTags().get(1).children())).containsExactly("uncommon_trap");
+        assertThat(names(entry.getTaskDone().getAdditionalTags().get(1).children().get(0).children()))
+            .containsExactly("jvms");
     }
 
     @Test
     void structured_tag_names_are_not_repeated() {
         Task task = task(
-            tag("task_queued", "compile_id='1'"),
-            tag("task", "compile_id='1'"),
-            tag("task_done", "success='1'"),
-            tag("nmethod", "compile_id='1'"),
+            tag("task_queued", "compile_id='1'", tag("queued_child", "")),
+            tag("task", "compile_id='1'", tag("task_child", "")),
+            tag("task_done", "success='1'", tag("done_child", "")),
+            tag("nmethod", "compile_id='1'", tag("nmethod_child", "")),
             tag("keep", "value='yes'")
         );
 

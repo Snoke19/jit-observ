@@ -7,74 +7,129 @@ import com.observe.domain.analysis.report.methods.TagValues;
 import com.observe.domain.compiled_methods.model.CompilationTagInfo;
 import com.observe.domain.compiled_methods.model.UncommonTrapInfo;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_BCI;
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.TAG_UNCOMMON_TRAP;
+import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
 public final class CompilationTagsExtractor {
+
+    private static final Set<String> STRUCTURED_TAG_NAMES = Set.of(
+        TAG_TASK_QUEUED,
+        TAG_TASK,
+        TAG_TASK_DONE,
+        TAG_NMETHOD
+    );
 
     private CompilationTagsExtractor() {
     }
 
     public static Extraction extract(Compilation compilation) {
-        if (compilation == null) {
-            return new Extraction(List.of(), List.of(), List.of(), List.of(), List.of());
-        }
+        if (compilation == null) return new Extraction(List.of(), List.of(), List.of(), List.of(), List.of());
 
         Task task = compilation.getTagTask();
         Tag taskDone = compilation.getTagTaskDone();
+        Set<Tag> taskNodes = subtree(task, taskDone);
+        Set<Tag> assigned = identitySet();
 
-        return new Extraction(
-            childrenOf(compilation.getTagTaskQueued()),
-            childrenOf(task),
-            childrenOf(taskDone),
-            childrenOf(compilation.getTagNMethod()),
-            uncommonTraps(task, taskDone)
+        // task_done can be both below task and exposed separately by Compilation.
+        // Claim it first so no other collection can claim its subtree.
+        List<CompilationTagInfo> taskDoneTags = childrenOf(taskDone, taskDone, taskNodes, assigned, false);
+        List<CompilationTagInfo> queuedTags = childrenOf(compilation.getTagTaskQueued(), taskDone, taskNodes, assigned, false);
+        List<CompilationTagInfo> taskTags = childrenOf(task, taskDone, taskNodes, assigned, true);
+        List<CompilationTagInfo> nmethodTags = childrenOf(compilation.getTagNMethod(), taskDone, taskNodes, assigned, false);
+
+        return new Extraction(queuedTags, taskTags, taskDoneTags, nmethodTags, uncommonTraps(task, taskDone));
+    }
+
+    private static List<CompilationTagInfo> childrenOf(Tag parent,
+                                                       Tag taskDone,
+                                                       Set<Tag> taskNodes,
+                                                       Set<Tag> assigned,
+                                                       boolean taskOwner) {
+        if (parent == null || !assigned.add(parent)) return List.of();
+
+        return collectChildren(parent, taskDone, taskNodes, assigned, taskOwner);
+    }
+
+    private static List<CompilationTagInfo> collectChildren(Tag parent,
+                                                            Tag taskDone,
+                                                            Set<Tag> taskNodes,
+                                                            Set<Tag> assigned,
+                                                            boolean taskOwner) {
+        List<CompilationTagInfo> result = new ArrayList<>();
+
+        for (Tag child : children(parent)) {
+            if (child == null) {
+                continue;
+            }
+
+            if (taskOwner && child == taskDone) {
+                excludeSubtree(child, assigned);
+                continue;
+            }
+
+            if (!assigned.add(child)) {
+                continue;
+            }
+
+            String tagName = child.getName();
+            boolean structured = tagName != null && STRUCTURED_TAG_NAMES.contains(tagName);
+            boolean representedTrap = taskOwner && taskNodes.contains(child) && TAG_UNCOMMON_TRAP.equals(tagName);
+
+            if (structured || representedTrap) {
+                // Dedicated tags own their complete subtrees; never promote descendants.
+                excludeSubtree(child, assigned);
+                continue;
+            }
+
+            result.add(toInfo(child, taskDone, taskNodes, assigned, taskOwner));
+        }
+
+        return List.copyOf(result);
+    }
+
+    private static CompilationTagInfo toInfo(Tag tag, Tag taskDone, Set<Tag> taskNodes, Set<Tag> assigned, boolean taskOwner) {
+        return new CompilationTagInfo(
+            tag.getName(),
+            tag.getAttributes(),
+            collectChildren(tag, taskDone, taskNodes, assigned, taskOwner)
         );
     }
 
-    private static List<CompilationTagInfo> childrenOf(Tag parent) {
-        if (parent == null) {
-            return List.of();
-        }
-
-        List<CompilationTagInfo> result = new ArrayList<>();
-        for (Tag child : parent.getChildren()) {
-            if (child != null) {
-                result.add(toInfo(child));
-            }
-        }
-
-        return List.copyOf(result);
+    private static void excludeSubtree(Tag tag, Set<Tag> assigned) {
+        assigned.addAll(subtree(tag, null));
     }
 
-    private static CompilationTagInfo toInfo(Tag tag) {
-        List<CompilationTagInfo> children = new ArrayList<>();
+    private static Set<Tag> subtree(Tag root, Tag excluded) {
+        Set<Tag> nodes = identitySet();
+        collectNodes(root, excluded, nodes);
+        return nodes;
+    }
 
-        for (Tag child : tag.getChildren()) {
-            if (child != null) {
-                children.add(toInfo(child));
-            }
+    private static void collectNodes(Tag tag, Tag excluded, Set<Tag> nodes) {
+        if (tag == null || tag == excluded || !nodes.add(tag)) {
+            return;
         }
 
-        return new CompilationTagInfo(tag.getName(), tag.getAttributes(), children);
+        for (Tag child : children(tag)) {
+            collectNodes(child, excluded, nodes);
+        }
     }
 
     private static List<UncommonTrapInfo> uncommonTraps(Task task, Tag taskDone) {
-        if (task == null) {
-            return List.of();
-        }
+        if (task == null || task == taskDone) return List.of();
 
         List<UncommonTrapInfo> result = new ArrayList<>();
-        collectUncommonTraps(task, taskDone, result);
+        Set<Tag> visited = identitySet();
+        visited.add(task);
+        collectUncommonTraps(task, taskDone, visited, result);
+
         return List.copyOf(result);
     }
 
-    private static void collectUncommonTraps(Tag parent, Tag taskDone, List<UncommonTrapInfo> result) {
-        for (Tag child : parent.getChildren()) {
-            if (child == null || child == taskDone) {
+    private static void collectUncommonTraps(Tag parent, Tag taskDone, Set<Tag> visited, List<UncommonTrapInfo> result) {
+        for (Tag child : children(parent)) {
+            if (child == null || child == taskDone || !visited.add(child)) {
                 continue;
             }
 
@@ -82,8 +137,19 @@ public final class CompilationTagsExtractor {
                 result.add(new UncommonTrapInfo(TagValues.intValue(child, ATTR_BCI), child.getAttributes()));
             }
 
-            collectUncommonTraps(child, taskDone, result);
+            collectUncommonTraps(child, taskDone, visited, result);
         }
+    }
+
+    private static List<Tag> children(Tag tag) {
+        if (tag == null) return List.of();
+
+        List<Tag> children = tag.getChildren();
+        return children == null ? List.of() : children;
+    }
+
+    private static Set<Tag> identitySet() {
+        return Collections.newSetFromMap(new IdentityHashMap<>());
     }
 
     public record Extraction(List<CompilationTagInfo> queuedTags,
