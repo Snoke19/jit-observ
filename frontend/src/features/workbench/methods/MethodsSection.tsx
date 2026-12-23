@@ -13,9 +13,9 @@ export default function MethodsSection() {
     if (outlet) return outlet;
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <div className="flex flex-col gap-4">
             <StatisticsPanel/>
-            <TableCard className="flex min-h-0 min-w-0 w-full flex-1 flex-col">
+            <TableCard>
                 <MethodsTable methods={data.report.methods} pagination={pagination}/>
             </TableCard>
         </div>

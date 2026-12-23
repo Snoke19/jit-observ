@@ -31,6 +31,7 @@ export function useAsyncResource<T>({key, request, auto = false, revision}: UseA
             ? previous.data
             : undefined;
         requestRef.current = {key, status: 'loading', data: previousData, controller};
+        setEntry({key, status: 'loading', data: previousData, controller});
 
         const isCurrent = () =>
             requestRef.current?.status === 'loading' && requestRef.current.controller === controller;
@@ -63,14 +64,7 @@ export function useAsyncResource<T>({key, request, auto = false, revision}: UseA
             if (current.status === 'loading' && !current.controller.signal.aborted) return;
         }
 
-        const controller = start();
-        if (controller === null) return;
-        setEntry(prev => {
-            const previousData = prev !== null && prev.key === key && prev.status !== 'error'
-                ? prev.data
-                : undefined;
-            return {key, status: 'loading', data: previousData, controller};
-        });
+        start();
     }, [key, start]);
 
     useEffect(() => {

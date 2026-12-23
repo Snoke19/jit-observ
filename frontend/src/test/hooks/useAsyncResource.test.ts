@@ -38,7 +38,7 @@ describe('useAsyncResource', () => {
         const {result} = renderHook(() => useAsyncResource({key: 'a', request, auto: true}));
 
         expect(request).toHaveBeenCalledTimes(1);
-        expect(result.current.status).toBe('idle');
+        expect(result.current.status).toBe('loading');
 
         await act(async () => {
             response.resolve('value');
@@ -130,6 +130,36 @@ describe('useAsyncResource', () => {
         expect(signal!.aborted).toBe(true);
     });
 
+    it('keeps previous data while an automatic refresh is loading', async () => {
+        const first = deferred<string>();
+        const second = deferred<string>();
+        const request = vi.fn()
+            .mockImplementationOnce(() => first.promise)
+            .mockImplementationOnce(() => second.promise);
+        const {result, rerender} = renderHook(
+            ({revision}: { revision: number }) => useAsyncResource({key: 'a', request, auto: true, revision}),
+            {initialProps: {revision: 0}},
+        );
+
+        await act(async () => {
+            first.resolve('old');
+            await Promise.resolve();
+        });
+        await waitFor(() => expect(result.current.status).toBe('ready'));
+
+        rerender({revision: 1});
+        expect(request).toHaveBeenCalledTimes(2);
+        expect(result.current.status).toBe('loading');
+        expect(result.current.data).toBe('old');
+
+        await act(async () => {
+            second.resolve('new');
+            await Promise.resolve();
+        });
+        await waitFor(() => expect(result.current.status).toBe('ready'));
+        expect(result.current.data).toBe('new');
+    });
+
     it('ignores a stale response from an earlier refresh of the same key', async () => {
         const responses: Array<ReturnType<typeof deferred<string>>> = [];
         const request = vi.fn(() => {
@@ -145,6 +175,7 @@ describe('useAsyncResource', () => {
         expect(responses).toHaveLength(1);
         rerender({revision: 1});
         expect(responses).toHaveLength(2);
+        expect(result.current.status).toBe('loading');
 
         await act(async () => {
             responses[1].resolve('new');
