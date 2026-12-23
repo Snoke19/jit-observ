@@ -1,5 +1,7 @@
 package com.observe.domain.compiled_methods;
 
+import com.observe.domain.compiled_methods.mapper.MethodInfoMapper;
+import com.observe.domain.compiled_methods.mapper.MethodsGeneralMapper;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
@@ -7,8 +9,6 @@ import com.observe.domain.session.dto.methods.CompiledMethodsStatisticsDto;
 import com.observe.domain.session.dto.methods.MethodInfoDto;
 import com.observe.domain.session.dto.methods.MethodOptionDto;
 import com.observe.domain.session.dto.methods.MethodsGeneralDto;
-import com.observe.domain.session.mapper.MethodInfoMapper;
-import com.observe.domain.session.mapper.MethodsGeneralMapper;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.exception.MethodNotFoundException;
 import com.observe.exception.SessionNotFoundException;

@@ -3,11 +3,13 @@ package com.observe.domain.session.dto.methods;
 import com.observe.domain.compiled_methods.model.CompilationKind;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.compiled_methods.model.Level;
+import com.observe.domain.compiled_methods.model.UncommonTrapInfo;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
 import java.util.Map;
 
 @Data
@@ -45,6 +47,7 @@ public class CompilationTimelineEntryDto {
         private Compiler compiler;
         private Level level;
         private CompilationKind compilationKind;
+        private List<UncommonTrapInfo> uncommonTraps;
     }
 
     @Data

@@ -1117,6 +1117,7 @@ paths:
                           compiler: C2
                           level: LEVEL_4
                           compilationKind: OSR
+                          uncommonTraps: [ ]
                         taskDone:
                           attributes:
                             success: '1'
@@ -2703,12 +2704,39 @@ components:
             but unrecognized. Kept as parsed; the aggregate fields
             (lastCompilationKind, CompilerCompilationCount.compilationKind)
             read the <nmethod> record instead.
+        uncommonTraps:
+          type: array
+          description: >
+            Uncommon-trap records nested under the <task> element, in log
+            order. Each entry carries the trap's bytecode index (`bci`) and
+            its raw attributes.
+          items:
+            $ref: '#/components/schemas/UncommonTrapInfo'
       required:
         - attributes
         - stampMillis
         - compiler
         - level
         - compilationKind
+        - uncommonTraps
+    UncommonTrapInfo:
+      type: object
+      description: >
+        One <uncommon_trap> child of a <task> element: the bytecode index at
+        which the trap was recorded and its raw attributes.
+      properties:
+        bci:
+          type: integer
+          nullable: true
+          description: Bytecode index (`bci` attribute) of the uncommon trap; null when absent.
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+          description: Raw <uncommon_trap> attributes for dynamic display.
+      required:
+        - bci
+        - attributes
     CompilationTaskDoneInfo:
       type: object
       description: Attributes originating from the <task_done> lifecycle event.

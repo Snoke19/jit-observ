@@ -1,6 +1,6 @@
 package com.observe.session.mapper;
 
-import com.observe.domain.session.mapper.SimpleTypeNames;
+import com.observe.domain.compiled_methods.mapper.SimpleTypeNames;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

@@ -1,4 +1,4 @@
-package com.observe.domain.session.mapper;
+package com.observe.domain.compiled_methods.mapper;
 
 import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
