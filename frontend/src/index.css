@@ -146,6 +146,18 @@
     --timeline-event-queue: oklch(0.42 0.05 232);
     --timeline-event-nmethod: oklch(0.4 0.075 200);
 
+    /*
+     * Uncommon trap colors — dedicated token for deoptimization diagnostics.
+     * Uncommon traps are bytecode-level deopt events recorded on a compilation
+     * task; they are informational, not warnings or errors, so they never
+     * reuse the success/warning/destructive status hues. The 260° blue-violet
+     * hue sits in the gap between the C1 azure (215°) and stub violet (275°)
+     * families, 45° and 15° away respectively, and never shares a row with
+     * either in the methods UI. Mapped to classes in
+     * src/lib/colors/uncommon-trap-colors.ts.
+     */
+    --uncommon-trap: oklch(0.48 0.09 260);
+
     --radius: 0.625rem;
     --sidebar: oklch(0.97 0.005 255);
     --sidebar-foreground: oklch(0.24 0.008 255);
@@ -246,6 +258,9 @@
     --timeline-event-queue: oklch(0.74 0.045 232);
     --timeline-event-nmethod: oklch(0.8 0.065 200);
 
+    /* Uncommon trap: same hue, lifted lightness for dark surfaces. */
+    --uncommon-trap: oklch(0.78 0.07 260);
+
     /* Code Cache events: same hues, lifted lightness for dark surfaces. */
     --code-cache-event-compilation: oklch(0.75 0.09 250);
     --code-cache-event-sweeper: oklch(0.76 0.08 175);
@@ -310,6 +325,7 @@
     --color-level-4: var(--level-4);
     --color-timeline-event-queue: var(--timeline-event-queue);
     --color-timeline-event-nmethod: var(--timeline-event-nmethod);
+    --color-uncommon-trap: var(--uncommon-trap);
     --color-sidebar: var(--sidebar);
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar-primary: var(--sidebar-primary);

@@ -1,5 +1,16 @@
 import {type ReactNode, useState} from 'react';
 import type {CompilationTimelineEntry, UncommonTrapInfo} from '@/lib/api/types.ts';
+import {
+    UNCOMMON_TRAP_ATTR_NAME_CLASS,
+    UNCOMMON_TRAP_ATTR_VALUE_CLASS,
+    UNCOMMON_TRAP_BCI_CLASS,
+    UNCOMMON_TRAP_CARD_CLASS,
+    UNCOMMON_TRAP_CARD_HOVER_CLASS,
+    UNCOMMON_TRAP_COUNT_CLASS,
+    UNCOMMON_TRAP_EMPTY_CLASS,
+    UNCOMMON_TRAP_HEADER_CLASS,
+    UNCOMMON_TRAP_INDEX_CLASS,
+} from '@/lib/colors/uncommon-trap-colors.ts';
 import {cn} from 'cn';
 
 type CompilationDetailsProps = {
@@ -163,7 +174,8 @@ function getDisplayAttributes(attributes: TrapAttributes): [string, string][] {
 
 function TrapsCount({count}: { count: number }) {
     return (
-        <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium tabular-nums text-warning">
+        <span
+            className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums', UNCOMMON_TRAP_COUNT_CLASS)}>
             {count}
         </span>
     );
@@ -172,7 +184,10 @@ function TrapsCount({count}: { count: number }) {
 function EmptyTrapsNotice() {
     return (
         <div
-            className="mt-3 flex items-center gap-2 rounded-lg border border-dashed border-border/70 px-3 py-4 text-xs text-muted-foreground">
+            className={cn(
+                'mt-3 flex items-center gap-2 rounded-lg border border-dashed border-border/70 px-3 py-4 text-xs',
+                UNCOMMON_TRAP_EMPTY_CLASS,
+            )}>
             <span className="size-1.5 rounded-full bg-muted-foreground/40"/>
             No uncommon traps recorded.
         </div>
@@ -182,7 +197,10 @@ function EmptyTrapsNotice() {
 function TrapIndexBadge({index}: { index: number }) {
     return (
         <span
-            className="flex size-5 items-center justify-center rounded-md bg-warning/15 text-[11px] font-semibold text-warning">
+            className={cn(
+                'flex size-5 items-center justify-center rounded-md text-[11px] font-semibold',
+                UNCOMMON_TRAP_INDEX_CLASS,
+            )}>
             {index}
         </span>
     );
@@ -191,7 +209,10 @@ function TrapIndexBadge({index}: { index: number }) {
 function TrapBciChip({bci}: { bci: UncommonTrapInfo['bci'] }) {
     return (
         <span
-            className="rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-muted-foreground"
+            className={cn(
+                'rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums',
+                UNCOMMON_TRAP_BCI_CLASS,
+            )}
             title="Bytecode index"
         >
             bci {bci ?? '—'}
@@ -202,8 +223,11 @@ function TrapBciChip({bci}: { bci: UncommonTrapInfo['bci'] }) {
 function TrapAttributeRow({label, value}: { label: string; value: string }) {
     return (
         <div className="flex items-baseline justify-between gap-3 py-1.5 not-last:border-b not-last:border-border/40">
-            <dt className="shrink-0 text-[11px] text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 truncate text-right font-mono text-[11px] text-foreground" title={value}>
+            <dt className={cn('shrink-0 text-[11px]', UNCOMMON_TRAP_ATTR_NAME_CLASS)}>{label}</dt>
+            <dd
+                className={cn('min-w-0 truncate text-right text-[11px]', UNCOMMON_TRAP_ATTR_VALUE_CLASS)}
+                title={value}
+            >
                 {value}
             </dd>
         </div>
@@ -214,7 +238,11 @@ function TrapAttributeList({attributes}: { attributes: TrapAttributes }) {
     const entries = getDisplayAttributes(attributes);
 
     if (entries.length === 0) {
-        return <p className="px-3 py-2.5 text-[11px] text-muted-foreground">No additional attributes.</p>;
+        return (
+            <p className={cn('px-3 py-2.5 text-[11px]', UNCOMMON_TRAP_EMPTY_CLASS)}>
+                No additional attributes.
+            </p>
+        );
     }
 
     return (
@@ -229,9 +257,16 @@ function TrapAttributeList({attributes}: { attributes: TrapAttributes }) {
 function TrapCard({trap, position}: { trap: UncommonTrapInfo; position: number }) {
     return (
         <article
-            className="group overflow-hidden rounded-lg border border-border/70 bg-card transition-colors hover:border-warning/40">
+            className={cn(
+                'group overflow-hidden rounded-lg border bg-card transition-colors',
+                UNCOMMON_TRAP_CARD_CLASS,
+                UNCOMMON_TRAP_CARD_HOVER_CLASS,
+            )}>
             <header
-                className="flex items-center justify-between gap-3 border-b border-border/60 bg-warning/6 px-3 py-2">
+                className={cn(
+                    'flex items-center justify-between gap-3 border-b border-border/60 px-3 py-2',
+                    UNCOMMON_TRAP_HEADER_CLASS,
+                )}>
                 <div className="flex items-center gap-2">
                     <TrapIndexBadge index={position}/>
                     <h4 className="text-xs font-medium text-foreground">Trap</h4>
