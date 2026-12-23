@@ -149,14 +149,14 @@
     /*
      * Uncommon trap colors — dedicated token for deoptimization diagnostics.
      * Uncommon traps are bytecode-level deopt events recorded on a compilation
-     * task; they are informational, not warnings or errors, so they never
-     * reuse the success/warning/destructive status hues. The 260° blue-violet
-     * hue sits in the gap between the C1 azure (215°) and stub violet (275°)
-     * families, 45° and 15° away respectively, and never shares a row with
-     * either in the methods UI. Mapped to classes in
-     * src/lib/colors/uncommon-trap-colors.ts.
+     * task. They are a normal JVM mechanism, not errors, so the accent is a
+     * muted coral-red (15° hue, moderate chroma) that reads as diagnostic
+     * attention without implying a critical failure. It stays distinct from
+     * destructive (27°) and code-cache-full (25°) through lower chroma and a
+     * hue 10-12° away, and never reuses warning (75°) or compiler hues.
+     * Mapped to classes in src/lib/colors/uncommon-trap-colors.ts.
      */
-    --uncommon-trap: oklch(0.48 0.09 260);
+    --uncommon-trap: oklch(0.55 0.12 15);
 
     --radius: 0.625rem;
     --sidebar: oklch(0.97 0.005 255);
@@ -258,8 +258,8 @@
     --timeline-event-queue: oklch(0.74 0.045 232);
     --timeline-event-nmethod: oklch(0.8 0.065 200);
 
-    /* Uncommon trap: same hue, lifted lightness for dark surfaces. */
-    --uncommon-trap: oklch(0.78 0.07 260);
+    /* Uncommon trap: same coral-red hue, lifted lightness for dark surfaces. */
+    --uncommon-trap: oklch(0.75 0.10 15);
 
     /* Code Cache events: same hues, lifted lightness for dark surfaces. */
     --code-cache-event-compilation: oklch(0.75 0.09 250);

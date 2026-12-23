@@ -2,9 +2,10 @@
  * Central styling for uncommon-trap visual elements.
  *
  * Uncommon traps are bytecode-level deoptimization events recorded on a
- * compilation task. They are informational diagnostics, not warnings or
- * errors, so they use their own `--uncommon-trap` token (see `src/index.css`)
- * rather than reusing the success/warning/destructive status hues.
+ * compilation task. They are a normal JVM mechanism, not errors, so they use
+ * their own `--uncommon-trap` token (see `src/index.css`) — a muted
+ * coral-red diagnostic accent rather than the success/warning/destructive
+ * status hues.
  *
  * The accent establishes visual identity for the trap card, header, index
  * badge and count badge. Attribute rows stay neutral: names are muted,
@@ -13,13 +14,13 @@
  */
 
 /** Card container: subtle semantic background and border accent. */
-export const UNCOMMON_TRAP_CARD_CLASS = 'border-uncommon-trap/30 bg-uncommon-trap/5';
+export const UNCOMMON_TRAP_CARD_CLASS = 'border-uncommon-trap/40 bg-uncommon-trap/6';
 
 /** Hover state for the card border. */
 export const UNCOMMON_TRAP_CARD_HOVER_CLASS = 'hover:border-uncommon-trap/50';
 
-/** Header band: subtle tinted background. */
-export const UNCOMMON_TRAP_HEADER_CLASS = 'bg-uncommon-trap/8';
+/** Header band: very subtle tinted background. */
+export const UNCOMMON_TRAP_HEADER_CLASS = 'bg-uncommon-trap/6';
 
 /** Index badge: semantic accent pill. */
 export const UNCOMMON_TRAP_INDEX_CLASS = 'bg-uncommon-trap/15 text-uncommon-trap';
