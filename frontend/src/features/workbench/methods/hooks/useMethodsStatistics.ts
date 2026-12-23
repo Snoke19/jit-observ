@@ -1,6 +1,7 @@
-import {useEffect, useState} from 'react';
+import {useCallback} from 'react';
 import type {CompiledMethodsStatistics} from '@/lib/api/types.ts';
 import {getMethodsStatistics} from '@/lib/api/methods.ts';
+import {useAsyncResource} from '@/hooks/useAsyncResource.ts';
 
 interface UseMethodsStatisticsOptions {
     workspaceId: string;
@@ -8,43 +9,27 @@ interface UseMethodsStatisticsOptions {
     refreshSignal: number;
 }
 
-type StatisticsEntry =
-    | { kind: 'ready'; workspaceId: string; sessionId: string; statistics: CompiledMethodsStatistics }
-    | { kind: 'error'; workspaceId: string; sessionId: string; error: unknown };
-
 export function useMethodsStatistics({workspaceId, sessionId, refreshSignal}: UseMethodsStatisticsOptions) {
-    const [entry, setEntry] = useState<StatisticsEntry | null>(null);
+    const key = JSON.stringify([workspaceId, sessionId]);
+    const request = useCallback(
+        (signal: AbortSignal) => getMethodsStatistics(workspaceId, sessionId, signal),
+        [workspaceId, sessionId],
+    );
 
-    useEffect(() => {
-        const controller = new AbortController();
+    const {status, data, error} = useAsyncResource<CompiledMethodsStatistics>({
+        key,
+        request,
+        auto: true,
+        revision: refreshSignal,
+    });
 
-        getMethodsStatistics(workspaceId, sessionId, controller.signal)
-            .then(statistics => {
-                if (controller.signal.aborted) return;
-                setEntry({kind: 'ready', workspaceId, sessionId, statistics});
-            })
-            .catch((error: unknown) => {
-                if (controller.signal.aborted) return;
-
-                setEntry(prev => {
-                    if (prev !== null && prev.kind === 'ready' &&
-                        prev.workspaceId === workspaceId && prev.sessionId === sessionId) {
-                        return prev;
-                    }
-                    return {kind: 'error', workspaceId, sessionId, error};
-                });
-            });
-
-        return () => controller.abort();
-    }, [workspaceId, sessionId, refreshSignal]);
-
-    if (entry === null || entry.workspaceId !== workspaceId || entry.sessionId !== sessionId) {
-        return {kind: 'initial'} as const;
+    if (data !== undefined) {
+        return {kind: 'ready', statistics: data} as const;
     }
 
-    if (entry.kind === 'error') {
-        return {kind: 'error', error: entry.error} as const;
+    if (status === 'error') {
+        return {kind: 'error', error} as const;
     }
 
-    return {kind: 'ready', statistics: entry.statistics} as const;
+    return {kind: 'initial'} as const;
 }

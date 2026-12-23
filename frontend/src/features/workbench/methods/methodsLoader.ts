@@ -2,7 +2,7 @@ import {redirect} from 'react-router';
 import type {CompiledMethodsReport, PaginationMeta} from "@/lib/api/types.ts";
 import {getCompiledMethods} from "@/lib/api/methods.ts";
 import {parsePageRequest, withPage} from '@/lib/pagination.ts';
-import {createSessionLoader} from '@/features/workbench/loaderUtils.ts';
+import {createRouteLoader} from '@/features/workbench/loaderUtils.ts';
 
 export const METHODS_ROUTE_ID = 'methods';
 
@@ -11,8 +11,10 @@ export type MethodsLoaderData = {
     pagination: PaginationMeta;
 }
 
-export const methodsLoader = createSessionLoader(
-    async ({workspaceId, sessionId, request}): Promise<MethodsLoaderData> => {
+export const methodsLoader = createRouteLoader({
+    requiredParams: ['workspaceId', 'sessionId'],
+    missingParamsMessage: 'Missing workspace or session id.',
+    fetchRouteData: async ({workspaceId, sessionId, request}): Promise<MethodsLoaderData> => {
         const searchParams = new URL(request.url).searchParams;
         const packageFilter = searchParams.get('packageFilter') ?? undefined;
         const search = searchParams.get('search') ?? undefined;
@@ -42,4 +44,4 @@ export const methodsLoader = createSessionLoader(
             pagination: page.pagination,
         };
     },
-);
+});

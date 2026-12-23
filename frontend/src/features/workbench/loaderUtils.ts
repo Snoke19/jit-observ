@@ -1,61 +1,49 @@
 import type {LoaderFunctionArgs} from 'react-router';
 import {ApiError} from "@/lib/api/client.ts";
 
-export type SessionRouteParams = {
-    workspaceId?: string;
-    sessionId?: string;
+export type RouteLoader<TData> = (args: LoaderFunctionArgs) => Promise<TData>;
+
+export type RouteLoaderContext<TParam extends string> =
+    Record<TParam, string> & { request: Request };
+
+export type CreateRouteLoaderOptions<TParam extends string, TData> = {
+    requiredParams: readonly TParam[];
+    missingParamsMessage: string;
+    fetchRouteData: (context: RouteLoaderContext<TParam>) => Promise<TData>;
+    /** When provided, a REPORT_READ_FAILED ApiError resolves to this value. */
+    reportUnavailableResult?: TData;
 };
 
-export type ResolvedSessionParams = {
-    workspaceId: string;
-    sessionId: string;
-};
-
+// TODO: improve error handling and better abstraction
 /**
- * Validates that the route params carry both a workspace id and a session id.
- * Throws an `INVALID_REQUEST` ApiError when either is missing.
+ * Builds a route loader that validates required route params, injects them
+ * and the router request into the fetcher, and optionally maps missing
+ * reports to a loader-specific unavailable result.
  */
-export function requireSessionParams(params: SessionRouteParams): ResolvedSessionParams {
-    const {workspaceId, sessionId} = params;
-    if (!workspaceId || !sessionId) {
-        throw new ApiError('INVALID_REQUEST', 'Missing workspace or session id.', 400);
-    }
-    return {workspaceId, sessionId};
-}
+export function createRouteLoader<TParam extends string, TData>({
+                                                                    requiredParams,
+                                                                    missingParamsMessage,
+                                                                    fetchRouteData,
+                                                                    reportUnavailableResult,
+                                                                }: CreateRouteLoaderOptions<TParam, TData>): RouteLoader<TData> {
 
-export type ReportResult<T> =
-    | { kind: 'report'; report: T }
-    | { kind: 'unavailable' };
-
-/**
- * Runs a report-loading async function, converting a REPORT_READ_FAILED
- * ApiError into an unavailable result. All other errors are rethrown.
- */
-export async function loadReportOrUnavailable<T>(load: () => Promise<T>): Promise<ReportResult<T>> {
-    try {
-        return {kind: 'report', report: await load()};
-    } catch (error) {
-        if (error instanceof ApiError && error.code === 'REPORT_READ_FAILED') {
-            return {kind: 'unavailable'};
-        }
-        throw error;
-    }
-}
-
-export type SessionLoaderContext = {
-    workspaceId: string;
-    sessionId: string;
-    request: Request;
-};
-
-/**
- * Wraps a session-scoped loader body so it doesn't need to call
- * requireSessionParams itself — workspaceId/sessionId are resolved and
- * injected, alongside the original request, into the handler.
- */
-export function createSessionLoader<TData>(handler: (ctx: SessionLoaderContext) => Promise<TData>) {
     return async ({params, request}: LoaderFunctionArgs): Promise<TData> => {
-        const {workspaceId, sessionId} = requireSessionParams(params);
-        return handler({workspaceId, sessionId, request});
+        const resolved = {} as Record<TParam, string>;
+        for (const param of requiredParams) {
+            const value = params[param];
+            if (!value) {
+                throw new ApiError('INVALID_REQUEST', missingParamsMessage, 400);
+            }
+            resolved[param] = value;
+        }
+
+        try {
+            return await fetchRouteData({...resolved, request});
+        } catch (error) {
+            if (reportUnavailableResult !== undefined && error instanceof ApiError && error.code === 'REPORT_READ_FAILED') {
+                return reportUnavailableResult;
+            }
+            throw error;
+        }
     };
 }

@@ -135,6 +135,35 @@ describe('useMethodsStatistics', () => {
         }
     });
 
+    it('keeps previously loaded metadata visible while a refresh is in flight', async () => {
+        vi.stubGlobal('fetch', fetchMock);
+        fetchMock.mockImplementation(async () => jsonResponse(seedStatistics()));
+
+        const {result, rerender} = renderMetadata();
+        await waitFor(() => expect(result.current.kind).toBe('ready'));
+        if (result.current.kind === 'ready') {
+            expect(result.current.statistics.compiledMemberCount).toBe(2);
+        }
+
+        const refresh = deferred<Response>();
+        fetchMock.mockImplementationOnce(() => refresh.promise);
+        rerender({workspaceId: 'ws-1', sessionId: 'sess-1', refreshSignal: 1});
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(result.current.kind).toBe('ready');
+        if (result.current.kind === 'ready') {
+            expect(result.current.statistics.compiledMemberCount).toBe(2);
+        }
+
+        await act(async () => {
+            refresh.resolve(jsonResponse(seedStatistics({compiledMemberCount: 7})));
+        });
+        await waitFor(() => expect(result.current.kind).toBe('ready'));
+        if (result.current.kind === 'ready') {
+            expect(result.current.statistics.compiledMemberCount).toBe(7);
+        }
+    });
+
     it('preserves previously loaded metadata when a refresh fails', async () => {
         vi.stubGlobal('fetch', fetchMock);
         fetchMock.mockImplementation(async () => jsonResponse(seedStatistics()));

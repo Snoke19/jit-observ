@@ -1,59 +1,39 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback} from 'react';
 import type {PackageOption} from '@/lib/api/types.ts';
 import {getMethodPackages} from '@/lib/api/methods.ts';
+import {useAsyncResource} from '@/hooks/useAsyncResource.ts';
 
 interface UseMethodPackagesOptions {
     workspaceId?: string;
     sessionId?: string;
 }
 
-type PackagesState = {
-    workspaceId: string;
-    sessionId: string;
-    status: 'loading' | 'ready' | 'error';
-    packages: readonly PackageOption[];
-    error?: unknown;
-};
-
 export function useMethodPackages({workspaceId, sessionId}: UseMethodPackagesOptions) {
-    const [packagesState, setPackagesState] = useState<PackagesState | null>(null);
-    const packagesController = useRef<AbortController | null>(null);
-
-    useEffect(() => {
-        return () => {
-            packagesController.current?.abort();
-            setPackagesState(prev => prev?.status === 'loading' ? null : prev);
-        };
+    const key = workspaceId && sessionId ? JSON.stringify([workspaceId, sessionId]) : null;
+    const request = useCallback((signal: AbortSignal) => {
+        if (!workspaceId || !sessionId) {
+            return Promise.resolve<readonly PackageOption[]>([]);
+        }
+        return getMethodPackages(workspaceId, sessionId, signal);
     }, [workspaceId, sessionId]);
 
-    const currentPackages = packagesState !== null &&
-    packagesState.workspaceId === workspaceId &&
-    packagesState.sessionId === sessionId ? packagesState : null;
+    const {status, data, error, load} = useAsyncResource<readonly PackageOption[]>({
+        key,
+        request,
+        auto: false,
+    });
 
-    const packages = currentPackages?.status === 'ready' ? currentPackages.packages : [];
-    const packagesLoading = currentPackages?.status === 'loading';
-    const packagesLoaded = currentPackages?.status === 'ready';
-    const packagesError = currentPackages?.status === 'error' ? currentPackages.error : null;
-    const packagesPendingOrLoaded = currentPackages?.status === 'loading' || currentPackages?.status === 'ready';
-
+    const packagesPendingOrLoaded = status === 'loading' || status === 'ready';
     const loadPackages = useCallback(() => {
         if (!workspaceId || !sessionId || packagesPendingOrLoaded) return;
+        load();
+    }, [workspaceId, sessionId, packagesPendingOrLoaded, load]);
 
-        packagesController.current?.abort();
-        const controller = new AbortController();
-        packagesController.current = controller;
-        setPackagesState({workspaceId, sessionId, status: 'loading', packages: []});
-
-        getMethodPackages(workspaceId, sessionId, controller.signal)
-            .then(result => {
-                if (controller.signal.aborted) return;
-                setPackagesState({workspaceId, sessionId, status: 'ready', packages: result});
-            })
-            .catch((error: unknown) => {
-                if (controller.signal.aborted) return;
-                setPackagesState({workspaceId, sessionId, status: 'error', packages: [], error});
-            });
-    }, [workspaceId, sessionId, packagesPendingOrLoaded]);
-
-    return {packages, packagesLoading, packagesLoaded, packagesError, loadPackages};
+    return {
+        packages: data ?? [],
+        packagesLoading: status === 'loading',
+        packagesLoaded: status === 'ready',
+        packagesError: status === 'error' ? error : null,
+        loadPackages,
+    };
 }
