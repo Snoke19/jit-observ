@@ -16,6 +16,8 @@
 
 ---
 
+![JIT Observatory Preview](docs/img.png)
+
 ## What is JIT Observatory?
 
 The JVM does much more than execute Java bytecode.
