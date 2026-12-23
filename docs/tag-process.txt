@@ -1,0 +1,607 @@
+JITWatch LogCompilation correlation and grouping report
+Scope: This report covers the HotSpot LogCompilation parser and model in this repository. No project files were modified. Citations are relative to the repository root. Verified means the behavior is directly established by the cited source or test code. Unverified/assumption means the repository contains no production-log evidence for that variant.
+Bottom line: JITWatch’s model is method-centric, not event-centric. It creates Compilation objects only from top-level task_queued records and, in a special case, top-level nmethod records with compile_kind='c2n'. It attaches nmethod, task, and the nested task_done only by looking up compile_id inside the resolved member’s own compilation list. Nested XML inside a <task> survives as a raw Tag tree, but only because the Task object is retained by Compilation; nested records are not individually dispatched or modeled. Other top-level records use specialized per-tag handlers or are dropped. There is no general-purpose “attach this top-level XML record to compilation X” mechanism.
+1. Parsing pipeline
+1.1 Entry point and phases
+ILogParser.processLogFile(...) delegates to AbstractLogParser.processLogFile(Reader, ILogParseErrorListener).
+- core/src/main/java/com/chrisnewland/jitwatch/parser/ILogParser.java:18-54
+- core/src/main/java/com/chrisnewland/jitwatch/parser/AbstractLogParser.java:395-419
+The sequence is:
+reset();
+configureDisposableClassLoader();
+jitListener.handleReadStart();
+this.errorListener = errorListener;
+splitLogFile(logFileReader);
+parseLogFile();
+afterParseLogFile();
+jitListener.handleReadComplete();
+reset() clears ClassUtil, calls model.reset(), clears SplitLog, resets flags/current member/VM command, and creates a new TagProcessor (AbstractLogParser.java:205-235).
+HotSpot’s parseLogFile() orders parsing as:
+parseHeaderLines();
+buildParsedClasspath();
+buildClassModel();
+parseLogCompilationLines();
+parseAssemblyLines();
+checkIfErrorDialogNeeded();
+core/src/main/java/com/chrisnewland/jitwatch/parser/hotspot/HotSpotLogParser.java:138-152.
+1.2 Splitting into line categories
+HotSpotLogParser.splitLogFile(...) reads lines and handleLogLine(...) classifies them into SplitLog:
+- Header lines are accumulated until exact <tty>; <?xml switches to header mode, and <tty> switches it off.
+- After the header:
+- CDATA markers are ignored.
+- Lines starting with < go to compilationLines.
+- Lines starting with [Loaded  go to classLoaderLines.
+- Lines starting with @ are ignored.
+- <nmethod> or </print_nmethod> mangled onto assembly lines are split out.
+- Everything else goes to assemblyLines.
+HotSpotLogParser.java:205-359; line collections are defined in core/src/main/java/com/chrisnewland/jitwatch/model/SplitLog.java:12-66.
+1.3 Header parsing and class-model construction
+parseHeaderLines() skips <?xml and <hotspot_log ...> start tags (SKIP_HEADER_TAGS, JITWatchConstants.java:56). For <hotspot_log ...>, it extracts time_ms:
+long baseTimestamp = getBaseTimestamp(lineContent);
+model.setBaseTimestamp(baseTimestamp);
+and getBaseTimestamp parses time_ms attributes via StringUtil.attributeStringToMap(attributePart) and returns ParseUtil.parseStamp(baseTimestampAttr) / 1000 (HotSpotLogParser.java:96-136).
+Other header tags go through TagProcessor.processLine() and handleTag(); vm_version and vm_arguments have handlers (HotSpotLogParser.java:373-407, 414-433).
+Before compilation XML is parsed, class-loader lines build the class model:
+- buildParsedClasspath() extracts classpath locations.
+- buildClassModel() extracts [Loaded <FQCN> ...] names and calls addToClassModel(fqClassName).
+- addToClassModel loads classes with the disposable class loader and calls model.buildAndGetMetaClass(clazz).
+HotSpotLogParser.java:460-523; AbstractLogParser.java:328-385; class/method objects are constructed in JITDataModel.java:289-375 using MetaMethod and MetaConstructor (MetaMethod.java:19-41, MetaConstructor.java:20-38).
+1.4 Compilation-line parsing and top-level-only dispatch
+parseLogCompilationLines() iterates splitLog.getCompilationLines(), skips SKIP_BODY_TAGS, calls tagProcessor.processLine(line), and only calls handleTag(tag) when the returned tag is non-null:
+for (NumberedLine numberedLine : splitLog.getCompilationLines()) {
+    if (!skipLine(numberedLine.getLine(), SKIP_BODY_TAGS)) {
+        Tag tag = tagProcessor.processLine(numberedLine.getLine());
+        processLineNumber = numberedLine.getLineNumber();
+        if (tag != null) {
+            handleTag(tag);
+        }
+    }
+}
+HotSpotLogParser.java:154-175. SKIP_BODY_TAGS is:
+TAG_TTY_CLOSE, TAG_COMPILATION_LOG, TAG_COMPILATION_LOG_CLOSE, TAG_HOTSPOT_LOG_CLOSE
+JITWatchConstants.java:58-59.
+1.5 TagProcessor tree construction
+TagProcessor.processLine() only returns a Tag when a top-level tag completes:
+- On a closing tag, if currentTag.getParent() == null, result = currentTag; otherwise it moves up to the parent (TagProcessor.java:116-147).
+- On a self-closing tag, it returns the tag when that tag is the top-level tag (TagProcessor.java:286-295).
+- Nested tags are just added as children with currentTag.addChild(nextTag) (TagProcessor.java:234-237). They are never separately passed to handleTag().
+For <task>, TagProcessor constructs a Task instead of a plain Tag:
+if (JITWatchConstants.TAG_TASK.equals(name)) {
+    nextTag = new Task(attributeString, selfClosing);
+} else {
+    nextTag = new Tag(name, attributeString, selfClosing);
+}
+TagProcessor.java:191-200. Task extends Tag and creates a per-task ParseDictionary from the task’s method attribute (core/src/main/java/com/chrisnewland/jitwatch/model/Task.java:26-37).
+While the current top-level tag is a Task, TagProcessor intercepts nested children named type, method, klass, parse, and bc to populate the task dictionary:
+- type → addDictionaryType(attrs.get("id"), nextTag)
+- method → addDictionaryMethod(attrs.get("id"), nextTag)
+- klass → addDictionaryKlass(attrs.get("id"), nextTag)
+- parse → pushes method attribute onto methodIDStack
+- bc → parses bci/code, resolves opcode, and adds BCIOpcodeMap for methodIDStack.peek()
+TagProcessor.java:239-284. The underlying maps are in core/src/main/java/com/chrisnewland/jitwatch/model/ParseDictionary.java:15-28 and core/src/main/java/com/chrisnewland/jitwatch/model/IParseDictionary.java:10-29.
+Verified parser-state detail: the stack is popped when closing a nested tag whose parent becomes <parse> (TagProcessor.java:138-141), not necessarily on closing the top-level <parse> itself. Also methodIDStack.peek() is unguarded for malformed bc tags outside a parse. This is a parser implementation detail; its effect on real logs is not established by repository tests.
+1.6 Assembly parsing
+After compilation XML, parseAssemblyLines() feeds assembly lines into AssemblyProcessor, completes parsed AssemblyMethod objects, and calls attachAssemblyToMembers(model.getPackageManager()) (HotSpotLogParser.java:177-203; AssemblyProcessor.java:223-315).
+Assembly attachment is a separate correlation path: it resolves the member from the assembly method’s signature, then calls member.addAssembly(asmMethod), which matches entry or native addresses against that member’s Compilation objects (AbstractMetaMember.java:422-440; getCompilationByAddress at AbstractMetaMember.java:327-350).
+2. Method association
+2.1 Log signature → member lookup
+For task_queued, nmethod, and task, handleMethodLine(Tag, EventType) reads the method attribute, normalizes slashes to dots while preserving /0x... hidden-class suffixes, and calls handleMember():
+String attrMethod = attrs.get(ATTR_METHOD);
+if (attrMethod != null) {
+    attrMethod = attrMethod.replaceAll("/(?!0x[0-9a-fA-F])", S_DOT);
+    handleMember(attrMethod, attrs, eventType, tag);
+}
+AbstractLogParser.java:519-533.
+handleMember() resolves the member with findMemberWithSignature(signature); if non-null, it dispatches by EventType (QUEUE, NMETHOD_*, TASK) (AbstractLogParser.java:626-672).
+2.2 Signature parsing and class lookup
+ParseUtil.findMemberWithSignature():
+MemberSignatureParts msp =
+    MemberSignatureParts.fromLogCompilationSignature(logSignature);
+metaMember = model.findMetaMember(msp);
+if (metaMember == null) {
+    throw new LogParseException("MetaMember not found for " + logSignature);
+}
+core/src/main/java/com/chrisnewland/jitwatch/util/ParseUtil.java:344-360. The log signature pattern is ^CLASS SPACE METHOD SPACE (PARAMS)RETURN (ParseUtil.java:83-95). MemberSignatureParts.fromLogCompilationSignature() splits and normalizes the class name, method name, parameter types, and return type (MemberSignatureParts.java:149-174).
+JITDataModel.findMetaMember(MemberSignatureParts) gets the class by FQCN from PackageManager, attempts ParseUtil.lateLoadMetaClass(...) if absent, then scans MetaClass.getMetaMembers() and returns the first member whose matchesSignature(msp, true) is true:
+MetaClass metaClass = packageManager.getMetaClass(msp.getFullyQualifiedClassName());
+if (metaClass == null) {
+    metaClass = ParseUtil.lateLoadMetaClass(this, msp.getFullyQualifiedClassName());
+}
+if (metaClass != null) {
+    for (IMetaMember member : metaClass.getMetaMembers()) {
+        if (member.matchesSignature(msp, true)) {
+            result = member;
+            break;
+        }
+    }
+}
+JITDataModel.java:244-287. PackageManager stores classes in a ConcurrentHashMap<String, MetaClass> keyed by FQCN (PackageManager.java:38-68).
+MetaClass.getMetaMembers() returns constructors first and methods second, each sorted by IMetaMember name comparison (MetaClass.java:232-246; AbstractMetaMember.compareTo at AbstractMetaMember.java:594-605). Matching itself compares:
+- member name,
+- return type, except constructors expect void/none,
+- parameter classes, with varargs handling.
+AbstractMetaMember.matchesSignature at AbstractMetaMember.java:157-206. MetaMethod records reflection ReturnType, parameter Class<?> list, varargs flag, and polymorphic-signature flag (MetaMethod.java:19-41). MetaConstructor records unqualified name, Void.TYPE, and parameter types (MetaConstructor.java:20-38).
+2.3 Recovery, ambiguity, and missing method identity
+- If parsing or member resolution throws LogParseException, AbstractLogParser.findMemberWithSignature() optionally calls tryRecoverMember(logSignature) and retries (AbstractLogParser.java:243-282). For HotSpot, recovery is specifically for hidden/anonymous class FQNs: tryHandleHiddenClass, tryRecoverMember, and addToClassModel attempt class loading/recovery (HotSpotLogParser.java:548-583, AbstractLogParser.java:312-385).
+- If the member still cannot be resolved, handleMember() receives metaMember == null and does nothing. No Compilation is created/attached, no JITEvent is emitted, and onMemberUnresolvable may record an error (suppressed for lambda/hidden/JVM-internal cases in HotSpotLogParser.java:586-621).
+- If no method attribute exists, handleMethodLine does nothing.
+- If multiple members match, the first matching member is chosen (JITDataModel.java:269-276). Polymorphic-signature methods return true for any parameter match with the comment “assumption: method overloading not possible with polymorphic signatures” (AbstractMetaMember.java:168-178). This is source behavior; no production-log ambiguity tests were found.
+- For hidden classes, PackageManager.getMetaClass has a prefix fallback that returns null if more than one hidden class matches the same base name (PackageManager.java:50-64, 142-164), avoiding an arbitrary pick but causing resolution failure.
+2.4 Nested method identities are not IMetaMember associations
+Nested <method id='...'> and <parse method='...'> elements inside a <task> are not resolved through IMetaMember at parse time. They are task-local dictionary entries for ParseDictionary; CompilationUtil.memberMatchesMethodID() and Task.decodeParseMethod() use that dictionary to compare/decode IDs against member metadata (CompilationUtil.java:199-319; Task.java:84-131). These nested references are preserved only as raw tags inside the retained Task tree.
+3. Compilation association
+3.1 Compilation is the per-member record container
+Compilation stores:
+private Tag tagTaskQueued;
+private Tag tagNMethod;
+private Task tagTask;
+private Tag tagTaskDone;
+private String compileID;
+...
+private IMetaMember member;
+private int index;
+core/src/main/java/com/chrisnewland/jitwatch/model/Compilation.java:28-70. It has four fixed tag slots; there is no list of arbitrary additional tags or lifecycle events.
+AbstractMetaMember owns List<Compilation> compilations, initialized in its constructor, and stores new compilations by appending:
+public void storeCompilation(Compilation compilation) {
+    compilations.add(compilation);
+    selectedCompilationIndex = compilations.size() - 1;
+}
+AbstractMetaMember.java:47-65, 354-359.
+createCompilation sets index to the current size of that member’s list:
+int nextIndex = member.getCompilations().size();
+Compilation compilation = new Compilation(member, nextIndex);
+AbstractLogParser.java:535-542.
+3.2 task_queued creates a Compilation
+Top-level <task_queued> is handled by handleTagQueued() → handleMethodLine(tag, EventType.QUEUE) → handleMember(...) (HotSpotLogParser.java:377-379; AbstractLogParser.java:421-424).
+On a resolved member, setTagTaskQueued() unconditionally creates a new Compilation, attaches the raw task_queued tag, and stores it on the member:
+Compilation compilation = createCompilation(metaMember);
+compilation.setTagTaskQueued(tagTaskQueued);
+metaMember.storeCompilation(compilation);
+AbstractLogParser.java:544-551. Compilation.setTagTaskQueued() reads:
+- compile_id → Compilation.compileID
+- stamp via ParseUtil.getStamp(attrs) → stampTaskQueued
+- compile_kind = osr → isOSR, osr_bci → osrBCI
+Compilation.java:144-172.
+handleMember then creates and stores a JITEvent(QUEUE) with the tag stamp and member:
+JITEvent queuedEvent = new JITEvent(stampTime, type, metaMember);
+model.addEvent(queuedEvent);
+logEvent(queuedEvent);
+AbstractLogParser.java:636-643.
+There is no duplicate check: a second task_queued with the same compile_id and member creates a second Compilation. setTagTaskQueued also does not check whether compile_id exists before storing; a null compile_id remains null on the Compilation.
+3.3 nmethod attaches by member + compile_id
+Top-level <nmethod> is dispatched by handleTagNMethod(). It chooses EventType.NMETHOD_C1/C2/J9/ZING/FALCON/JVMCI from the compiler attribute, or NMETHOD_C2N when compiler is absent and compile_kind='c2n' (AbstractLogParser.java:426-479).
+For a resolved member, setTagNMethod():
+1. marks the member compiled,
+2. reads compile_id from the nmethod tag,
+3. searches only that member’s compilations by compile_id,
+4. attaches the raw nmethod tag if found,
+5. otherwise, if compile_kind='c2n', creates a new Compilation and attaches it,
+6. otherwise logs "Didn't find compilation with ID {}" and drops the attachment.
+Compilation compilation = member.getCompilationByCompileID(compileID);
+if (compilation != null) {
+    compilation.setTagNMethod(tagNMethod);
+} else {
+    String compileKind = tagNMethod.getAttributes().get(ATTR_COMPILE_KIND);
+    if (C2N.equalsIgnoreCase(compileKind)) {
+        compilation = createCompilation(member);
+        compilation.setTagNMethod(tagNMethod);
+        member.storeCompilation(compilation);
+    } else {
+        logger.warn("Didn't find compilation with ID {}", compileID);
+    }
+}
+AbstractLogParser.java:553-585. Compilation.setTagNMethod() extracts address → nativeAddress, entry → entryAddress, and stamp → stampNMethodEmitted; for C2N it also sets compileID from the nmethod (Compilation.java:174-193).
+Important asymmetry: handleMember still creates and stores a JITEvent(NMETHOD_*) after setTagNMethod, even if the non-C2N nmethod could not find a matching Compilation (AbstractLogParser.java:645-659). Thus a JITEvent and a Compilation can be out of sync.
+3.4 task attaches by member + compile_id; task_done is a child
+Top-level <task> is dispatched to handleTagTask(Task). handleMethodLine(task, EventType.TASK) resolves the member and calls handleMember(TASK), where setTagTask():
+- reads compile_id from the task,
+- finds the compilation with that ID on that member,
+- attaches the whole Task object to Compilation.tagTask,
+- adds the compilation to currentCompilerThread if non-null,
+- otherwise logs warnings.
+String compileID = tagTask.getAttributes().get(ATTR_COMPILE_ID);
+Compilation compilation = member.getCompilationByCompileID(compileID);
+if (compilation != null) {
+    compilation.setTagTask(tagTask);
+    if (currentCompilerThread != null) {
+        currentCompilerThread.addCompilation(compilation);
+    } else {
+        logger.warn("No compiler thread set when I saw {}", tagTask.toString());
+    }
+} else {
+    logger.warn("Didn't find compilation with ID {}", compileID);
+}
+AbstractLogParser.java:587-610.
+After handleMethodLine(task, TASK), handleMember(TASK) sets currentMember = metaMember and calls model.updateStats(metaMember, attrs) (AbstractLogParser.java:661-667). Note that currentMember is set even if setTagTask failed to find a matching compilation.
+handleTagTask() then looks for direct children of the task:
+Tag tagCodeCache = task.getFirstNamedChild(TAG_CODE_CACHE);
+Tag tagTaskDone = task.getFirstNamedChild(TAG_TASK_DONE);
+if (tagTaskDone != null) {
+    handleTaskDone(tagTaskDone, currentMember);
+    if (tagCodeCache != null) {
+        long stamp = ParseUtil.parseStampFromTag(tagTaskDone);
+        long freeCodeCache = ParseUtil.parseLongAttributeFromTag(tagCodeCache,
+            ATTR_FREE_CODE_CACHE);
+        long nativeCodeSize = ParseUtil.parseLongAttributeFromTag(tagTaskDone,
+            ATTR_NMSIZE);
+        storeCodeCacheEventDetail(CodeCacheEventType.COMPILATION,
+            stamp, nativeCodeSize, freeCodeCache);
+    }
+} else {
+    logger.error("{} not found in {}", TAG_TASK_DONE, task);
+}
+AbstractLogParser.java:481-505.
+task_done is never the top-level tag passed to handleTag(); it is found as a child only when the enclosing <task> closes and the whole Task is dispatched. handleTaskDone():
+- adds task_done’s nmsize to model native bytes if present,
+- if member != null, gets the parent task’s compile_id (not a compile_id on task_done),
+- calls setTagTaskDone(compileID, tagTaskDone, member) to find the member’s compilation and attach Compilation.tagTaskDone,
+- clears currentMember.
+if (member != null) {
+    Tag parent = tagTaskDone.getParent();
+    String compileID = null;
+    if (TAG_TASK.equals(parent.getName())) {
+        compileID = parent.getAttributes().get(ATTR_COMPILE_ID);
+        if (compileID != null) {
+            setTagTaskDone(compileID, tagTaskDone, member);
+        } else {
+            logger.warn("No compile_id attribute found on task");
+        }
+    } else {
+        logger.warn("Unexpected parent of task_done: {}", parent.getName());
+    }
+    currentMember = null;
+}
+AbstractLogParser.java:674-712. setTagTaskDone uses member.getCompilationByCompileID(compileID) and attaches tagTaskDone if found (AbstractLogParser.java:612-624).
+Compilation.setTagTask() also sets failedTask if the task has a direct <failure> child (Compilation.java:195-207).
+3.5 Compilation lookup implementation
+All lookup by compile ID is a linear scan over one member’s list:
+@Override
+public Compilation getCompilationByCompileID(String compileID) {
+    Compilation result = null;
+    for (Compilation compilation : compilations) {
+        if (compileID.equals(compilation.getCompileID())) {
+            result = compilation;
+            break;
+        }
+    }
+    return result;
+}
+AbstractMetaMember.java:310-324. There is no global Map<compile_id, Compilation>. Because compileID.equals(...) is called without a null guard, passing a null compile_id from a malformed nmethod or task into setTagNMethod/setTagTask would throw rather than merely warn. This null behavior is verified from the source control flow; no malformed-log test was found.
+3.6 What creates or attaches Compilation records
+Record	Handler / path	compile_id used?	Attaches to Compilation?	MetaMember relation
+task_queued	handleTagQueued → handleMember(QUEUE) → setTagTaskQueued	Reads its own compile_id into Compilation.compileID	Creates a new Compilation unconditionally for resolved member	Resolved from method attr; stored in member’s list
+nmethod	handleTagNMethod → handleMember(NMETHOD_*) → setTagNMethod	Looks up own compile_id on resolved member’s list	Attaches if found; creates new only for compile_kind='c2n'; otherwise drops tag attachment	Resolved from method attr
+task	handleTagTask → handleMember(TASK) → setTagTask	Looks up own compile_id on resolved member’s list	Attaches whole Task if found; otherwise drops tag attachment (still sets currentMember)	Resolved from method attr
+task_done	Found as direct child of task; handleTaskDone → setTagTaskDone	Uses parent task’s compile_id	Attaches if found on currentMember’s list	Uses currentMember set by preceding task
+uncommon_trap	No top-level handler; retained only inside Task tree	No	No direct Compilation field; only reachable through Compilation.getTagTask() raw tree	No direct MetaMember; optional task-local ID via ParseDictionary and specialized visitors
+sweeper, code_cache_full	storeCodeCacheEvent	No	Not attached to Compilation	None
+make_not_entrant	No handler/constant found	No	No	None unless raw nested in a retained task; no semantics
+4. Top-level versus nested records
+4.1 Dispatch boundary
+TagProcessor returns only completed top-level tags. Therefore:
+- <task_queued .../>, <nmethod .../>, <sweeper .../>, <code_cache_full .../>, <hotspot_log_done .../>, <start_compile_thread .../>, etc. are top-level single records passed to HotSpotLogParser.handleTag().
+- <task ...> is top-level, but its entire subtree is accumulated before handleTag() receives the Task.
+- <task_done>, <phase>, <parse>, <uncommon_trap>, <type>, <klass>, <method>, <bc>, <call>, <inline_fail>, <inline_success>, <branch>, <intrinsic>, <dependency>, <late_inline>, <eliminate_allocation>, <failure>, etc. inside <task> are never individually dispatched to handleTag().
+TagProcessor.java:49-94, 116-147, 234-237, 286-300; HotSpotLogParser.java:161-174.
+4.2 HotSpotLogParser.handleTag switch
+The complete top-level dispatch list in the HotSpot parser is:
+switch (tagName) {
+case TAG_WRITER:            handleWriterThread(tag); break;
+case TAG_VM_VERSION:        handleVmVersion(tag); break;
+case TAG_TASK_QUEUED:       handleTagQueued(tag); break;
+case TAG_NMETHOD:           handleTagNMethod(tag); break;
+case TAG_TASK:              handleTagTask((Task) tag); break;
+case TAG_SWEEPER:           storeCodeCacheEvent(CodeCacheEventType.SWEEPER, tag); break;
+case TAG_CODE_CACHE_FULL:   storeCodeCacheEvent(CodeCacheEventType.CACHE_FULL, tag); break;
+case TAG_HOTSPOT_LOG_DONE:  model.setEndOfLog(tag); break;
+case TAG_START_COMPILE_THREAD: handleStartCompileThread(tag); break;
+case TAG_VM_ARGUMENTS:      handleTagVmArguments(tag); break;
+default:                    break;
+}
+HotSpotLogParser.java:361-412. Any other top-level tag, including make_not_entrant, uncommon_trap if top-level, task_done if top-level, phase, parse, etc., hits default: break and is dropped after handleTag returns. The Tag object is not stored by TagProcessor itself.
+4.3 Per-tag placement, association, retention and API
+Tag	Placement in parser	Dedicated handler?	Identity attributes	Association	Retained after parsing?	Public retrieval
+task_queued	Top-level	Yes: TAG_TASK_QUEUED → handleTagQueued (HotSpotLogParser.java:377-379; AbstractLogParser.java:421-424)	compile_id, method, stamp, optional compile_kind, osr_bci	Resolved member + new Compilation (AbstractLogParser.java:544-551)	Yes: Compilation.tagTaskQueued; JITEvent(QUEUE)	IMetaMember.getCompilations(), getCompilationByCompileID; Compilation.getTagTaskQueued(), getQueuedAttributes(), getQueuedAttribute(), getCompileID()
+task	Top-level, multiline tree	Yes: TAG_TASK → handleTagTask (HotSpotLogParser.java:385-387; AbstractLogParser.java:481-505)	compile_id, method, stamp; nested children	Resolved member; finds existing compilation by compile_id (AbstractLogParser.java:587-610)	Yes, if matching compilation: Compilation.tagTask (Task); whole subtree raw; ParseDictionary; parser currentMember transient	Compilation.getTagTask(); Task/Tag tree methods; Task.getParseDictionary(), CompilationUtil visitors
+task_done	Nested child of task	No top-level case; captured by handleTagTask via task.getFirstNamedChild(TAG_TASK_DONE) (AbstractLogParser.java:485-505)	stamp, nmsize, success, etc.; compile_id comes from parent task	Attached to compilation found by parent task compile_id and currentMember (AbstractLogParser.java:612-624, 674-712)	Yes, if attached: Compilation.tagTaskDone; also used for CodeCacheEvent(COMPILATION)	Compilation.getTagTaskDone(); Compilation.getNativeSize(); getCodeCacheEvents() for generated event
+nmethod	Top-level	Yes: TAG_NMETHOD → handleTagNMethod (HotSpotLogParser.java:381-383; AbstractLogParser.java:426-479)	compile_id, method, compiler or compile_kind='c2n', stamp, address, entry	Resolved member; getCompilationByCompileID; creates new only for C2N (AbstractLogParser.java:553-585)	Yes, if matched/created: Compilation.tagNMethod; always emits JITEvent if member resolved	Compilation.getTagNMethod(), getCompiledAttributes(), getCompiledAttribute(), getNativeAddress(), getEntryAddress(); JITEvent
+uncommon_trap	Nested in task/phase/parse in test fixtures	No top-level case; generic Tag child	Optional method (task-local ID), bci, reason, action, index, klass; usually no compile_id	No direct Compilation/MetaMember field; only enclosing Task; method/klass IDs resolved via task dictionary in specialized consumers	Raw tree only, when enclosing task is attached to a compilation; otherwise dropped with task	Traverse Compilation.getTagTask() with Tag.getChildren()/getNamedChildren()/getNamedChildrenWithAttribute(); CompilationUtil visitors; BytecodeAnnotationBuilder parses traps into bytecode annotations (BytecodeAnnotationBuilder.java:484-492, 656-666)
+sweeper	Top-level	Yes: TAG_SWEEPER → storeCodeCacheEvent(SWEEPER, tag) (HotSpotLogParser.java:389-391)	stamp	None; global CodeCacheEvent	No Tag; only CodeCacheEvent(SWEEPER, stamp, 0, 0) in model list	IReadOnlyJITDataModel.getCodeCacheEvents(); event has no member/compilation for parser-created sweep events
+code_cache_full	Top-level	Yes: TAG_CODE_CACHE_FULL → storeCodeCacheEvent(CACHE_FULL, tag) (HotSpotLogParser.java:393-395)	stamp	None; global CodeCacheEvent	No Tag; only CodeCacheEvent(CACHE_FULL, stamp, 0, 0)	IReadOnlyJITDataModel.getCodeCacheEvents()
+make_not_entrant	No constant or handler found in source	No	Not modeled	Not modeled	Top-level: dropped in default; nested inside retained task: raw tag would remain in Tag tree, but no dedicated semantics. Actual production-log occurrence is unverified in this repo	No dedicated API; raw nested traversal only if present under Compilation.getTagTask()
+hotspot_log_done	Top-level	Yes: TAG_HOTSPOT_LOG_DONE → model.setEndOfLog(tag) (HotSpotLogParser.java:397-399)	stamp	None	Yes: JITDataModel.endOfLog Tag	IReadOnlyJITDataModel.getEndOfLogTag()
+start_compile_thread	Top-level	Yes: TAG_START_COMPILE_THREAD → handleStartCompileThread (HotSpotLogParser.java:401-403, 445-457)	thread, name, process, stamp	Creates CompilerThread in model; sets parser currentCompilerThread	Tag itself not retained; CompilerThread object retained; compilations added when task attached	getCompilerThreads(), getCompilerThread(String); CompilerThread.getThreadId(), getThreadName(), getCompilations()
+vm_version	Header/top-level	Yes: handleVmVersion (HotSpotLogParser.java:373-375, 414-418)	Version/arch attributes interpreted by VmVersionDetector	None	Tag not retained; JDK major version and parser architecture state	IReadOnlyJITDataModel.getJDKMajorVersion()
+vm_arguments	Header/top-level with <command> child	Yes: handleTagVmArguments (HotSpotLogParser.java:405-407, 420-433)	<command> text	None	Tag not retained; parser vmCommand string	ILogParser.getVMCommand()
+writer	Top-level	Yes, but no-op: handleWriterThread reads thread then assignment is commented out (HotSpotLogParser.java:369-371, 435-443)	thread	None	Dropped	None
+4.4 Other nested records
+Inside a retained Task, all nested tags survive in raw XML-tree form: phase, parse, type, klass, method, bc, call, inline_fail, inline_success, branch, intrinsic, dependency, eliminate_allocation, eliminate_lock, late_inline, failure, parse_done, phase_done, etc. They have no generic Java model object per tag and no generic association layer. Tag provides raw access:
+- getChildren() returns an unmodifiable list (Tag.java:65-68).
+- getNamedChildren(String) and getFirstNamedChild(String) do direct-child lookup only (Tag.java:83-110).
+- getNamedChildrenWithAttribute(...) does direct-child filtering (Tag.java:112-130).
+- getAttributes() re-parses the raw attribute string on every call (Tag.java:147-150).
+Some nested tags have specialized consumers through CompilationUtil:
+- visitParseTagsOfCompilation() finds the task’s buildIR or parse phase and visits its direct <parse> children (CompilationUtil.java:53-97, 321-367).
+- visitOptimizerTagsOfCompilation() finds the optimizer phase and visits its children (CompilationUtil.java:99-132, 389-410).
+- visitEliminationTagsOfCompilation() visits direct eliminate_allocation children (CompilationUtil.java:134-162).
+- Many visitors explicitly ignore uncommon_trap or handle it only for bytecode annotations (for example CompileChainWalker ignores TAG_UNCOMMON_TRAP at CompileChainWalker.java:63-76; BytecodeAnnotationBuilder handles it at BytecodeAnnotationBuilder.java:656-666).
+TAG_UNCOMMON_TRAP exists as a constant (JITWatchConstants.java:106), but it is not handled in HotSpotLogParser.handleTag()’s top-level switch. It is handled only inside nested-tag traversals/visitors.
+5. Correlation mechanisms
+5.1 Classification and exact mechanisms
+Mechanism	Classification	Implementation	Behavior when missing / duplicate / ambiguous
+compile_id	Primary key for compilation lifecycle attachment, but scoped to one IMetaMember	Compilation.compileID; AbstractMetaMember.getCompilationByCompileID(String) linear scan (AbstractMetaMember.java:310-324). Used by setTagNMethod, setTagTask, setTagTaskDone, and JITDataModel.updateStats (JITDataModel.java:227-241)	Missing on nmethod/task: callers pass null to compileID.equals(...), causing NullPointerException rather than a clean drop. Missing on task_done: parent task check warns and skips attachment (AbstractLogParser.java:690-701). Duplicate task_queued with same ID creates multiple Compilation objects; lookup returns first match. Duplicate nmethod/task attaches to first matching compilation; later ones may overwrite the same field (setTagNMethod, setTagTask simply assign). No global uniqueness check
+Method signature / inferred member identity	Secondary key and prerequisite for all compilation records	method attribute → dot normalization (AbstractLogParser.java:519-533) → MemberSignatureParts.fromLogCompilationSignature (MemberSignatureParts.java:149-174) → JITDataModel.findMetaMember (JITDataModel.java:244-287) → IMetaMember.matchesSignature (AbstractMetaMember.java:157-206)	Missing method attr: record ignored. Unloadable class/member: late load and hidden-class recovery attempted; if still unresolved, record ignored and no compilation/event is created (AbstractLogParser.java:243-282, 626-672). First matching member wins. Class lookup by FQCN using ConcurrentHashMap (PackageManager.java:38-68). Hidden base-name fallback returns null on multiple matches (PackageManager.java:142-164)
+XML parent-child	Contextual relation, primarily inside a <task>	TagProcessor builds parent/child Tag tree; Task retains descendants; direct child lookups for task_done, code_cache, failure; task dictionary for nested method IDs	Only top-level tags reach handleTag; nested tags do not independently attach to anything. If enclosing task is dropped or unattached, descendants are inaccessible from the model
+Parser state currentMember	Contextual, explicitly for task_done	Set to resolved member in handleMember for TASK (AbstractLogParser.java:661-665); used by handleTagTask → handleTaskDone; cleared after handling when member non-null (AbstractLogParser.java:708-711)	If the task member fails to resolve, handleMethodLine does nothing and currentMember is not cleared, so a subsequent task_done could be passed a stale previous member. If task_done is missing, currentMember is not cleared. This is verified control-flow behavior; actual log impact is not tested
+Parser state currentCompilerThread	Contextual	Set by start_compile_thread handler (HotSpotLogParser.java:445-457); when a task attaches, its compilation is added to whatever currentCompilerThread currently is (AbstractLogParser.java:597-604)	No per-task thread lookup; writer handler is a no-op (HotSpotLogParser.java:435-443). Depends on occurrence/order of start_compile_thread relative to task; malformed ordering affects thread assignment
+Task-local IDs / ParseDictionary	Secondary/contextual inside a <task>	Task constructor and TagProcessor intercept type/method/klass/parse/bc; ParseDictionary maps IDs to Tags and BCI/opcode maps (TagProcessor.java:239-284; ParseDictionary.java:15-90)	Scoped to one Task; not a cross-task or cross-compilation identity mechanism. Consumers such as CompilationUtil.memberMatchesMethodID and BytecodeAnnotationBuilder use it to interpret nested tags
+Address / entry address	Secondary lookup for assembly attachment	AbstractMetaMember.addAssembly() → getCompilationByAddress() checks entry first, then native address on the member’s compilations (AbstractMetaMember.java:327-350, 422-440; AssemblyProcessor.java:265-315)	No compile_id use. If addresses missing or multiple compilations share an address, first match wins; entry takes precedence over native
+Thread IDs	Contextual/global	start_compile_thread uses thread attr to create CompilerThread, keyed by thread in JITDataModel.compilerThreads (HotSpotLogParser.java:445-457; JITDataModel.java:123-137)	No direct thread-ID correlation on task/nmethod records in this parser. Model returns threads with nonempty compilation lists, sorted by thread name (JITDataModel.java:100-121)
+Timestamps	Not a join key; ordering/display only	ParseUtil.parseStamp converts seconds double to milliseconds: (long)(number * 1000) (ParseUtil.java:121-138); ParseUtil.getStamp prefers raw stamp_completed, otherwise stamp (ParseUtil.java:176-190)	Timestamps do not establish parent/child or compilation association. No timestamp-based deduplication or cross-record matching. JITEvent/CodeCacheEvent lists retain parse insertion order; UI sorts copies by stamp
+Compilation ordering	Contextual	New Compilation index is member.getCompilations().size(); storeCompilation appends (AbstractLogParser.java:535-551; AbstractMetaMember.java:354-359)	Order is creation order (queue record order, with C2N nmethod-created compilations appended when no queue exists). If nmethod/task appears before task_queued, non-C2N attachment fails; no retroactive attachment
+Global map / index	None for compile IDs	Only PackageManager.metaClasses, JITDataModel.compilerThreads, and list scans. No Map<compile_id, Compilation> exists	Requires resolving member first; the same compile_id on different members is looked up only within each member’s own list
+5.2 “General-purpose” attachment?
+No. There is no general-purpose mechanism for attaching an arbitrary top-level XML record to an existing Compilation. Compilation has only four fixed tag fields (tagTaskQueued, tagNMethod, tagTask, tagTaskDone), and HotSpotLogParser.handleTag is an explicit switch with only the cases listed above. Unknown top-level tags hit default: break and are discarded (HotSpotLogParser.java:366-411). The only top-level records that attach to a Compilation are task_queued (creates), nmethod, and task; task_done is a nested child handled by the task path. Everything else is either converted into a separate global object (CodeCacheEvent, CompilerThread), reduced to scalar state (vm_version, vm_arguments, baseTimestamp), retained as a single global Tag (hotspot_log_done), or dropped.
+5.3 Symmetry and missing/ambiguous cases
+- task_queued → creates Compilation; nmethod/task/task_done → look up existing Compilation. The relation is asymmetric: there is no automatic Compensation creation for a non-C2N nmethod or task without a prior task_queued.
+- Order matters:
+- task_queued before nmethod/task: normal attachment works.
+- nmethod or task before task_queued: non-C2N tag attachment fails; later task_queued creates a compilation but never revisits the earlier tag.
+- nmethod C2N before/without task_queued: creates a new Compilation with tagNMethod only (Compilation.tagTaskQueued == null).
+- task_done can only attach once its parent task has resolved currentMember and a compilation with matching parent compile_id exists.
+- A task_queued with no subsequent nmethod/task remains a queued Compilation with null compiled/task/taskDone tags.
+- Duplicate compile_id records are not diagnosed as ambiguous: task_queued appends a new compilation each time, and lookup returns the first matching compilation in list order.
+- Missing method identity or unresolved member drops the record before any compilation/event association; JITEvent creation also depends on a resolved member.
+- Missing compile_id on nmethod/task is unsafe in lookup as noted above; task_done handles a missing parent compile ID with a warning.
+6. Public API
+6.1 Parser and model entry points
+- ILogParser exposes getModel() returning JITDataModel, getSplitLog(), getParsedClasspath(), getVMCommand(), getConfig(), hasParseError(), reset(), and related lifecycle methods (ILogParser.java:18-54; AbstractLogParser.java:199-203).
+- IReadOnlyJITDataModel exposes:
+- PackageManager getPackageManager()
+- JITStats getJITStats()
+- List<JITEvent> getEventListCopy()
+- List<CodeCacheEvent> getCodeCacheEvents()
+- List<CompilerThread> getCompilerThreads()
+- CompilerThread getCompilerThread(String threadId)
+- CompilerThread createCompilerThread(String threadId, String threadName)
+- Tag getEndOfLogTag()
+- int getJDKMajorVersion()
+- IMetaMember findMetaMember(MemberSignatureParts msp)
+- MetaClass buildAndGetMetaClass(Class<?>) and override variant
+- long getBaseTimestamp()
+core/src/main/java/com/chrisnewland/jitwatch/model/IReadOnlyJITDataModel.java:10-37. JITDataModel implements this and adds mutating methods such as addEvent, addCodeCacheEvent, addNativeBytes, updateStats, setEndOfLog, setBaseTimestamp (JITDataModel.java:149-171, 440-474).
+6.2 Retrieving a method and its compilations
+- Navigate from PackageManager:
+- getMetaClass(String className) (PackageManager.java:50-68)
+- getMetaPackage(String packageName) (PackageManager.java:70-80)
+- getRootPackages() (PackageManager.java:171-174)
+- MetaPackage.getPackageClasses() / getChildPackages() (MetaPackage.java:32-63)
+- MetaClass.getMetaMembers() and getMemberForSignature(MemberSignatureParts) (MetaClass.java:232-267)
+- Or search by log signature via IReadOnlyJITDataModel.findMetaMember(MemberSignatureParts) (JITDataModel.java:244-287).
+- On IMetaMember / AbstractMetaMember:
+- List<Compilation> getCompilations() (IMetaMember.java:56; implementation returns the internal list directly at AbstractMetaMember.java:442-446)
+- Compilation getCompilation(int index)
+- Compilation getLastCompilation()
+- Compilation getSelectedCompilation() / setSelectedCompilation(int)
+- Compilation getCompilationByCompileID(String compileID)
+- Compilation getCompilationByAddress(AssemblyMethod asmMethod)
+- Map<String,String> getQueuedAttributes(), getCompiledAttributes(), getQueuedAttribute(String), getCompiledAttribute(String)
+IMetaMember.java:38-58; AbstractMetaMember.java:298-350, 374-383, 442-446, 550-592.
+6.3 Retrieving a Compilation and its raw tags
+Compilation getters include:
+- IMetaMember getMember()
+- String getCompileID()
+- String getNativeAddress(), getEntryAddress()
+- AssemblyMethod getAssembly()
+- Map<String,String> getQueuedAttributes(), getCompiledAttributes()
+- Tag getTagTaskQueued()
+- Tag getTagNMethod()
+- Task getTagTask()
+- Tag getTagTaskDone()
+- int getIndex(), int getNativeSize(), int getBytecodeSize()
+- boolean isC2N(), isOSR(), isFailed(), getOSRBCI()
+- long getStampTaskQueued(), long getStampTaskCompilationStart(), long getStampNMethodEmitted(), long getCompilationDuration()
+- String getSignature(), String getCompiler(), int getLevel()
+- CompilerThread getCompilerThread()
+Compilation.java:72-142, 209-232, 234-293, 337-409, 446-469.
+The raw nested tree is reachable only through getTagTask() returning Task / Tag:
+- Task.getParseDictionary() (Task.java:39-42)
+- Tag.getChildren(), getNamedChildren(String), getFirstNamedChild(String), getNamedChildrenWithAttribute(...), getAttributes(), getParent(), getName(), getTextContent() (Tag.java:54-130, 142-150)
+- CompilationUtil.visitParseTagsOfCompilation(...), visitOptimizerTagsOfCompilation(...), visitEliminationTagsOfCompilation(...) (CompilationUtil.java:53-162)
+There is no Compilation getter for uncommon_trap, make_not_entrant, individual phase objects, inlining trees, or arbitrary nested tags. Those require raw traversal or specialized visitors/walkers.
+6.4 Runtime/lifecycle and global records
+- Queue/compile events: IReadOnlyJITDataModel.getEventListCopy() returns a copy of List<JITEvent>. JITEvent exposes only getStamp(), getEventType(), getEventMember() (JITEvent.java:13-39). It does not expose a Tag, Compilation, or compile_id.
+- Code-cache events: getCodeCacheEvents() returns a copy of List<CodeCacheEvent> (JITDataModel.java:458-464). CodeCacheEvent exposes getEventType(), getStamp(), getNativeCodeSize(), getFreeCodeCache(), getNativeAddress(), getCompilation(), getCompilationLevel() and setters (CodeCacheEvent.java:8-80). Parser-created COMPILATION events from a task’s code_cache/task_done do not set a Compilation reference; CodeCacheEventWalker separately builds events from each non-failed Compilation with a native address and sets event.setCompilation(compilation) (CodeCacheEventWalker.java:35-82). SWEEPER and CACHE_FULL events from parser tags have no member/compilation association.
+- Compiler threads: getCompilerThreads() returns only threads with nonempty compilation lists, sorted by thread name; getCompilerThread(String) returns the map entry or null (JITDataModel.java:100-137); CompilerThread.getCompilations() returns its list (CompilerThread.java:20-46).
+- End of log: getEndOfLogTag() returns the retained hotspot_log_done Tag (JITDataModel.java:448-456).
+- VM metadata: getJDKMajorVersion() returns the model field; ILogParser.getVMCommand() returns the parser’s vmCommand string. The original vm_version/vm_arguments tags are not retained.
+- Split log: ILogParser.getSplitLog() returns a SplitLog with original NumberedLine lists (SplitLog.java:12-66). This is line storage, not parsed tag/compilation association.
+6.5 Parse-time-only versus never-modeled state
+- Parse-time-only / parser fields: TagProcessor stack, methodIDStack, currentTag, topTag; AbstractLogParser.currentMember, currentCompilerThread, vmCommand; HotSpotLogParser sawUnresolvable... warning flags. currentMember is not publicly retrievable; currentCompilerThread affects CompilerThread lists but the parser field itself is protected.
+- Never-modeled top-level records: unknown tags dropped by default: break; top-level make_not_entrant (no constant/handler found); any top-level uncommon_trap/task_done; writer contents; sweeper/code_cache_full raw tags (only events survive); start_compile_thread tag itself (only CompilerThread object survives).
+- Raw-only nested records: nested tags inside a retained Task are present in memory as Tag objects but have no first-class public methods on Compilation/IMetaMember beyond raw tree traversal. BytecodeAnnotationBuilder and other visitors are separate consumers, not generic model accessors.
+7. Timeline limitations
+7.1 What JITEvent contains and where it is created
+JITEvent has exactly three fields:
+private long stamp;
+private EventType eventType;
+private IMetaMember eventMember;
+JITEvent.java:13-24. There is no Compilation, Tag, compile_id, thread, or payload field.
+The only new JITEvent(...) calls in production source are in AbstractLogParser.handleMember:
+- QUEUE: after task_queued resolves a member (AbstractLogParser.java:636-643).
+- NMETHOD_*: after nmethod resolves a member (AbstractLogParser.java:645-659).
+EventType.TASK exists with label "Compile Detail" (EventType.java:8-24), but handleMember’s TASK case does not create a JITEvent (AbstractLogParser.java:661-667); there are no other new JITEvent calls in core/src/main/java or ui/src/main/java. Thus TASK is not present in the event list in the HotSpot parser.
+7.2 What is absent from the timeline
+- uncommon_trap is not a JITEvent; it is only a nested raw tag/CV annotation. It is not placed on the timeline.
+- make_not_entrant has no model/event representation.
+- sweeper and code_cache_full are stored in the separate List<CodeCacheEvent>, not in List<JITEvent>. They are shown by CodeCacheStage, not TimeLineStage (CodeCacheStage.java:54-156).
+- hotspot_log_done is a tag used only to bound chart X axes (TimeLineStage.java:100-111; CodeCacheStage.java:72-83); it is not a timeline event.
+- task_done does not create a JITEvent; its timestamp is used only to create a COMPILATION CodeCacheEvent if a sibling code_cache exists (AbstractLogParser.java:488-499).
+- Failed/unresolved task_queued or nmethod records produce no JITEvent; task resolution does not produce a JITEvent even when resolved. A nmethod whose tag attachment failed can still produce an event (because event creation occurs after setTagNMethod regardless of attachment success).
+- Because JITEvent lacks compile_id and Compilation, a JITEvent cannot directly identify which of a member’s multiple compilations it refers to. Recovering that would require matching member, event type, and timestamp against Compilation tags/fields, with ambiguity when timestamps collide or records are missing.
+7.3 Ordering and identical timestamps
+- JITDataModel.addEvent() appends to an ArrayList<JITEvent> under synchronization; getEventListCopy() returns a new ArrayList in insertion order (JITDataModel.java:45-49, 150-164).
+- LaunchHeadless.handleJITEvent() outputs events as callbacks arrive, i.e. parser encounter order (LaunchHeadless.java:90-99).
+- TimeLineStage.redraw() copies and sorts events by stamp only:
+Collections.sort(events, new Comparator<JITEvent>() {
+    @Override
+    public int compare(JITEvent e1, JITEvent e2) {
+        return Long.compare(e1.getStamp(), e2.getStamp());
+    }
+});
+TimeLineStage.java:82-95. Java Collections.sort is stable, so equal timestamps preserve the insertion order of the copied list (parse order). There is no secondary key such as compile_id, event type, or line number.
+- CodeCacheStage sorts its copied CodeCacheEvent list by stamp only (CodeCacheStage.java:54-63), and CodeCacheWalkerResult.getEvents() sorts by stamp only (CodeCacheWalkerResult.java:54-65). Equal-stamp order is similarly stable relative to insertion order.
+7.4 Timestamp parsing and mutation quirk
+- ParseUtil.parseStamp(String) parses a double and returns (long)(number * 1000) (ParseUtil.java:121-138).
+- ParseUtil.getStamp(Map) prefers stamp_completed, then stamp (ParseUtil.java:176-190).
+- AbstractLogParser.handleTagNMethod calls renameCompilationCompletedTimestamp(tag) (AbstractLogParser.java:426-432), whose body does:
+String compilationCompletedStamp = tag.getAttributes().get(ATTR_STAMP);
+if (compilationCompletedStamp != null) {
+    tag.getAttributes().remove(ATTR_STAMP);
+    tag.getAttributes().put(ATTR_STAMP_COMPLETED, compilationCompletedStamp);
+}
+AbstractLogParser.java:714-723.
+Verified source-level quirk: Tag.getAttributes() returns a fresh Map produced by StringUtil.attributeStringToMap(attributeString) on every call (Tag.java:147-150; StringUtil.java:280-344). Therefore the remove/put mutations in renameCompilationCompletedTimestamp modify temporary maps and do not persist to Tag.attributeString. The raw XML stamp attribute remains stamp; only if the original log already contains stamp_completed does getStamp prefer it.
+7.5 Display-specific quirks
+TimeLineStage draws the global event path from the sorted JITEvent list and highlights the selected member using Compilation objects. In drawMemberEvents, for a selected compilation it checks the nmethod marker against:
+long tagTime = compilation.getStampTaskCompilationStart();
+rather than getStampNMethodEmitted() (TimeLineStage.java:165-178). It also skips C2N compilations (if (!compilation.isC2N())) and uses stateful drawQueueEvent/compilationIndex logic (TimeLineStage.java:138-180). This is UI behavior; it should not be interpreted as a complete event-order model.
+8. Unsupported / discarded records and completeness of per-method history
+8.1 What JITWatch retains for reconstructing a method history
+For a resolved IMetaMember, JITWatch retains:
+1. Compilation list in creation order: List<Compilation> appended by storeCompilation; each Compilation has its index and member.
+2. Fixed raw tag slots when present: task_queued, nmethod, task (whole nested Task subtree), task_done.
+3. Structured timestamps and metadata: queue stamp, task start stamp, nmethod emitted stamp, compile duration, compile ID, native/entry address, native size from task_done, bytecode size from task, failure flag, OSR/C2N flags, compiler/compiler level derived from tags.
+4. Parse dictionary inside the retained task: task-local type/klass/method IDs and BCI/opcode mappings; raw nested parse/inlining/dependency/failure/uncommon_trap tags.
+5. Assembly attached to a compilation by entry/native address, if matching (AbstractMetaMember.addAssembly).
+6. JITEvent stream entries for queued and nmethod events that had resolved members.
+7. Global state: code-cache events, compiler threads and their attached compilations, end-of-log tag, VM version, VM command, base timestamp.
+8.2 What is discarded or unmodeled
+- Any top-level tag not in the explicit switch: dropped by HotSpotLogParser.handleTag default (HotSpotLogParser.java:409-410). This includes make_not_entrant if it appears as a top-level element; source search found no TAG_MAKE_NOT_ENTRANT constant, no switch case, and no parser/model field for it.
+- Top-level task_done / top-level uncommon_trap: no switch case; dropped. Only nested occurrences under a retained task survive.
+- sweeper / code_cache_full tags: raw XML not retained; only minimal CodeCacheEvent values (type/stamp, zero sizes for sweeper/cache-full) survive. They are not linked to a method or Compilation in the parser path.
+- vm_version, vm_arguments, start_compile_thread, writer tags: only extracted values/objects survive; the raw tags are not stored. writer is effectively ignored.
+- Records for unresolved methods: no Compilation, no JITEvent; parsing logs an error (or suppresses it for lambda/hidden/JVM internal cases). A nmethod tag can fail to attach to a compilation while still producing a JITEvent; the raw nmethod tag is then lost.
+- Nested tags outside an attached task: lost when the top-level tag is dropped or when a task cannot be attached. If a task is resolved as a member but its compile_id does not match a Compilation, Compilation.tagTask is not set and the whole Task tree is not reachable from the model.
+- Nested semantics: uncommon_trap is raw XML, not a Compilation/Member lifecycle object. Its action (make_not_entrant in test XML examples is an attribute value, not a modeled transition), reason, BCI, and method ID are only available by raw traversal or through specialized visitors such as BytecodeAnnotationBuilder; there is no deoptimization/not-entrant event in JITEvent or CodeCacheEvent.
+- task_done standalone information: only retained if parent task is attached and currentMember is valid; its stamp is not stored as a dedicated Compilation scalar field, only in tagTaskDone and optionally in a CodeCacheEvent.
+- Cross-compilation/global identifiers: no global compile-ID map; no JITEvent compile-ID; no generic record list on Compilation; no relationship between top-level sweeper/code_cache_full events and specific compilations beyond timestamps in charts.
+8.3 Is this a complete chronological history?
+No, not as a single complete per-method event model. The model preserves a useful per-method compilation timeline for records that happen to pass through the limited Compilation creation/attachment paths, but:
+- Only task_queued and nmethod generate JITEvents; task does not, despite EventType.TASK existing.
+- uncommon_trap / make_not_entrant lifecycle transitions are not events in the timeline.
+- Top-level lifecycle records without explicit handlers are dropped.
+- Nested records are raw-only and not uniformly linked to method identities.
+- Ordering and association depend on record order and parser fields; missing records can break attachment, and duplicate IDs are not disambiguated.
+- The public event list is parse-order insertion order; sorting by timestamp happens only in specific UI/export consumers and has no tie-breaker.
+- A Compilation can be missing any of its four tag slots (queue-only, C2N-only, task without task_done, etc.), so “all four records present” is not guaranteed.
+9. Architecture diagram
+HotSpot LogCompilation file
+        |
+        v
+AbstractLogParser.processLogFile
+  reset -> configure class loader -> splitLogFile -> parseLogFile -> afterParseLogFile
+        |
+        v
+HotSpotLogParser.splitLogFile / handleLogLine
+  -> SplitLog:
+       headerLines        (<?xml ...>, <hotspot_log ...>, ... until <tty>)
+       classLoaderLines   ([Loaded ...])
+       compilationLines   (XML lines starting '<' after <tty>)
+       assemblyLines      (assembly / print_nmethod output)
+        |
+        +--> parseHeaderLines
+        |      - skip <?xml, <hotspot_log
+        |      - base timestamp from <hotspot_log time_ms=...>
+        |      - TagProcessor -> handleTag(vm_version / vm_arguments / ...)
+        |
+        +--> buildParsedClasspath / buildClassModel
+        |      - load classes from [Loaded ...] lines
+        |      - PackageManager (ConcurrentHashMap FQN -> MetaClass)
+        |      - MetaClass -> MetaMethod / MetaConstructor (reflection signature data)
+        |
+        +--> parseLogCompilationLines
+        |      |
+        |      v
+        |   TagProcessor
+        |      - builds Tag tree; Task subclass for <task>
+        |      - ParseDictionary: type/method/klass/parse/bc children
+        |      - returns ONLY completed top-level tags
+        |      |
+        |      v
+        |   HotSpotLogParser.handleTag(Tag) switch
+        |      - task_queued  -> AbstractLogParser.handleTagQueued
+        |      |                  -> resolve method signature -> IMetaMember
+        |      |                  -> NEW Compilation(member,index)
+        |      |                  -> Compilation.tagTaskQueued
+        |      |                  -> JITDataModel.addEvent(JITEvent QUEUE)
+        |      - nmethod      -> handleTagNMethod
+        |      |                  -> resolve method -> IMetaMember
+        |      |                  -> IMetaMember.getCompilationByCompileID(compile_id)
+        |      |                  -> attach Compilation.tagNMethod
+        |      |                  -> C2N only: NEW Compilation if not found
+        |      |                  -> JITDataModel.addEvent(JITEvent NMETHOD_*)
+        |      - task         -> handleTagTask(Task)
+        |      |                  -> resolve method -> IMetaMember
+        |      |                  -> getCompilationByCompileID(compile_id)
+        |      |                  -> attach Compilation.tagTask (whole nested tree)
+        |      |                  -> currentMember = member
+        |      |                  -> direct child task_done -> handleTaskDone
+        |      |                     -> parent task compile_id -> attach tagTaskDone
+        |      |                  -> direct child code_cache + task_done
+        |      |                     -> add CodeCacheEvent(COMPILATION)
+        |      - sweeper / code_cache_full
+        |      |                  -> add CodeCacheEvent(SWEEPER/CACHE_FULL)
+        |      - hotspot_log_done -> JITDataModel.endOfLog Tag
+        |      - start_compile_thread -> JITDataModel.compilerThreads
+        |      |                           + parser.currentCompilerThread
+        |      - vm_version    -> JDK major version / architecture state
+        |      - vm_arguments  -> parser.vmCommand
+        |      - writer        -> no-op
+        |      - default       -> DROP top-level Tag
+        |
+        +--> parseAssemblyLines
+               - AssemblyProcessor builds AssemblyMethod
+               - attachAssemblyToMembers(PackageManager)
+               - resolve member by assembly signature
+               - member.addAssembly -> getCompilationByAddress(entry/native)
+        |
+        v
+JITDataModel / public model
+  PackageManager -> MetaPackage -> MetaClass -> IMetaMember
+                                                 -> List<Compilation>
+                                                    Compilation:
+                                                      - tagTaskQueued (Tag?)
+                                                      - tagNMethod (Tag?)
+                                                      - tagTask (Task? with raw nested tree)
+                                                      - tagTaskDone (Tag?)
+                                                      - assembly (AssemblyMethod?)
+                                                      - compileID, stamps, addresses, flags
+  List<JITEvent> (insertion order; QUEUE/NMETHOD only)
+  List<CodeCacheEvent> (COMPILATION/SWEEPER/CACHE_FULL)
+  Map<threadId, CompilerThread>
+  endOfLog Tag, baseTimestamp, JDK version
+        |
+        +--> UI stages / Headless / walkers / CompilationUtil visitors
+10. Implications for JIT-Observe
+1. JITWatch already correlates, reliably for its scope:
+- methods via reflection-backed signature matching (MemberSignatureParts, MetaClass/KD member matching),
+- queue-to-nmethod/task/task_done lifecycle records via member-scoped compile_id,
+- nested <task> detail as a raw Task/Tag tree with a task-local ID dictionary,
+- assembly to compilation via native/entry address,
+- global code-cache events and compiler-thread grouping.
+2. JITWatch does not retain a general event history:
+- Top-level records outside the fixed switch are dropped.
+- There is no generic compile_id -> Compilation index or generic tag-attachment facility.
+- Only task_queued and nmethod produce JITEvents; task, task_done, uncommon_trap, make_not_entrant, sweeper, and code_cache_full are not unified timeline events.
+- JITEvent is too lossy to identify a specific compilation (stamp, EventType, IMetaMember only).
+3. Correlation is order- and context-dependent:
+- Non-C2N nmethod/task records require a prior task_queued on the same resolved member.
+- task_done depends on parser currentMember and on the parent task’s compile_id.
+- uncommon_trap method references use task-local dictionary IDs, not global method identities.
+- Duplicate/missing identifiers are not systematically handled: duplicate task_queued records create multiple compilations, lookup returns the first; missing compile_id on nmethod/task can throw in getCompilationByCompileID; unresolved members silently drop associations (with errors logged depending on class kind).
+4. Raw retention is conditional, not semantic:
+- Nested tags survive only because the enclosing Task is attached to a Compilation; they are not individually modeled or linked to methods except through dictionary-based visitors.
+- Top-level make_not_entrant has no JITWatch representation; action='make_not_entrant' in test XML appears as an attribute on nested uncommon_trap, not as a modeled transition.
+- For an observe-style complete per-method history, JITWatch provides reusable ideas (method signature resolution, task-local parse dictionaries, compilation slots) but not the complete data model: an observer would need top-level record retention, explicit generic correlation by compile ID/member, lifecycle event modeling, and deterministic handling of missing/ambiguous identifiers and equal timestamps.
+Verification caveat: The repository contains test XML strings that demonstrate nested <phase>/<parse>/<uncommon_trap> and nested <task_done>/<code_cache> structures (for example core/src/test/java/com/chrisnewland/jitwatch/test/TestIntrinsicFinder.java:78-189 and TestCompileChain.java:1206-1250), but no production log corpus was inspected. Statements about how real HotSpot logs emit make_not_entrant as a tag, or how other JDK versions order these records, are therefore marked unverified/assumption; the parser’s source behavior for any such input is as described above. No files were modified.
