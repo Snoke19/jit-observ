@@ -54,10 +54,8 @@ export function MethodsTable({methods, pagination}: MethodsTableProps) {
                 <Table className={cn(dataTableClassName, 'min-w-4xl')}>
                     <TableHeader className={cn(dataTableHeaderClassName, 'sticky top-0 z-10 bg-card')}>
                         <TableRow className="bg-muted/50 hover:bg-transparent">
-                            <TableHead colSpan={COLUMNS.length}>
-                                <div className="max-w-2xl font-normal normal-case">
-                                    <MethodsFilterInput countVisible={pagination.total}/>
-                                </div>
+                            <TableHead colSpan={COLUMNS.length} className="p-2">
+                                <MethodsFilterInput countVisible={pagination.total}/>
                             </TableHead>
                         </TableRow>
                         <TableRow className="bg-muted/50 hover:bg-transparent">
