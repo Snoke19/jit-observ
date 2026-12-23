@@ -1,3 +1,13 @@
+/**
+ * Deterministic unit tests for the uncommon-trap color system.
+ *
+ * These tests read CSS custom properties from `src/index.css`, convert the
+ * OKLCH tokens to sRGB, and composite alpha layers mathematically to compute
+ * WCAG contrast ratios. They verify the calculated contrast from the source
+ * tokens — they do NOT inspect browser-rendered or computed styles. The
+ * same approach is used by `method-signature-colors.test.ts` and the
+ * compiler color contrast tests.
+ */
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
@@ -122,14 +132,12 @@ describe('uncommon-trap token', () => {
         expect(body).toContain('--color-uncommon-trap: var(--uncommon-trap)');
     });
 
-    it('uses a coral-red hue distinct from destructive, warning, and compiler hues', () => {
+    it('uses a coral-red hue in the 10-20° range', () => {
         for (const vars of Object.values(themes)) {
             const trap = resolveVar(vars, '--uncommon-trap');
             const m = trap.match(/^oklch\(\s*[\d.]+\s+[\d.]+\s+([\d.]+)\s*\)$/);
             expect(m, `uncommon-trap should be a plain oklch color: ${trap}`).not.toBeNull();
             const hue = +m![1];
-            // Coral-red range: 10-20°, distinct from destructive (~27°), warning (75°),
-            // and all compiler families (125-335°).
             expect(hue).toBeGreaterThanOrEqual(10);
             expect(hue).toBeLessThanOrEqual(20);
         }
@@ -180,17 +188,38 @@ describe('uncommon-trap badge contrast', () => {
 });
 
 describe('uncommon-trap card and hover styling', () => {
-    it('card border is visually distinguishable from the card surface', () => {
+    it('card border is a visible decorative accent', () => {
+        // The trap card border is a decorative accent, not the sole visual
+        // boundary identifying the component. The card already has a distinct
+        // `bg-card` background that separates it from surrounding content,
+        // so WCAG 1.4.11 (3:1 non-text contrast) does not strictly apply to
+        // the default border. The hover state at /70 provides a more
+        // prominent boundary (>= 3:1 in both themes) for interactive feedback.
         for (const [themeName, vars] of Object.entries(themes)) {
             const trap = parseOklch(resolveVar(vars, '--uncommon-trap')).srgb;
             const card = parseOklch(resolveVar(vars, '--card')).srgb;
-            // Card border at 60% opacity
             const border = composite(trap, 0.60, card);
             const ratio = contrast(luminance(border), luminance(card));
             expect(
                 ratio,
-                `${themeName}: card border/60 vs card = ${ratio.toFixed(2)}:1 (min 1.5 for visible boundary)`,
+                `${themeName}: card border/60 vs card = ${ratio.toFixed(2)}:1 (decorative accent, min 1.5)`,
             ).toBeGreaterThanOrEqual(1.5);
+        }
+    });
+
+    it('hover border meets WCAG 1.4.11 non-text contrast (3:1)', () => {
+        // The hover state provides the interactive boundary for the card.
+        // WCAG 2.2 SC 1.4.11 requires >= 3:1 for visual information needed
+        // to identify UI component states.
+        for (const [themeName, vars] of Object.entries(themes)) {
+            const trap = parseOklch(resolveVar(vars, '--uncommon-trap')).srgb;
+            const card = parseOklch(resolveVar(vars, '--card')).srgb;
+            const hoverBorder = composite(trap, 0.70, card);
+            const hoverRatio = contrast(luminance(hoverBorder), luminance(card));
+            expect(
+                hoverRatio,
+                `${themeName}: hover border/70 vs card = ${hoverRatio.toFixed(2)}:1 (min 3.0 for interactive state)`,
+            ).toBeGreaterThanOrEqual(3.0);
         }
     });
 
