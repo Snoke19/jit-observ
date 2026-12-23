@@ -1,4 +1,4 @@
-import {useCallback, useId, useRef, useState} from 'react';
+import {useCallback, useEffect, useId, useRef, useState} from 'react';
 import {useLocation, useNavigation, useParams, useSearchParams} from 'react-router';
 import {Search, X} from 'lucide-react';
 import {Badge} from '@/components/ui/badge.tsx';
@@ -11,6 +11,14 @@ import {PackageSuggestionsPopover} from './PackageSuggestionsPopover.tsx';
 
 type MethodsFilterInputProps = {
     countVisible: number;
+};
+
+type PackagesState = {
+    workspaceId: string;
+    sessionId: string;
+    status: 'loading' | 'ready' | 'error';
+    packages: readonly PackageOption[];
+    error?: unknown;
 };
 
 export function MethodsFilterInput({countVisible}: MethodsFilterInputProps) {
@@ -29,25 +37,44 @@ export function MethodsFilterInput({countVisible}: MethodsFilterInputProps) {
         clearAll: onClear,
     } = useMethodsFilterParams({search, setSearchParams});
 
-    const [packages, setPackages] = useState<readonly PackageOption[]>([]);
-    const [packagesLoading, setPackagesLoading] = useState(false);
-    const [packagesLoaded, setPackagesLoaded] = useState(false);
-    const packagesRequested = useRef(false);
+    const [packagesState, setPackagesState] = useState<PackagesState | null>(null);
+    const packagesController = useRef<AbortController | null>(null);
+
+    useEffect(() => {
+        return () => packagesController.current?.abort();
+    }, [workspaceId, sessionId]);
+
+    const currentPackages = packagesState !== null &&
+    packagesState.workspaceId === workspaceId &&
+    packagesState.sessionId === sessionId
+        ? packagesState
+        : null;
+
+    const packages = currentPackages?.status === 'ready' ? currentPackages.packages : [];
+    const packagesLoading = currentPackages?.status === 'loading';
+    const packagesLoaded = currentPackages?.status === 'ready';
+    const packagesError = currentPackages?.status === 'error' ? currentPackages.error : null;
+    const packagesPendingOrLoaded =
+        currentPackages?.status === 'loading' || currentPackages?.status === 'ready';
 
     const loadPackages = useCallback(() => {
-        if (packagesRequested.current || !workspaceId || !sessionId) return;
-        packagesRequested.current = true;
-        setPackagesLoading(true);
-        getMethodPackages(workspaceId, sessionId)
+        if (!workspaceId || !sessionId || packagesPendingOrLoaded) return;
+
+        packagesController.current?.abort();
+        const controller = new AbortController();
+        packagesController.current = controller;
+        setPackagesState({workspaceId, sessionId, status: 'loading', packages: []});
+
+        getMethodPackages(workspaceId, sessionId, controller.signal)
             .then(result => {
-                setPackages(result);
-                setPackagesLoaded(true);
+                if (controller.signal.aborted) return;
+                setPackagesState({workspaceId, sessionId, status: 'ready', packages: result});
             })
-            .catch(() => {
-                packagesRequested.current = false;
-            })
-            .finally(() => setPackagesLoading(false));
-    }, [workspaceId, sessionId]);
+            .catch((error: unknown) => {
+                if (controller.signal.aborted) return;
+                setPackagesState({workspaceId, sessionId, status: 'error', packages: [], error});
+            });
+    }, [workspaceId, sessionId, packagesPendingOrLoaded]);
 
     const containerRef = useRef<HTMLDivElement>(null);
     const listBoxId = useId();
@@ -121,6 +148,8 @@ export function MethodsFilterInput({countVisible}: MethodsFilterInputProps) {
                 open={popoverOpen}
                 onOpenChange={close}
                 loading={packagesLoading}
+                error={packagesError}
+                onRetry={loadPackages}
                 matches={matches}
                 visible={visible}
                 listBoxId={listBoxId}

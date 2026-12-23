@@ -286,4 +286,122 @@ describe('MethodsFilterInput', () => {
         fireEvent.keyDown(input, {key: 'Backspace'});
         await waitFor(() => expect(router.state.location.search).toBe('?packageFilter=java.lang'));
     });
+
+    it('resets packages on session change and loads them for the new session', async () => {
+        fetchMock.mockImplementation(async (input) => {
+            const url = String(input);
+            if (url.includes('/sess-1/') && url.endsWith('/methods-packages')) {
+                return jsonResponse(DEFAULT_PACKAGE_COUNTS);
+            }
+            if (url.includes('/sess-2/') && url.endsWith('/methods-packages')) {
+                return jsonResponse({'org.example': 7});
+            }
+            return jsonResponse({code: 'INTERNAL_ERROR', message: 'unexpected endpoint'}, 500);
+        });
+
+        const {router} = renderInput(); // session A (sess-1)
+
+        // Session A packages load lazily on first click.
+        fireEvent.click(getInput());
+        expect(await screen.findByText('4 matching')).not.toBeNull();
+        expect(packageRequests()).toBe(1);
+
+        // Switch to session B: A's suggestions are no longer displayed.
+        await act(async () => {
+            await router.navigate('/workspaces/ws-1/sessions/sess-2/methods');
+        });
+        expect(screen.queryByText('4 matching')).toBeNull();
+        expect(screen.queryByTitle('com.demo.alpha')).toBeNull();
+
+        // Opening the suggestions triggers a request for session B.
+        fireEvent.click(getInput());
+        expect(await screen.findByTitle('org.example')).not.toBeNull();
+        expect(packageRequests()).toBe(2);
+        expect(screen.queryByTitle('com.demo.alpha')).toBeNull();
+    });
+
+    it('cancels a pending request on session change and ignores its late response', async () => {
+        let resolveA!: (response: Response) => void;
+        const signalsA: Array<AbortSignal | null> = [];
+        fetchMock.mockImplementation((input, init) => {
+            const url = String(input);
+            if (url.includes('/sess-1/')) {
+                signalsA.push((init as RequestInit | undefined)?.signal ?? null);
+                return new Promise<Response>((resolve) => {
+                    resolveA = resolve;
+                });
+            }
+            if (url.includes('/sess-2/')) {
+                return Promise.resolve(jsonResponse({'org.example': 7}));
+            }
+            return Promise.resolve(jsonResponse({code: 'INTERNAL_ERROR', message: 'unexpected endpoint'}, 500));
+        });
+
+        const {router} = renderInput();
+        fireEvent.click(getInput());
+        expect(packageRequests()).toBe(1);
+        expect(screen.getByText('Loading packages…')).not.toBeNull();
+
+        // Switch to session B while A's request is still pending.
+        await act(async () => {
+            await router.navigate('/workspaces/ws-1/sessions/sess-2/methods');
+        });
+        expect(signalsA[0]?.aborted).toBe(true);
+
+        // A late response from A cannot overwrite B's packages.
+        await act(async () => {
+            resolveA(jsonResponse({'com.demo.alpha': 12}));
+        });
+
+        fireEvent.click(getInput());
+        expect(await screen.findByTitle('org.example')).not.toBeNull();
+        expect(screen.queryByTitle('com.demo.alpha')).toBeNull();
+    });
+
+    it('does not duplicate requests while a request is pending or loaded', async () => {
+        let resolveA!: (response: Response) => void;
+        fetchMock.mockImplementation((input) => {
+            if (String(input).endsWith('/methods-packages')) {
+                return new Promise<Response>((resolve) => {
+                    resolveA = resolve;
+                });
+            }
+            return jsonResponse({code: 'INTERNAL_ERROR', message: 'unexpected endpoint'}, 500);
+        });
+
+        renderInput();
+        fireEvent.click(getInput());
+        fireEvent.click(getInput());
+        fireEvent.change(getInput(), {target: {value: 'java'}});
+        expect(packageRequests()).toBe(1);
+
+        await act(async () => {
+            resolveA(jsonResponse(DEFAULT_PACKAGE_COUNTS));
+        });
+        expect(await screen.findByText('2 matching')).not.toBeNull();
+
+        // Reopening the popover after loading does not refetch either.
+        fireEvent.keyDown(getInput(), {key: 'Escape'});
+        fireEvent.click(getInput());
+        expect(packageRequests()).toBe(1);
+    });
+
+    it('shows a failure state with retry when packages fail to load', async () => {
+        fetchMock.mockImplementation(async (input) => {
+            if (String(input).split('?')[0].endsWith('/methods-packages')) {
+                return jsonResponse({code: 'INTERNAL_ERROR', message: 'packages exploded'}, 500);
+            }
+            return jsonResponse({code: 'INTERNAL_ERROR', message: 'unexpected endpoint'}, 500);
+        });
+
+        renderInput();
+        fireEvent.click(getInput());
+        expect(await screen.findByText('Failed to load packages.')).not.toBeNull();
+
+        // Retry after the endpoint recovers.
+        mockPackagesFetch();
+        fireEvent.click(screen.getByText('Retry'));
+        expect(await screen.findByText('4 matching')).not.toBeNull();
+        expect(packageRequests()).toBe(2);
+    });
 });

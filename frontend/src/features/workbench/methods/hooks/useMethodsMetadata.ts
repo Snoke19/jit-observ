@@ -13,8 +13,12 @@ interface UseMethodsMetadataOptions {
     refreshSignal: number;
 }
 
+type MetadataEntry =
+    | { kind: 'ready'; workspaceId: string; sessionId: string; statistics: CompiledMethodsStatistics }
+    | { kind: 'error'; workspaceId: string; sessionId: string; error: unknown };
+
 export function useMethodsMetadata({workspaceId, sessionId, refreshSignal}: UseMethodsMetadataOptions) {
-    const [state, setState] = useState<MethodsMetadataState>({kind: 'initial'});
+    const [entry, setEntry] = useState<MetadataEntry | null>(null);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -22,16 +26,30 @@ export function useMethodsMetadata({workspaceId, sessionId, refreshSignal}: UseM
         getMethodsStatistics(workspaceId, sessionId, controller.signal)
             .then(statistics => {
                 if (controller.signal.aborted) return;
-                setState({kind: 'ready', statistics});
+                setEntry({kind: 'ready', workspaceId, sessionId, statistics});
             })
             .catch((error: unknown) => {
                 if (controller.signal.aborted) return;
 
-                setState(prev => prev.kind === 'ready' ? prev : {kind: 'error', error});
+                setEntry(prev => {
+                    if (prev !== null && prev.kind === 'ready' &&
+                        prev.workspaceId === workspaceId && prev.sessionId === sessionId) {
+                        return prev;
+                    }
+                    return {kind: 'error', workspaceId, sessionId, error};
+                });
             });
 
         return () => controller.abort();
     }, [workspaceId, sessionId, refreshSignal]);
 
-    return state;
+    if (entry === null || entry.workspaceId !== workspaceId || entry.sessionId !== sessionId) {
+        return {kind: 'initial'} as const;
+    }
+
+    if (entry.kind === 'error') {
+        return {kind: 'error', error: entry.error} as const;
+    }
+
+    return {kind: 'ready', statistics: entry.statistics} as const;
 }

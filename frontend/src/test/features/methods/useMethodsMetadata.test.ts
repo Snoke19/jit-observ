@@ -158,4 +158,45 @@ describe('useMethodsMetadata', () => {
             expect(result.current.statistics).toEqual(seedStatistics());
         }
     });
+
+    it('never exposes session A statistics as session B statistics after switching sessions', async () => {
+        vi.stubGlobal('fetch', fetchMock);
+        const calls: PendingCall[] = [];
+        fetchMock.mockImplementation((input, init) => {
+            const deferredResponse = deferred<Response>();
+            calls.push({
+                url: String(input),
+                signal: (init as RequestInit | undefined)?.signal ?? null,
+                deferred: deferredResponse,
+            });
+            return deferredResponse.promise;
+        });
+
+        const {result, rerender} = renderMetadata(); // session A (sess-1)
+
+        // 1. Session A loads successfully.
+        expect(calls).toHaveLength(1);
+        await act(async () => {
+            calls[0].deferred.resolve(jsonResponse(seedStatistics({compiledMemberCount: 11})));
+        });
+        await waitFor(() => expect(result.current.kind).toBe('ready'));
+        if (result.current.kind === 'ready') {
+            expect(result.current.statistics.compiledMemberCount).toBe(11);
+        }
+
+        // 2-3. Switch to session B: B begins loading, A's statistics are not exposed.
+        rerender({workspaceId: 'ws-1', sessionId: 'sess-2', refreshSignal: 0});
+        expect(calls).toHaveLength(2);
+        expect(calls[0].signal?.aborted).toBe(true);
+        expect(result.current.kind).toBe('initial');
+
+        // 4. Session B's request fails.
+        await act(async () => {
+            calls[1].deferred.resolve(jsonResponse({code: 'INTERNAL_ERROR', message: 'session B failed'}, 500));
+        });
+        await waitFor(() => expect(result.current.kind).toBe('error'));
+
+        // 5. Session A's statistics were never displayed as session B's statistics.
+        expect(result.current.kind).not.toBe('ready');
+    });
 });
