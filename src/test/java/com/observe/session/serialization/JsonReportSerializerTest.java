@@ -327,9 +327,11 @@ class JsonReportSerializerTest {
                 .queued(CompilationEntry.QueuedInfo.builder()
                     .stampMillis(1.0)
                     .iicount(10000L)
+                    .additionalTags(List.of(new CompilationTagInfo("queued_detail", java.util.Map.of("name", "queued"))))
                     .build())
                 .task(CompilationEntry.TaskInfo.builder()
                     .stampMillis(2.0)
+                    .additionalTags(List.of(new CompilationTagInfo("phase", java.util.Map.of("name", "compile"))))
                     .build())
                 .nmethod(CompilationEntry.NmethodInfo.builder()
                     .attributes(java.util.Map.of("entry", "0xabc"))
@@ -337,10 +339,12 @@ class JsonReportSerializerTest {
                     .compiler(Compiler.C2)
                     .compilationKind(CompilationKind.UNKNOWN)
                     .level(Level.LEVEL_4)
+                    .additionalTags(List.of(new CompilationTagInfo("nmethod_detail", java.util.Map.of("name", "nmethod"))))
                     .build())
                 .taskDone(CompilationEntry.TaskDoneInfo.builder()
                     .success(true)
                     .nativeSize(256L)
+                    .additionalTags(List.of(new CompilationTagInfo("done_detail", java.util.Map.of("name", "done"))))
                     .build())
                 .build();
             method.addCompilation(emittedEntry);
@@ -373,6 +377,20 @@ class JsonReportSerializerTest {
             assertThat(restoredMethod.getEmittedCount()).isEqualTo(1);
             assertThat(restoredMethod.isEmitted()).isTrue();
             assertThat(restoredEmittedEntry.isEmitted()).isTrue();
+            assertThat(restoredEmittedEntry.getQueued().getAdditionalTags())
+                .extracting(CompilationTagInfo::tagName)
+                .containsExactly("queued_detail");
+            assertThat(restoredEmittedEntry.getTask().getAdditionalTags())
+                .extracting(CompilationTagInfo::tagName)
+                .containsExactly("phase");
+            assertThat(restoredEmittedEntry.getTask().getAdditionalTags().get(0).attributes())
+                .containsEntry("name", "compile");
+            assertThat(restoredEmittedEntry.getTaskDone().getAdditionalTags())
+                .extracting(CompilationTagInfo::tagName)
+                .containsExactly("done_detail");
+            assertThat(restoredEmittedEntry.getNmethod().getAdditionalTags())
+                .extracting(CompilationTagInfo::tagName)
+                .containsExactly("nmethod_detail");
             assertThat(restoredEmittedEntry.getQueued().getIicount()).isEqualTo(10000L);
             assertThat(restoredEmittedEntry.getTaskDone().getNativeSize()).isEqualTo(256L);
             assertThat(restoredEmittedEntry.getTaskDone().getSuccess()).isTrue();

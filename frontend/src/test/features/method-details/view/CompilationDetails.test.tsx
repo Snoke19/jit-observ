@@ -19,7 +19,7 @@ function entry(overrides: Partial<CompilationTimelineEntry> = {}): CompilationTi
     };
 }
 
-const queued = {attributes: {bytes: '60'}, stampMillis: 100, level: null};
+const queued = {attributes: {bytes: '60'}, stampMillis: 100, level: null, additionalTags: []};
 const task = {
     attributes: {compiler: 'c2'},
     stampMillis: 110,
@@ -27,6 +27,7 @@ const task = {
     level: 'LEVEL_4' as const,
     compilationKind: null,
     uncommonTraps: [],
+    additionalTags: [],
 };
 const nmethod = {
     attributes: {compiler: 'c2'},
@@ -34,8 +35,9 @@ const nmethod = {
     compiler: 'C2' as const,
     level: 'LEVEL_4' as const,
     compilationKind: null,
+    additionalTags: [],
 };
-const taskDone = {attributes: {success: '1'}, stampMillis: 130};
+const taskDone = {attributes: {success: '1'}, stampMillis: 130, additionalTags: []};
 
 describe('CompilationDetails', () => {
     it('shows a successful lifecycle with semantic and classification badges', () => {
@@ -61,7 +63,7 @@ describe('CompilationDetails', () => {
                 failureReason: 'Method is too large to compile',
                 queued,
                 task,
-                taskDone: {attributes: {success: '0'}, stampMillis: 130},
+                taskDone: {attributes: {success: '0'}, stampMillis: 130, additionalTags: []},
             })}
         />);
 
@@ -90,7 +92,7 @@ describe('CompilationDetails', () => {
         render(<CompilationDetails
             compilation={entry({
                 compileId: '10',
-                queued: {attributes: {}, stampMillis: 100, level: null},
+                queued: {attributes: {}, stampMillis: 100, level: null, additionalTags: []},
             })}
         />);
 
@@ -103,7 +105,7 @@ describe('CompilationDetails', () => {
         render(<CompilationDetails
             compilation={entry({
                 compileId: '11',
-                queued: {stampMillis: 100, level: null},
+                queued: {stampMillis: 100, level: null, additionalTags: []},
             })}
         />);
 
@@ -119,7 +121,7 @@ describe('CompilationDetails', () => {
                 taskFailed: true,
                 queued,
                 task,
-                taskDone: {attributes: {}, stampMillis: 130},
+                taskDone: {attributes: {}, stampMillis: 130, additionalTags: []},
             })}
         />);
 

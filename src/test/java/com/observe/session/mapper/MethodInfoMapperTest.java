@@ -318,6 +318,26 @@ class MethodInfoMapperTest {
         }
 
         @Test
+        void additional_tags_are_mapped_to_their_hierarchical_dto_positions() {
+            CompilationTagInfo queuedTag = new CompilationTagInfo("queued_detail", Map.of("owner", "queued"));
+            CompilationTagInfo taskTag = new CompilationTagInfo("task_detail", Map.of("owner", "task"));
+            CompilationTagInfo doneTag = new CompilationTagInfo("done_detail", Map.of("owner", "done"));
+            CompilationTagInfo nmethodTag = new CompilationTagInfo("nmethod_detail", Map.of("owner", "nmethod"));
+
+            CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(CompilationEntry.builder()
+                .queued(QueuedInfo.builder().additionalTags(List.of(queuedTag)).build())
+                .task(TaskInfo.builder().additionalTags(List.of(taskTag)).build())
+                .taskDone(TaskDoneInfo.builder().additionalTags(List.of(doneTag)).build())
+                .nmethod(NmethodInfo.builder().additionalTags(List.of(nmethodTag)).build())
+                .build());
+
+            assertThat(dto.getQueued().getAdditionalTags()).containsExactly(queuedTag);
+            assertThat(dto.getTask().getAdditionalTags()).containsExactly(taskTag);
+            assertThat(dto.getTaskDone().getAdditionalTags()).containsExactly(doneTag);
+            assertThat(dto.getNmethod().getAdditionalTags()).containsExactly(nmethodTag);
+        }
+
+        @Test
         void each_section_is_mapped_independently() {
             CompilationTimelineEntryDto queuedOnly = mapper.toTimelineEntryDto(
                 CompilationEntry.builder().queued(QueuedInfo.builder().stampMillis(1.0).build()).build());

@@ -26,17 +26,18 @@ public final class CompilationEntryExtractor {
         Tag queued = compilation.getTagTaskQueued();
         Task task = compilation.getTagTask();
         Tag taskDone = compilation.getTagTaskDone();
+        CompilationTagsExtractor.Extraction tags = CompilationTagsExtractor.extract(compilation);
 
         return CompilationEntry.builder()
             .compileId(compilation.getCompileID())
-            .queued(toQueuedInfo(queued))
-            .task(toTaskInfo(task))
-            .taskDone(toTaskDoneInfo(taskDone))
-            .nmethod(toNmethodInfo(nmethod))
+            .queued(toQueuedInfo(queued, tags.queuedTags()))
+            .task(toTaskInfo(task, taskDone, tags.taskTags()))
+            .taskDone(toTaskDoneInfo(taskDone, tags.taskDoneTags()))
+            .nmethod(toNmethodInfo(nmethod, tags.nmethodTags()))
             .build();
     }
 
-    private static QueuedInfo toQueuedInfo(Tag taskQueued) {
+    private static QueuedInfo toQueuedInfo(Tag taskQueued, List<CompilationTagInfo> additionalTags) {
         if (taskQueued == null) return null;
 
         return QueuedInfo.builder()
@@ -45,10 +46,11 @@ public final class CompilationEntryExtractor {
             .compiler(compiler(taskQueued))
             .level(level(taskQueued))
             .iicount(TagValues.longValue(taskQueued, ATTR_IICOUNT))
+            .additionalTags(additionalTags)
             .build();
     }
 
-    private static TaskInfo toTaskInfo(Task task) {
+    private static TaskInfo toTaskInfo(Task task, Tag taskDone, List<CompilationTagInfo> additionalTags) {
         if (task == null) return null;
 
         return TaskInfo.builder()
@@ -59,29 +61,43 @@ public final class CompilationEntryExtractor {
             .compilationKind(kind(task))
             .iicount(TagValues.longValue(task, ATTR_IICOUNT))
             .failureReason(failureReason(task))
-            .uncommonTraps(uncommonTraps(task))
+            .uncommonTraps(uncommonTraps(task, taskDone))
+            .additionalTags(additionalTags)
             .build();
     }
 
-    private static List<UncommonTrapInfo> uncommonTraps(Task task) {
+    private static List<UncommonTrapInfo> uncommonTraps(Task task, Tag taskDone) {
+        if (task == null || task == taskDone) {
+            return List.of();
+        }
+
         List<UncommonTrapInfo> result = new ArrayList<>();
-        collectUncommonTraps(task, result);
+
+        Set<Tag> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        visited.add(task);
+        collectUncommonTraps(task, taskDone, visited, result);
+
         return Collections.unmodifiableList(result);
     }
 
-    private static void collectUncommonTraps(Tag parent, List<UncommonTrapInfo> result) {
-        if (parent.getChildren() == null) return;
+    private static void collectUncommonTraps(Tag parent, Tag taskDone, Set<Tag> visited, List<UncommonTrapInfo> result) {
+        List<Tag> children = parent.getChildren();
+        if (children == null) return;
 
-        for (Tag child : parent.getChildren()) {
+        for (Tag child : children) {
+            if (child == null || child == taskDone || !visited.add(child)) {
+                continue;
+            }
+
             if (TAG_UNCOMMON_TRAP.equals(child.getName())) {
                 result.add(new UncommonTrapInfo(TagValues.intValue(child, ATTR_BCI), copyOf(child.getAttributes())));
             }
 
-            collectUncommonTraps(child, result);
+            collectUncommonTraps(child, taskDone, visited, result);
         }
     }
 
-    private static TaskDoneInfo toTaskDoneInfo(Tag taskDone) {
+    private static TaskDoneInfo toTaskDoneInfo(Tag taskDone, List<CompilationTagInfo> additionalTags) {
         if (taskDone == null) return null;
 
         return TaskDoneInfo.builder()
@@ -89,10 +105,11 @@ public final class CompilationEntryExtractor {
             .stampMillis(TagValues.stampMillis(taskDone))
             .success(TagValues.bool(taskDone, ATTR_SUCCESS))
             .nativeSize(TagValues.longValue(taskDone, ATTR_NMSIZE))
+            .additionalTags(additionalTags)
             .build();
     }
 
-    private static NmethodInfo toNmethodInfo(Tag nmethod) {
+    private static NmethodInfo toNmethodInfo(Tag nmethod, List<CompilationTagInfo> additionalTags) {
         if (nmethod == null) return null;
 
         return NmethodInfo.builder()
@@ -101,6 +118,7 @@ public final class CompilationEntryExtractor {
             .compiler(compiler(nmethod))
             .level(level(nmethod))
             .compilationKind(kind(nmethod))
+            .additionalTags(additionalTags)
             .build();
     }
 

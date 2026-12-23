@@ -118,6 +118,53 @@ describe('CompilationTimelineEntrySchema', () => {
 
         expect(result.success).toBe(true);
     });
+    it('preserves hierarchical additional tags and defaults legacy missing tags to empty arrays', () => {
+        const queuedTag = {tagName: 'queued_detail', attributes: {owner: 'queued'}};
+        const taskTag = {tagName: 'task_detail', attributes: {owner: 'task'}};
+        const doneTag = {tagName: 'done_detail', attributes: {owner: 'done'}};
+        const nmethodTag = {tagName: 'nmethod_detail', attributes: {owner: 'nmethod'}};
+        const result = CompilationTimelineEntrySchema.parse({
+            ...base,
+            emitted: true,
+            queued: {stampMillis: 100, level: null, additionalTags: [queuedTag]},
+            task: {
+                stampMillis: 105,
+                compiler: null,
+                level: null,
+                compilationKind: null,
+                additionalTags: [taskTag],
+            },
+            taskDone: {stampMillis: 110, additionalTags: [doneTag]},
+            nmethod: {
+                stampMillis: 120,
+                compiler: null,
+                level: null,
+                compilationKind: null,
+                additionalTags: [nmethodTag],
+            },
+        });
+
+        expect(result).toMatchObject({
+            queued: {additionalTags: [queuedTag]},
+            task: {additionalTags: [taskTag]},
+            taskDone: {additionalTags: [doneTag]},
+            nmethod: {additionalTags: [nmethodTag]},
+        });
+
+        const legacy = CompilationTimelineEntrySchema.parse({
+            ...base,
+            queued: {stampMillis: 100, level: null},
+            task: {stampMillis: 105, compiler: null, level: null, compilationKind: null},
+            taskDone: {stampMillis: 110},
+            nmethod: {stampMillis: 120, compiler: null, level: null, compilationKind: null},
+        });
+        expect(legacy).toMatchObject({
+            queued: {additionalTags: []},
+            task: {additionalTags: []},
+            taskDone: {additionalTags: []},
+            nmethod: {additionalTags: []},
+        });
+    });
 });
 
 describe('CompilationTimelineEventArraySchema', () => {
