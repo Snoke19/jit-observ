@@ -209,11 +209,17 @@ export const CompilationTimelineEventSchema = z.object({
 export type CompilationTimelineEvent = z.infer<typeof CompilationTimelineEventSchema>;
 export const CompilationTimelineEventArraySchema = z.array(CompilationTimelineEventSchema);
 
-export const CompilationTagInfoSchema = z.object({
+export type CompilationTagInfo = {
+    tagName: string;
+    attributes: Record<string, string>;
+    children: CompilationTagInfo[];
+};
+
+export const CompilationTagInfoSchema: z.ZodType<CompilationTagInfo> = z.object({
     tagName: text,
     attributes: z.record(text, text),
+    children: z.array(z.lazy(() => CompilationTagInfoSchema)).nullish().transform(children => children ?? []),
 });
-export type CompilationTagInfo = z.infer<typeof CompilationTagInfoSchema>;
 
 export const CompilationQueuedInfoSchema = z.object({
     attributes: z.record(text, text).optional(),

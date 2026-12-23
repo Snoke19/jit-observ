@@ -7,6 +7,7 @@ import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompilationKind;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.compiled_methods.model.Level;
+import com.observe.domain.jitlog.extract.CompilationEntryExtractor;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;

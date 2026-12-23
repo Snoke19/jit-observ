@@ -1,8 +1,9 @@
-package com.observe.domain.analysis.report.methods;
+package com.observe.domain.jitlog.extract;
 
 import com.chrisnewland.jitwatch.model.Compilation;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.model.Task;
+import com.observe.domain.analysis.report.methods.TagValues;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.CompilationEntry.NmethodInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.QueuedInfo;
@@ -31,7 +32,7 @@ public final class CompilationEntryExtractor {
         return CompilationEntry.builder()
             .compileId(compilation.getCompileID())
             .queued(toQueuedInfo(queued, tags.queuedTags()))
-            .task(toTaskInfo(task, taskDone, tags.taskTags()))
+            .task(toTaskInfo(task, tags.taskTags(), tags.uncommonTraps()))
             .taskDone(toTaskDoneInfo(taskDone, tags.taskDoneTags()))
             .nmethod(toNmethodInfo(nmethod, tags.nmethodTags()))
             .build();
@@ -50,7 +51,7 @@ public final class CompilationEntryExtractor {
             .build();
     }
 
-    private static TaskInfo toTaskInfo(Task task, Tag taskDone, List<CompilationTagInfo> additionalTags) {
+    private static TaskInfo toTaskInfo(Task task, List<CompilationTagInfo> additionalTags, List<UncommonTrapInfo> uncommonTraps) {
         if (task == null) return null;
 
         return TaskInfo.builder()
@@ -61,7 +62,7 @@ public final class CompilationEntryExtractor {
             .compilationKind(kind(task))
             .iicount(TagValues.longValue(task, ATTR_IICOUNT))
             .failureReason(failureReason(task))
-            .uncommonTraps(uncommonTraps(task, taskDone))
+            .uncommonTraps(uncommonTraps)
             .additionalTags(additionalTags)
             .build();
     }

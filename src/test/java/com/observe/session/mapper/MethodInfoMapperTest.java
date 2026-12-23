@@ -319,10 +319,11 @@ class MethodInfoMapperTest {
 
         @Test
         void additional_tags_are_mapped_to_their_hierarchical_dto_positions() {
-            CompilationTagInfo queuedTag = new CompilationTagInfo("queued_detail", Map.of("owner", "queued"));
-            CompilationTagInfo taskTag = new CompilationTagInfo("task_detail", Map.of("owner", "task"));
-            CompilationTagInfo doneTag = new CompilationTagInfo("done_detail", Map.of("owner", "done"));
-            CompilationTagInfo nmethodTag = new CompilationTagInfo("nmethod_detail", Map.of("owner", "nmethod"));
+            CompilationTagInfo queuedLeaf = new CompilationTagInfo("queued_leaf", Map.of("owner", "leaf"), List.of());
+            CompilationTagInfo queuedTag = new CompilationTagInfo("queued_detail", Map.of("owner", "queued"), List.of(queuedLeaf));
+            CompilationTagInfo taskTag = new CompilationTagInfo("task_detail", Map.of("owner", "task"), List.of());
+            CompilationTagInfo doneTag = new CompilationTagInfo("done_detail", Map.of("owner", "done"), List.of());
+            CompilationTagInfo nmethodTag = new CompilationTagInfo("nmethod_detail", Map.of("owner", "nmethod"), List.of());
 
             CompilationTimelineEntryDto dto = mapper.toTimelineEntryDto(CompilationEntry.builder()
                 .queued(QueuedInfo.builder().additionalTags(List.of(queuedTag)).build())
@@ -332,6 +333,7 @@ class MethodInfoMapperTest {
                 .build());
 
             assertThat(dto.getQueued().getAdditionalTags()).containsExactly(queuedTag);
+            assertThat(dto.getQueued().getAdditionalTags().get(0).children()).containsExactly(queuedLeaf);
             assertThat(dto.getTask().getAdditionalTags()).containsExactly(taskTag);
             assertThat(dto.getTaskDone().getAdditionalTags()).containsExactly(doneTag);
             assertThat(dto.getNmethod().getAdditionalTags()).containsExactly(nmethodTag);

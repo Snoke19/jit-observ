@@ -119,10 +119,14 @@ describe('CompilationTimelineEntrySchema', () => {
         expect(result.success).toBe(true);
     });
     it('preserves hierarchical additional tags and defaults legacy missing tags to empty arrays', () => {
-        const queuedTag = {tagName: 'queued_detail', attributes: {owner: 'queued'}};
-        const taskTag = {tagName: 'task_detail', attributes: {owner: 'task'}};
-        const doneTag = {tagName: 'done_detail', attributes: {owner: 'done'}};
-        const nmethodTag = {tagName: 'nmethod_detail', attributes: {owner: 'nmethod'}};
+        const queuedTag = {
+            tagName: 'queued_detail',
+            attributes: {owner: 'queued'},
+            children: [{tagName: 'queued_leaf', attributes: {owner: 'leaf'}, children: []}],
+        };
+        const taskTag = {tagName: 'task_detail', attributes: {owner: 'task'}, children: []};
+        const doneTag = {tagName: 'done_detail', attributes: {owner: 'done'}, children: []};
+        const nmethodTag = {tagName: 'nmethod_detail', attributes: {owner: 'nmethod'}, children: []};
         const result = CompilationTimelineEntrySchema.parse({
             ...base,
             emitted: true,
@@ -164,6 +168,19 @@ describe('CompilationTimelineEntrySchema', () => {
             taskDone: {additionalTags: []},
             nmethod: {additionalTags: []},
         });
+    });
+
+    it('defaults missing children on legacy tag objects to empty arrays', () => {
+        const result = CompilationTimelineEntrySchema.parse({
+            ...base,
+            queued: {
+                stampMillis: 100,
+                level: null,
+                additionalTags: [{tagName: 'legacy_tag', attributes: {}}],
+            },
+        });
+
+        expect(result.queued?.additionalTags).toMatchObject([{children: []}]);
     });
 });
 

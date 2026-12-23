@@ -1,4 +1,4 @@
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, render, screen, within} from '@testing-library/react';
 import {afterEach, describe, expect, it} from 'vitest';
 import {CompilationDetails} from '@/features/workbench/method-details/view/CompilationDetails.tsx';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
@@ -17,6 +17,12 @@ function entry(overrides: Partial<CompilationTimelineEntry> = {}): CompilationTi
         nmethod: null,
         ...overrides,
     };
+}
+
+function stage(name: string): HTMLElement {
+    const element = screen.getByText(name).closest('li');
+    if (element === null) throw new Error(`Missing ${name} stage`);
+    return element;
 }
 
 const queued = {attributes: {bytes: '60'}, stampMillis: 100, level: null, additionalTags: []};
@@ -142,5 +148,80 @@ describe('CompilationDetails', () => {
         expect(screen.getByText('Task').className).toContain('text-muted-foreground/60');
         expect(screen.queryByText('No attributes recorded.')).toBeNull();
         expect(screen.getAllByText('Not recorded')).toHaveLength(3);
+    });
+
+    it('renders additional tags in their owning records with all attributes', () => {
+        render(<CompilationDetails compilation={entry({
+            queued: {
+                ...queued, additionalTags: [
+                    {
+                        tagName: 'queued_parse',
+                        attributes: {success: '1', reason: 'inline'},
+                        children: [{tagName: 'queued_leaf', attributes: {value: '42'}, children: []}],
+                    },
+                ]
+            },
+            task: {
+                ...task, additionalTags: [
+                    {tagName: 'task_parse', attributes: {phase: 'compile'}, children: []},
+                    {tagName: 'task_without_attributes', attributes: {}, children: []},
+                ]
+            },
+            taskDone: {
+                ...taskDone, additionalTags: [
+                    {tagName: 'done_parse', attributes: {done_detail: 'yes'}, children: []},
+                ]
+            },
+            nmethod: {
+                ...nmethod, additionalTags: [
+                    {tagName: 'nmethod_parse', attributes: {address: '0x1'}, children: []},
+                ]
+            },
+        })}/>);
+
+        const queuedContent = within(stage('Queued'));
+        const taskContent = within(stage('Task'));
+        const doneContent = within(stage('Task Done'));
+        const nmethodContent = within(stage('Nmethod'));
+
+        expect(queuedContent.getByText('queued_parse')).not.toBeNull();
+        expect(queuedContent.getByText('success')).not.toBeNull();
+        expect(queuedContent.getByText('1')).not.toBeNull();
+        expect(queuedContent.getByText('reason')).not.toBeNull();
+        expect(queuedContent.getByText('inline')).not.toBeNull();
+        expect(queuedContent.getByText('queued_leaf')).not.toBeNull();
+        expect(queuedContent.getByText('value')).not.toBeNull();
+        expect(queuedContent.getByText('42')).not.toBeNull();
+
+        expect(taskContent.getByText('task_parse')).not.toBeNull();
+        expect(taskContent.getByText('phase')).not.toBeNull();
+        expect(taskContent.getByText('compile')).not.toBeNull();
+        expect(taskContent.getByText('task_without_attributes')).not.toBeNull();
+        expect(taskContent.queryByText('No additional attributes.')).toBeNull();
+
+        expect(doneContent.getByText('done_parse')).not.toBeNull();
+        expect(doneContent.getByText('done_detail')).not.toBeNull();
+        expect(doneContent.getByText('yes')).not.toBeNull();
+
+        expect(nmethodContent.getByText('nmethod_parse')).not.toBeNull();
+        expect(nmethodContent.getByText('address')).not.toBeNull();
+        expect(nmethodContent.getByText('0x1')).not.toBeNull();
+
+        expect(queuedContent.queryByText('task_parse')).toBeNull();
+        expect(taskContent.queryByText('done_parse')).toBeNull();
+        expect(doneContent.queryByText('nmethod_parse')).toBeNull();
+        expect(nmethodContent.queryByText('queued_parse')).toBeNull();
+    });
+
+    it('renders no additional-tag UI for null, missing, or empty collections', () => {
+        render(<CompilationDetails compilation={entry({
+            queued: {...queued, additionalTags: null as unknown as []},
+            task: {...task, additionalTags: undefined as unknown as []},
+            taskDone: {...taskDone, additionalTags: []},
+            nmethod: {...nmethod, additionalTags: []},
+        })}/>);
+
+        expect(screen.queryByText('Additional tags')).toBeNull();
+        expect(screen.queryByText('No additional tags')).toBeNull();
     });
 });

@@ -1,6 +1,6 @@
 import {Fragment, type ReactNode, useState} from 'react';
 import {ArrowDown, ArrowRight} from 'lucide-react';
-import type {CompilationTimelineEntry, UncommonTrapInfo} from '@/lib/api/types.ts';
+import type {CompilationTagInfo, CompilationTimelineEntry, UncommonTrapInfo} from '@/lib/api/types.ts';
 import {getCompilationKind, getCompilationLevel, getCompiler,} from '@/lib/compilation-metadata.ts';
 import {type BadgeData, ClassificationBadge} from '@/components/common/ClassificationBadge.tsx';
 import {classificationBadge} from '@/lib/colors/compiler-colors.ts';
@@ -38,14 +38,20 @@ type Stage = {
     status: LifecycleStageStatus;
     fields: DetailField[];
     emptyText: string;
+    additionalTags: CompilationTagInfo[];
 };
 
 type Outcome = 'installed' | 'failed' | 'unknown';
 
+type StageRecord = {
+    attributes?: Record<string, string>;
+    additionalTags?: CompilationTagInfo[] | null;
+};
+
 const STAGES: Array<{
     key: LifecycleStageKey;
     title: string;
-    pick: (c: CompilationTimelineEntry) => { attributes?: Record<string, string> } | null
+    pick: (c: CompilationTimelineEntry) => StageRecord | null
 }> = [
     {key: 'queued', title: 'Queued', pick: c => c.queued},
     {key: 'task', title: 'Task', pick: c => c.task},
@@ -85,7 +91,8 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
         const emptyText = event === null
             ? key === 'nmethod' && compilation.taskFailed ? 'Not installed' : 'Not recorded'
             : 'No attributes recorded.';
-        return {key, title, status, fields, emptyText};
+        const additionalTags = event?.additionalTags ?? [];
+        return {key, title, status, fields, emptyText, additionalTags};
     });
 
     const outcome: Outcome = compilation.taskFailed ? 'failed' : compilation.installed ? 'installed' : 'unknown';
@@ -212,6 +219,7 @@ function StageColumn({stage, hover}: { stage: Stage; hover: ReturnType<typeof us
         <li className="flex min-w-0 flex-1 flex-col">
             <StageHeader stage={stage}/>
             <StageContent stage={stage} hover={hover}/>
+            <AdditionalTags tags={stage.additionalTags}/>
         </li>
     );
 }
@@ -285,6 +293,55 @@ function StageContent({stage, hover}: { stage: Stage; hover: ReturnType<typeof u
                 })}
             </dl>
         </div>
+    );
+}
+
+function AdditionalTags({tags}: { tags: CompilationTagInfo[] | null | undefined }) {
+    if (!tags || tags.length === 0) return null;
+
+    return (
+        <div className="mt-2 rounded-lg border border-border/70 bg-muted/10 p-2">
+            <h4 className="mb-1.5 text-xs font-semibold text-muted-foreground">Additional tags</h4>
+            <ul className="space-y-2">
+                {tags.map((tag, index) => (
+                    <AdditionalTag key={`${tag.tagName}-${index}`} tag={tag}/>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
+function AdditionalTag({tag}: { tag: CompilationTagInfo }) {
+    const fields = toFields(tag.attributes ?? {});
+    const children = tag.children ?? [];
+
+    return (
+        <li className="rounded-md bg-background/60 p-2">
+            <div className="font-mono text-xs font-semibold text-foreground">
+                {tag.tagName}
+            </div>
+            {fields.length > 0 && (
+                <dl className="mt-1 space-y-0.5">
+                    {fields.map(({label, value}) => (
+                        <div key={label} className="flex items-baseline justify-between gap-2">
+                            <dt className="min-w-0 break-all text-xs text-muted-foreground">
+                                {label}
+                            </dt>
+                            <dd className="min-w-0 text-right wrap-break-word font-mono text-xs text-foreground">
+                                {value}
+                            </dd>
+                        </div>
+                    ))}
+                </dl>
+            )}
+            {children.length > 0 && (
+                <ul className="mt-2 space-y-2 border-l border-border/60 pl-2">
+                    {children.map((child, index) => (
+                        <AdditionalTag key={`${child.tagName}-${index}`} tag={child}/>
+                    ))}
+                </ul>
+            )}
+        </li>
     );
 }
 

@@ -2749,9 +2749,15 @@ components:
           additionalProperties:
             type: string
           description: Complete original attribute map; empty when none were recorded.
+        children:
+          type: array
+          description: Nested additional tags retained beneath this tag.
+          items:
+            $ref: '#/components/schemas/CompilationTagInfo'
       required:
         - tagName
         - attributes
+        - children
     UncommonTrapInfo:
       type: object
       description: >

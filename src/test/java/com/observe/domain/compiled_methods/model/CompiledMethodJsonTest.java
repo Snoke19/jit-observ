@@ -128,10 +128,11 @@ class CompiledMethodJsonTest {
 
     @Test
     void writeCompilations_round_trip_preserves_hierarchical_additionalTags() {
-        CompilationTagInfo queuedTag = new CompilationTagInfo("queued_detail", Map.of("owner", "queued"));
-        CompilationTagInfo taskTag = new CompilationTagInfo("task_detail", Map.of("owner", "task"));
-        CompilationTagInfo doneTag = new CompilationTagInfo("done_detail", Map.of("owner", "done"));
-        CompilationTagInfo nmethodTag = new CompilationTagInfo("nmethod_detail", Map.of("owner", "nmethod"));
+        CompilationTagInfo queuedLeaf = new CompilationTagInfo("queued_leaf", Map.of("owner", "leaf"), List.of());
+        CompilationTagInfo queuedTag = new CompilationTagInfo("queued_detail", Map.of("owner", "queued"), List.of(queuedLeaf));
+        CompilationTagInfo taskTag = new CompilationTagInfo("task_detail", Map.of("owner", "task"), List.of());
+        CompilationTagInfo doneTag = new CompilationTagInfo("done_detail", Map.of("owner", "done"), List.of());
+        CompilationTagInfo nmethodTag = new CompilationTagInfo("nmethod_detail", Map.of("owner", "nmethod"), List.of());
         CompilationEntry entry = CompilationEntry.builder()
             .compileId("42")
             .queued(CompilationEntry.QueuedInfo.builder().additionalTags(List.of(queuedTag)).build())
@@ -145,9 +146,19 @@ class CompiledMethodJsonTest {
 
         assertThat(read).hasSize(1);
         assertThat(read.get(0).getQueued().getAdditionalTags()).containsExactly(queuedTag);
+        assertThat(read.get(0).getQueued().getAdditionalTags().get(0).children()).containsExactly(queuedLeaf);
         assertThat(read.get(0).getTask().getAdditionalTags()).containsExactly(taskTag);
         assertThat(read.get(0).getTaskDone().getAdditionalTags()).containsExactly(doneTag);
         assertThat(read.get(0).getNmethod().getAdditionalTags()).containsExactly(nmethodTag);
+    }
+
+    @Test
+    void readCompilations_legacy_tag_without_children_yields_empty_children() {
+        String legacyJson = "[{\"compileId\":\"42\",\"queued\":{\"additionalTags\":[{\"tagName\":\"queued_detail\",\"attributes\":{}}]}}]";
+
+        CompilationEntry entry = CompiledMethodJson.readCompilations(legacyJson).get(0);
+
+        assertThat(entry.getQueued().getAdditionalTags().get(0).children()).isEmpty();
     }
 
     @Test
