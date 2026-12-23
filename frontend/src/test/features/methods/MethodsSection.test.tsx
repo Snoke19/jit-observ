@@ -49,7 +49,7 @@ function jsonResponse(data: unknown, status = 200): Response {
     });
 }
 
-/** Session-level metadata endpoints, loaded by useMethodsMetadata — not the loader. */
+/** Session-level metadata endpoints, loaded by useMethodsStatistics — not the loader. */
 function mockMetadataFetch(statisticsResponse?: () => Response) {
     fetchMock.mockImplementation(async (input) => {
         const pathname = String(input).split('?')[0];

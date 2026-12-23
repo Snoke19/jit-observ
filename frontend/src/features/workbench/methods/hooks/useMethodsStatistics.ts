@@ -2,23 +2,18 @@ import {useEffect, useState} from 'react';
 import type {CompiledMethodsStatistics} from '@/lib/api/types.ts';
 import {getMethodsStatistics} from '@/lib/api/methods.ts';
 
-export type MethodsMetadataState =
-    | { kind: 'initial' }
-    | { kind: 'ready'; statistics: CompiledMethodsStatistics }
-    | { kind: 'error'; error: unknown };
-
-interface UseMethodsMetadataOptions {
+interface UseMethodsStatisticsOptions {
     workspaceId: string;
     sessionId: string;
     refreshSignal: number;
 }
 
-type MetadataEntry =
+type StatisticsEntry =
     | { kind: 'ready'; workspaceId: string; sessionId: string; statistics: CompiledMethodsStatistics }
     | { kind: 'error'; workspaceId: string; sessionId: string; error: unknown };
 
-export function useMethodsMetadata({workspaceId, sessionId, refreshSignal}: UseMethodsMetadataOptions) {
-    const [entry, setEntry] = useState<MetadataEntry | null>(null);
+export function useMethodsStatistics({workspaceId, sessionId, refreshSignal}: UseMethodsStatisticsOptions) {
+    const [entry, setEntry] = useState<StatisticsEntry | null>(null);
 
     useEffect(() => {
         const controller = new AbortController();

@@ -7,7 +7,7 @@ import {Level} from '@/lib/api/types/level.ts';
 import {classificationBadge, kindBadge} from '@/lib/colors/compiler-colors.ts';
 import {levelBadge} from '@/lib/colors/level-colors.ts';
 import {LoadingState} from '@/components/common/LoadingState.tsx';
-import {useMethodsMetadata} from '../hooks/useMethodsMetadata.ts';
+import {useMethodsStatistics} from '../hooks/useMethodsStatistics.ts';
 import {useRefreshToken} from '../hooks/useRefreshToken.ts';
 
 type PrimaryStat = {
@@ -49,17 +49,17 @@ export function StatisticsPanel() {
         revalidate.state === 'loading' || sameUrlNavigation,
     );
 
-    const metadataState = useMethodsMetadata({workspaceId, sessionId, refreshSignal});
+    const statisticsState = useMethodsStatistics({workspaceId, sessionId, refreshSignal});
 
-    if (metadataState.kind === 'initial') {
-        return <LoadingState label="Loading statistics…"/>;
+    if (statisticsState.kind === 'initial') {
+        return <LoadingState label="Loading statistics..."/>;
     }
 
-    if (metadataState.kind === 'error') {
-        throw metadataState.error;
+    if (statisticsState.kind === 'error') {
+        throw statisticsState.error;
     }
 
-    const {statistics} = metadataState;
+    const {statistics} = statisticsState;
 
     const primary: PrimaryStat[] = [
         {

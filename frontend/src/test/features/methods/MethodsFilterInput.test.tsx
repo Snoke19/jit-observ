@@ -404,4 +404,58 @@ describe('MethodsFilterInput', () => {
         expect(await screen.findByText('4 matching')).not.toBeNull();
         expect(packageRequests()).toBe(2);
     });
+
+    it('restarts package loading when returning to a session whose request was aborted', async () => {
+        const requests: Array<{
+            session: string;
+            resolve: (response: Response) => void;
+            signal: AbortSignal | null;
+        }> = [];
+        fetchMock.mockImplementation((input, init) => {
+            const session = String(input).includes('/sess-2/') ? 'sess-2' : 'sess-1';
+            return new Promise<Response>((resolve) => {
+                requests.push({
+                    session,
+                    resolve,
+                    signal: (init as RequestInit | undefined)?.signal ?? null,
+                });
+            });
+        });
+
+        const {router} = renderInput(); // session A (sess-1)
+
+        // 1. Start loading packages for session A.
+        fireEvent.click(getInput());
+        expect(packageRequests()).toBe(1);
+        expect(requests).toHaveLength(1);
+        expect(requests[0].session).toBe('sess-1');
+
+        // 2. Navigate to session B.
+        await act(async () => {
+            await router.navigate('/workspaces/ws-1/sessions/sess-2/methods');
+        });
+
+        // 3. Session A's request was aborted.
+        expect(requests[0].signal?.aborted).toBe(true);
+
+        // 4. Navigate back to session A.
+        await act(async () => {
+            await router.navigate('/workspaces/ws-1/sessions/sess-1/methods');
+        });
+
+        // 5-6. Clicking the filter input starts a new request for session A.
+        fireEvent.click(getInput());
+        expect(packageRequests()).toBe(2);
+        expect(requests).toHaveLength(2);
+        expect(requests[1].session).toBe('sess-1');
+
+        // 7. Resolve the new request.
+        await act(async () => {
+            requests[1].resolve(jsonResponse(DEFAULT_PACKAGE_COUNTS));
+        });
+
+        // 8. Its package suggestions are displayed.
+        expect(await screen.findByText('4 matching')).not.toBeNull();
+        expect(screen.getByTitle('com.demo.alpha')).not.toBeNull();
+    });
 });

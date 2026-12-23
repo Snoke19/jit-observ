@@ -1,6 +1,6 @@
 import {act, cleanup, renderHook, waitFor} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {useMethodsMetadata} from '@/features/workbench/methods/hooks/useMethodsMetadata.ts';
+import {useMethodsStatistics} from '@/features/workbench/methods/hooks/useMethodsStatistics.ts';
 import type {CompiledMethodsStatistics} from '@/lib/api/types.ts';
 
 const fetchMock = vi.fn();
@@ -45,7 +45,7 @@ type PendingCall = {
 
 function renderMetadata(initialProps = {workspaceId: 'ws-1', sessionId: 'sess-1', refreshSignal: 0}) {
     return renderHook(
-        (props: typeof initialProps) => useMethodsMetadata(props),
+        (props: typeof initialProps) => useMethodsStatistics(props),
         {initialProps},
     );
 }
@@ -56,7 +56,7 @@ afterEach(() => {
     vi.clearAllMocks();
 });
 
-describe('useMethodsMetadata', () => {
+describe('useMethodsStatistics', () => {
     it('loads statistics successfully without fetching package options', async () => {
         vi.stubGlobal('fetch', fetchMock);
         fetchMock.mockImplementation(async (input) => {
