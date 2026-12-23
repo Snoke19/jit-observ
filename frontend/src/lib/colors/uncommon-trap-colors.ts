@@ -1,11 +1,11 @@
 /**
  * Central styling for uncommon-trap visual elements.
  *
- * Uncommon traps are bytecode-level deoptimization events recorded on a
- * compilation task. They are a normal JVM mechanism, not errors, so they use
- * their own `--uncommon-trap` token (see `src/index.css`) — a muted
- * coral-red diagnostic accent rather than the success/warning/destructive
- * status hues.
+ * Uncommon traps are compilation-task diagnostic metadata describing uncommon
+ * execution conditions that can trigger deoptimization. They are a normal JVM
+ * mechanism, not errors or independent runtime timeline events, so they use
+ * their own `--uncommon-trap` token (see `src/index.css`) — a muted coral-red
+ * diagnostic accent rather than the success/warning/destructive status hues.
  *
  * The accent establishes visual identity for the trap card, header, index
  * badge and count badge. Attribute rows stay neutral: names are muted,
@@ -23,10 +23,10 @@ export const UNCOMMON_TRAP_CARD_HOVER_CLASS = 'hover:border-uncommon-trap/70';
 export const UNCOMMON_TRAP_HEADER_CLASS = 'bg-uncommon-trap/6';
 
 /** Index badge: semantic accent pill. */
-export const UNCOMMON_TRAP_INDEX_CLASS = 'bg-uncommon-trap/15 text-uncommon-trap';
+export const UNCOMMON_TRAP_INDEX_CLASS = 'bg-uncommon-trap/12 text-uncommon-trap';
 
 /** Count badge: consistent semantic badge. */
-export const UNCOMMON_TRAP_COUNT_CLASS = 'bg-uncommon-trap/15 text-uncommon-trap';
+export const UNCOMMON_TRAP_COUNT_CLASS = 'bg-uncommon-trap/12 text-uncommon-trap';
 
 /** BCI chip: neutral — a bytecode position, not a status. */
 export const UNCOMMON_TRAP_BCI_CLASS =
