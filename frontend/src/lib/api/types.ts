@@ -215,12 +215,20 @@ export const CompilationQueuedInfoSchema = z.object({
     level: LevelSchema.nullable(),
 });
 
+export const UncommonTrapInfoSchema = z.object({
+    bci: num.nullable(),
+    attributes: z.record(text, text),
+});
+
+export type UncommonTrapInfo = z.infer<typeof UncommonTrapInfoSchema>;
+
 export const CompilationTaskInfoSchema = z.object({
     attributes: z.record(text, text).optional(),
     stampMillis: num.nullable(),
     compiler: CompilerSchema.nullable(),
     level: LevelSchema.nullable(),
     compilationKind: CompilationKindSchema.nullable(),
+    uncommonTraps: z.array(UncommonTrapInfoSchema).nullish().transform(traps => traps ?? []),
 });
 
 export const CompilationTaskDoneInfoSchema = z.object({
