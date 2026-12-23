@@ -70,6 +70,8 @@ public final class CompilationEntryExtractor {
     }
 
     private static void collectUncommonTraps(Tag parent, List<UncommonTrapInfo> result) {
+        if (parent.getChildren() == null) return;
+
         for (Tag child : parent.getChildren()) {
             if (TAG_UNCOMMON_TRAP.equals(child.getName())) {
                 result.add(new UncommonTrapInfo(TagValues.intValue(child, ATTR_BCI), copyOf(child.getAttributes())));

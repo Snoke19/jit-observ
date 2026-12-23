@@ -47,6 +47,10 @@ public class CompilationEntry {
         private String failureReason;
         private List<UncommonTrapInfo> uncommonTraps;
 
+        public List<UncommonTrapInfo> getUncommonTraps() {
+            return uncommonTraps == null ? List.of() : uncommonTraps;
+        }
+
         @JsonIgnore
         public boolean isStale() {
             return S_REASON_STALE_TASK.equals(getFailureReason());
