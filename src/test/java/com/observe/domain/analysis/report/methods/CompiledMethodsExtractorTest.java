@@ -2,10 +2,10 @@ package com.observe.domain.analysis.report.methods;
 
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
+import com.observe.domain.compiled_methods.mapper.MethodInfoMapper;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.jitlog.extract.CompiledMethodsExtractor;
-import com.observe.domain.session.mapper.MethodInfoMapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -953,6 +953,161 @@ class CompiledMethodsExtractorTest {
 
         assertThat(report.getFailedCount()).isEqualTo(2);
         assertThat(report.getStaleCount()).isEqualTo(1);
+    }
+
+    @Test
+    void test_task_with_single_uncommon_trap_is_extracted() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='100' stamp='0.100'"),
+            task("compile_id='100' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'",
+                tag("uncommon_trap", "bci='10' reason='class_check' action='maybe_recompile'")),
+            null,
+            null);
+
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilationEntries().get(0);
+
+        assertThat(entry.getTask().getUncommonTraps()).hasSize(1);
+        UncommonTrapInfo trap = entry.getTask().getUncommonTraps().get(0);
+        assertThat(trap.bci()).isEqualTo(10);
+        assertThat(trap.attributes())
+            .containsEntry("bci", "10")
+            .containsEntry("reason", "class_check")
+            .containsEntry("action", "maybe_recompile");
+    }
+
+    @Test
+    void test_task_with_multiple_uncommon_traps_are_all_extracted() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='101' stamp='0.100'"),
+            task("compile_id='101' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'",
+                tag("uncommon_trap", "bci='10' reason='class_check'"),
+                tag("uncommon_trap", "bci='20' reason='null_check'"),
+                tag("uncommon_trap", "bci='30' reason='range_check'")),
+            null,
+            null);
+
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilationEntries().get(0);
+
+        assertThat(entry.getTask().getUncommonTraps()).hasSize(3);
+        assertThat(entry.getTask().getUncommonTraps()).extracting(UncommonTrapInfo::bci)
+            .containsExactly(10, 20, 30);
+        assertThat(entry.getTask().getUncommonTraps().get(0).attributes()).containsEntry("reason", "class_check");
+        assertThat(entry.getTask().getUncommonTraps().get(1).attributes()).containsEntry("reason", "null_check");
+        assertThat(entry.getTask().getUncommonTraps().get(2).attributes()).containsEntry("reason", "range_check");
+    }
+
+    @Test
+    void test_nested_uncommon_traps_inside_child_tags_are_extracted() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        Tag innerTrap = tag("uncommon_trap", "bci='50' reason='nested_trap'");
+        Tag wrapper = tag("some_wrapper", "");
+        wrapper.addChild(innerTrap);
+
+        store(loop,
+            tag("task_queued", "compile_id='102' stamp='0.100'"),
+            task("compile_id='102' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'",
+                tag("uncommon_trap", "bci='10' reason='direct'"),
+                wrapper),
+            null,
+            null);
+
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilationEntries().get(0);
+
+        assertThat(entry.getTask().getUncommonTraps()).hasSize(2);
+        assertThat(entry.getTask().getUncommonTraps()).extracting(UncommonTrapInfo::bci)
+            .containsExactly(10, 50);
+    }
+
+    @Test
+    void test_uncommon_trap_with_missing_bci_yields_null_bci() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='103' stamp='0.100'"),
+            task("compile_id='103' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'",
+                tag("uncommon_trap", "reason='no_bci'")),
+            null,
+            null);
+
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilationEntries().get(0);
+
+        assertThat(entry.getTask().getUncommonTraps()).hasSize(1);
+        UncommonTrapInfo trap = entry.getTask().getUncommonTraps().get(0);
+        assertThat(trap.bci()).isNull();
+        assertThat(trap.attributes()).containsEntry("reason", "no_bci");
+    }
+
+    @Test
+    void test_uncommon_trap_with_malformed_bci_yields_null_bci() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='104' stamp='0.100'"),
+            task("compile_id='104' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'",
+                tag("uncommon_trap", "bci='not_a_number' reason='bad_bci'")),
+            null,
+            null);
+
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilationEntries().get(0);
+
+        assertThat(entry.getTask().getUncommonTraps()).hasSize(1);
+        UncommonTrapInfo trap = entry.getTask().getUncommonTraps().get(0);
+        assertThat(trap.bci()).isNull();
+        assertThat(trap.attributes())
+            .containsEntry("bci", "not_a_number")
+            .containsEntry("reason", "bad_bci");
+    }
+
+    @Test
+    void test_task_without_uncommon_traps_yields_empty_list() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='105' stamp='0.100'"),
+            task("compile_id='105' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'"),
+            null,
+            null);
+
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilationEntries().get(0);
+
+        assertThat(entry.getTask().getUncommonTraps()).isNotNull();
+        assertThat(entry.getTask().getUncommonTraps()).isEmpty();
+    }
+
+    @Test
+    void test_uncommon_trap_preserves_all_attributes() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+
+        store(loop,
+            tag("task_queued", "compile_id='106' stamp='0.100'"),
+            task("compile_id='106' method='" + Probe.class.getName() + " loop ()V' stamp='0.105'",
+                tag("uncommon_trap", "bci='42' reason='class_check' action='maybe_recompile' comment='test comment' stamp='0.106'")),
+            null,
+            null);
+
+        CompilationEntry entry = extract(model).getMethods().get(0).getCompilationEntries().get(0);
+
+        assertThat(entry.getTask().getUncommonTraps()).hasSize(1);
+        UncommonTrapInfo trap = entry.getTask().getUncommonTraps().get(0);
+        assertThat(trap.bci()).isEqualTo(42);
+        assertThat(trap.attributes())
+            .containsEntry("bci", "42")
+            .containsEntry("reason", "class_check")
+            .containsEntry("action", "maybe_recompile")
+            .containsEntry("comment", "test comment")
+            .containsEntry("stamp", "0.106");
     }
 
     static class Probe {

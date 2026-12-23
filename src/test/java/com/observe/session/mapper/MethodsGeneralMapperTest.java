@@ -1,5 +1,7 @@
 package com.observe.session.mapper;
 
+import com.observe.domain.compiled_methods.mapper.MethodsGeneralMapper;
+import com.observe.domain.compiled_methods.mapper.SimpleTypeNames;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.CompilationEntry.NmethodInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.QueuedInfo;
@@ -9,8 +11,6 @@ import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.session.dto.methods.CompiledMethodsStatisticsDto;
 import com.observe.domain.session.dto.methods.MethodDto;
 import com.observe.domain.session.dto.methods.MethodsGeneralDto;
-import com.observe.domain.session.mapper.MethodsGeneralMapper;
-import com.observe.domain.session.mapper.SimpleTypeNames;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

@@ -3,6 +3,7 @@ package com.observe.domain.compiled_methods.model;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.*;
 
+import java.util.List;
 import java.util.Map;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.S_REASON_STALE_TASK;
@@ -44,6 +45,11 @@ public class CompilationEntry {
         private CompilationKind compilationKind;
         private Long iicount;
         private String failureReason;
+        private List<UncommonTrapInfo> uncommonTraps;
+
+        public List<UncommonTrapInfo> getUncommonTraps() {
+            return uncommonTraps == null ? List.of() : uncommonTraps;
+        }
 
         @JsonIgnore
         public boolean isStale() {

@@ -1,5 +1,6 @@
 package com.observe.session.mapper;
 
+import com.observe.domain.compiled_methods.mapper.MethodInfoMapper;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.CompilationEntry.NmethodInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.QueuedInfo;
@@ -8,7 +9,6 @@ import com.observe.domain.compiled_methods.model.CompilationEntry.TaskInfo;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.session.dto.methods.CompilationTimelineEntryDto;
 import com.observe.domain.session.dto.methods.MethodInfoDto;
-import com.observe.domain.session.mapper.MethodInfoMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -596,6 +596,37 @@ class MethodInfoMapperTest {
             assertThat(dto.getCompiler()).isEqualTo(Compiler.C2);
             assertThat(dto.getLevel()).isEqualTo(Level.LEVEL_2);
             assertThat(dto.getCompilationKind()).isEqualTo(CompilationKind.OSR);
+        }
+
+        @Test
+        void uncommon_traps_are_mapped_to_dto() {
+            TaskInfo task = TaskInfo.builder()
+                .attributes(Map.of("key1", "value1"))
+                .uncommonTraps(List.of(
+                    new UncommonTrapInfo(10, Map.of("reason", "class_check")),
+                    new UncommonTrapInfo(20, Map.of("reason", "null_check"))
+                ))
+                .build();
+
+            CompilationTimelineEntryDto.TaskInfoDto dto = mapper.toTaskInfoDto(task);
+
+            assertThat(dto.getUncommonTraps()).hasSize(2);
+            assertThat(dto.getUncommonTraps().get(0).bci()).isEqualTo(10);
+            assertThat(dto.getUncommonTraps().get(0).attributes()).containsEntry("reason", "class_check");
+            assertThat(dto.getUncommonTraps().get(1).bci()).isEqualTo(20);
+            assertThat(dto.getUncommonTraps().get(1).attributes()).containsEntry("reason", "null_check");
+        }
+
+        @Test
+        void uncommon_traps_default_to_empty_when_not_set_on_source() {
+            TaskInfo task = TaskInfo.builder()
+                .attributes(Map.of("key1", "value1"))
+                .build();
+
+            CompilationTimelineEntryDto.TaskInfoDto dto = mapper.toTaskInfoDto(task);
+
+            assertThat(dto.getUncommonTraps()).isNotNull();
+            assertThat(dto.getUncommonTraps()).isEmpty();
         }
     }
 

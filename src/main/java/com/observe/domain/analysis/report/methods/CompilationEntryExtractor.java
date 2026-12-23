@@ -3,18 +3,14 @@ package com.observe.domain.analysis.report.methods;
 import com.chrisnewland.jitwatch.model.Compilation;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.model.Task;
-import com.observe.domain.compiled_methods.model.CompilationEntry;
+import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.CompilationEntry.NmethodInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.QueuedInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.TaskDoneInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.TaskInfo;
-import com.observe.domain.compiled_methods.model.CompilationKind;
 import com.observe.domain.compiled_methods.model.Compiler;
-import com.observe.domain.compiled_methods.model.Level;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.*;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
@@ -63,7 +59,26 @@ public final class CompilationEntryExtractor {
             .compilationKind(kind(task))
             .iicount(TagValues.longValue(task, ATTR_IICOUNT))
             .failureReason(failureReason(task))
+            .uncommonTraps(uncommonTraps(task))
             .build();
+    }
+
+    private static List<UncommonTrapInfo> uncommonTraps(Task task) {
+        List<UncommonTrapInfo> result = new ArrayList<>();
+        collectUncommonTraps(task, result);
+        return Collections.unmodifiableList(result);
+    }
+
+    private static void collectUncommonTraps(Tag parent, List<UncommonTrapInfo> result) {
+        if (parent.getChildren() == null) return;
+
+        for (Tag child : parent.getChildren()) {
+            if (TAG_UNCOMMON_TRAP.equals(child.getName())) {
+                result.add(new UncommonTrapInfo(TagValues.intValue(child, ATTR_BCI), copyOf(child.getAttributes())));
+            }
+
+            collectUncommonTraps(child, result);
+        }
     }
 
     private static TaskDoneInfo toTaskDoneInfo(Tag taskDone) {

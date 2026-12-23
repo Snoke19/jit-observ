@@ -1,4 +1,4 @@
-package com.observe.domain.session.mapper;
+package com.observe.domain.compiled_methods.mapper;
 
 import java.util.regex.Pattern;
 
