@@ -1,13 +1,13 @@
 import {act, cleanup, render} from '@testing-library/react';
 import type {CustomSeriesOption, CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams, EChartsOption} from 'echarts';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {CompileTimelineChart} from '@/features/workbench/methods/details/view/timeline/CompileTimelineChart.tsx';
+import {CompileTimelineChart} from '@/features/workbench/method-details/view/timeline/CompileTimelineChart.tsx';
 import {
     BADGE_HEIGHT_PX,
     BADGE_RADIUS_PX,
     BAR_HEIGHT_PX,
-} from '@/features/workbench/methods/details/view/timeline/CompileTimelineChartConstants.ts';
-import type {Attempt} from '@/features/workbench/methods/details/view/timeline/types.ts';
+} from '@/features/workbench/method-details/view/timeline/CompileTimelineChartConstants.ts';
+import type {Attempt} from '@/features/workbench/method-details/view/timeline/types.ts';
 import {nmethod, queued, task, taskDone, timelineEntry} from './timelineEntry.ts';
 
 const chart = vi.hoisted(() => ({

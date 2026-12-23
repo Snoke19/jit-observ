@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {getCompilationKind, getCompilationLevel, getCompiler} from '@/lib/compilation-metadata.ts';
-import {nmethod, queued, task, timelineEntry} from '@/test/features/methods/details/view/timeline/timelineEntry.ts';
+import {nmethod, queued, task, timelineEntry} from '@/test/features/method-details/view/timeline/timelineEntry.ts';
 
 describe('timeline classification', () => {
     it('prefers the task compiler and falls back to nmethod', () => {

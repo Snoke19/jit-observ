@@ -1,7 +1,7 @@
 import type {LoaderFunctionArgs} from 'react-router';
-import type {CompiledMethodInfo} from '@/lib/api/types.ts';
+import type {CompiledMethodInfo} from "@/lib/api/types.ts";
 import {ApiError} from '@/lib/api/client.ts';
-import {getCompiledMethod} from '@/lib/api/methods.ts';
+import {getCompiledMethod} from "@/lib/api/methods.ts";
 
 export type MethodLoaderData = { method: CompiledMethodInfo };
 

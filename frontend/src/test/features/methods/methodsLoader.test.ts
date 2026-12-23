@@ -1,6 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {API_BASE_URL} from '@/lib/api/client.ts';
-import type {CompiledMethodsStatistics} from '@/lib/api/types.ts';
 import {methodsLoader} from '@/features/workbench/methods/methodsLoader.ts';
 
 type LoaderArgs = Parameters<typeof methodsLoader>[0];
@@ -40,21 +39,6 @@ function pagedResponse(overrides: {
     };
 }
 
-function seedStatistics(overrides: Partial<CompiledMethodsStatistics> = {}): CompiledMethodsStatistics {
-    return {
-        compiledMemberCount: 2,
-        compilationCount: 3,
-        emittedCount: 2,
-        failedCount: 1,
-        staleCount: 0,
-        compilersCount: {C2: 2},
-        compilationKindsCount: {OSR: 1},
-        levelsCount: {LEVEL_4: 2},
-        nativeBytesKnown: 2048,
-        ...overrides,
-    };
-}
-
 function jsonResponse(data: unknown, status = 200): Response {
     return new Response(JSON.stringify(data), {
         status,
@@ -62,28 +46,14 @@ function jsonResponse(data: unknown, status = 200): Response {
     });
 }
 
-function fetchByEndpoint(
-    page: unknown,
-    statistics: CompiledMethodsStatistics = seedStatistics(),
-    packages: unknown = {'java.lang': 5, 'com.demo': 2},
-) {
+function methodsFetchMock(page: unknown) {
     return vi.fn<typeof fetch>().mockImplementation(async (input) => {
         const pathname = String(input).split('?')[0];
-        if (pathname.endsWith('/methods/statistics')) {
-            return jsonResponse(statistics);
-        }
-        if (pathname.endsWith('/methods-packages')) {
-            return jsonResponse(packages);
-        }
         if (pathname.endsWith('/methods')) {
             return jsonResponse(page);
         }
         return jsonResponse({code: 'INTERNAL_ERROR', message: 'unexpected endpoint'}, 500);
     });
-}
-
-function callFor(fetchMock: ReturnType<typeof fetchByEndpoint>, suffix: string) {
-    return fetchMock.mock.calls.find(([input]) => String(input).split('?')[0].endsWith(suffix));
 }
 
 afterEach(() => {
@@ -92,52 +62,50 @@ afterEach(() => {
 });
 
 describe('methodsLoader', () => {
-    it('fetches paginated methods, statistics, and packages with normalized filters', async () => {
+    it('loads the paginated methods report with normalized filters and pagination', async () => {
         const response = pagedResponse({offset: 20});
-        const statistics = seedStatistics({compiledMemberCount: 7});
-        const fetchMock = fetchByEndpoint(response, statistics);
+        const fetchMock = methodsFetchMock(response);
         vi.stubGlobal('fetch', fetchMock);
 
-        const result = await methodsLoader(loaderArgs('?limit=20&offset=27&packageFilter=com.demo&search=run'));
+        const args = loaderArgs('?limit=20&offset=27&packageFilter=com.demo&search=run');
+        const result = await methodsLoader(args);
 
         expect(result).toEqual({
-            kind: 'report',
             report: response.data,
             pagination: response.pagination,
-            statistics,
-            packages: [
-                {name: 'com.demo', count: 2},
-                {name: 'java.lang', count: 5},
-            ],
         });
-        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
 
-        const methodsCall = callFor(fetchMock, '/methods');
-        expect(methodsCall).toBeDefined();
-        const methodsUrl = new URL(String(methodsCall?.[0]));
-        expect(methodsUrl.pathname).toBe('/api/workspaces/ws-1/sessions/sess-1/methods');
-        expect(methodsUrl.searchParams.get('packageFilter')).toBe('com.demo');
-        expect(methodsUrl.searchParams.get('search')).toBe('run');
-        expect(methodsUrl.searchParams.get('limit')).toBe('20');
-        expect(methodsUrl.searchParams.get('offset')).toBe('20');
+        const [input, init] = fetchMock.mock.calls[0];
+        const url = new URL(String(input));
+        expect(url.pathname).toBe('/api/workspaces/ws-1/sessions/sess-1/methods');
+        expect(url.searchParams.get('packageFilter')).toBe('com.demo');
+        expect(url.searchParams.get('search')).toBe('run');
+        expect(url.searchParams.get('limit')).toBe('20');
+        // offset is normalized to a page boundary: floor(27 / 20) * 20
+        expect(url.searchParams.get('offset')).toBe('20');
 
-        const statisticsCall = callFor(fetchMock, '/methods/statistics');
-        expect(statisticsCall).toBeDefined();
-        expect(String(statisticsCall?.[0]))
-            .toBe(`${API_BASE_URL}/api/workspaces/ws-1/sessions/sess-1/methods/statistics`);
-
-        const packagesCall = callFor(fetchMock, '/methods-packages');
-        expect(packagesCall).toBeDefined();
-        expect(String(packagesCall?.[0]))
-            .toBe(`${API_BASE_URL}/api/workspaces/ws-1/sessions/sess-1/methods-packages`);
-
-        for (const call of [methodsCall, statisticsCall, packagesCall]) {
-            expect((call?.[1] as RequestInit).signal).toBeInstanceOf(AbortSignal);
-        }
+        // The loader forwards the navigation's cancellation signal.
+        expect((init as RequestInit).signal).toBe(args.request.signal);
     });
 
-    it('redirects an out-of-range offset to the last valid page without fetching statistics or packages', async () => {
-        const fetchMock = fetchByEndpoint(pagedResponse({offset: 50}));
+    it('applies default pagination when limit and offset are not set', async () => {
+        const response = pagedResponse();
+        const fetchMock = methodsFetchMock(response);
+        vi.stubGlobal('fetch', fetchMock);
+
+        await methodsLoader(loaderArgs());
+
+        const [input] = fetchMock.mock.calls[0];
+        const url = new URL(String(input));
+        expect(url.searchParams.get('packageFilter')).toBeNull();
+        expect(url.searchParams.get('search')).toBeNull();
+        expect(url.searchParams.get('limit')).toBe('10');
+        expect(url.searchParams.get('offset')).toBe('0');
+    });
+
+    it('redirects an out-of-range offset to the last valid page', async () => {
+        const fetchMock = methodsFetchMock(pagedResponse({total: 35, totalPages: 4}));
         vi.stubGlobal('fetch', fetchMock);
 
         let thrown: unknown;
@@ -153,13 +121,10 @@ describe('methodsLoader', () => {
         expect(response.headers.get('Location'))
             .toBe('/workspaces/ws-1/sessions/sess-1/methods?limit=10&offset=30&search=run');
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(callFor(fetchMock, '/methods')).toBeDefined();
-        expect(callFor(fetchMock, '/methods/statistics')).toBeUndefined();
-        expect(callFor(fetchMock, '/methods-packages')).toBeUndefined();
     });
 
-    it('redirects an empty result with a nonzero offset to the first page without fetching statistics or packages', async () => {
-        const fetchMock = fetchByEndpoint(pagedResponse({total: 0, totalPages: 0, offset: 20}));
+    it('redirects an empty result with a nonzero offset to the first page', async () => {
+        const fetchMock = methodsFetchMock(pagedResponse({total: 0, totalPages: 0}));
         vi.stubGlobal('fetch', fetchMock);
 
         let thrown: unknown;
@@ -175,51 +140,26 @@ describe('methodsLoader', () => {
         expect(response.headers.get('Location'))
             .toBe('/workspaces/ws-1/sessions/sess-1/methods?limit=10&search=run');
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(callFor(fetchMock, '/methods')).toBeDefined();
-        expect(callFor(fetchMock, '/methods/statistics')).toBeUndefined();
-        expect(callFor(fetchMock, '/methods-packages')).toBeUndefined();
     });
 
-    it('returns unavailable when a request reports the session report is unreadable', async () => {
-        const fetchMock = fetchByEndpoint(pagedResponse());
-        fetchMock.mockImplementation(async (input) => {
-            const pathname = String(input).split('?')[0];
-            if (pathname.endsWith('/methods/statistics')) {
-                return jsonResponse({code: 'REPORT_READ_FAILED', message: 'report missing'}, 422);
-            }
-            if (pathname.endsWith('/methods-packages')) {
-                return jsonResponse({'com.demo': 2});
-            }
-            if (pathname.endsWith('/methods')) {
-                return jsonResponse(pagedResponse());
-            }
-            return jsonResponse({code: 'INTERNAL_ERROR', message: 'unexpected endpoint'}, 500);
-        });
-        vi.stubGlobal('fetch', fetchMock);
-
-        await expect(methodsLoader(loaderArgs())).resolves.toEqual({kind: 'unavailable'});
-    });
-
-    it('propagates package request failures to the route error boundary', async () => {
-        const fetchMock = fetchByEndpoint(pagedResponse());
-        fetchMock.mockImplementation(async (input) => {
-            const pathname = String(input).split('?')[0];
-            if (pathname.endsWith('/methods/statistics')) {
-                return jsonResponse(seedStatistics());
-            }
-            if (pathname.endsWith('/methods-packages')) {
-                return jsonResponse({code: 'INTERNAL_ERROR', message: 'packages exploded'}, 500);
-            }
-            if (pathname.endsWith('/methods')) {
-                return jsonResponse(pagedResponse());
-            }
-            return jsonResponse({code: 'INTERNAL_ERROR', message: 'unexpected endpoint'}, 500);
-        });
+    it('propagates API errors to the route error boundary', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+            jsonResponse({code: 'INTERNAL_ERROR', message: 'methods exploded'}, 500),
+        );
         vi.stubGlobal('fetch', fetchMock);
 
         await expect(methodsLoader(loaderArgs())).rejects.toMatchObject({
             code: 'INTERNAL_ERROR',
             status: 500,
+        });
+    });
+
+    it('rejects when the session params are missing', async () => {
+        const request = new Request(`${API_BASE_URL}/workspaces/ws-1/sessions/sess-1/methods`);
+
+        await expect(methodsLoader({params: {}, request} as LoaderArgs)).rejects.toMatchObject({
+            code: 'INVALID_REQUEST',
+            status: 400,
         });
     });
 });

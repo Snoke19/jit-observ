@@ -1,6 +1,6 @@
 import {cleanup, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import MethodTimeline from '@/features/workbench/methods/details/view/timeline/MethodTimeline.tsx';
+import MethodTimeline from '@/features/workbench/method-details/view/timeline/MethodTimeline.tsx';
 import {nmethod, queued, task, timelineEntry} from './timelineEntry.ts';
 
 vi.mock('echarts/core', () => ({

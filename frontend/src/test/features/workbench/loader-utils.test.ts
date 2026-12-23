@@ -1,70 +1,96 @@
 import {describe, expect, it, vi} from 'vitest';
 import {ApiError} from '@/lib/api/client.ts';
-import {loadReportOrUnavailable, requireSessionParams} from '@/features/workbench/loaderUtils.ts';
+import {createSessionLoader} from '@/features/workbench/loaderUtils.ts';
 
-describe('requireSessionParams', () => {
-    it('returns valid params unchanged', () => {
-        const result = requireSessionParams({workspaceId: 'ws-1', sessionId: 'sess-1'});
-        expect(result).toEqual({workspaceId: 'ws-1', sessionId: 'sess-1'});
+function loaderArgs(params: Record<string, string | undefined>) {
+    const request = new Request('http://localhost/example');
+    return {
+        params,
+        request,
+        url: new URL(request.url),
+        pattern: '/example',
+        context: undefined,
+    };
+}
+
+const unavailable = {kind: 'unavailable'} as const;
+
+describe('createSessionLoader', () => {
+    it('validates session params and injects them plus the request into the handler', async () => {
+        const handler = vi.fn().mockResolvedValue({ok: true});
+        const loader = createSessionLoader(handler);
+        const args = loaderArgs({workspaceId: 'ws-1', sessionId: 'sess-1', ignored: 'value'});
+
+        const result = await loader(args);
+
+        expect(result).toEqual({ok: true});
+        expect(handler).toHaveBeenCalledWith({
+            workspaceId: 'ws-1',
+            sessionId: 'sess-1',
+            request: args.request,
+        });
     });
 
-    it('throws INVALID_REQUEST when workspaceId is missing', () => {
-        expect(() => requireSessionParams({sessionId: 'sess-1'})).toThrowError(ApiError);
-        expect(() => requireSessionParams({sessionId: 'sess-1'})).toThrowError(
-            expect.objectContaining({
+    it('throws INVALID_REQUEST when a session param is missing', async () => {
+        const handler = vi.fn();
+        const loader = createSessionLoader(handler);
+
+        await expect(loader(loaderArgs({workspaceId: 'ws-1'})))
+            .rejects.toMatchObject({
                 code: 'INVALID_REQUEST',
                 message: 'Missing workspace or session id.',
                 status: 400,
-            }),
+            });
+        expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('returns the configured unavailable result for REPORT_READ_FAILED ApiErrors', async () => {
+        const loader = createSessionLoader(
+            vi.fn().mockRejectedValue(new ApiError('REPORT_READ_FAILED', 'report missing', 422)),
+            {reportUnavailableResult: unavailable},
         );
+
+        await expect(loader(loaderArgs({workspaceId: 'ws-1', sessionId: 'sess-1'})))
+            .resolves.toEqual(unavailable);
     });
 
-    it('throws INVALID_REQUEST when sessionId is missing', () => {
-        expect(() => requireSessionParams({workspaceId: 'ws-1'})).toThrowError(ApiError);
-        expect(() => requireSessionParams({workspaceId: 'ws-1'})).toThrowError(
-            expect.objectContaining({
-                code: 'INVALID_REQUEST',
-                message: 'Missing workspace or session id.',
-                status: 400,
-            }),
-        );
+    it('rethrows REPORT_READ_FAILED when no unavailable result is configured', async () => {
+        const error = new ApiError('REPORT_READ_FAILED', 'report missing', 422);
+        const loader = createSessionLoader(vi.fn().mockRejectedValue(error));
+
+        await expect(loader(loaderArgs({workspaceId: 'ws-1', sessionId: 'sess-1'})))
+            .rejects.toBe(error);
     });
 
-    it('throws INVALID_REQUEST when both are missing', () => {
-        expect(() => requireSessionParams({})).toThrowError(ApiError);
-    });
-});
-
-describe('loadReportOrUnavailable', () => {
-    it('returns report result on success', async () => {
-        const load = vi.fn().mockResolvedValue({data: 'test'});
-        const result = await loadReportOrUnavailable(load);
-        expect(result).toEqual({kind: 'report', report: {data: 'test'}});
-        expect(load).toHaveBeenCalledTimes(1);
-    });
-
-    it('returns unavailable for REPORT_READ_FAILED ApiError', async () => {
-        const load = vi.fn().mockRejectedValue(
-            new ApiError('REPORT_READ_FAILED', 'report missing', 422),
-        );
-        const result = await loadReportOrUnavailable(load);
-        expect(result).toEqual({kind: 'unavailable'});
-    });
-
-    it('rethrows other ApiError codes', async () => {
+    it('rethrows non-REPORT_READ_FAILED ApiErrors unchanged', async () => {
         const error = new ApiError('SESSION_NOT_FOUND', 'session missing', 404);
-        const load = vi.fn().mockRejectedValue(error);
-        await expect(loadReportOrUnavailable(load)).rejects.toBe(error);
+        const loader = createSessionLoader(
+            vi.fn().mockRejectedValue(error),
+            {reportUnavailableResult: unavailable},
+        );
+
+        await expect(loader(loaderArgs({workspaceId: 'ws-1', sessionId: 'sess-1'})))
+            .rejects.toBe(error);
     });
 
-    it('rethrows non-ApiError errors', async () => {
+    it('rethrows other errors unchanged', async () => {
         const error = new Error('network failure');
-        const load = vi.fn().mockRejectedValue(error);
-        await expect(loadReportOrUnavailable(load)).rejects.toBe(error);
+        const loader = createSessionLoader(
+            vi.fn().mockRejectedValue(error),
+            {reportUnavailableResult: unavailable},
+        );
+
+        await expect(loader(loaderArgs({workspaceId: 'ws-1', sessionId: 'sess-1'})))
+            .rejects.toBe(error);
     });
 
-    it('rethrows string errors', async () => {
-        const load = vi.fn().mockRejectedValue('some string error');
-        await expect(loadReportOrUnavailable(load)).rejects.toBe('some string error');
+    it('rethrows non-ApiError rejections unchanged', async () => {
+        const loader = createSessionLoader(
+            vi.fn().mockRejectedValue('some string error'),
+            {reportUnavailableResult: unavailable},
+        );
+
+        await expect(loader(loaderArgs({workspaceId: 'ws-1', sessionId: 'sess-1'})))
+            .rejects.toBe('some string error');
     });
 });

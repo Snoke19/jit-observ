@@ -30,7 +30,7 @@ function SessionWorkbenchContent({workspaceId, sessionId}: SessionWorkbenchConte
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             <AnalysisNav workspaceId={workspaceId} sessionId={sessionId} sessionName={session?.name ?? sessionId}/>
             <main className="min-w-0 flex-1 overflow-auto px-3 py-3 sm:px-4 sm:py-4">
-                <div className="mx-auto flex h-full w-full max-w-7xl flex-col gap-4">
+                <div className="flex h-full w-full flex-col gap-4">
                     <Outlet/>
                 </div>
             </main>

@@ -1,15 +1,14 @@
+import {useLocation, useNavigation, useParams, useRevalidator} from 'react-router';
 import {formatBytes, formatCount} from '@/lib/format.ts';
 import {cn} from 'cn';
-import type {CompiledMethodsStatistics} from '@/lib/api/types.ts';
 import {Compiler} from '@/lib/api/types/compiler.ts';
 import {CompilationKind} from '@/lib/api/types/compilationKind.ts';
 import {Level} from '@/lib/api/types/level.ts';
 import {classificationBadge, kindBadge} from '@/lib/colors/compiler-colors.ts';
 import {levelBadge} from '@/lib/colors/level-colors.ts';
-
-type StatisticsPanelProps = {
-    statistics: CompiledMethodsStatistics;
-};
+import {LoadingState} from '@/components/common/LoadingState.tsx';
+import {useMethodsStatistics} from '../hooks/useMethodsStatistics.ts';
+import {useRefreshToken} from '../hooks/useRefreshToken.ts';
 
 type PrimaryStat = {
     label: string;
@@ -30,7 +29,38 @@ const PRIMARY_TONE_CLASS = {
     stale: 'text-compiler-stale',
 } as const;
 
-export function StatisticsPanel({statistics}: StatisticsPanelProps) {
+export function StatisticsPanel() {
+    const {workspaceId, sessionId} = useParams();
+    const revalidate = useRevalidator();
+    const location = useLocation();
+    const navigation = useNavigation();
+
+    if (!workspaceId || !sessionId) {
+        throw new Error('StatisticsPanel rendered outside its route: workspaceId and sessionId are required');
+    }
+
+    const sameUrlNavigation =
+        navigation.state === 'loading' &&
+        navigation.location?.pathname === location.pathname &&
+        navigation.location.search === location.search &&
+        navigation.location.hash === location.hash;
+
+    const refreshSignal = useRefreshToken(
+        revalidate.state === 'loading' || sameUrlNavigation,
+    );
+
+    const statisticsState = useMethodsStatistics({workspaceId, sessionId, refreshSignal});
+
+    if (statisticsState.kind === 'initial') {
+        return <LoadingState label="Loading statistics..."/>;
+    }
+
+    if (statisticsState.kind === 'error') {
+        throw statisticsState.error;
+    }
+
+    const {statistics} = statisticsState;
+
     const primary: PrimaryStat[] = [
         {
             label: 'Compiled methods',

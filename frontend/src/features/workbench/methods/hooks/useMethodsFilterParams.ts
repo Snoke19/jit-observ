@@ -36,55 +36,51 @@ export function useMethodsFilterParams({search, setSearchParams}: UseMethodsFilt
         };
     }, [search]);
 
-    const setQuery = useCallback((word: string) => {
+    const update = useCallback((mutate: (params: URLSearchParams) => void) => {
         const params = withoutPage(new URLSearchParams(search));
-        if (word) {
-            params.set(SEARCH_PARAM, word);
-        } else {
-            params.delete(SEARCH_PARAM);
-        }
-
+        mutate(params);
         setSearchParams(params);
     }, [search, setSearchParams]);
+
+    const setQuery = useCallback((word: string) => {
+        update(params => {
+            if (word) {
+                params.set(SEARCH_PARAM, word);
+            } else {
+                params.delete(SEARCH_PARAM);
+            }
+        });
+    }, [update]);
 
     const addToken = useCallback((rawToken: string) => {
         const token = rawToken.trim();
-        if (!token) {
+        if (!token || tokens.includes(token)) {
             return;
         }
 
-        const params = withoutPage(new URLSearchParams(search));
-        const nextTokens = parsePackageTokens(params.getAll(PACKAGE_FILTER_PARAM));
-        if (nextTokens.includes(token)) {
-            return;
-        }
-
-        params.delete(PACKAGE_FILTER_PARAM);
-        params.set(PACKAGE_FILTER_PARAM, [...nextTokens, token].join(','));
-        params.delete(SEARCH_PARAM);
-
-        setSearchParams(params);
-    }, [search, setSearchParams]);
+        update(params => {
+            setPackageTokens(params, [...tokens, token]);
+            params.delete(SEARCH_PARAM);
+        });
+    }, [tokens, update]);
 
     const removeToken = useCallback((token: string) => {
-        const params = withoutPage(new URLSearchParams(search));
-        const nextTokens = parsePackageTokens(params.getAll(PACKAGE_FILTER_PARAM)).filter(current => current !== token);
-
-        params.delete(PACKAGE_FILTER_PARAM);
-        if (nextTokens.length) {
-            params.set(PACKAGE_FILTER_PARAM, nextTokens.join(','));
-        }
-
-        setSearchParams(params);
-    }, [search, setSearchParams]);
+        update(params => setPackageTokens(params, tokens.filter(current => current !== token)));
+    }, [tokens, update]);
 
     const clearAll = useCallback(() => {
-        const params = withoutPage(new URLSearchParams(search));
-        params.delete(PACKAGE_FILTER_PARAM);
-        params.delete(SEARCH_PARAM);
-
-        setSearchParams(params);
-    }, [search, setSearchParams]);
+        update(params => {
+            params.delete(PACKAGE_FILTER_PARAM);
+            params.delete(SEARCH_PARAM);
+        });
+    }, [update]);
 
     return {tokens, query, setQuery, addToken, removeToken, clearAll};
+}
+
+function setPackageTokens(params: URLSearchParams, tokens: string[]): void {
+    params.delete(PACKAGE_FILTER_PARAM);
+    if (tokens.length) {
+        params.set(PACKAGE_FILTER_PARAM, tokens.join(','));
+    }
 }

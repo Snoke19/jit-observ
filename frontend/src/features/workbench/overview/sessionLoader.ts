@@ -1,6 +1,6 @@
 import type {ParserInfo, SessionState, SessionStatus} from "@/lib/api/types.ts";
 import {getParserInfo} from "@/lib/api/sessions.ts";
-import {createSessionLoader, loadReportOrUnavailable} from '@/features/workbench/loaderUtils.ts';
+import {createSessionLoader} from '@/features/workbench/loaderUtils.ts';
 
 export const SESSION_ROUTE_ID = 'session';
 
@@ -21,13 +21,7 @@ export type SessionLoaderData = {
 
 export const sessionLoader = createSessionLoader(
     async ({workspaceId, sessionId, request}): Promise<SessionLoaderData> => {
-        const result = await loadReportOrUnavailable(() =>
-            getParserInfo(workspaceId, sessionId, request.signal),
-        );
-        if (result.kind === 'unavailable') {
-            return {session: null, parser: {status: 'unavailable'}};
-        }
-        const report = result.report;
+        const report = await getParserInfo(workspaceId, sessionId, request.signal);
         return {
             session: {
                 name: report.sessionName,
@@ -37,4 +31,5 @@ export const sessionLoader = createSessionLoader(
             parser: {status: 'success', info: report.parserInfo},
         };
     },
+    {reportUnavailableResult: {session: null, parser: {status: 'unavailable'}}},
 );
