@@ -1,6 +1,15 @@
 import {Fragment, type ReactNode, useState} from 'react';
-import {ArrowRight} from 'lucide-react';
+import {ArrowDown, ArrowRight} from 'lucide-react';
 import type {CompilationTimelineEntry, UncommonTrapInfo} from '@/lib/api/types.ts';
+import {getCompilationKind, getCompilationLevel, getCompiler,} from '@/lib/compilation-metadata.ts';
+import {type BadgeData, ClassificationBadge} from '@/components/common/ClassificationBadge.tsx';
+import {classificationBadge} from '@/lib/colors/compiler-colors.ts';
+import {levelBadge} from '@/lib/colors/level-colors.ts';
+import {
+    type LifecycleStageKey,
+    type LifecycleStageStatus,
+    lifecycleStageStyle,
+} from '@/lib/colors/compilation-lifecycle-colors.ts';
 import {
     UNCOMMON_TRAP_ATTR_NAME_CLASS,
     UNCOMMON_TRAP_ATTR_VALUE_CLASS,
@@ -23,12 +32,10 @@ type DetailField = {
     value: ReactNode;
 };
 
-type StageStatus = 'present' | 'failed' | 'absent';
-
 type Stage = {
-    key: string;
+    key: LifecycleStageKey;
     title: string;
-    status: StageStatus;
+    status: LifecycleStageStatus;
     fields: DetailField[];
     emptyText: string;
 };
@@ -36,7 +43,7 @@ type Stage = {
 type Outcome = 'installed' | 'failed' | 'unknown';
 
 const STAGES: Array<{
-    key: string;
+    key: LifecycleStageKey;
     title: string;
     pick: (c: CompilationTimelineEntry) => Record<string, string> | undefined
 }> = [
@@ -50,18 +57,6 @@ const OUTCOME_BADGE: Record<Outcome, { label: string; className: string }> = {
     installed: {label: 'Installed', className: 'bg-success/10 text-success'},
     failed: {label: 'Failed', className: 'bg-destructive/10 text-destructive'},
     unknown: {label: 'Unknown', className: 'bg-muted text-muted-foreground'},
-};
-
-const STAGE_DOT_CLASS: Record<StageStatus, string> = {
-    present: 'bg-primary ring-primary/20',
-    failed: 'bg-destructive ring-destructive/20',
-    absent: 'bg-muted-foreground/20 ring-transparent',
-};
-
-const STAGE_TITLE_CLASS: Record<StageStatus, string> = {
-    present: 'text-foreground',
-    failed: 'text-destructive',
-    absent: 'text-muted-foreground/60',
 };
 
 function toFields(attributes: Record<string, string>): DetailField[] {
@@ -86,7 +81,7 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
         const attributes = pick(compilation);
         const fields = attributes ? toFields(attributes) : [];
         const failed = key === 'taskDone' && compilation.taskFailed && fields.length > 0;
-        const status: StageStatus = failed ? 'failed' : fields.length > 0 ? 'present' : 'absent';
+        const status: LifecycleStageStatus = failed ? 'failed' : fields.length > 0 ? 'present' : 'absent';
         const emptyText = key === 'nmethod' && compilation.taskFailed ? 'Not installed' : 'Not recorded';
         return {key, title, status, fields, emptyText};
     });
@@ -94,9 +89,22 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
     const outcome: Outcome = compilation.taskFailed ? 'failed' : compilation.installed ? 'installed' : 'unknown';
     const hasAnyFields = stages.some(s => s.fields.length > 0);
 
+    const compiler = getCompiler(compilation);
+    const kind = getCompilationKind(compilation);
+    const level = getCompilationLevel(compilation);
+    const compilerClassification = compiler !== null || kind !== null
+        ? classificationBadge(compiler, kind)
+        : null;
+    const levelClassification = level !== null ? levelBadge(level) : null;
+
     return (
         <section className="mt-4 rounded-xl border border-border bg-background/50 p-4">
-            <CompilationDetailsHeader compileId={compilation.compileId} outcome={outcome}/>
+            <CompilationDetailsHeader
+                compileId={compilation.compileId}
+                outcome={outcome}
+                compilerClassification={compilerClassification}
+                levelClassification={levelClassification}
+            />
 
             {compilation.failureReason && (
                 <FailureReasonNotice reason={compilation.failureReason}/>
@@ -111,12 +119,24 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
     );
 }
 
-function CompilationDetailsHeader({compileId, outcome}: { compileId: string | null; outcome: Outcome }) {
+type CompilationDetailsHeaderProps = {
+    compileId: string | null;
+    outcome: Outcome;
+    compilerClassification: BadgeData | null;
+    levelClassification: BadgeData | null;
+};
+
+function CompilationDetailsHeader({
+                                      compileId,
+                                      outcome,
+                                      compilerClassification,
+                                      levelClassification,
+                                  }: CompilationDetailsHeaderProps) {
     const badge = OUTCOME_BADGE[outcome];
     return (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
-            <div className="flex items-center gap-2">
-                <h2 className="text-sm font-medium">Compilation details</h2>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold">Compilation details</h2>
                 {compileId !== null && (
                     <span
                         className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs tabular-nums text-muted-foreground">
@@ -124,9 +144,13 @@ function CompilationDetailsHeader({compileId, outcome}: { compileId: string | nu
                     </span>
                 )}
             </div>
-            <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', badge.className)}>
-                {badge.label}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+                {compilerClassification !== null && <ClassificationBadge badge={compilerClassification}/>}
+                {levelClassification !== null && <ClassificationBadge badge={levelClassification}/>}
+                <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', badge.className)}>
+                    {badge.label}
+                </span>
+            </div>
         </div>
     );
 }
@@ -135,10 +159,10 @@ function FailureReasonNotice({reason}: { reason: string }) {
     return (
         <div
             className="mt-3 flex items-start gap-2 rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2.5">
-            <span className="text-destructive">⚠</span>
-            <div>
-                <h3 className="text-xs font-medium text-destructive">Failure reason</h3>
-                <p className="mt-0.5 wrap-break-word text-xs text-destructive/90">{reason}</p>
+            <span aria-hidden className="mt-0.5 text-sm leading-5 text-destructive">⚠</span>
+            <div className="min-w-0">
+                <h3 className="text-sm font-semibold leading-5 text-destructive">Failure reason</h3>
+                <p className="mt-0.5 wrap-break-word text-sm leading-snug text-destructive/90">{reason}</p>
             </div>
         </div>
     );
@@ -156,27 +180,27 @@ type StagePipelineProps = {
  */
 function StagePipeline({stages, hover}: StagePipelineProps) {
     return (
-        <div className="mt-4 overflow-x-auto pb-1">
-            <ol className="flex min-w-2xl items-stretch">
-                {stages.map((stage, index) => (
-                    <Fragment key={stage.key}>
-                        <StageColumn stage={stage} hover={hover}/>
-                        {index < stages.length - 1 && (
-                            <StageConnector
-                                active={stage.status !== 'absent' && stages[index + 1].status !== 'absent'}
-                            />
-                        )}
-                    </Fragment>
-                ))}
-            </ol>
-        </div>
+        <ol className="mt-4 flex flex-col lg:flex-row lg:items-stretch">
+            {stages.map((stage, index) => (
+                <Fragment key={stage.key}>
+                    <StageColumn stage={stage} hover={hover}/>
+                    {index < stages.length - 1 && (
+                        <StageConnector
+                            active={stage.status !== 'absent' && stages[index + 1].status !== 'absent'}
+                        />
+                    )}
+                </Fragment>
+            ))}
+        </ol>
     );
 }
 
 function StageConnector({active}: { active: boolean }) {
+    const color = active ? 'text-muted-foreground/60' : 'text-muted-foreground/25';
     return (
-        <li aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center">
-            <ArrowRight className={cn('size-3.5', active ? 'text-muted-foreground/70' : 'text-muted-foreground/30')}/>
+        <li aria-hidden className="flex h-5 w-full shrink-0 items-center justify-center lg:w-5">
+            <ArrowDown className={cn('size-3.5 lg:hidden', color)}/>
+            <ArrowRight className={cn('hidden size-3.5 lg:block', color)}/>
         </li>
     );
 }
@@ -191,10 +215,11 @@ function StageColumn({stage, hover}: { stage: Stage; hover: ReturnType<typeof us
 }
 
 function StageHeader({stage}: { stage: Stage }) {
+    const style = lifecycleStageStyle(stage.key, stage.status);
     return (
-        <div className="mb-2 flex h-5 items-center gap-1.5">
-            <span className={cn('size-2 shrink-0 rounded-full ring-2', STAGE_DOT_CLASS[stage.status])}/>
-            <span className={cn('text-xs font-medium', STAGE_TITLE_CLASS[stage.status])}>
+        <div className="mb-2 flex h-6 min-w-0 items-center gap-1.5">
+            <span className={cn('size-2 shrink-0 rounded-full', style.dot)}/>
+            <span className={cn('truncate text-sm font-semibold', style.title)}>
                 {stage.title}
             </span>
         </div>
@@ -202,10 +227,12 @@ function StageHeader({stage}: { stage: Stage }) {
 }
 
 function StageContent({stage, hover}: { stage: Stage; hover: ReturnType<typeof useHoveredLabel> }) {
+    const style = lifecycleStageStyle(stage.key, stage.status);
+
     if (stage.fields.length === 0) {
         return (
             <div
-                className="flex min-h-12 items-center justify-center rounded-lg border border-dashed border-border/50 px-2 py-2 text-[11px] text-muted-foreground/60">
+                className="flex min-h-12 items-center justify-center rounded-lg border border-dashed border-border/50 px-2 py-2 text-xs text-muted-foreground/60">
                 {stage.emptyText}
             </div>
         );
@@ -214,10 +241,8 @@ function StageContent({stage, hover}: { stage: Stage; hover: ReturnType<typeof u
     return (
         <div
             className={cn(
-                'rounded-lg border p-2',
-                stage.status === 'failed'
-                    ? 'border-destructive/30 bg-destructive/5'
-                    : 'border-border/70 bg-muted/10',
+                'rounded-lg border border-border/70 border-t-2 bg-muted/10 p-2',
+                style.cardAccent,
             )}
         >
             <dl className="space-y-0.5">
@@ -235,8 +260,10 @@ function StageContent({stage, hover}: { stage: Stage; hover: ReturnType<typeof u
                                 isHovered && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
                             )}
                         >
-                            <dt className="shrink-0 text-[10px] leading-tight text-muted-foreground">{label}</dt>
-                            <dd className="min-w-0 text-right wrap-break-word font-mono text-[11px] font-medium text-foreground">
+                            <dt className="min-w-0 shrink break-all text-xs text-muted-foreground">
+                                {label}
+                            </dt>
+                            <dd className="min-w-0 text-right wrap-break-word font-mono text-xs font-medium text-foreground">
                                 {value}
                             </dd>
                         </div>
@@ -258,7 +285,7 @@ function getDisplayAttributes(attributes: TrapAttributes): [string, string][] {
 function TrapsCount({count}: { count: number }) {
     return (
         <span
-            className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums', UNCOMMON_TRAP_COUNT_CLASS)}>
+            className={cn('rounded-full px-2 py-0.5 text-xs font-medium tabular-nums', UNCOMMON_TRAP_COUNT_CLASS)}>
             {count}
         </span>
     );
@@ -281,7 +308,7 @@ function TrapIndexBadge({index}: { index: number }) {
     return (
         <span
             className={cn(
-                'flex size-5 items-center justify-center rounded-md text-[11px] font-semibold',
+                'flex size-5 items-center justify-center rounded-md text-xs font-semibold',
                 UNCOMMON_TRAP_INDEX_CLASS,
             )}>
             {index}
@@ -293,7 +320,7 @@ function TrapBciChip({bci}: { bci: UncommonTrapInfo['bci'] }) {
     return (
         <span
             className={cn(
-                'rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums',
+                'rounded-md px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums',
                 UNCOMMON_TRAP_BCI_CLASS,
             )}
             title="Bytecode index"
@@ -306,9 +333,9 @@ function TrapBciChip({bci}: { bci: UncommonTrapInfo['bci'] }) {
 function TrapAttributeRow({label, value}: { label: string; value: string }) {
     return (
         <div className="flex items-baseline justify-between gap-3 py-1.5 not-last:border-b not-last:border-border/40">
-            <dt className={cn('shrink-0 text-[11px]', UNCOMMON_TRAP_ATTR_NAME_CLASS)}>{label}</dt>
+            <dt className={cn('shrink-0 text-xs', UNCOMMON_TRAP_ATTR_NAME_CLASS)}>{label}</dt>
             <dd
-                className={cn('min-w-0 truncate text-right text-[11px]', UNCOMMON_TRAP_ATTR_VALUE_CLASS)}
+                className={cn('min-w-0 truncate text-right text-xs', UNCOMMON_TRAP_ATTR_VALUE_CLASS)}
                 title={value}
             >
                 {value}
@@ -322,7 +349,7 @@ function TrapAttributeList({attributes}: { attributes: TrapAttributes }) {
 
     if (entries.length === 0) {
         return (
-            <p className={cn('px-3 py-2.5 text-[11px]', UNCOMMON_TRAP_EMPTY_CLASS)}>
+            <p className={cn('px-3 py-2.5 text-xs', UNCOMMON_TRAP_EMPTY_CLASS)}>
                 No additional attributes.
             </p>
         );

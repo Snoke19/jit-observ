@@ -58,6 +58,9 @@
             --destructive: oklch(0.577 0.245 27.325);
             --success: oklch(0.527 0.154 150);
             --warning: oklch(0.476 0.114 75);
+            --timeline-event-queue: oklch(0.42 0.05 232);
+            --timeline-event-nmethod: oklch(0.4 0.075 200);
+            --uncommon-trap: oklch(0.52 0.12 15);
             --chart-1: oklch(0.68 0.09 250);
             --chart-2: oklch(0.68 0.08 305);
             --chart-3: oklch(0.75 0.09 82);
@@ -110,6 +113,9 @@
             --destructive: oklch(0.70 0.19 22.216);
             --success: oklch(0.768 0.177 150);
             --warning: oklch(0.852 0.16 85);
+            --timeline-event-queue: oklch(0.74 0.045 232);
+            --timeline-event-nmethod: oklch(0.8 0.065 200);
+            --uncommon-trap: oklch(0.75 0.10 15);
             --chart-1: oklch(0.72 0.09 250);
             --chart-2: oklch(0.72 0.08 305);
             --chart-3: oklch(0.78 0.09 82);
@@ -493,6 +499,426 @@
             margin-top: 14px;
             line-height: 1.6;
         }
+
+        /* ---- compilation details showcase (mirrors CompilationDetails.tsx) ---- */
+        .cd {
+            background: var(--card);
+            border-radius: 10px;
+            padding: 14px;
+        }
+
+        .cd-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+            padding-bottom: 10px;
+        }
+
+        .cd-title-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .cd-title {
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .cd-id {
+            border-radius: 6px;
+            background: var(--muted);
+            color: var(--muted-foreground);
+            padding: 2px 6px;
+            font-size: 11px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .cd-badges {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .outcome {
+            border-radius: 999px;
+            padding: 2px 8px;
+            font-size: 10.5px;
+            font-weight: 600;
+        }
+
+        .outcome-success {
+            background: color-mix(in oklab, var(--success) 10%, transparent);
+            color: var(--success);
+        }
+
+        .outcome-failed {
+            background: color-mix(in oklab, var(--destructive) 10%, transparent);
+            color: var(--destructive);
+        }
+
+        .outcome-unknown {
+            background: var(--muted);
+            color: var(--muted-foreground);
+        }
+
+        .fail-notice {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            margin-top: 10px;
+            border: 1px solid color-mix(in oklab, var(--destructive) 20%, transparent);
+            border-radius: 8px;
+            background: color-mix(in oklab, var(--destructive) 5%, transparent);
+            padding: 8px 10px;
+            color: var(--destructive);
+            font-size: 11px;
+        }
+
+        .fail-notice .fail-title {
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+
+        .lifecycle {
+            display: flex;
+            flex-direction: column;
+            margin-top: 12px;
+        }
+
+        .life-stage {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .life-head {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            height: 20px;
+            margin-bottom: 8px;
+        }
+
+        .stage-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            flex-shrink: 0;
+            background: var(--muted-foreground);
+        }
+
+        .life-title {
+            font-size: 11px;
+            font-weight: 600;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .life-card {
+            border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+            border-top-width: 2px;
+            border-radius: 8px;
+            background: color-mix(in oklab, var(--muted) 10%, transparent);
+            padding: 8px;
+        }
+
+        .life-fields {
+            margin: 0;
+        }
+
+        .life-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 4px 6px;
+            border-radius: 6px;
+        }
+
+        .life-row dt {
+            min-width: 0;
+            flex-shrink: 1;
+            overflow-wrap: anywhere;
+            font-size: 10px;
+            line-height: 1.25;
+            color: var(--muted-foreground);
+        }
+
+        .life-row dd {
+            min-width: 0;
+            margin: 0;
+            text-align: right;
+            overflow-wrap: anywhere;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--foreground);
+        }
+
+        .life-empty {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            border: 1px dashed color-mix(in oklab, var(--border) 80%, transparent);
+            border-radius: 8px;
+            padding: 8px;
+            text-align: center;
+            font-size: 11px;
+            color: var(--muted-foreground);
+            opacity: 0.7;
+        }
+
+        .life-arrow {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 20px;
+            flex-shrink: 0;
+            color: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+            font-size: 12px;
+        }
+
+        .life-arrow.inactive {
+            color: color-mix(in oklab, var(--muted-foreground) 25%, transparent);
+        }
+
+        .life-arrow .right {
+            display: none;
+        }
+
+        .life-arrow .down {
+            display: inline;
+        }
+
+        @media (min-width: 900px) {
+            .lifecycle {
+                flex-direction: row;
+                align-items: stretch;
+            }
+
+            .life-arrow {
+                width: 20px;
+            }
+
+            .life-arrow .down {
+                display: none;
+            }
+
+            .life-arrow .right {
+                display: inline;
+            }
+        }
+
+        /* Stage tone = lifecycle dimension only; existing tokens reused. */
+        .stage-queued .stage-dot {
+            background: var(--timeline-event-queue);
+        }
+
+        .stage-queued .life-title {
+            color: var(--timeline-event-queue);
+        }
+
+        .stage-queued .life-card {
+            border-top-color: color-mix(in oklab, var(--timeline-event-queue) 60%, transparent);
+        }
+
+        .stage-task .stage-dot {
+            background: color-mix(in oklab, var(--foreground) 70%, transparent);
+        }
+
+        .stage-task .life-title {
+            color: var(--foreground);
+        }
+
+        .stage-task .life-card {
+            border-top-color: var(--border);
+        }
+
+        .stage-nmethod .stage-dot {
+            background: var(--timeline-event-nmethod);
+        }
+
+        .stage-nmethod .life-title {
+            color: var(--timeline-event-nmethod);
+        }
+
+        .stage-nmethod .life-card {
+            border-top-color: color-mix(in oklab, var(--timeline-event-nmethod) 60%, transparent);
+        }
+
+        .stage-done .stage-dot {
+            background: var(--success);
+        }
+
+        .stage-done .life-title {
+            color: var(--success);
+        }
+
+        .stage-done .life-card {
+            border-top-color: color-mix(in oklab, var(--success) 60%, transparent);
+        }
+
+        .stage-failed .stage-dot {
+            background: var(--destructive);
+        }
+
+        .stage-failed .life-title {
+            color: var(--destructive);
+        }
+
+        .stage-failed .life-card {
+            border-top-color: color-mix(in oklab, var(--destructive) 60%, transparent);
+        }
+
+        .stage-absent .stage-dot {
+            background: color-mix(in oklab, var(--muted-foreground) 25%, transparent);
+        }
+
+        .stage-absent .life-title {
+            color: var(--muted-foreground);
+            opacity: 0.6;
+        }
+
+        /* ---- uncommon traps showcase (mirrors UncommonTraps) ---- */
+        .trap-heading {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .trap-heading-title {
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .trap-count {
+            border-radius: 999px;
+            background: color-mix(in oklab, var(--uncommon-trap) 12%, transparent);
+            color: var(--uncommon-trap);
+            padding: 1px 8px;
+            font-size: 10.5px;
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .trap-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 10px;
+        }
+
+        .trap-card {
+            overflow: hidden;
+            border: 1px solid color-mix(in oklab, var(--uncommon-trap) 60%, transparent);
+            border-radius: 8px;
+            background: color-mix(in oklab, var(--uncommon-trap) 6%, transparent);
+        }
+
+        .trap-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+            background: color-mix(in oklab, var(--uncommon-trap) 6%, transparent);
+            padding: 8px 12px;
+        }
+
+        .trap-title-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .trap-index {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 20px;
+            height: 20px;
+            border-radius: 6px;
+            background: color-mix(in oklab, var(--uncommon-trap) 12%, transparent);
+            color: var(--uncommon-trap);
+            font-size: 10.5px;
+            font-weight: 600;
+        }
+
+        .trap-title {
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--foreground);
+        }
+
+        .trap-bci {
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--background);
+            color: var(--muted-foreground);
+            padding: 2px 6px;
+            font-size: 10.5px;
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .trap-attrs {
+            margin: 0;
+            padding: 4px 12px;
+        }
+
+        .trap-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 6px 0;
+        }
+
+        .trap-row + .trap-row {
+            border-top: 1px solid color-mix(in oklab, var(--border) 40%, transparent);
+        }
+
+        .trap-row dt {
+            flex-shrink: 0;
+            font-size: 10.5px;
+            color: var(--muted-foreground);
+        }
+
+        .trap-row dd {
+            min-width: 0;
+            margin: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-family: inherit;
+            font-size: 10.5px;
+            color: var(--foreground);
+        }
+
+        .trap-empty {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px dashed color-mix(in oklab, var(--border) 70%, transparent);
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 11px;
+            color: var(--muted-foreground);
+        }
+
+        .trap-empty-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 999px;
+            background: color-mix(in oklab, var(--muted-foreground) 40%, transparent);
+        }
     </style>
 </head>
 <body>
@@ -752,6 +1178,318 @@
         </div>
     </div>
 
+    <h3>Compilation details — lifecycle stage colors</h3>
+    <p class="desc">
+        Lifecycle stage color is its own dimension: Queued reuses the timeline QUEUE blue, Task stays neutral,
+        Nmethod reuses the timeline NMETHOD teal, and Task Done uses semantic success/destructive according to the
+        outcome. Attribute cards stay neutral; the stage accent is a dot, title and thin top edge. Compiler and level
+        badges keep their own colors beside the outcome badge.
+    </p>
+
+    <div class="cd">
+        <div class="cd-header">
+            <div class="cd-title-row">
+                <span class="cd-title">Compilation details</span>
+                <span class="cd-id">#1</span>
+            </div>
+            <div class="cd-badges">
+                <span class="badge b-c2">C2</span>
+                <span class="badge lv-4">L4</span>
+                <span class="outcome outcome-success">Installed</span>
+            </div>
+        </div>
+        <div class="lifecycle">
+            <div class="life-stage stage-queued">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Queued</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>bytes</dt>
+                            <dd>60</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>count</dt>
+                            <dd>1049</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>level</dt>
+                            <dd>4</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-task">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Task</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>compiler</dt>
+                            <dd>c2</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>level</dt>
+                            <dd>4</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>method</dt>
+                            <dd>java.lang.String.hashCode ()I</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-nmethod">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Nmethod</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>address</dt>
+                            <dd>0x0000013837980010</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>compiler</dt>
+                            <dd>c2</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>size</dt>
+                            <dd>264</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-done">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Task Done</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>nmsize</dt>
+                            <dd>72</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>success</dt>
+                            <dd>1</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h3>Compilation details — failed lifecycle</h3>
+    <div class="cd" style="margin-top: 8px;">
+        <div class="cd-header">
+            <div class="cd-title-row">
+                <span class="cd-title">Compilation details</span>
+                <span class="cd-id">#2</span>
+            </div>
+            <div class="cd-badges">
+                <span class="badge b-c1-osr">C1 OSR</span>
+                <span class="badge lv-2">L2</span>
+                <span class="outcome outcome-failed">Failed</span>
+            </div>
+        </div>
+        <div class="fail-notice">
+            <span>⚠</span>
+            <div>
+                <div class="fail-title">Failure reason</div>
+                <div>Method is too large to compile</div>
+            </div>
+        </div>
+        <div class="lifecycle">
+            <div class="life-stage stage-queued">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Queued</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>method</dt>
+                            <dd>com.observe.demo.Parser.parse(Ljava/nio/ByteBuffer;)V</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>level</dt>
+                            <dd>2</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-task">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Task</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>compile_kind</dt>
+                            <dd>osr</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>compiler</dt>
+                            <dd>c1</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow inactive"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-absent">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Nmethod</span></div>
+                <div class="life-empty">Not installed</div>
+            </div>
+            <div class="life-arrow"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-failed">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Task Done</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>count</dt>
+                            <dd>1049</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>success</dt>
+                            <dd>0</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h3>Compilation details — partially recorded lifecycle</h3>
+    <div class="cd" style="margin-top: 8px;">
+        <div class="cd-header">
+            <div class="cd-title-row">
+                <span class="cd-title">Compilation details</span>
+                <span class="cd-id">#3</span>
+            </div>
+            <div class="cd-badges">
+                <span class="badge b-c1">C1</span>
+                <span class="badge lv-3">L3</span>
+                <span class="outcome outcome-unknown">Unknown</span>
+            </div>
+        </div>
+        <div class="lifecycle">
+            <div class="life-stage stage-queued">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Queued</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>method_with_a_long_log_attribute_name</dt>
+                            <dd>com.observe.demo.Worker.runLoop(I)I</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-task">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Task</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>compiler</dt>
+                            <dd>c1</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>level</dt>
+                            <dd>3</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow inactive"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-absent">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Nmethod</span></div>
+                <div class="life-empty">Not recorded</div>
+            </div>
+            <div class="life-arrow inactive"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-absent">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Task Done</span></div>
+                <div class="life-empty">Not recorded</div>
+            </div>
+        </div>
+    </div>
+
+    <h3>Classifications coexisting with lifecycle colors</h3>
+    <p class="desc">
+        Compiler identity (C1 azure, C2 magenta, stub violet, AOT green) and level (violet ladder, L0 neutral) keep
+        their existing badges and never color a lifecycle stage.
+    </p>
+    <div class="card">
+        <div class="badge-grid">
+            <span class="combo"><span class="badge b-c1">C1</span><span class="combo-note">compiler</span></span>
+            <span class="combo"><span class="badge b-c2">C2</span><span class="combo-note">compiler</span></span>
+            <span class="combo"><span class="badge b-c2n">C2N</span><span class="combo-note">stub</span></span>
+            <span class="combo"><span class="badge b-c2i">C2I</span><span class="combo-note">stub</span></span>
+            <span class="combo"><span class="badge b-aot">AOT</span><span class="combo-note">AOT</span></span>
+            <span class="combo"><span class="badge b-aot-p">AOT Preload</span><span class="combo-note">AOT</span></span>
+        </div>
+        <div class="badge-grid" style="margin-top: 8px;">
+            <span class="badge lv-0">L0</span>
+            <span class="badge lv-1">L1</span>
+            <span class="badge lv-2">L2</span>
+            <span class="badge lv-3">L3</span>
+            <span class="badge lv-4">L4</span>
+            <span class="combo-note">level ladder</span>
+        </div>
+    </div>
+
+    <h3>Compilation details — Uncommon Traps</h3>
+    <p class="desc">
+        Uncommon Traps keep their dedicated coral-red token, independent from lifecycle stages and destructive
+        failures.
+    </p>
+    <div class="cd">
+        <div class="trap-heading">
+            <span class="trap-heading-title">Uncommon Traps</span>
+            <span class="trap-count">2</span>
+        </div>
+        <div class="trap-grid">
+            <article class="trap-card">
+                <header class="trap-head">
+                    <div class="trap-title-row">
+                        <span class="trap-index">1</span>
+                        <span class="trap-title">Trap</span>
+                    </div>
+                    <span class="trap-bci">bci 42</span>
+                </header>
+                <dl class="trap-attrs">
+                    <div class="trap-row">
+                        <dt>reason</dt>
+                        <dd>null_check</dd>
+                    </div>
+                    <div class="trap-row">
+                        <dt>action</dt>
+                        <dd>reinterpret</dd>
+                    </div>
+                </dl>
+            </article>
+            <article class="trap-card">
+                <header class="trap-head">
+                    <div class="trap-title-row">
+                        <span class="trap-index">2</span>
+                        <span class="trap-title">Trap</span>
+                    </div>
+                    <span class="trap-bci">bci 118</span>
+                </header>
+                <dl class="trap-attrs">
+                    <div class="trap-row">
+                        <dt>reason</dt>
+                        <dd>class_check</dd>
+                    </div>
+                    <div class="trap-row">
+                        <dt>action</dt>
+                        <dd>maybe_recompile</dd>
+                    </div>
+                </dl>
+            </article>
+        </div>
+        <div class="cd" style="margin-top: 10px; padding: 0;">
+            <div class="trap-heading" style="margin-bottom: 8px;">
+                <span class="trap-heading-title">Uncommon Traps</span>
+                <span class="trap-count">0</span>
+            </div>
+            <div class="trap-empty"><span class="trap-empty-dot"></span>No uncommon traps recorded.</div>
+        </div>
+    </div>
+
     <p class="footer-note">
         Surfaces exercised: card, zebra row (muted/35), hover row (accent/60), muted bands — badge text is measured on
         its own
@@ -990,6 +1728,318 @@
             <span class="item"><span class="dot e-stale"></span>Stale</span>
             <span class="item"><span class="dot" style="background: var(--muted-foreground)"></span>N/A</span>
             <span class="item"><span class="dot e-warn"></span>existing warning overlay</span>
+        </div>
+    </div>
+
+    <h3>Compilation details — lifecycle stage colors</h3>
+    <p class="desc">
+        Lifecycle stage color is its own dimension: Queued reuses the timeline QUEUE blue, Task stays neutral,
+        Nmethod reuses the timeline NMETHOD teal, and Task Done uses semantic success/destructive according to the
+        outcome. Attribute cards stay neutral; the stage accent is a dot, title and thin top edge. Compiler and level
+        badges keep their own colors beside the outcome badge.
+    </p>
+
+    <div class="cd">
+        <div class="cd-header">
+            <div class="cd-title-row">
+                <span class="cd-title">Compilation details</span>
+                <span class="cd-id">#1</span>
+            </div>
+            <div class="cd-badges">
+                <span class="badge b-c2">C2</span>
+                <span class="badge lv-4">L4</span>
+                <span class="outcome outcome-success">Installed</span>
+            </div>
+        </div>
+        <div class="lifecycle">
+            <div class="life-stage stage-queued">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Queued</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>bytes</dt>
+                            <dd>60</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>count</dt>
+                            <dd>1049</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>level</dt>
+                            <dd>4</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-task">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Task</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>compiler</dt>
+                            <dd>c2</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>level</dt>
+                            <dd>4</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>method</dt>
+                            <dd>java.lang.String.hashCode ()I</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-nmethod">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Nmethod</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>address</dt>
+                            <dd>0x0000013837980010</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>compiler</dt>
+                            <dd>c2</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>size</dt>
+                            <dd>264</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-done">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Task Done</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>nmsize</dt>
+                            <dd>72</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>success</dt>
+                            <dd>1</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h3>Compilation details — failed lifecycle</h3>
+    <div class="cd" style="margin-top: 8px;">
+        <div class="cd-header">
+            <div class="cd-title-row">
+                <span class="cd-title">Compilation details</span>
+                <span class="cd-id">#2</span>
+            </div>
+            <div class="cd-badges">
+                <span class="badge b-c1-osr">C1 OSR</span>
+                <span class="badge lv-2">L2</span>
+                <span class="outcome outcome-failed">Failed</span>
+            </div>
+        </div>
+        <div class="fail-notice">
+            <span>⚠</span>
+            <div>
+                <div class="fail-title">Failure reason</div>
+                <div>Method is too large to compile</div>
+            </div>
+        </div>
+        <div class="lifecycle">
+            <div class="life-stage stage-queued">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Queued</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>method</dt>
+                            <dd>com.observe.demo.Parser.parse(Ljava/nio/ByteBuffer;)V</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>level</dt>
+                            <dd>2</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-task">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Task</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>compile_kind</dt>
+                            <dd>osr</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>compiler</dt>
+                            <dd>c1</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow inactive"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-absent">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Nmethod</span></div>
+                <div class="life-empty">Not installed</div>
+            </div>
+            <div class="life-arrow"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-failed">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Task Done</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>count</dt>
+                            <dd>1049</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>success</dt>
+                            <dd>0</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h3>Compilation details — partially recorded lifecycle</h3>
+    <div class="cd" style="margin-top: 8px;">
+        <div class="cd-header">
+            <div class="cd-title-row">
+                <span class="cd-title">Compilation details</span>
+                <span class="cd-id">#3</span>
+            </div>
+            <div class="cd-badges">
+                <span class="badge b-c1">C1</span>
+                <span class="badge lv-3">L3</span>
+                <span class="outcome outcome-unknown">Unknown</span>
+            </div>
+        </div>
+        <div class="lifecycle">
+            <div class="life-stage stage-queued">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Queued</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>method_with_a_long_log_attribute_name</dt>
+                            <dd>com.observe.demo.Worker.runLoop(I)I</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-task">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Task</span></div>
+                <div class="life-card">
+                    <dl class="life-fields">
+                        <div class="life-row">
+                            <dt>compiler</dt>
+                            <dd>c1</dd>
+                        </div>
+                        <div class="life-row">
+                            <dt>level</dt>
+                            <dd>3</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="life-arrow inactive"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-absent">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Nmethod</span></div>
+                <div class="life-empty">Not recorded</div>
+            </div>
+            <div class="life-arrow inactive"><span class="down">↓</span><span class="right">→</span></div>
+            <div class="life-stage stage-absent">
+                <div class="life-head"><span class="stage-dot"></span><span class="life-title">Task Done</span></div>
+                <div class="life-empty">Not recorded</div>
+            </div>
+        </div>
+    </div>
+
+    <h3>Classifications coexisting with lifecycle colors</h3>
+    <p class="desc">
+        Compiler identity (C1 azure, C2 magenta, stub violet, AOT green) and level (violet ladder, L0 neutral) keep
+        their existing badges and never color a lifecycle stage.
+    </p>
+    <div class="card">
+        <div class="badge-grid">
+            <span class="combo"><span class="badge b-c1">C1</span><span class="combo-note">compiler</span></span>
+            <span class="combo"><span class="badge b-c2">C2</span><span class="combo-note">compiler</span></span>
+            <span class="combo"><span class="badge b-c2n">C2N</span><span class="combo-note">stub</span></span>
+            <span class="combo"><span class="badge b-c2i">C2I</span><span class="combo-note">stub</span></span>
+            <span class="combo"><span class="badge b-aot">AOT</span><span class="combo-note">AOT</span></span>
+            <span class="combo"><span class="badge b-aot-p">AOT Preload</span><span class="combo-note">AOT</span></span>
+        </div>
+        <div class="badge-grid" style="margin-top: 8px;">
+            <span class="badge lv-0">L0</span>
+            <span class="badge lv-1">L1</span>
+            <span class="badge lv-2">L2</span>
+            <span class="badge lv-3">L3</span>
+            <span class="badge lv-4">L4</span>
+            <span class="combo-note">level ladder</span>
+        </div>
+    </div>
+
+    <h3>Compilation details — Uncommon Traps</h3>
+    <p class="desc">
+        Uncommon Traps keep their dedicated coral-red token, independent from lifecycle stages and destructive
+        failures.
+    </p>
+    <div class="cd">
+        <div class="trap-heading">
+            <span class="trap-heading-title">Uncommon Traps</span>
+            <span class="trap-count">2</span>
+        </div>
+        <div class="trap-grid">
+            <article class="trap-card">
+                <header class="trap-head">
+                    <div class="trap-title-row">
+                        <span class="trap-index">1</span>
+                        <span class="trap-title">Trap</span>
+                    </div>
+                    <span class="trap-bci">bci 42</span>
+                </header>
+                <dl class="trap-attrs">
+                    <div class="trap-row">
+                        <dt>reason</dt>
+                        <dd>null_check</dd>
+                    </div>
+                    <div class="trap-row">
+                        <dt>action</dt>
+                        <dd>reinterpret</dd>
+                    </div>
+                </dl>
+            </article>
+            <article class="trap-card">
+                <header class="trap-head">
+                    <div class="trap-title-row">
+                        <span class="trap-index">2</span>
+                        <span class="trap-title">Trap</span>
+                    </div>
+                    <span class="trap-bci">bci 118</span>
+                </header>
+                <dl class="trap-attrs">
+                    <div class="trap-row">
+                        <dt>reason</dt>
+                        <dd>class_check</dd>
+                    </div>
+                    <div class="trap-row">
+                        <dt>action</dt>
+                        <dd>maybe_recompile</dd>
+                    </div>
+                </dl>
+            </article>
+        </div>
+        <div class="cd" style="margin-top: 10px; padding: 0;">
+            <div class="trap-heading" style="margin-bottom: 8px;">
+                <span class="trap-heading-title">Uncommon Traps</span>
+                <span class="trap-count">0</span>
+            </div>
+            <div class="trap-empty"><span class="trap-empty-dot"></span>No uncommon traps recorded.</div>
         </div>
     </div>
 
