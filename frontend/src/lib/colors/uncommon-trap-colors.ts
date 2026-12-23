@@ -14,10 +14,10 @@
  */
 
 /** Card container: subtle semantic background and border accent. */
-export const UNCOMMON_TRAP_CARD_CLASS = 'border-uncommon-trap/40 bg-uncommon-trap/6';
+export const UNCOMMON_TRAP_CARD_CLASS = 'border-uncommon-trap/60 bg-uncommon-trap/6';
 
 /** Hover state for the card border. */
-export const UNCOMMON_TRAP_CARD_HOVER_CLASS = 'hover:border-uncommon-trap/50';
+export const UNCOMMON_TRAP_CARD_HOVER_CLASS = 'hover:border-uncommon-trap/70';
 
 /** Header band: very subtle tinted background. */
 export const UNCOMMON_TRAP_HEADER_CLASS = 'bg-uncommon-trap/6';
