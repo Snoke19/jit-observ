@@ -203,7 +203,7 @@ function TrapAttributeRow({label, value}: { label: string; value: string }) {
     return (
         <div className="flex items-baseline justify-between gap-3 py-1.5 not-last:border-b not-last:border-border/40">
             <dt className="shrink-0 text-[11px] text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 truncate text-right font-mono text-[11px] text-foreground" title={String(value)}>
+            <dd className="min-w-0 truncate text-right font-mono text-[11px] text-foreground" title={value}>
                 {value}
             </dd>
         </div>
@@ -256,7 +256,7 @@ export function UncommonTraps({traps}: { traps: UncommonTrapInfo[] }) {
             ) : (
                 <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                     {traps.map((trap, index) => (
-                        <TrapCard key={`${trap.bci}-${index}`} trap={trap} position={index + 1}/>
+                        <TrapCard key={index} trap={trap} position={index + 1}/>
                     ))}
                 </div>
             )}
