@@ -1,5 +1,6 @@
 import {ChevronRightIcon} from 'lucide-react';
 import type {CompilationTagInfo} from '@/lib/api/types.ts';
+import {methodSignatureClass} from '@/lib/colors/method-signature-colors.ts';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger,} from '@/components/ui/collapsible';
 import {cn} from 'cn';
@@ -65,8 +66,8 @@ function TagLabel({tag, selfClosing, hover}: TagLabel) {
 
     return (
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-left">
-            <span className="text-muted-foreground">&lt;</span>
-            <span className="font-semibold text-primary">{tag.tagName}</span>
+            <span className={methodSignatureClass('punctuation')}>&lt;</span>
+            <span className={methodSignatureClass('type')}>{tag.tagName}</span>
             {attrs.map(([key, value]) => {
                 const isHovered = hover?.isHovered(key) ?? false;
                 const isDimmed = hover?.isDimmed(key) ?? false;
@@ -81,14 +82,19 @@ function TagLabel({tag, selfClosing, hover}: TagLabel) {
                             isHovered && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
                         )}
                     >
-                        <span className="font-medium text-foreground">{key}=</span>
-                        <span className="text-muted-foreground" title={decodeEntities(value)}>
-                            &quot;{decodeEntities(value)}&quot;
+                        <span>
+                            <span className={methodSignatureClass('class')}>{key}</span>
+                            <span className={methodSignatureClass('punctuation')}>=</span>
+                        </span>
+                        <span className="text-foreground" title={decodeEntities(value)}>
+                            <span className={methodSignatureClass('punctuation')}>&quot;</span>
+                            {decodeEntities(value)}
+                            <span className={methodSignatureClass('punctuation')}>&quot;</span>
                         </span>
                     </span>
                 );
             })}
-            <span className="text-muted-foreground">{selfClosing ? '/>' : '>'}</span>
+            <span className={methodSignatureClass('punctuation')}>{selfClosing ? '/>' : '>'}</span>
         </span>
     );
 }
