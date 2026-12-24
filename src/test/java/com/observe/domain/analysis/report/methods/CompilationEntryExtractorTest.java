@@ -270,6 +270,24 @@ public class CompilationEntryExtractorTest {
     }
 
     @Test
+    void toTaskInfo_whenTaskChildrenContainNull_shouldIgnoreNullAndFindFailure() {
+        Tag failureTag = new Tag("failure", "reason='size limit exceeded'", true);
+        Task task = new Task("compile_id='123'", false) {
+            @Override
+            public List<Tag> getChildren() {
+                return Arrays.asList(null, failureTag);
+            }
+        };
+
+        CompilationEntry entry = CompilationEntryExtractor.toEntry(mockCompilationWithTask(task));
+
+        assertNotNull(entry.getTask());
+        assertEquals("size limit exceeded", entry.getTask().getFailureReason());
+        assertEquals(1, entry.getTask().getAdditionalTags().size());
+        assertEquals("failure", entry.getTask().getAdditionalTags().get(0).tagName());
+    }
+
+    @Test
     void toTaskInfo_whenFailureTagHasNullAttributes_shouldReturnNullReason() {
         Task task = mock(Task.class);
         when(task.getAttributes()).thenReturn(createValidAttributes());

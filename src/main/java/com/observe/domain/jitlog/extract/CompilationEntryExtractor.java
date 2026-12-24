@@ -114,7 +114,7 @@ public final class CompilationEntryExtractor {
         }
 
         for (Tag child : tag.getChildren()) {
-            if (!TAG_FAILURE.equals(child.getName())) continue;
+            if (child == null || !TAG_FAILURE.equals(child.getName())) continue;
 
             Map<String, String> attributes = child.getAttributes();
             String reason = attributes == null ? null : attributes.get(ATTR_REASON);

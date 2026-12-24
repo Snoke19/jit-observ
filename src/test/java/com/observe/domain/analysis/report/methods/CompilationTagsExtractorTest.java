@@ -107,14 +107,28 @@ class CompilationTagsExtractorTest {
     }
 
     @Test
-    void duplicate_references_are_rejected_explicitly() {
+    void shared_references_are_represented_at_each_position() {
         Tag child = tag("child", "value='1'");
         Tag parent = tag("phase", "", child, child);
         assertThat(parent.getChildren()).hasSize(2);
 
-        assertThatThrownBy(() -> CompilationEntryExtractor.toEntry(compilation(null, task(parent), null, null)))
+        CompilationEntry entry = CompilationEntryExtractor.toEntry(compilation(null, task(parent), null, null));
+
+        CompilationTagInfo phaseInfo = entry.getTask().getAdditionalTags().get(0);
+        assertThat(names(phaseInfo.children())).containsExactly("child", "child");
+        assertThat(phaseInfo.children().get(0).attributes()).containsEntry("value", "1");
+        assertThat(phaseInfo.children().get(1).attributes()).containsEntry("value", "1");
+    }
+
+    @Test
+    void cyclic_reference_is_rejected() {
+        Tag first = tag("first", "");
+        Tag second = tag("second", "", first);
+        first.addChild(second);
+
+        assertThatThrownBy(() -> CompilationEntryExtractor.toEntry(compilation(null, task(first), null, null)))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Duplicate compilation tag reference");
+            .hasMessageContaining("Cyclic compilation tag tree");
     }
 
     @Test
@@ -294,24 +308,28 @@ class CompilationTagsExtractorTest {
     }
 
     @Test
-    void shared_descendants_are_rejected_instead_of_first_root_wins() {
+    void shared_descendants_are_represented_in_each_lifecycle_projection() {
         Tag shared = tag("shared", "value='1'");
         Tag queued = tag("task_queued", "compile_id='1'", shared);
         Task task = task(shared);
 
-        assertThatThrownBy(() -> CompilationEntryExtractor.toEntry(compilation(queued, task, null, null)))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Ambiguous ownership");
+        CompilationEntry entry = CompilationEntryExtractor.toEntry(compilation(queued, task, null, null));
+
+        assertThat(names(entry.getQueued().getAdditionalTags())).containsExactly("shared");
+        assertThat(names(entry.getTask().getAdditionalTags())).containsExactly("shared");
+        assertThat(entry.getQueued().getAdditionalTags().get(0).attributes()).containsEntry("value", "1");
+        assertThat(entry.getTask().getAdditionalTags().get(0).attributes()).containsEntry("value", "1");
     }
 
     @Test
-    void duplicate_lifecycle_roots_are_rejected() {
-        Tag queued = tag("task_queued", "compile_id='1'");
+    void same_tag_used_for_two_lifecycle_roots_is_projected_twice() {
+        Tag queued = tag("task_queued", "compile_id='1'", tag("queued_leaf", ""));
         Task task = task();
 
-        assertThatThrownBy(() -> CompilationEntryExtractor.toEntry(compilation(queued, task, queued, null)))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("Duplicate lifecycle root");
+        CompilationEntry entry = CompilationEntryExtractor.toEntry(compilation(queued, task, queued, null));
+
+        assertThat(names(entry.getQueued().getAdditionalTags())).containsExactly("queued_leaf");
+        assertThat(names(entry.getTaskDone().getAdditionalTags())).containsExactly("queued_leaf");
     }
 
     @Test
@@ -330,6 +348,31 @@ class CompilationTagsExtractorTest {
         assertThat(names(nmethodInfo.children().get(0).children())).containsExactly("jvms");
         assertThat(names(entry.getNmethod().getAdditionalTags())).containsExactly("uncommon_trap");
         assertThat(names(entry.getNmethod().getAdditionalTags().get(0).children())).containsExactly("jvms");
+    }
+
+    @Test
+    void traps_in_distinct_nested_lifecycle_tags_stay_in_generic_tree_but_not_task_traps() {
+        Tag directTrap = tag("uncommon_trap", "bci='10' reason='direct'");
+        Tag queued = tag("task_queued", "compile_id='nested'",
+            tag("uncommon_trap", "bci='20' reason='queued'"));
+        Tag nestedTask = tag("task", "compile_id='nested'",
+            tag("uncommon_trap", "bci='30' reason='nested_task'"));
+        Tag nestedDone = tag("task_done", "success='1'",
+            tag("uncommon_trap", "bci='40' reason='nested_done'"));
+        Tag nestedNmethod = tag("nmethod", "compile_id='nested'",
+            tag("uncommon_trap", "bci='50' reason='nested_nmethod'"));
+        Task task = task(queued, nestedTask, nestedDone, nestedNmethod, directTrap);
+
+        CompilationEntry entry = CompilationEntryExtractor.toEntry(compilation(null, task, null, null));
+
+        assertThat(entry.getTask().getUncommonTraps()).extracting(UncommonTrapInfo::bci).containsExactly(10);
+        assertThat(names(entry.getTask().getAdditionalTags()))
+            .containsExactly("task_queued", "task", "task_done", "nmethod", "uncommon_trap");
+        for (int i = 0; i < 4; i++) {
+            CompilationTagInfo lifecycle = entry.getTask().getAdditionalTags().get(i);
+            assertThat(names(lifecycle.children())).containsExactly("uncommon_trap");
+            assertThat(names(lifecycle.children().get(0).children())).isEmpty();
+        }
     }
 
     @Test

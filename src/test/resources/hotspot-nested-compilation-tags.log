@@ -51,4 +51,36 @@ SUN_STANDARD
 </task_done>
 </task>
 <nmethod compile_id='1' compiler='c1' level='3' size='264' entry='0x00000138379801a0' address='0x0000013837980010' method='java.lang.String hashCode ()I' bytes='60' count='1049' iicount='1049' stamp='0.110'/>
+<task_queued compile_id='2' method='java.lang.String hashCode ()I' bytes='60' count='1049' iicount='1049' level='3' stamp='0.200'/>
+<task compile_id='2' method='java.lang.String hashCode ()I' bytes='60' count='1049' iicount='1049' level='3' stamp='0.205'>
+<phase name='setup'>
+<phase_done stamp='0.206'/>
+</phase>
+<parse method='java.lang.String hashCode ()I'>
+<parse_done stamp='0.207'/>
+</parse>
+<code_cache nmethods='2' free_code_cache='1024'/>
+<future_tag kind='unknown' custom='keep'>
+<future_child value='nested'/>
+</future_tag>
+<empty_tag/>
+<uncommon_trap bci='33' reason='range_check' action='recompile' extra='yes'>
+<jvms bci='33'/>
+</uncommon_trap>
+<task compile_id='nested-2'>
+<nested_task_leaf value='nested-task-2'/>
+<uncommon_trap bci='77' reason='nested_task'/>
+</task>
+<nmethod compile_id='nested-2'>
+<nested_nmethod_leaf value='nested-nmethod-2'/>
+<uncommon_trap bci='88' reason='nested_nmethod'/>
+</nmethod>
+<task_done success='1' nmsize='80' stamp='0.212'>
+<done_detail stamp='0.213'>
+<done_leaf value='done-2'/>
+</done_detail>
+<uncommon_trap bci='44' reason='in_done'/>
+</task_done>
+</task>
+<nmethod compile_id='2' compiler='c1' level='3' size='280' entry='0x00000138379802a0' address='0x0000013837980020' method='java.lang.String hashCode ()I' bytes='60' count='1049' iicount='1049' stamp='0.210'/>
 </hotspot_log>
