@@ -9,127 +9,131 @@ import com.observe.domain.compiled_methods.model.UncommonTrapInfo;
 
 import java.util.*;
 
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
+import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_BCI;
+import static com.chrisnewland.jitwatch.core.JITWatchConstants.TAG_UNCOMMON_TRAP;
 
 public final class CompilationTagsExtractor {
-
-    private static final Set<String> STRUCTURED_TAG_NAMES = Set.of(
-        TAG_TASK_QUEUED,
-        TAG_TASK,
-        TAG_TASK_DONE,
-        TAG_NMETHOD
-    );
 
     private CompilationTagsExtractor() {
     }
 
     public static Extraction extract(Compilation compilation) {
-        if (compilation == null) return new Extraction(List.of(), List.of(), List.of(), List.of(), List.of());
+        if (compilation == null) {
+            return new Extraction(List.of(), List.of(), List.of(), List.of(), List.of());
+        }
 
         Task task = compilation.getTagTask();
+        Tag queued = compilation.getTagTaskQueued();
         Tag taskDone = compilation.getTagTaskDone();
-        Set<Tag> taskNodes = subtree(task, taskDone);
-        Set<Tag> assigned = identitySet();
+        Tag nmethod = compilation.getTagNMethod();
 
-        // task_done can be both below task and exposed separately by Compilation.
-        // Claim it first so no other collection can claim its subtree.
-        List<CompilationTagInfo> taskDoneTags = childrenOf(taskDone, taskDone, taskNodes, assigned, false);
-        List<CompilationTagInfo> queuedTags = childrenOf(compilation.getTagTaskQueued(), taskDone, taskNodes, assigned, false);
-        List<CompilationTagInfo> taskTags = childrenOf(task, taskDone, taskNodes, assigned, true);
-        List<CompilationTagInfo> nmethodTags = childrenOf(compilation.getTagNMethod(), taskDone, taskNodes, assigned, false);
+        List<Tag> roots = new ArrayList<>();
+        addLifecycleRoot(roots, queued);
+        addLifecycleRoot(roots, task);
+        addLifecycleRoot(roots, taskDone);
+        addLifecycleRoot(roots, nmethod);
 
-        return new Extraction(queuedTags, taskTags, taskDoneTags, nmethodTags, uncommonTraps(task, taskDone));
+        Set<Tag> lifecycleRoots = identitySet();
+        for (Tag root : roots) {
+            if (!lifecycleRoots.add(root)) {
+                throw new IllegalArgumentException("Duplicate lifecycle root in compilation: " + root.getName());
+            }
+        }
+
+        // Validate identity references independently of the generic hierarchy.
+        // Nested dedicated roots are validated through their own root entries.
+        Map<Tag, Tag> owners = new IdentityHashMap<>();
+        for (Tag root : roots) {
+            mapOwnership(root, root, lifecycleRoots, owners, identitySet());
+        }
+
+        return new Extraction(
+            childrenOf(queued),
+            childrenOf(task),
+            childrenOf(taskDone),
+            childrenOf(nmethod),
+            uncommonTraps(task, taskDone, lifecycleRoots));
     }
 
-    private static List<CompilationTagInfo> childrenOf(Tag parent,
-                                                       Tag taskDone,
-                                                       Set<Tag> taskNodes,
-                                                       Set<Tag> assigned,
-                                                       boolean taskOwner) {
-        if (parent == null || !assigned.add(parent)) return List.of();
-
-        return collectChildren(parent, taskDone, taskNodes, assigned, taskOwner);
+    private static void addLifecycleRoot(List<Tag> roots, Tag root) {
+        if (root != null) roots.add(root);
     }
 
-    private static List<CompilationTagInfo> collectChildren(Tag parent,
-                                                            Tag taskDone,
-                                                            Set<Tag> taskNodes,
-                                                            Set<Tag> assigned,
-                                                            boolean taskOwner) {
+    private static void mapOwnership(Tag tag,
+                                     Tag owner,
+                                     Set<Tag> lifecycleRoots,
+                                     Map<Tag, Tag> owners,
+                                     Set<Tag> path) {
+        if (tag == null || (tag != owner && lifecycleRoots.contains(tag))) {
+            return;
+        }
+        if (path.contains(tag)) {
+            throw new IllegalArgumentException("Cyclic compilation tag tree at '" + tag.getName() + "'");
+        }
+        if (owners.containsKey(tag)) {
+            if (owners.get(tag) != owner) {
+                throw new IllegalArgumentException("Ambiguous ownership for compilation tag '" + tag.getName() + "'");
+            }
+            throw new IllegalArgumentException("Duplicate compilation tag reference '" + tag.getName() + "'");
+        }
+
+        owners.put(tag, owner);
+        path.add(tag);
+        for (Tag child : children(tag)) {
+            mapOwnership(child, owner, lifecycleRoots, owners, path);
+        }
+        path.remove(tag);
+    }
+
+    private static List<CompilationTagInfo> childrenOf(Tag parent) {
+        return childrenOf(parent, identitySet());
+    }
+
+    private static List<CompilationTagInfo> childrenOf(Tag parent, Set<Tag> path) {
+        if (parent == null) return List.of();
+
         List<CompilationTagInfo> result = new ArrayList<>();
+        Set<Tag> seen = identitySet();
 
         for (Tag child : children(parent)) {
-            if (child == null) {
-                continue;
+            if (child == null) continue;
+            if (!seen.add(child)) {
+                throw new IllegalArgumentException("Duplicate compilation tag reference '" + child.getName() + "'");
             }
-
-            if (taskOwner && child == taskDone) {
-                excludeSubtree(child, assigned);
-                continue;
+            if (!path.add(child)) {
+                throw new IllegalArgumentException("Cyclic compilation tag tree at '" + child.getName() + "'");
             }
-
-            if (!assigned.add(child)) {
-                continue;
-            }
-
-            String tagName = child.getName();
-            boolean structured = tagName != null && STRUCTURED_TAG_NAMES.contains(tagName);
-            boolean representedTrap = taskOwner && taskNodes.contains(child) && TAG_UNCOMMON_TRAP.equals(tagName);
-
-            if (structured || representedTrap) {
-                // Dedicated tags own their complete subtrees; never promote descendants.
-                excludeSubtree(child, assigned);
-                continue;
-            }
-
-            result.add(toInfo(child, taskDone, taskNodes, assigned, taskOwner));
+            result.add(toInfo(child, path));
+            path.remove(child);
         }
 
         return List.copyOf(result);
     }
 
-    private static CompilationTagInfo toInfo(Tag tag, Tag taskDone, Set<Tag> taskNodes, Set<Tag> assigned, boolean taskOwner) {
+    private static CompilationTagInfo toInfo(Tag tag, Set<Tag> path) {
         return new CompilationTagInfo(
             tag.getName(),
             tag.getAttributes(),
-            collectChildren(tag, taskDone, taskNodes, assigned, taskOwner)
+            childrenOf(tag, path)
         );
     }
 
-    private static void excludeSubtree(Tag tag, Set<Tag> assigned) {
-        assigned.addAll(subtree(tag, null));
-    }
-
-    private static Set<Tag> subtree(Tag root, Tag excluded) {
-        Set<Tag> nodes = identitySet();
-        collectNodes(root, excluded, nodes);
-        return nodes;
-    }
-
-    private static void collectNodes(Tag tag, Tag excluded, Set<Tag> nodes) {
-        if (tag == null || tag == excluded || !nodes.add(tag)) {
-            return;
-        }
-
-        for (Tag child : children(tag)) {
-            collectNodes(child, excluded, nodes);
-        }
-    }
-
-    private static List<UncommonTrapInfo> uncommonTraps(Task task, Tag taskDone) {
+    private static List<UncommonTrapInfo> uncommonTraps(Task task, Tag taskDone, Set<Tag> lifecycleRoots) {
         if (task == null || task == taskDone) return List.of();
 
+        // Task traps are intentionally present in both representations:
+        // UncommonTrapInfo for structured access and CompilationTagInfo for XML fidelity.
         List<UncommonTrapInfo> result = new ArrayList<>();
         Set<Tag> visited = identitySet();
         visited.add(task);
-        collectUncommonTraps(task, taskDone, visited, result);
+        collectUncommonTraps(task, lifecycleRoots, visited, result);
 
         return List.copyOf(result);
     }
 
-    private static void collectUncommonTraps(Tag parent, Tag taskDone, Set<Tag> visited, List<UncommonTrapInfo> result) {
+    private static void collectUncommonTraps(Tag parent, Set<Tag> lifecycleRoots, Set<Tag> visited, List<UncommonTrapInfo> result) {
         for (Tag child : children(parent)) {
-            if (child == null || child == taskDone || !visited.add(child)) {
+            if (child == null || lifecycleRoots.contains(child) || !visited.add(child)) {
                 continue;
             }
 
@@ -137,7 +141,7 @@ public final class CompilationTagsExtractor {
                 result.add(new UncommonTrapInfo(TagValues.intValue(child, ATTR_BCI), child.getAttributes()));
             }
 
-            collectUncommonTraps(child, taskDone, visited, result);
+            collectUncommonTraps(child, lifecycleRoots, visited, result);
         }
     }
 

@@ -11,7 +11,10 @@ import com.observe.domain.compiled_methods.model.CompilationEntry.TaskDoneInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.TaskInfo;
 import com.observe.domain.compiled_methods.model.Compiler;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
@@ -65,37 +68,6 @@ public final class CompilationEntryExtractor {
             .uncommonTraps(uncommonTraps)
             .additionalTags(additionalTags)
             .build();
-    }
-
-    private static List<UncommonTrapInfo> uncommonTraps(Task task, Tag taskDone) {
-        if (task == null || task == taskDone) {
-            return List.of();
-        }
-
-        List<UncommonTrapInfo> result = new ArrayList<>();
-
-        Set<Tag> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-        visited.add(task);
-        collectUncommonTraps(task, taskDone, visited, result);
-
-        return Collections.unmodifiableList(result);
-    }
-
-    private static void collectUncommonTraps(Tag parent, Tag taskDone, Set<Tag> visited, List<UncommonTrapInfo> result) {
-        List<Tag> children = parent.getChildren();
-        if (children == null) return;
-
-        for (Tag child : children) {
-            if (child == null || child == taskDone || !visited.add(child)) {
-                continue;
-            }
-
-            if (TAG_UNCOMMON_TRAP.equals(child.getName())) {
-                result.add(new UncommonTrapInfo(TagValues.intValue(child, ATTR_BCI), copyOf(child.getAttributes())));
-            }
-
-            collectUncommonTraps(child, taskDone, visited, result);
-        }
     }
 
     private static TaskDoneInfo toTaskDoneInfo(Tag taskDone, List<CompilationTagInfo> additionalTags) {

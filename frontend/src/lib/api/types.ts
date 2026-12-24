@@ -215,11 +215,13 @@ export type CompilationTagInfo = {
     children: CompilationTagInfo[];
 };
 
-export const CompilationTagInfoSchema: z.ZodType<CompilationTagInfo> = z.object({
-    tagName: text,
-    attributes: z.record(text, text),
-    children: z.array(z.lazy(() => CompilationTagInfoSchema)).nullish().transform(children => children ?? []),
-});
+export const CompilationTagInfoSchema: z.ZodType<CompilationTagInfo> = z.lazy(() =>
+    z.object({
+        tagName: text,
+        attributes: z.record(text, text),
+        children: z.array(CompilationTagInfoSchema),
+    }),
+);
 
 export const CompilationQueuedInfoSchema = z.object({
     attributes: z.record(text, text).optional(),

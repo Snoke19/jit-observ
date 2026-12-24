@@ -1,5 +1,5 @@
-import {Fragment, type ReactNode, useState} from 'react';
-import {ArrowDown, ArrowRight} from 'lucide-react';
+import {Fragment, useState} from 'react';
+import {ArrowDown} from 'lucide-react';
 import type {CompilationTagInfo, CompilationTimelineEntry, UncommonTrapInfo} from '@/lib/api/types.ts';
 import {getCompilationKind, getCompilationLevel, getCompiler,} from '@/lib/compilation-metadata.ts';
 import {type BadgeData, ClassificationBadge} from '@/components/common/ClassificationBadge.tsx';
@@ -22,22 +22,18 @@ import {
     UNCOMMON_TRAP_INDEX_CLASS,
 } from '@/lib/colors/uncommon-trap-colors.ts';
 import {cn} from 'cn';
+import {TagNode} from "@/features/workbench/method-details/view/TagTree.tsx";
 
 type CompilationDetailsProps = {
     compilation: CompilationTimelineEntry;
-};
-
-type DetailField = {
-    label: string;
-    value: ReactNode;
 };
 
 type Stage = {
     key: LifecycleStageKey;
     title: string;
     status: LifecycleStageStatus;
-    fields: DetailField[];
     emptyText: string;
+    attributes: Record<string, string>;
     additionalTags: CompilationTagInfo[];
 };
 
@@ -46,6 +42,13 @@ type Outcome = 'installed' | 'failed' | 'unknown';
 type StageRecord = {
     attributes?: Record<string, string>;
     additionalTags?: CompilationTagInfo[] | null;
+};
+
+const STAGE_TAG_NAME: Record<LifecycleStageKey, string> = {
+    queued: 'task_queued',
+    task: 'task',
+    nmethod: 'nmethod',
+    taskDone: 'task_done',
 };
 
 const STAGES: Array<{
@@ -65,12 +68,6 @@ const OUTCOME_BADGE: Record<Outcome, { label: string; className: string }> = {
     unknown: {label: 'Unknown', className: 'bg-muted text-muted-foreground'},
 };
 
-function toFields(attributes: Record<string, string>): DetailField[] {
-    return Object.entries(attributes)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([label, value]) => ({label, value}));
-}
-
 function useHoveredLabel() {
     const [hoveredLabel, setHoveredLabel] = useState<string | null>(null);
     return {
@@ -85,14 +82,17 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
 
     const stages: Stage[] = STAGES.map(({key, title, pick}) => {
         const event = pick(compilation);
-        const fields = event?.attributes ? toFields(event.attributes) : [];
         const failed = key === 'taskDone' && event !== null && compilation.taskFailed;
         const status: LifecycleStageStatus = event === null ? 'absent' : failed ? 'failed' : 'present';
-        const emptyText = event === null
-            ? key === 'nmethod' && compilation.taskFailed ? 'Not installed' : 'Not recorded'
-            : 'No attributes recorded.';
-        const additionalTags = event?.additionalTags ?? [];
-        return {key, title, status, fields, emptyText, additionalTags};
+        const emptyText = key === 'nmethod' && compilation.taskFailed ? 'Not installed' : 'Not recorded';
+        return {
+            key,
+            title,
+            status,
+            emptyText,
+            attributes: event?.attributes ?? {},
+            additionalTags: event?.additionalTags ?? [],
+        };
     });
 
     const outcome: Outcome = compilation.taskFailed ? 'failed' : compilation.installed ? 'installed' : 'unknown';
@@ -182,17 +182,13 @@ type StagePipelineProps = {
     hover: ReturnType<typeof useHoveredLabel>;
 };
 
-/**
- * HotSpot JIT compilation lifecycle: Queued -> Task -> Nmethod -> Task Done.
- * Nmethod is the emitted code; Task Done records the task outcome, so a failed
- * task marks Task Done as failed with no Nmethod.
- */
+
 function StagePipeline({stages, hover}: StagePipelineProps) {
     return (
-        <ol className="mt-4 flex flex-col lg:flex-row lg:items-stretch">
+        <ol className="mt-4 flex flex-col gap-1.5">
             {stages.map((stage, index) => (
                 <Fragment key={stage.key}>
-                    <StageColumn stage={stage} hover={hover}/>
+                    <StageRow stage={stage} hover={hover}/>
                     {index < stages.length - 1 && (
                         <StageConnector
                             active={stage.status !== 'absent' && stages[index + 1].status !== 'absent'}
@@ -207,19 +203,19 @@ function StagePipeline({stages, hover}: StagePipelineProps) {
 function StageConnector({active}: { active: boolean }) {
     const color = active ? 'text-muted-foreground/60' : 'text-muted-foreground/25';
     return (
-        <li aria-hidden className="flex h-5 w-full shrink-0 items-center justify-center lg:w-5">
-            <ArrowDown className={cn('size-3.5 lg:hidden', color)}/>
-            <ArrowRight className={cn('hidden size-3.5 lg:block', color)}/>
+        <li aria-hidden className="flex h-4 items-center">
+            <div className="flex w-32 shrink-0 items-center justify-center">
+                <ArrowDown className={cn('size-3.5', color)}/>
+            </div>
         </li>
     );
 }
 
-function StageColumn({stage, hover}: { stage: Stage; hover: ReturnType<typeof useHoveredLabel> }) {
+function StageRow({stage, hover}: { stage: Stage; hover: ReturnType<typeof useHoveredLabel> }) {
     return (
-        <li className="flex min-w-0 flex-1 flex-col">
+        <li className="flex items-stretch gap-3">
             <StageHeader stage={stage}/>
             <StageContent stage={stage} hover={hover}/>
-            <AdditionalTags tags={stage.additionalTags}/>
         </li>
     );
 }
@@ -227,7 +223,7 @@ function StageColumn({stage, hover}: { stage: Stage; hover: ReturnType<typeof us
 function StageHeader({stage}: { stage: Stage }) {
     const style = lifecycleStageStyle(stage.key, stage.status);
     return (
-        <div className="mb-2 flex h-6 min-w-0 items-center gap-1.5">
+        <div className="flex w-32 shrink-0 items-center gap-1.5 pt-1.5">
             <span className={cn('size-2 shrink-0 rounded-full', style.dot)}/>
             <span className={cn('truncate text-sm font-semibold', style.title)}>
                 {stage.title}
@@ -239,109 +235,26 @@ function StageHeader({stage}: { stage: Stage }) {
 function StageContent({stage, hover}: { stage: Stage; hover: ReturnType<typeof useHoveredLabel> }) {
     const style = lifecycleStageStyle(stage.key, stage.status);
 
-    if (stage.fields.length === 0) {
-        if (stage.status === 'absent') {
-            return (
-                <div
-                    className="flex min-h-12 items-center justify-center rounded-lg border border-dashed border-border/50 px-2 py-2 text-center text-xs text-muted-foreground/60">
-                    {stage.emptyText}
-                </div>
-            );
-        }
-
+    if (stage.status === 'absent') {
         return (
             <div
-                className={cn(
-                    'flex min-h-12 items-center justify-center rounded-lg border border-border/70 border-t-2 bg-muted/10 px-2 py-2 text-center text-xs text-muted-foreground',
-                    style.cardAccent,
-                )}>
+                className="flex min-h-10 flex-1 items-center rounded-lg border border-dashed border-border/50 px-3 py-2 text-xs text-muted-foreground/60">
                 {stage.emptyText}
             </div>
         );
     }
 
+    const rootTag: CompilationTagInfo = {
+        tagName: STAGE_TAG_NAME[stage.key],
+        attributes: stage.attributes,
+        children: stage.additionalTags,
+    };
+
     return (
         <div
-            className={cn(
-                'rounded-lg border border-border/70 border-t-2 bg-muted/10 p-2',
-                style.cardAccent,
-            )}
-        >
-            <dl className="space-y-0.5">
-                {stage.fields.map(({label, value}) => {
-                    const isHovered = hover.isHovered(label);
-                    const isDimmed = hover.isDimmed(label);
-                    return (
-                        <div
-                            key={label}
-                            onMouseEnter={() => hover.onHoverLabel(label)}
-                            onMouseLeave={() => hover.onHoverLabel(null)}
-                            className={cn(
-                                'flex items-baseline justify-between gap-2 rounded-md px-1.5 py-1 transition-colors',
-                                isDimmed && 'opacity-40',
-                                isHovered && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
-                            )}
-                        >
-                            <dt className="min-w-0 shrink break-all text-xs text-muted-foreground">
-                                {label}
-                            </dt>
-                            <dd className="min-w-0 text-right wrap-break-word font-mono text-xs font-medium text-foreground">
-                                {value}
-                            </dd>
-                        </div>
-                    );
-                })}
-            </dl>
+            className={cn('min-w-0 flex-1 rounded-lg border border-border/70 border-t-2 bg-muted/10 p-1.5', style.cardAccent,)}>
+            <TagNode tag={rootTag} depth={0} hover={hover}/>
         </div>
-    );
-}
-
-function AdditionalTags({tags}: { tags: CompilationTagInfo[] | null | undefined }) {
-    if (!tags || tags.length === 0) return null;
-
-    return (
-        <div className="mt-2 rounded-lg border border-border/70 bg-muted/10 p-2">
-            <h4 className="mb-1.5 text-xs font-semibold text-muted-foreground">Additional tags</h4>
-            <ul className="space-y-2">
-                {tags.map((tag, index) => (
-                    <AdditionalTag key={`${tag.tagName}-${index}`} tag={tag}/>
-                ))}
-            </ul>
-        </div>
-    );
-}
-
-function AdditionalTag({tag}: { tag: CompilationTagInfo }) {
-    const fields = toFields(tag.attributes ?? {});
-    const children = tag.children ?? [];
-
-    return (
-        <li className="rounded-md bg-background/60 p-2">
-            <div className="font-mono text-xs font-semibold text-foreground">
-                {tag.tagName}
-            </div>
-            {fields.length > 0 && (
-                <dl className="mt-1 space-y-0.5">
-                    {fields.map(({label, value}) => (
-                        <div key={label} className="flex items-baseline justify-between gap-2">
-                            <dt className="min-w-0 break-all text-xs text-muted-foreground">
-                                {label}
-                            </dt>
-                            <dd className="min-w-0 text-right wrap-break-word font-mono text-xs text-foreground">
-                                {value}
-                            </dd>
-                        </div>
-                    ))}
-                </dl>
-            )}
-            {children.length > 0 && (
-                <ul className="mt-2 space-y-2 border-l border-border/60 pl-2">
-                    {children.map((child, index) => (
-                        <AdditionalTag key={`${child.tagName}-${index}`} tag={child}/>
-                    ))}
-                </ul>
-            )}
-        </li>
     );
 }
 
