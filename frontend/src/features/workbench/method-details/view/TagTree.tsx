@@ -1,6 +1,6 @@
 import {ChevronRightIcon} from 'lucide-react';
 import type {CompilationTagInfo} from '@/lib/api/types.ts';
-import {methodSignatureClass} from '@/lib/colors/method-signature-colors.ts';
+import {attributeValueRole, xmlSyntaxClass} from '@/lib/colors/xml-syntax-colors.ts';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger,} from '@/components/ui/collapsible';
 import {cn} from 'cn';
@@ -49,7 +49,7 @@ export function TagNode({tag, depth, hover}: TagNodeProps) {
 function TagLeafRow({tag, hover}: { tag: CompilationTagInfo; hover?: TagHover }) {
     return (
         <div
-            className="flex w-full items-center gap-1.5 rounded-md py-1 pl-5.5 pr-2 font-mono text-xs hover:bg-muted/50">
+            className="flex w-full items-center gap-1.5 rounded-md py-1 pl-5.5 pr-2 hover:bg-muted/50">
             <TagLabel tag={tag} selfClosing hover={hover}/>
         </div>
     );
@@ -65,10 +65,12 @@ function TagLabel({tag, selfClosing, hover}: TagLabel) {
     const attrs = Object.entries(tag.attributes);
 
     return (
-        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-left">
-            <span className={methodSignatureClass('punctuation')}>&lt;</span>
-            <span className={methodSignatureClass('type')}>{tag.tagName}</span>
+        <span
+            className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-left font-mono text-xs font-normal">
+            <span className={xmlSyntaxClass('punctuation')}>&lt;</span>
+            <span className={xmlSyntaxClass('tagName')}>{tag.tagName}</span>
             {attrs.map(([key, value]) => {
+                const displayValue = decodeEntities(value);
                 const isHovered = hover?.isHovered(key) ?? false;
                 const isDimmed = hover?.isDimmed(key) ?? false;
                 return (
@@ -83,23 +85,23 @@ function TagLabel({tag, selfClosing, hover}: TagLabel) {
                         )}
                     >
                         <span>
-                            <span className={methodSignatureClass('class')}>{key}</span>
-                            <span className={methodSignatureClass('punctuation')}>=</span>
+                            <span className={xmlSyntaxClass('attributeName')}>{key}</span>
+                            <span className={xmlSyntaxClass('punctuation')}>=</span>
                         </span>
-                        <span className="text-foreground" title={decodeEntities(value)}>
-                            <span className={methodSignatureClass('punctuation')}>&quot;</span>
-                            {decodeEntities(value)}
-                            <span className={methodSignatureClass('punctuation')}>&quot;</span>
+                        <span title={displayValue}>
+                            <span className={xmlSyntaxClass('punctuation')}>&quot;</span>
+                            <span className={xmlSyntaxClass(attributeValueRole(displayValue))}>{displayValue}</span>
+                            <span className={xmlSyntaxClass('punctuation')}>&quot;</span>
                         </span>
                     </span>
                 );
             })}
-            <span className={methodSignatureClass('punctuation')}>{selfClosing ? '/>' : '>'}</span>
+            <span className={xmlSyntaxClass('punctuation')}>{selfClosing ? '/>' : '>'}</span>
         </span>
     );
 }
 
-export function decodeEntities(value: string): string {
+function decodeEntities(value: string): string {
     return value
         .replace(/&lt;/g, '<')
         .replace(/&gt;/g, '>')

@@ -43,6 +43,19 @@
     --sig-class: oklch(0.43 0.012 255);
     --sig-package: var(--muted-foreground);
     --sig-punctuation: var(--muted-foreground);
+
+    /*
+     * XML syntax colors: document syntax highlighting, separate from code
+     * identity (--sig-*) and classification palettes. Tag names reuse
+     * --sig-type and punctuation reuses --sig-punctuation; the remaining
+     * roles get restrained, theme-aware hues (amber attribute, green
+     * string, blue number, violet boolean).
+     */
+    --xml-attribute: oklch(0.46 0.095 65);
+    --xml-string: oklch(0.43 0.075 135);
+    --xml-number: oklch(0.43 0.075 250);
+    --xml-boolean: oklch(0.45 0.09 310);
+
     --border: oklch(0.89 0.006 255);
     --input: oklch(0.88 0.006 255);
     --ring: oklch(0.62 0.02 255);
@@ -215,6 +228,10 @@
     --sig-class: oklch(0.80 0.012 255);
     --sig-package: var(--muted-foreground);
     --sig-punctuation: var(--muted-foreground);
+    --xml-attribute: oklch(0.78 0.09 70);
+    --xml-string: oklch(0.76 0.075 135);
+    --xml-number: oklch(0.76 0.075 250);
+    --xml-boolean: oklch(0.78 0.085 310);
 
     --border: oklch(1 0 0 / 12%);
     --input: oklch(1 0 0 / 16%);
@@ -305,6 +322,10 @@
     --color-sig-class: var(--sig-class);
     --color-sig-package: var(--sig-package);
     --color-sig-punctuation: var(--sig-punctuation);
+    --color-xml-attribute: var(--xml-attribute);
+    --color-xml-string: var(--xml-string);
+    --color-xml-number: var(--xml-number);
+    --color-xml-boolean: var(--xml-boolean);
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
