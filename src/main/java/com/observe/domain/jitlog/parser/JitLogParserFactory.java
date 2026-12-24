@@ -15,7 +15,9 @@ public final class JitLogParserFactory {
         Objects.requireNonNull(format, "format");
 
         return switch (format) {
-            case HOTSPOT -> new HotSpotLogParser(listener);
+            case HOTSPOT -> listener instanceof ParseCollector collector
+                ? new CapturingHotSpotLogParser(collector)
+                : new HotSpotLogParser(listener);
             case J9, GRAAL ->
                 throw new IllegalArgumentException("No parser registered for format: " + format.displayName()
                     + ". This build supports only: " + JitLogFormat.HOTSPOT.displayName());

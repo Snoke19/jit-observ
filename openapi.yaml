@@ -1512,6 +1512,106 @@ paths:
                   value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
         '500':
           $ref: '#/components/responses/ServerError'
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/deoptimization-timeline:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getDeoptimizationTimeline
+      tags: [ Sessions ]
+      summary: Get runtime deoptimization and invalidation events for a session
+      description: >
+        Returns runtime HotSpot LogCompilation records captured from top-level
+        uncommon_trap, make_not_entrant and dependency_failed tags as a bare
+        array, sorted by timestamp with identical timestamps keeping source
+        order and missing timestamps placed last. Compilation-time uncommon_trap
+        metadata on compiled methods is separate and is not returned here.
+        No event IDs are synthesized: method correlation uses an existing
+        compile_id when present, and reason, action, BCI, debug_id, compiler
+        and compilation_kind stay null when absent from the source record.
+        Unknown source attributes are preserved in attributes. Duplicate source
+        records are retained. Lookup and error behavior match the compilation
+        timeline endpoint; reports without this section return an empty array.
+      responses:
+        '200':
+          description: Runtime deoptimization/invalidation events in stable timestamp order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeoptimizationInfo'
+              examples:
+                basic:
+                  value:
+                    - type: UNCOMMON_TRAP
+                      timestampMillis: 75
+                      compileId: '23'
+                      compiler: C2
+                      compilationKind: OSR
+                      method: DeoptProbe main ([Ljava/lang/String;)V
+                      bci: 15
+                      reason: unstable_if
+                      action: reinterpret
+                      debugId: '0'
+                      attributes:
+                        thread: '25952'
+                        reason: unstable_if
+                        action: reinterpret
+                        debug_id: '0'
+                        compile_id: '23'
+                        compile_kind: osr
+                        compiler: c2
+                        stamp: '0.075'
+                    - type: MAKE_NOT_ENTRANT
+                      timestampMillis: 75
+                      compileId: '23'
+                      compiler: C2
+                      compilationKind: OSR
+                      method: DeoptProbe main ([Ljava/lang/String;)V
+                      bci: null
+                      reason: null
+                      action: null
+                      debugId: null
+                      attributes:
+                        thread: '25952'
+                        compile_id: '23'
+                        compile_kind: osr
+                        compiler: c2
+                        stamp: '0.075'
+                empty:
+                  value: [ ]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: >
+            SESSION_NOT_FOUND when the session does not exist or belongs to
+            another workspace; REPORT_READ_FAILED when the session exists but
+            is not DONE or has no report file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+                reportMissing:
+                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
+        '422':
+          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unreadable:
+                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
+        '500':
+          $ref: '#/components/responses/ServerError'
   /api/workspaces/{workspaceId}/sessions/{sessionId}/code-cache:
     parameters:
       - $ref: '#/components/parameters/WorkspaceIdPath'
@@ -2475,6 +2575,70 @@ components:
           minimum: 1
           description: Number of samples with that exact value.
       required: [ value, count ]
+    DeoptimizationInfo:
+      type: object
+      description: >
+        One runtime deoptimization or invalidation record captured from a
+        top-level HotSpot LogCompilation tag. Distinct from compilation-time
+        uncommon_trap metadata stored on compiled methods.
+      properties:
+        type:
+          type: string
+          enum: [ UNCOMMON_TRAP, MAKE_NOT_ENTRANT, DEPENDENCY_FAILED ]
+        timestampMillis:
+          type: number
+          format: double
+          nullable: true
+          description: Source stamp in JVM-uptime milliseconds; null when absent or malformed.
+        compileId:
+          type: string
+          nullable: true
+          description: Source compile_id; null when absent.
+        compiler:
+          allOf:
+            - $ref: '#/components/schemas/Compiler'
+          nullable: true
+        compilationKind:
+          allOf:
+            - $ref: '#/components/schemas/CompilationKind'
+          nullable: true
+        method:
+          type: string
+          nullable: true
+          description: >
+            Method from the runtime uncommon_trap jvms child when present,
+            otherwise a method correlated by compile_id to compiled methods;
+            null when neither is reliable.
+        bci:
+          type: integer
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        action:
+          type: string
+          nullable: true
+        debugId:
+          type: string
+          nullable: true
+        attributes:
+          type: object
+          description: All original attributes from the source tag, including unknown ones.
+          additionalProperties:
+            type: string
+            nullable: true
+      required:
+        - type
+        - timestampMillis
+        - compileId
+        - compiler
+        - compilationKind
+        - method
+        - bci
+        - reason
+        - action
+        - debugId
+        - attributes
     CompilationTimelineEvent:
       type: object
       description: >

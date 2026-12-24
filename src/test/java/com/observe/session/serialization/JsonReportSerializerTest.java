@@ -1,6 +1,7 @@
 package com.observe.session.serialization;
 
 import com.observe.domain.analysis.AnalysisReport;
+import com.observe.domain.analysis.report.deoptimization.DeoptimizationInfo;
 import com.observe.domain.analysis.report.parserinfo.ParserInfo;
 import com.observe.domain.analysis.report.timeline.CompilationTimelineEvent;
 import com.observe.domain.compiled_methods.model.*;
@@ -404,6 +405,56 @@ class JsonReportSerializerTest {
     @Nested
     @DisplayName("compilation timeline")
     class CompilationTimeline {
+
+        @Test
+        void test_deoptimization_timeline_survives_the_round_trip() throws IOException {
+            DeoptimizationInfo event = new DeoptimizationInfo(
+                DeoptimizationInfo.Type.UNCOMMON_TRAP,
+                75.0,
+                "23",
+                Compiler.C2,
+                CompilationKind.OSR,
+                "DeoptProbe main ([Ljava/lang/String;)V",
+                15,
+                "unstable_if",
+                "reinterpret",
+                "0",
+                java.util.Map.of("thread", "25952", "unknown", "kept")
+            );
+            DeoptimizationInfo uncorrelated = new DeoptimizationInfo(
+                DeoptimizationInfo.Type.DEPENDENCY_FAILED,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                java.util.Map.of("type", "unique_concrete_method_4")
+            );
+            AnalysisReport original = AnalysisReport.builder()
+                .deoptimizationTimeline(List.of(event, uncorrelated))
+                .build();
+
+            AnalysisReport restored = roundTrip(original);
+
+            assertThat(restored.getDeoptimizationTimeline()).isEqualTo(original.getDeoptimizationTimeline());
+            assertThat(restored.getDeoptimizationTimeline().get(0).attributes())
+                .containsEntry("unknown", "kept");
+            assertThat(restored.getDeoptimizationTimeline().get(1).timestampMillis()).isNull();
+        }
+
+        @Test
+        void test_missing_deoptimization_section_reads_as_empty_for_old_reports() throws IOException {
+            String json = "{\"parserInfo\":{}}";
+
+            AnalysisReport restored = serializer.read(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
+
+            assertThat(restored.getDeoptimizationTimeline()).isEmpty();
+        }
 
         @Test
         void test_timeline_events_survive_the_round_trip() throws IOException {

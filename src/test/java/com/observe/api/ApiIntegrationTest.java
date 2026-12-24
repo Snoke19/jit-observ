@@ -299,6 +299,10 @@ class ApiIntegrationTest {
         return "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/compilation-timeline";
     }
 
+    private static String deoptimizationTimelinePath(String workspaceId, String sessionId) {
+        return "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/deoptimization-timeline";
+    }
+
     private static void awaitDirectoryContents(Path directory, Set<Path> expected, WatchService watcher) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         Set<Path> actual = filesIn(directory);
@@ -1159,6 +1163,59 @@ class ApiIntegrationTest {
         JsonNode failedEntry = timelineEntry(methodDetail(methodsPath, methodByName(report, "toString")), "3");
         assertThat(failedEntry.get("taskFailed").asBoolean()).isTrue();
         assertThat(failedEntry.get("failureReason").asText()).isEqualTo("not compilable");
+    }
+
+    @Test
+    @DisplayName("deoptimization-timeline returns runtime events in stable timestamp order")
+    void deoptimization_timeline_returns_runtime_events() throws Exception {
+        String workspaceId = createWorkspace("deopt-" + UUID.randomUUID());
+        byte[] log = Files.readAllBytes(Path.of(
+            Objects.requireNonNull(getClass().getResource("/hotspot-runtime-deoptimization.log")).toURI()));
+
+        String sessionId = createSessionAndUpload(workspaceId, log, "hotspot.log", "deopt");
+
+        JsonNode timeline = jsonBody(get(deoptimizationTimelinePath(workspaceId, sessionId)));
+
+        assertThat(timeline.isArray()).isTrue();
+        assertThat(timeline).hasSize(5);
+        assertThat(timeline).extracting(event -> event.get("type").asText()).containsExactly(
+            "UNCOMMON_TRAP",
+            "MAKE_NOT_ENTRANT",
+            "DEPENDENCY_FAILED",
+            "DEPENDENCY_FAILED",
+            "MAKE_NOT_ENTRANT"
+        );
+
+        JsonNode trap = timeline.get(0);
+        assertThat(trap.get("timestampMillis").asDouble()).isEqualTo(75.0);
+        assertThat(trap.get("compileId").asText()).isEqualTo("23");
+        assertThat(trap.get("compiler").asText()).isEqualTo("C2");
+        assertThat(trap.get("compilationKind").asText()).isEqualTo("OSR");
+        assertThat(trap.get("method").asText()).isEqualTo("DeoptProbe main ([Ljava/lang/String;)V");
+        assertThat(trap.get("bci").asInt()).isEqualTo(15);
+        assertThat(trap.get("reason").asText()).isEqualTo("unstable_if");
+        assertThat(trap.get("action").asText()).isEqualTo("reinterpret");
+        assertThat(trap.get("debugId").asText()).isEqualTo("0");
+        assertThat(trap.get("attributes").get("thread").asText()).isEqualTo("25952");
+
+        JsonNode dependency = timeline.get(2);
+        assertThat(dependency.get("compileId").isNull()).isTrue();
+        assertThat(dependency.get("method").isNull()).isTrue();
+        assertThat(dependency.get("attributes").get("type").asText()).isEqualTo("unique_concrete_method_4");
+        assertThat(timeline.get(3)).isEqualTo(dependency);
+    }
+
+    @Test
+    @DisplayName("deoptimization-timeline is empty when the log has no runtime events")
+    void deoptimization_timeline_is_empty_without_events() throws Exception {
+        String workspaceId = createWorkspace("deopt-empty-" + UUID.randomUUID());
+        String sessionId = createSessionAndUpload(
+            workspaceId, MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "hotspot.log", "empty");
+
+        JsonNode timeline = jsonBody(get(deoptimizationTimelinePath(workspaceId, sessionId)));
+
+        assertThat(timeline.isArray()).isTrue();
+        assertThat(timeline).isEmpty();
     }
 
     @Test

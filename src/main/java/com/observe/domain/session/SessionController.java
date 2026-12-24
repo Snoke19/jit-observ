@@ -22,6 +22,7 @@ public final class SessionController {
         routes.get("/api/workspaces/{workspaceId}/sessions", this::getAll);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/parser-info", this::getParserInfo);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/compilation-timeline", this::getCompilationTimeline);
+        routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/deoptimization-timeline", this::getDeoptimizationTimeline);
         routes.delete("/api/workspaces/{workspaceId}/sessions/{sessionId}", this::deleteById);
     }
 
@@ -64,6 +65,13 @@ public final class SessionController {
         String sessionId = validateId(ctx.pathParam("sessionId"));
 
         ctx.json(sessionService.findCompilationTimeline(workspaceId, sessionId));
+    }
+
+    private void getDeoptimizationTimeline(Context ctx) {
+        String workspaceId = validateId(ctx.pathParam("workspaceId"));
+        String sessionId = validateId(ctx.pathParam("sessionId"));
+
+        ctx.json(sessionService.findDeoptimizationTimeline(workspaceId, sessionId));
     }
 
     private void deleteById(Context ctx) {

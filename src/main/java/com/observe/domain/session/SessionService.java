@@ -1,6 +1,7 @@
 package com.observe.domain.session;
 
 import com.observe.domain.analysis.AnalysisReport;
+import com.observe.domain.analysis.report.deoptimization.DeoptimizationInfo;
 import com.observe.domain.analysis.report.parserinfo.ParserInfo;
 import com.observe.domain.analysis.report.timeline.CompilationTimelineEvent;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
@@ -140,6 +141,14 @@ public class SessionService {
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
         List<CompilationTimelineEvent> timeline = findAnalysisReport(session, sessionId).getCompilationTimeline();
+        return timeline == null ? List.of() : timeline;
+    }
+
+    public List<DeoptimizationInfo> findDeoptimizationTimeline(String workspaceId, String sessionId) {
+        Session session = findByIdAndWorkspaceId(sessionId, workspaceId)
+            .orElseThrow(() -> new SessionNotFoundException(sessionId));
+
+        List<DeoptimizationInfo> timeline = findAnalysisReport(session, sessionId).getDeoptimizationTimeline();
         return timeline == null ? List.of() : timeline;
     }
 
