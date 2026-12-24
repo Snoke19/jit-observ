@@ -209,10 +209,25 @@ export const CompilationTimelineEventSchema = z.object({
 export type CompilationTimelineEvent = z.infer<typeof CompilationTimelineEventSchema>;
 export const CompilationTimelineEventArraySchema = z.array(CompilationTimelineEventSchema);
 
+export type CompilationTagInfo = {
+    tagName: string;
+    attributes: Record<string, string>;
+    children: CompilationTagInfo[];
+};
+
+export const CompilationTagInfoSchema: z.ZodType<CompilationTagInfo> = z.lazy(() =>
+    z.object({
+        tagName: text,
+        attributes: z.record(text, text),
+        children: z.array(CompilationTagInfoSchema),
+    }),
+);
+
 export const CompilationQueuedInfoSchema = z.object({
     attributes: z.record(text, text).optional(),
     stampMillis: num.nullable(),
     level: LevelSchema.nullable(),
+    additionalTags: z.array(CompilationTagInfoSchema).nullish().transform(tags => tags ?? []),
 });
 
 export const UncommonTrapInfoSchema = z.object({
@@ -229,11 +244,13 @@ export const CompilationTaskInfoSchema = z.object({
     level: LevelSchema.nullable(),
     compilationKind: CompilationKindSchema.nullable(),
     uncommonTraps: z.array(UncommonTrapInfoSchema).nullish().transform(traps => traps ?? []),
+    additionalTags: z.array(CompilationTagInfoSchema).nullish().transform(tags => tags ?? []),
 });
 
 export const CompilationTaskDoneInfoSchema = z.object({
     attributes: z.record(text, text).optional(),
     stampMillis: num.nullable().optional(),
+    additionalTags: z.array(CompilationTagInfoSchema).nullish().transform(tags => tags ?? []),
 });
 
 export const CompilationNmethodInfoSchema = z.object({
@@ -242,6 +259,7 @@ export const CompilationNmethodInfoSchema = z.object({
     compiler: CompilerSchema.nullable(),
     level: LevelSchema.nullable(),
     compilationKind: CompilationKindSchema.nullable(),
+    additionalTags: z.array(CompilationTagInfoSchema).nullish().transform(tags => tags ?? []),
 });
 
 export const CompilationTimelineEntrySchema = z.object({

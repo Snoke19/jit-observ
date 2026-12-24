@@ -4,6 +4,7 @@ export function queued(stampMillis: number | null): NonNullable<CompilationTimel
     return {
         stampMillis,
         level: null,
+        additionalTags: [],
     };
 }
 
@@ -13,6 +14,8 @@ export function task(stampMillis: number | null): NonNullable<CompilationTimelin
         compiler: null,
         level: null,
         compilationKind: null,
+        uncommonTraps: [],
+        additionalTags: [],
     };
 }
 
@@ -22,12 +25,14 @@ export function nmethod(stampMillis: number | null): NonNullable<CompilationTime
         compiler: null,
         level: null,
         compilationKind: null,
+        additionalTags: [],
     };
 }
 
 export function taskDone(stampMillis: number | null): NonNullable<CompilationTimelineEntry['taskDone']> {
     return {
         stampMillis,
+        additionalTags: [],
     };
 }
 

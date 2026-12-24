@@ -31,6 +31,13 @@ public class CompilationEntry {
         private Level level;
         private Long iicount;
         private Compiler compiler;
+
+        @Builder.Default
+        private List<CompilationTagInfo> additionalTags = List.of();
+
+        public List<CompilationTagInfo> getAdditionalTags() {
+            return additionalTags == null ? List.of() : additionalTags;
+        }
     }
 
     @Getter
@@ -46,6 +53,13 @@ public class CompilationEntry {
         private Long iicount;
         private String failureReason;
         private List<UncommonTrapInfo> uncommonTraps;
+
+        @Builder.Default
+        private List<CompilationTagInfo> additionalTags = List.of();
+
+        public List<CompilationTagInfo> getAdditionalTags() {
+            return additionalTags == null ? List.of() : additionalTags;
+        }
 
         public List<UncommonTrapInfo> getUncommonTraps() {
             return uncommonTraps == null ? List.of() : uncommonTraps;
@@ -67,6 +81,13 @@ public class CompilationEntry {
         private Boolean success;
         private Long nativeSize;
 
+        @Builder.Default
+        private List<CompilationTagInfo> additionalTags = List.of();
+
+        public List<CompilationTagInfo> getAdditionalTags() {
+            return additionalTags == null ? List.of() : additionalTags;
+        }
+
         @JsonIgnore
         public Boolean isTaskFailed() {
             return Boolean.FALSE.equals(getSuccess());
@@ -83,6 +104,13 @@ public class CompilationEntry {
         private Compiler compiler;
         private Level level;
         private CompilationKind compilationKind;
+
+        @Builder.Default
+        private List<CompilationTagInfo> additionalTags = List.of();
+
+        public List<CompilationTagInfo> getAdditionalTags() {
+            return additionalTags == null ? List.of() : additionalTags;
+        }
 
         @JsonIgnore
         public boolean isC2n() {

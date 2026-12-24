@@ -4,10 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.*;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -45,7 +42,7 @@ public class CompiledMethodInfo {
 
     @JsonIgnore
     public List<CompilationEntry> getCompilationEntries() {
-        return List.copyOf(CompiledMethodJson.readCompilations(compilations));
+        return Collections.unmodifiableList(new ArrayList<>(CompiledMethodJson.readCompilations(compilations)));
     }
 
     public boolean isEmitted() {

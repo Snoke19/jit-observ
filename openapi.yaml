@@ -1101,6 +1101,7 @@ paths:
                             stamp: '2.5'
                           stampMillis: 2500
                           level: LEVEL_4
+                          additionalTags: [ ]
                         task:
                           attributes:
                             compile_id: '42'
@@ -1118,6 +1119,7 @@ paths:
                           level: LEVEL_4
                           compilationKind: OSR
                           uncommonTraps: [ ]
+                          additionalTags: [ ]
                         taskDone:
                           attributes:
                             success: '1'
@@ -1125,6 +1127,7 @@ paths:
                             count: '20000'
                             backedge_count: '0'
                             stamp: '2.8'
+                          additionalTags: [ ]
                         nmethod:
                           attributes:
                             compile_id: '42'
@@ -1140,6 +1143,7 @@ paths:
                           compiler: C2
                           level: LEVEL_4
                           compilationKind: OSR
+                          additionalTags: [ ]
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -2668,10 +2672,16 @@ components:
           allOf:
             - $ref: '#/components/schemas/Level'
           nullable: true
+        additionalTags:
+          type: array
+          description: Additional child tags owned by the <task_queued> record.
+          items:
+            $ref: '#/components/schemas/CompilationTagInfo'
       required:
         - attributes
         - stampMillis
         - level
+        - additionalTags
     CompilationTaskInfo:
       type: object
       description: Attributes originating from the <task> lifecycle event.
@@ -2712,6 +2722,11 @@ components:
             its raw attributes.
           items:
             $ref: '#/components/schemas/UncommonTrapInfo'
+        additionalTags:
+          type: array
+          description: Additional child tags owned by the <task> record.
+          items:
+            $ref: '#/components/schemas/CompilationTagInfo'
       required:
         - attributes
         - stampMillis
@@ -2719,6 +2734,30 @@ components:
         - level
         - compilationKind
         - uncommonTraps
+        - additionalTags
+    CompilationTagInfo:
+      type: object
+      description: >
+        An additional descendant tag retained in a compilation's JITWatch tag
+        tree. Attributes are kept under their original names and values.
+      properties:
+        tagName:
+          type: string
+          description: Original XML tag name.
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+          description: Complete original attribute map; empty when none were recorded.
+        children:
+          type: array
+          description: Nested additional tags retained beneath this tag.
+          items:
+            $ref: '#/components/schemas/CompilationTagInfo'
+      required:
+        - tagName
+        - attributes
+        - children
     UncommonTrapInfo:
       type: object
       description: >
@@ -2749,8 +2788,14 @@ components:
             Raw <task_done> attributes for dynamic display. The entry-level
             taskFailed/stale flags already encode the success outcome, so no
             typed fields are exposed here.
+        additionalTags:
+          type: array
+          description: Additional child tags owned by the <task_done> record.
+          items:
+            $ref: '#/components/schemas/CompilationTagInfo'
       required:
         - attributes
+        - additionalTags
     CompilationNmethodInfo:
       type: object
       description: Attributes originating from the <nmethod> lifecycle event.
@@ -2783,12 +2828,18 @@ components:
             but unrecognized. Kept as parsed; the aggregate fields
             (lastCompilationKind, CompilerCompilationCount.compilationKind)
             read this record.
+        additionalTags:
+          type: array
+          description: Additional child tags owned by the <nmethod> record.
+          items:
+            $ref: '#/components/schemas/CompilationTagInfo'
       required:
         - attributes
         - stampMillis
         - compiler
         - level
         - compilationKind
+        - additionalTags
     CompilerCompilationCount:
       type: object
       description: >

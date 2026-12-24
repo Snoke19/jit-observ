@@ -733,6 +733,7 @@ class ApiIntegrationTest {
                 .append("' bytes='60' count='100' iicount='100' level='4' stamp='").append(queuedStamp).append("'/>\n");
             log.append("<task compile_id='").append(compileId).append("' method='").append(method)
                 .append("' bytes='60' count='100' level='4' stamp='").append(taskStamp).append("'>\n")
+                .append("<phase name='test_phase' custom='keep'/>\n")
                 .append("<task_done success='1' nmsize='256' count='100' stamp='").append(doneStamp).append("'/>\n")
                 .append("</task>\n");
             log.append("<nmethod compile_id='").append(compileId).append("' compiler='c2' level='4' size='512' method='")
@@ -992,6 +993,17 @@ class ApiIntegrationTest {
         assertThat(timelineEntry.size()).isEqualTo(7);
         assertThat(timelineEntry.get("taskFailed").asBoolean()).isFalse();
         assertThat(timelineEntry.get("failureReason").isNull()).isTrue();
+        assertThat(timelineEntry.get("task").get("additionalTags")).hasSize(2);
+        assertThat(timelineEntry.get("task").get("additionalTags").get(0).get("tagName").asText())
+            .isEqualTo("phase");
+        assertThat(timelineEntry.get("task").get("additionalTags").get(0).get("attributes").get("name").asText())
+            .isEqualTo("test_phase");
+        assertThat(timelineEntry.get("task").get("additionalTags").get(0).get("attributes").get("custom").asText())
+            .isEqualTo("keep");
+        assertThat(timelineEntry.get("task").get("additionalTags").get(1).get("tagName").asText())
+            .isEqualTo("task_done");
+        assertThat(timelineEntry.get("task").get("additionalTags").get(1).get("attributes").get("success").asText())
+            .isEqualTo("1");
 
         HttpResponse<String> missingMethodResponse = get(methodsPath + "/" + UUID.randomUUID());
         assertThat(missingMethodResponse.statusCode()).isEqualTo(404);
