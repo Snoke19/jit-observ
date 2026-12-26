@@ -1,9 +1,10 @@
 package com.observe.domain.analysis.report;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.AnalysisReport;
-import com.observe.domain.analysis.report.parserinfo.ParserInfoExtractor;
-import com.observe.domain.jitlog.extract.CompiledMethodsExtractor;
+import com.observe.domain.jitlog.AnalysisReport;
+import com.observe.domain.jitlog.AnalysisReportFactory;
+import com.observe.domain.jitlog.extract.info.ParserInfoExtractor;
+import com.observe.domain.jitlog.extract.methods.CompiledMethodsExtractor;
 import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.domain.jitlog.parser.JitLogParserFactory;
 import com.observe.domain.jitlog.parser.ParseCollector;

@@ -1,13 +1,13 @@
 package com.observe.domain.session;
 
-import com.observe.domain.analysis.AnalysisReport;
-import com.observe.domain.analysis.report.parserinfo.ParserInfo;
-import com.observe.domain.analysis.report.timeline.CompilationTimelineEvent;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
+import com.observe.domain.jitlog.AnalysisReport;
 import com.observe.domain.jitlog.JitLogAnalysis;
 import com.observe.domain.jitlog.JitLogAnalysisResult;
+import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
+import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.parser.ParseConfiguration;
 import com.observe.domain.session.dto.SessionListResponse;
 import com.observe.domain.session.dto.SessionParseInfo;

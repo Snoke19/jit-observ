@@ -1,4 +1,4 @@
-package com.observe.domain.analysis.report.parserinfo;
+package com.observe.domain.jitlog.extract.info;
 
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;

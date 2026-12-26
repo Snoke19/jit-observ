@@ -10,7 +10,6 @@ export type CreateSessionFieldValues = {
     file: File | null;
     logFormat: LogFormat;
     projectDirectory: string;
-    jdkHome: string;
 };
 
 export type SessionNameSeed = {

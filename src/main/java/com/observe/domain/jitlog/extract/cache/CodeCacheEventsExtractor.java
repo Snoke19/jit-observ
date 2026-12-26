@@ -1,9 +1,8 @@
-package com.observe.domain.jitlog.extract;
+package com.observe.domain.jitlog.extract.cache;
 
 import com.chrisnewland.jitwatch.model.CodeCacheEvent;
 import com.chrisnewland.jitwatch.model.IReadOnlyJITDataModel;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.report.codecache.CodeCacheEventInfo;
 
 import java.util.Comparator;
 import java.util.List;

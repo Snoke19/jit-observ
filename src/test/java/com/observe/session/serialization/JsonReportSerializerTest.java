@@ -1,10 +1,10 @@
 package com.observe.session.serialization;
 
-import com.observe.domain.analysis.AnalysisReport;
-import com.observe.domain.analysis.report.parserinfo.ParserInfo;
-import com.observe.domain.analysis.report.timeline.CompilationTimelineEvent;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.jitlog.AnalysisReport;
+import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
+import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.session.serialization.JsonReportSerializer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

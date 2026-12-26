@@ -6,7 +6,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.observe.domain.analysis.AnalysisReport;
+import com.observe.domain.jitlog.AnalysisReport;
+import org.jetbrains.annotations.NotNull;
 
 import java.io.FilterOutputStream;
 import java.io.IOException;
@@ -84,7 +85,7 @@ public final class JsonReportSerializer implements ReportSerializer {
         }
 
         @Override
-        public void write(byte[] bytes, int offset, int length) throws IOException {
+        public void write(@NotNull byte[] bytes, int offset, int length) throws IOException {
             count(length);
             out.write(bytes, offset, length);
         }

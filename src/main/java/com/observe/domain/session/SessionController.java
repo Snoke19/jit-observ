@@ -28,8 +28,7 @@ public final class SessionController {
     static ParseConfiguration parseConfiguration(Context ctx) {
         return new ParseConfiguration(
             JitLogFormat.parse(ctx.formParam("logFormat")),
-            ctx.formParam("projectDirectory"),
-            ctx.formParam("jdkHome")
+            ctx.formParam("projectDirectory")
         );
     }
 

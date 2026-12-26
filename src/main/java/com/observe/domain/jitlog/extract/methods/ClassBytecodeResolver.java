@@ -1,7 +1,8 @@
-package com.observe.domain.analysis.report.methods;
+package com.observe.domain.jitlog.extract.methods;
 
+import com.chrisnewland.jitwatch.loader.BytecodeLoader;
 import com.chrisnewland.jitwatch.model.IMetaMember;
-import com.chrisnewland.jitwatch.model.IReadOnlyJITDataModel;
+import com.chrisnewland.jitwatch.model.bytecode.ClassBC;
 import com.chrisnewland.jitwatch.model.bytecode.MemberBytecode;
 import lombok.extern.slf4j.Slf4j;
 
@@ -21,25 +22,32 @@ public final class ClassBytecodeResolver {
 
     private static final String CLASS_EXTENSION = ".class";
 
-    private final IReadOnlyJITDataModel model;
     private final List<String> classLocations;
     private final Map<String, Boolean> classLocationCache = new HashMap<>();
+    private final Map<String, Optional<ClassBC>> classBytecodeCache = new HashMap<>();
     private final Map<String, Set<String>> archiveClassEntries = new HashMap<>();
 
-    public ClassBytecodeResolver(IReadOnlyJITDataModel model, List<String> classLocations) {
-        this.model = Objects.requireNonNull(model, "model");
+    public ClassBytecodeResolver(List<String> classLocations) {
         this.classLocations = classLocations == null ? List.of() : classLocations;
     }
 
-    public MemberBytecode resolve(IMetaMember member, String classSignature) {
-        if (!isInClassLocations(classSignature)) return null;
+    private static List<String> candidateRelativePaths(String className) {
+        int slash = className.indexOf('/');
 
-        JitWatchBytecodeLookup.Result result = JitWatchBytecodeLookup.lookup(model, member, classLocations);
+        if (slash <= 0) {
+            return List.of(className.replace('.', '/') + CLASS_EXTENSION);
+        }
 
-        if (result.isAvailable()) return result.bytecode();
+        String base = className.substring(0, slash).replace('.', '/');
+        String suffix = className.substring(slash + 1);
+        if (suffix.isEmpty()) {
+            return List.of(base + CLASS_EXTENSION);
+        }
 
-        log.debug("No bytecode for {}.{}: {}", classSignature, member.getMemberName(), result.status());
-        return null;
+        return List.of(
+            base + CLASS_EXTENSION,
+            base + "." + suffix + CLASS_EXTENSION
+        );
     }
 
     /**
@@ -54,18 +62,44 @@ public final class ClassBytecodeResolver {
         return classLocationCache.computeIfAbsent(className, this::classFileExists);
     }
 
+    public MemberBytecode resolve(IMetaMember member, String classSignature) {
+        if (!isInClassLocations(classSignature)) return null;
+
+        ClassBC classBytecode = classBytecodeCache.computeIfAbsent(classSignature, name ->
+            Optional.ofNullable(BytecodeLoader.fetchBytecodeForClass(classLocations, name, true))
+        ).orElse(null);
+
+        if (classBytecode == null) {
+            log.debug("No bytecode for {}: CLASS_BYTECODE_UNAVAILABLE", classSignature);
+            return null;
+        }
+
+        MemberBytecode bytecode = classBytecode.getMemberBytecode(member);
+        if (bytecode == null) {
+            log.debug("No bytecode for {}.{}: MEMBER_NOT_FOUND", classSignature, member.getMemberName());
+        }
+        return bytecode;
+    }
+
     private boolean classFileExists(String className) {
-        String relativePath = className.replace('.', '/') + ".class";
+        List<String> relativePaths = candidateRelativePaths(className);
 
         for (String location : classLocations) {
             File file = new File(location);
 
             if (file.isDirectory()) {
-                if (new File(file, relativePath).isFile()) {
-                    return true;
+                for (String relativePath : relativePaths) {
+                    if (new File(file, relativePath).isFile()) {
+                        return true;
+                    }
                 }
-            } else if (file.isFile() && archiveClassEntries(file).contains(relativePath)) {
-                return true;
+            } else if (file.isFile()) {
+                Set<String> entries = archiveClassEntries(file);
+                for (String relativePath : relativePaths) {
+                    if (entries.contains(relativePath)) {
+                        return true;
+                    }
+                }
             }
         }
 

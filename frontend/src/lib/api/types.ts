@@ -70,7 +70,6 @@ export type SessionListResponse = z.infer<typeof SessionListResponseSchema>;
 export const SessionUploadConfigSchema = z.object({
     logFormat: LogFormatSchema,
     projectDirectory: text.trim().min(1),
-    jdkHome: text.trim().min(1),
 });
 export type SessionUploadConfig = z.infer<typeof SessionUploadConfigSchema>;
 

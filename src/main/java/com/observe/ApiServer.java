@@ -69,11 +69,48 @@ public final class ApiServer {
         SLF4JBridgeHandler.removeHandlersForRootLogger();
         SLF4JBridgeHandler.install();
 
+        warnIfJavapUnavailable();
+
         ServerArgs serverArgs = ServerArgs.parse(args);
         ApiServer server = new ApiServer();
         server.start(serverArgs.host(), serverArgs.port());
 
         Runtime.getRuntime().addShutdownHook(new Thread(server::stop, "api-shutdown"));
+    }
+
+    private static void warnIfJavapUnavailable() {
+        if (inProcessJavapAvailable()) {
+            return;
+        }
+        boolean hasJdkJdeps = ModuleLayer.boot().findModule("jdk.jdeps").isPresent();
+        boolean hasExternalJavap = externalJavapAvailable();
+        if (hasJdkJdeps && hasExternalJavap) {
+            log.warn("JITWatch bytecode lookup will spawn an external javap process per class, which makes parsing slow. "
+                + "Start the JVM with --add-exports jdk.jdeps/com.sun.tools.javap=ALL-UNNAMED to enable in-process javap.");
+        } else if (hasExternalJavap) {
+            log.warn("JITWatch bytecode lookup will spawn an external javap process per class, which makes parsing slow. "
+                + "Run on a full JDK with --add-exports jdk.jdeps/com.sun.tools.javap=ALL-UNNAMED to enable in-process javap.");
+        } else {
+            log.warn("Neither the jdk.jdeps module nor a javap executable is available in this runtime; "
+                + "bytecode lookup will fail for all classes. Run on a full JDK "
+                + "(recommended with --add-exports jdk.jdeps/com.sun.tools.javap=ALL-UNNAMED for in-process javap).");
+        }
+    }
+
+    private static boolean inProcessJavapAvailable() {
+        return ModuleLayer.boot().findModule("jdk.jdeps")
+            .map(module -> module.isExported("com.sun.tools.javap", ApiServer.class.getModule()))
+            .orElse(false);
+    }
+
+    private static boolean externalJavapAvailable() {
+        String javaHome = System.getProperty("java.home");
+        if (javaHome == null || javaHome.isBlank()) {
+            return false;
+        }
+        Path binDir = Path.of(javaHome, "bin");
+        return Files.isExecutable(binDir.resolve("javap"))
+            || Files.isExecutable(binDir.resolve("javap.exe"));
     }
 
     private static Javalin buildApp(ApplicationContext ctx) {

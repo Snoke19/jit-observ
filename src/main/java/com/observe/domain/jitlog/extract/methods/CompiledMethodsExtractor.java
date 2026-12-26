@@ -1,14 +1,13 @@
-package com.observe.domain.jitlog.extract;
+package com.observe.domain.jitlog.extract.methods;
 
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.report.methods.BytecodeMetrics;
-import com.observe.domain.analysis.report.methods.ClassBytecodeResolver;
 import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodJson;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
+import com.observe.domain.jitlog.extract.CompilationEntryExtractor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
@@ -36,7 +35,7 @@ public final class CompiledMethodsExtractor {
 
         JITWatchConfig config = source.getConfig();
         List<String> classLocations = config == null ? List.of() : config.getAllClassLocations();
-        this.bytecodeResolver = new ClassBytecodeResolver(model, classLocations);
+        this.bytecodeResolver = new ClassBytecodeResolver(classLocations);
     }
 
     public CompiledMethodsInfo buildCompiledMethods() {

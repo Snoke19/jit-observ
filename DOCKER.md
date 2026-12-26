@@ -15,14 +15,18 @@ server. Use the classpath below instead.
 
 ```bash
 mvn -q compile dependency:copy-dependencies -DoutputDirectory=target/deps
-java -cp "target/classes:target/deps/*:lib/*" com.observe.ApiServer
+java --add-exports jdk.jdeps/com.sun.tools.javap=ALL-UNNAMED -cp "target/classes:target/deps/*:lib/*" com.observe.ApiServer
 ```
 
 On Windows use `;` instead of `:`:
 
 ```powershell
-java -cp "target/classes;target/deps/*;lib/*" com.observe.ApiServer
+java --add-exports jdk.jdeps/com.sun.tools.javap=ALL-UNNAMED -cp "target/classes;target/deps/*;lib/*" com.observe.ApiServer
 ```
+
+`--add-exports jdk.jdeps/com.sun.tools.javap=ALL-UNNAMED` lets JITWatch disassemble classes in-process on a full JDK;
+without it on a JDK, JITWatch spawns an external `javap` process per class and parsing is slow (a JRE has neither
+`jdk.jdeps` nor `javap`, so bytecode lookup fails there).
 
 `lib/*` is required. JITWatch is declared with `system` scope, and
 `dependency:copy-dependencies` does not copy system-scope jars into
@@ -38,37 +42,20 @@ and fails startup if another instance owns either one.
 
 ## Analysis configuration
 
-`src/main/resources/application.properties` is read on every upload. The path
-settings ship blank: no project class locations are configured, so application
-classes may not resolve and the upload records a warning. JDK sources are still
-added when `includeJdkSources=true` and `src.zip` is found. The supported keys
-are:
+Parser configuration is supplied per upload through the multipart form fields
+`logFormat` and `projectDirectory`. There is no global properties file.
 
-| Key                  | Meaning                                                                                  |
-|----------------------|------------------------------------------------------------------------------------------|
-| `projectDirectory`   | Base directory for relative paths; defaults to the staged log's directory                |
-| `classLocations`     | Compiled classes/JARs JITWatch may load (comma-separated)                                |
-| `sourceLocations`    | Source directories/JARs for source lookup (comma-separated)                              |
-| `artifactsDirectory` | Base directory for lambda/class dump directories; defaults to the staged log's directory |
-| `includeJdkSources`  | Add the JDK's `src.zip` when it can be found                                             |
-| `jdkHome`            | JDK used to locate `src.zip`; defaults to `java.home`                                    |
+Class and source locations are derived from the uploaded log's `<properties>`
+block: `java.class.path` entries and `jdk.internal.lambda.dumpProxyClasses`
+(if present) are resolved against `projectDirectory`, and `java.home` locates a
+readable JDK `src.zip`. Missing, unreadable or wildcard classpath entries,
+unreadable lambda dump directories, and missing JDK sources produce configuration
+warnings on the session rather than failing the parse.
 
-Uploaded logs are staged under `java.io.tmpdir/jit-observ-uploads`, and the
-parser derives its default project and artifacts directory from the directory
-of the log it parses. For uploads that is the server's temporary upload
-directory, not the directory the log was produced in, so relative class,
-source and artifact paths do not resolve against the uploading machine.
-Production deployments should set `projectDirectory` to an absolute existing
-path, and set `artifactsDirectory` as well when using the
-`DUMP_LAMBDA_PROXY_CLASS_FILES` / `DUMP_CLASS_FILES` lookup.
-
-For local development, compile first and then set `projectDirectory` to the
-repository root and `classLocations=target/classes`. A configured path that
-does not exist makes every upload fail with `422 INVALID_LOG`.
-
-When `<artifactsDirectory>/DUMP_LAMBDA_PROXY_CLASS_FILES` or
-`/DUMP_CLASS_FILES` exists and is readable, it is added to the class locations
-automatically.
+`projectDirectory` must be an existing, readable directory; relative values
+resolve against the server's working directory. Uploaded logs are staged under
+`java.io.tmpdir/jit-observ-uploads`, so for local development compile first and
+set `projectDirectory` to the repository root.
 
 ## Docker
 

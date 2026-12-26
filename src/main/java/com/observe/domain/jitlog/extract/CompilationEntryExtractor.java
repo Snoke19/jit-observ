@@ -3,7 +3,6 @@ package com.observe.domain.jitlog.extract;
 import com.chrisnewland.jitwatch.model.Compilation;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.model.Task;
-import com.observe.domain.analysis.report.methods.TagValues;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.CompilationEntry.NmethodInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.QueuedInfo;

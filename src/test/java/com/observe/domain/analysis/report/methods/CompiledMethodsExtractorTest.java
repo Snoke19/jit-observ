@@ -5,7 +5,7 @@ import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.compiled_methods.mapper.MethodInfoMapper;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
-import com.observe.domain.jitlog.extract.CompiledMethodsExtractor;
+import com.observe.domain.jitlog.extract.methods.CompiledMethodsExtractor;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;

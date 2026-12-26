@@ -2,10 +2,10 @@ package com.observe.domain.analysis.report;
 
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.util.ParseUtil;
-import com.observe.domain.analysis.report.timeline.CompilationTimelineEvent;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
-import com.observe.domain.jitlog.extract.CompilationTimelineExtractor;
+import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
+import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineExtractor;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

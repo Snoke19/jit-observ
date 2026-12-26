@@ -39,7 +39,7 @@ export function createAndUploadSession(workspaceId: string,
 }
 
 function appendUploadConfig(form: FormData, config: SessionUploadConfig): void {
-    for (const key of ['logFormat', 'projectDirectory', 'jdkHome'] as const) {
+    for (const key of ['logFormat', 'projectDirectory'] as const) {
         const value = config[key].trim();
         if (value) form.append(key, value);
     }

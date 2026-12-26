@@ -136,10 +136,6 @@ describe('session dialogs', () => {
         );
 
         fireEvent.change(
-            document.querySelector('#session-jdk-home-input') as HTMLInputElement,
-            {target: {value: '/usr/lib/jvm/corretto-17'}},
-        );
-        fireEvent.change(
             document.querySelector('#session-log-file-input') as HTMLInputElement,
             {target: {files: [file]}},
         );
@@ -153,7 +149,6 @@ describe('session dialogs', () => {
             config: {
                 logFormat: 'hotspot',
                 projectDirectory: '',
-                jdkHome: '/usr/lib/jvm/corretto-17',
             },
         }));
     });
@@ -186,10 +181,6 @@ describe('session dialogs', () => {
             document.querySelector('#session-log-file-input') as HTMLInputElement,
             {target: {files: [file]}},
         );
-        fireEvent.change(
-            document.querySelector('#session-jdk-home-input') as HTMLInputElement,
-            {target: {value: '/usr/lib/jvm/corretto-17'}},
-        );
         expect(screen.queryByRole('alert')).toBeNull();
         fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
 
@@ -199,7 +190,6 @@ describe('session dialogs', () => {
             config: {
                 logFormat: 'hotspot',
                 projectDirectory: '',
-                jdkHome: '/usr/lib/jvm/corretto-17',
             },
         }));
     });
@@ -244,7 +234,7 @@ describe('session dialogs', () => {
         expect(screen.queryByLabelText(/source locations/i)).toBeNull();
         expect(screen.queryByLabelText(/artifacts directory/i)).toBeNull();
         expect(screen.queryByRole("checkbox", {name: /include jdk sources/i})).toBeNull();
-        expect(screen.getByLabelText(/jdk home/i)).not.toBeNull();
+        expect(screen.queryByLabelText(/jdk home/i)).toBeNull();
         expect(screen.getByLabelText(/log format/i).textContent).toContain('HotSpot LogCompilation');
         // Upload wording is format-neutral; all three formats stay selectable.
         expect(screen.getByText('COMPILATION LOG')).not.toBeNull();
@@ -279,9 +269,6 @@ describe('session dialogs', () => {
         fireEvent.change(screen.getByLabelText(/project directory/i), {
             target: {value: '  /data/project  '},
         });
-        fireEvent.change(screen.getByLabelText(/jdk home/i), {
-            target: {value: '/usr/jdk'},
-        });
 
         fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
 
@@ -291,7 +278,6 @@ describe('session dialogs', () => {
             config: {
                 logFormat: 'hotspot',
                 projectDirectory: '/data/project',
-                jdkHome: '/usr/jdk',
             },
         }));
     });
@@ -302,9 +288,6 @@ describe('session dialogs', () => {
         fireEvent.change(screen.getByLabelText(/project directory/i), {
             target: {value: '/data/project'},
         });
-        fireEvent.change(screen.getByLabelText(/jdk home/i), {
-            target: {value: '/usr/lib/jvm/corretto-17'},
-        });
 
         fireEvent.click(screen.getByRole('button', {name: /cancel/i}));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -314,7 +297,6 @@ describe('session dialogs', () => {
 
         expect(screen.getByLabelText(/project directory/i)).toHaveProperty('value', '');
         expect(screen.getByLabelText(/log format/i).textContent).toContain('HotSpot LogCompilation');
-        expect(screen.getByLabelText(/jdk home/i)).toHaveProperty('value', '');
     });
 
     it('limits the automatically initialized filename to 128 characters', () => {
@@ -381,10 +363,6 @@ describe('session dialogs', () => {
             target: {value: 'session-one'},
         });
         fireEvent.change(
-            document.querySelector('#session-jdk-home-input') as HTMLInputElement,
-            {target: {value: '/usr/lib/jvm/corretto-17'}},
-        );
-        fireEvent.change(
             document.querySelector('#session-log-file-input') as HTMLInputElement,
             {target: {files: [previousFile]}},
         );
@@ -408,7 +386,6 @@ describe('session dialogs', () => {
             config: {
                 logFormat: 'hotspot',
                 projectDirectory: '',
-                jdkHome: '/usr/lib/jvm/corretto-17',
             },
         }));
     });
@@ -420,10 +397,6 @@ describe('session dialogs', () => {
         fireEvent.change(screen.getByLabelText(/session name/i), {
             target: {value: 'session-one'},
         });
-        fireEvent.change(
-            document.querySelector('#session-jdk-home-input') as HTMLInputElement,
-            {target: {value: '/usr/lib/jvm/corretto-17'}},
-        );
         fireEvent.change(
             document.querySelector('#session-log-file-input') as HTMLInputElement,
             {target: {files: [new File(['x'], 'run.log')]}},
@@ -437,6 +410,6 @@ describe('session dialogs', () => {
 
         await screen.findByRole('dialog');
         expect(screen.queryByRole('alert')).toBeNull();
-        expect((document.querySelector('#session-jdk-home-input') as HTMLInputElement).value).toBe('');
+        expect(screen.getByLabelText(/project directory/i)).toHaveProperty('value', '');
     });
 });

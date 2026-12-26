@@ -64,15 +64,15 @@ npx vite build
 
 ## Environment and config gotchas
 
-- Parser configuration is **per upload**, sent as three **required** multipart
+- Parser configuration is **per upload**, sent as two **required** multipart
   form fields on `POST /workspaces/{workspaceId}/sessions` (there is no global
   properties file; `application.properties` was removed).
   `SessionController.parseConfiguration(ctx)` builds the domain
   `ParseConfiguration`, which `SessionService` passes through to
   `JitLogAnalysis`/`ParserConfigurer`. A missing or blank field fails
   the request as `400 INVALID_REQUEST`; there are no other configuration
-  fields, and unknown form fields are ignored:
-  - `jitLogFormat` — required, keys matched case-insensitively (hotspot, j9,
+  fields, and unknown form fields (including legacy `jdkHome`) are ignored:
+  - `logFormat` — required, keys matched case-insensitively (hotspot, j9,
     graal); there is no default. An unknown key fails the request as
     `400 INVALID_REQUEST` with the known keys listed; a known key without a
     registered parser (j9, graal) fails the parse as `422 INVALID_LOG` (this
@@ -80,22 +80,24 @@ npx vite build
   - `projectDirectory` — required, existing readable base directory; relative
     values resolve against the server's working directory. A value that is
     not a readable directory (or is an invalid path) fails the parse as
-    `422 INVALID_LOG`. Class locations are derived from it:
-    `<projectDirectory>/target/classes`, plus
-    `<projectDirectory>/DUMP_LAMBDA_PROXY_CLASS_FILES` and
-    `<projectDirectory>/DUMP_CLASS_FILES` when they exist as readable
-    directories. Source locations: `<projectDirectory>/src/main/java`.
-  - `jdkHome` — required; relative values resolve against the project
+    `422 INVALID_LOG`.
+    Class and source locations come from the uploaded log's `<properties>`
+    block, read best-effort by `ParserConfigurer`/`LogClasspathExtractor`:
+    - `java.class.path` — entries split on `;` or `:` (detected from the value);
+      relative entries resolve against `projectDirectory`; readable directories
+      and files are kept, deduplicated and normalized. Missing, unreadable or
+      wildcard entries are skipped with a warning.
+    - `java.home` — read as a single value and resolved against the project
     directory. The first readable `lib/src.zip`, `src.zip`, `jre/src.zip` or
-    `jre/lib/src.zip` under it (also the parent's `src.zip` locations when
-    the directory is named `jre`) is added to the source locations. A
-    missing, unreadable or malformed jdkHome never fails the parse: it
-    records a configuration warning and JDK sources are simply unavailable.
-    Configuration problems never fail the parse: they are recorded per session
-    on `ParserInfo.configurationWarnings` (kept separate from the JITWatch
-    diagnostics) and drive the session's WARN status. Current warnings: no
-    class locations found under the project directory, or a jdkHome without a
-    readable src.zip.
+      `jre/lib/src.zip` under it (also the parent's `src.zip` locations when the
+      directory is named `jre`) is added to the source locations.
+    - Source locations also include `<projectDirectory>/src/main/java` when it is
+      a readable directory.
+      Configuration problems never fail the parse: malformed/unreadable log
+      properties, missing classpath entries, no usable classpath entries, or a
+      `java.home` without a readable `src.zip` are recorded per session on
+      `ParserInfo.configurationWarnings` (kept separate from the JITWatch
+      diagnostics) and drive the session's WARN status.
 - JITWatch 1.7 keeps parser state in static fields, so
   `JitLogAnalysis.parse` is `synchronized`: parsing is serialized
   process-wide. Do not parallelize upload parsing.

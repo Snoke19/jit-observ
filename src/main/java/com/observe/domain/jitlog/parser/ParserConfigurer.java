@@ -4,10 +4,14 @@ import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.exception.SessionParseException;
 
+import javax.xml.stream.XMLStreamException;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.*;
+
+import static com.observe.domain.jitlog.extract.LogClasspathExtractor.*;
 
 public final class ParserConfigurer {
 
@@ -25,41 +29,107 @@ public final class ParserConfigurer {
         }
 
         Path workingDirectory = Path.of("").toAbsolutePath().normalize();
-        Path projectDirectory = resolve(configuration.getProjectDirectory(), workingDirectory);
+        Path projectDirectory = resolve(configuration.projectDirectory(), workingDirectory);
         requireDirectory(projectDirectory);
 
-        Set<String> classes = new LinkedHashSet<>();
         Set<String> sources = new LinkedHashSet<>();
         List<String> warnings = new ArrayList<>();
 
-        addIfReadableDirectory(projectDirectory.resolve("target/classes"), classes);
         addIfReadableDirectory(projectDirectory.resolve("src/main/java"), sources);
 
-        for (String name : List.of("DUMP_LAMBDA_PROXY_CLASS_FILES", "DUMP_CLASS_FILES")) {
-            addIfReadableDirectory(projectDirectory.resolve(name), classes);
+        Optional<String> javaHome = Optional.empty();
+        Optional<String> lambdaProxyDumpDirectory = Optional.empty();
+        Set<String> javaClassPathEntries = Collections.emptySet();
+        boolean propertiesReadable = true;
+        try {
+            javaHome = readProperty(logFile, JAVA_HOME);
+            javaClassPathEntries = readClassPathEntries(logFile, JAVA_CLASS_PATH);
+            lambdaProxyDumpDirectory = readProperty(logFile, LAMBDA_DUMP_PROXY_CLASSES);
+        } catch (IOException | XMLStreamException e) {
+            propertiesReadable = false;
+            warnings.add("Could not read JVM log properties (" + logFile.getFileName() + "): " + e.getMessage());
         }
 
-        Path jdkHome = resolveJdkHome(configuration.getJdkHome(), projectDirectory, warnings);
-        if (jdkHome != null) {
-            Path archive = findJdkSourceZip(jdkHome);
-            if (archive == null) {
-                warnings.add("JDK sources requested, but no readable src.zip was found under " + jdkHome
-                    + ". JDK source viewing is unavailable unless sources are supplied separately.");
-            } else {
-                sources.add(archive.toString());
+        if (javaHome.isPresent()) {
+            Path jdkHome = resolveJdkHome(javaHome.get(), projectDirectory, warnings);
+            if (jdkHome != null) {
+                Path archive = findJdkSourceZip(jdkHome);
+                if (archive == null) {
+                    warnings.add("JDK sources requested, but no readable src.zip was found under " + jdkHome
+                        + ". JDK source viewing is unavailable unless sources are supplied separately.");
+                } else {
+                    sources.add(archive.toString());
+                }
             }
         }
 
-        if (classes.isEmpty()) {
-            warnings.add("No class locations were found under " + projectDirectory
-                + ". Application classes may be missing unless available through another classpath.");
+        boolean hasResolvedClassPathEntry = false;
+        Set<Path> resolvedClassLocations = new LinkedHashSet<>();
+        for (String entry : javaClassPathEntries) {
+            if (entry.indexOf('*') >= 0 || entry.indexOf('?') >= 0) {
+                warnings.add("Skipped wildcard classpath entry from the JVM log: " + entry);
+                continue;
+            }
+            Path path;
+            try {
+                path = Path.of(entry);
+            } catch (InvalidPathException e) {
+                warnings.add("Skipped invalid classpath entry from the JVM log: " + entry);
+                continue;
+            }
+            Path resolved = resolveClassLocation(path, projectDirectory, warnings);
+            if (resolved != null) {
+                resolvedClassLocations.add(resolved);
+                hasResolvedClassPathEntry = true;
+            }
+        }
+
+        if (lambdaProxyDumpDirectory.isPresent()) {
+            try {
+                Path resolved = resolveLambdaDumpDirectory(
+                    Path.of(lambdaProxyDumpDirectory.get()),
+                    projectDirectory,
+                    warnings
+                );
+                if (resolved != null) {
+                    resolvedClassLocations.add(resolved);
+                }
+            } catch (InvalidPathException e) {
+                warnings.add("Skipped invalid lambda proxy dump directory from the JVM log: " + lambdaProxyDumpDirectory.get());
+            }
+        }
+
+        List<String> classLocations = new ArrayList<>(resolvedClassLocations.stream().map(Path::toString).toList());
+
+        if (propertiesReadable && !hasResolvedClassPathEntry) {
+            warnings.add("No class locations were found in the JVM log (" + logFile.getFileName()
+                + "). Application classes may be missing unless available through another classpath.");
         }
 
         JITWatchConfig jitWatchConfig = parser.getConfig();
-        jitWatchConfig.setClassLocations(new ArrayList<>(classes));
+        jitWatchConfig.setClassLocations(new ArrayList<>(classLocations));
         jitWatchConfig.setSourceLocations(new ArrayList<>(sources));
 
-        return new ResolvedLocations(new ArrayList<>(classes), new ArrayList<>(sources), warnings);
+        return new ResolvedLocations(classLocations, new ArrayList<>(sources), warnings);
+    }
+
+    private static Path resolveClassLocation(Path path, Path projectDirectory, List<String> warnings) {
+        Path resolved = (path.isAbsolute() ? path : projectDirectory.resolve(path)).toAbsolutePath().normalize();
+        if ((Files.isDirectory(resolved) || Files.isRegularFile(resolved)) && Files.isReadable(resolved)) {
+            return resolved;
+        }
+        warnings.add("Skipped classpath entry from the JVM log that is not a readable directory or file: " + resolved);
+        return null;
+    }
+
+    private static Path resolveLambdaDumpDirectory(Path path, Path projectDirectory, List<String> warnings) {
+        Path resolved = (path.isAbsolute() ? path : projectDirectory.resolve(path)).toAbsolutePath().normalize();
+        if (Files.isDirectory(resolved) && Files.isReadable(resolved)) {
+            return resolved;
+        }
+        warnings.add("Skipped lambda proxy dump directory from the JVM log that is not a readable directory: "
+            + resolved);
+        return null;
     }
 
     private static void addIfReadableDirectory(Path path, Set<String> target) {

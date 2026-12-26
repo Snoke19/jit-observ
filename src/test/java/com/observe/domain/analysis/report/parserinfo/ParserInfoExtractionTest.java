@@ -3,9 +3,11 @@ package com.observe.domain.analysis.report.parserinfo;
 import com.chrisnewland.jitwatch.model.MetaClass;
 import com.chrisnewland.jitwatch.model.MetaPackage;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.report.AnalysisReportFactory;
+import com.observe.domain.jitlog.AnalysisReportFactory;
 import com.observe.domain.jitlog.JitLogAnalysis;
 import com.observe.domain.jitlog.JitLogAnalysisResult;
+import com.observe.domain.jitlog.extract.info.ParserInfo;
+import com.observe.domain.jitlog.extract.info.ParserInfoExtractor;
 import com.observe.domain.jitlog.parser.*;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
@@ -70,13 +72,6 @@ class ParserInfoExtractionTest {
     Path tempDir;
 
     private Path logFile;
-    private Path jdkHome;
-
-    @BeforeEach
-    void setUp() throws IOException {
-        jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
-        createSourceZip(Files.createDirectory(jdkHome.resolve("lib")).resolve("src.zip"));
-    }
 
     private void writeLog(String content) throws IOException {
         logFile = tempDir.resolve("hotspot.log");
@@ -87,7 +82,7 @@ class ParserInfoExtractionTest {
         ParseCollector collected = new ParseCollector();
         ILogParser parser = JitLogParserFactory.create(JitLogFormat.HOTSPOT, collected);
 
-        ParseConfiguration parseConfiguration = new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString());
+        ParseConfiguration parseConfiguration = new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString());
         ParserConfigurer.ResolvedLocations configuredLocations = ParserConfigurer.configure(parser, logFile, parseConfiguration);
 
         try {
@@ -278,6 +273,7 @@ class ParserInfoExtractionTest {
             </launcher>
             <properties>
             sun.boot.library.path=C:/Users/somebody/jdk/bin
+            java.home=__JDK_HOME__
             java.class.path=target/classes;libs/dep.jar
             db.token=letmein
             </properties>
@@ -299,12 +295,16 @@ class ParserInfoExtractionTest {
         @BeforeEach
         void createLog() throws IOException {
             compileProbeClass();
-            writeLog(IDEAL_LOG);
+            Files.createDirectories(tempDir.resolve("libs"));
+            Files.writeString(tempDir.resolve("libs/dep.jar"), "dep");
+            Path jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
+            createSourceZip(Files.createDirectory(jdkHome.resolve("lib")).resolve("src.zip"));
+            writeLog(IDEAL_LOG.replace("__JDK_HOME__", jdkHome.toString()));
         }
 
         @Test
         @DisplayName("the whole ParserInfo object is filled in and clean")
-        void test_ideal_log_yields_a_fully_populated_parser_info() throws SessionParseException {
+        void test_ideal_log_yields_a_fully_populated_parser_info() throws Exception {
             ParserInfo info = parse();
 
             // Log identity and parser environment.
@@ -327,23 +327,24 @@ class ParserInfoExtractionTest {
             assertThat(info.getHiddenClassWarning()).isEmpty();
 
             // Split-log counts: every category is non-empty and the total adds up.
-            assertThat(info.getHeaderLines()).isEqualTo(29);
+            assertThat(info.getHeaderLines()).isEqualTo(30);
             assertThat(info.getClassLoaderLines()).isEqualTo(1);
             assertThat(info.getCompilationLines()).isEqualTo(7);
             assertThat(info.getAssemblyLines()).isEqualTo(1);
-            assertThat(info.getTotalClassifiedLines()).isEqualTo(38);
+            assertThat(info.getTotalClassifiedLines()).isEqualTo(39);
 
             // Resolution: producer-side, server-side and model-side data together.
             assertThat(info.getLoggedClassLocations()).containsExactly("/C:/app/classes/");
-            assertThat(info.getConfiguredClassLocations())
-                .containsExactly(tempDir.resolve("target/classes").toString());
+            assertThat(info.getConfiguredClassLocations()).containsExactly(
+                tempDir.resolve("target/classes").toString(),
+                tempDir.resolve("libs/dep.jar").toString());
             assertThat(info.getConfiguredSourceLocations()).containsExactly(
                 tempDir.resolve("src/main/java").toString(),
-                jdkHome.resolve("lib/src.zip").toString());
+                tempDir.resolve("jdk/lib/src.zip").toString());
             assertThat(info.getModelClasses()).containsExactly("com.observe.probe.ProbeOuter$Nested");
-            assertThat(info.getParserMessages()).containsExactly(
-                "Adding configured classpath: "
-                    + new java.io.File(tempDir.resolve("target/classes").toString()).toURI());
+            assertThat(info.getParserMessages()).anySatisfy(entry -> assertThat(entry)
+                .startsWith("Adding configured classpath: ")
+                .contains("target"));
 
             // Nothing sensitive from the header reaches any field.
             assertThat(info.toString()).doesNotContain("hunter2", "letmein", "somebody", "-XX:+LogCompilation");
@@ -367,12 +368,14 @@ class ParserInfoExtractionTest {
 
         @Test
         @DisplayName("parseCompleted is false while the parse itself is clean")
-        void test_truncated_log_is_incomplete_but_not_an_error() throws SessionParseException {
+        void test_truncated_log_is_incomplete_but_not_an_error() throws Exception {
             ParserInfo info = parse();
 
             assertThat(info.isParseCompleted()).isFalse();
             assertThat(info.isHasParseError()).isFalse();
             assertThat(info.getParseErrors()).isEmpty();
+            assertThat(info.getConfigurationWarnings()).anySatisfy(entry ->
+                assertThat(entry).contains("Could not read JVM log properties"));
             assertThat(info.getParserWarnings()).hasSize(1);
             assertThat(info.getParserWarnings().get(0)).contains("com.example.Foo");
             assertThat(info.getParserWarnings().get(0)).doesNotStartWith("ERR:");
@@ -380,7 +383,7 @@ class ParserInfoExtractionTest {
 
         @Test
         @DisplayName("everything parsed before the truncation is still reported")
-        void test_content_before_the_truncation_is_still_reported() throws SessionParseException {
+        void test_content_before_the_truncation_is_still_reported() throws Exception {
             ParserInfo info = parse();
 
             assertThat(info.getJdkMajorVersion()).isEqualTo(27);
@@ -458,6 +461,11 @@ class ParserInfoExtractionTest {
                 <?xml version='1.0' encoding='UTF-8'?>
                 <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
                 """ + VM_VERSION_BLOCK + """
+                <vm_arguments>
+                <properties>
+                java.class.path=target/classes
+                </properties>
+                </vm_arguments>
                 <tty>
                 <task_queued compile_id='1' method='com.observe.probe.ProbeOuter$Nested compiledMethod (I)I' bytes='2' count='100' iicount='100' level='3' stamp='0.1'/>
                 <nmethod compile_id='1' method='com.observe.probe.ProbeOuter$Nested compiledMethod (I)I' compiler='c2' level='4' stamp='0.2' address='0x1000' size='64' entry='0x1000'/>
@@ -509,44 +517,35 @@ class ParserInfoExtractionTest {
     @DisplayName("configured locations")
     class ConfiguredLocations {
 
-        private void writeLogWithLoadedClass() throws IOException {
-            writeLog("""
-                <?xml version='1.0' encoding='UTF-8'?>
-                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
-                """ + VM_VERSION_BLOCK + """
-                <tty>
-                [Loaded com.example.Foo from file:/C:/app/classes/]
-                </tty>
-                <hotspot_log_done method_count='0' stamps='0.10'/>
-                </hotspot_log>
-                """);
-        }
-
-        private void writeLogWithoutLoadedClass() throws IOException {
-            writeLog("""
-                <?xml version='1.0' encoding='UTF-8'?>
-                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
-                """ + VM_VERSION_BLOCK + """
-                <tty>
-                </tty>
-                <hotspot_log_done method_count='0' stamps='0.10'/>
-                </hotspot_log>
-                """);
+        private void writeClasspathLog(String classpath, boolean loadedClass) throws IOException {
+            String properties = classpath == null ? "" : """
+                <vm_arguments>
+                <properties>
+                java.class.path=%s
+                </properties>
+                </vm_arguments>
+                """.formatted(classpath);
+            String loaded = loadedClass
+                ? "[Loaded com.example.Foo from file:/C:/app/classes/]\n"
+                : "";
+            writeLog("<?xml version='1.0' encoding='UTF-8'?>\n"
+                + "<hotspot_log version='160 1' process='1' time_ms='1791305269617'>\n"
+                + VM_VERSION_BLOCK + properties
+                + "<tty>\n" + loaded + "</tty>\n"
+                + "<hotspot_log_done method_count='0' stamps='0.10'/>\n"
+                + "</hotspot_log>\n");
         }
 
         @Test
-        @DisplayName("auto-derived class locations are recorded separately from logged ones")
+        @DisplayName("log-derived class locations are recorded separately from logged ones")
         void test_configured_locations_are_recorded_separately_from_logged_ones() throws Exception {
-            writeLogWithLoadedClass();
             Path classes = Files.createDirectories(tempDir.resolve("target/classes"));
+            writeClasspathLog("target/classes", true);
 
             ParserInfo info = parse();
 
-            // Auto-derived from the project directory structure.
             assertThat(info.getConfiguredClassLocations()).containsExactly(classes.toString());
-            // Producer-side [Loaded] locations stay in a separate list.
             assertThat(info.getLoggedClassLocations()).containsExactly("/C:/app/classes/");
-            // The two lists never overlap.
             assertThat(info.getConfiguredClassLocations())
                 .doesNotContainAnyElementsOf(info.getLoggedClassLocations());
         }
@@ -554,8 +553,8 @@ class ParserInfoExtractionTest {
         @Test
         @DisplayName("configuring locations produces informational parser messages, not warnings")
         void test_configuring_locations_produces_informational_messages_only() throws Exception {
-            writeLogWithoutLoadedClass();
             Path classes = Files.createDirectories(tempDir.resolve("target/classes"));
+            writeClasspathLog("target/classes", false);
 
             ParserInfo info = parse();
 
@@ -572,9 +571,8 @@ class ParserInfoExtractionTest {
         @Test
         @DisplayName("a class missing from the configured locations is a resolution warning, not a parse error")
         void test_unresolvable_class_from_configured_location_is_a_warning() throws Exception {
-            writeLogWithLoadedClass();
-            // target/classes exists but does not contain com.example.Foo.
             Files.createDirectories(tempDir.resolve("target/classes"));
+            writeClasspathLog("target/classes", true);
 
             ParserInfo info = parse();
 
@@ -588,8 +586,7 @@ class ParserInfoExtractionTest {
         @Test
         @DisplayName("configuration warnings are recorded on the report, not merged into parser diagnostics")
         void test_configuration_warnings_are_recorded_separately() throws Exception {
-            writeLogWithoutLoadedClass();
-            // No target/classes under tempDir — auto-derivation finds no class locations.
+            writeClasspathLog(null, false);
 
             ParserInfo info = parse();
 
@@ -706,7 +703,7 @@ class ParserInfoExtractionTest {
                 """);
 
             JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
+                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString()));
 
             assertThat(result.status()).isEqualTo(Session.Status.WARN);
             assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
@@ -715,13 +712,18 @@ class ParserInfoExtractionTest {
         }
 
         @Test
-        @DisplayName("a clean complete log with auto-derived class locations parses to OK")
+        @DisplayName("a clean complete log with classpath from the log parses to OK")
         void test_clean_complete_log_is_ok_with_configuration() throws Exception {
             Files.createDirectories(tempDir.resolve("target/classes"));
             writeLog("""
                 <?xml version='1.0' encoding='UTF-8'?>
                 <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
                 """ + VM_VERSION_BLOCK + """
+                <vm_arguments>
+                <properties>
+                java.class.path=target/classes
+                </properties>
+                </vm_arguments>
                 <tty>
                 </tty>
                 <hotspot_log_done method_count='0' stamps='0.10'/>
@@ -729,7 +731,7 @@ class ParserInfoExtractionTest {
                 """);
 
             JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
+                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString()));
 
             assertThat(result.status()).isEqualTo(Session.Status.OK);
             assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
@@ -749,10 +751,9 @@ class ParserInfoExtractionTest {
                 <hotspot_log_done method_count='0' stamps='0.10'/>
                 </hotspot_log>
                 """);
-            // No target/classes under tempDir — auto-derivation finds nothing.
 
             JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
+                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString()));
 
             assertThat(result.status()).isEqualTo(Session.Status.WARN);
             assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
@@ -796,7 +797,7 @@ class ParserInfoExtractionTest {
             writeSimpleLog();
 
             JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
-                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
+                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString()));
 
             assertThat(result.report().getParserInfo().getLogFormat())
                 .isEqualTo(JitLogFormat.HOTSPOT.displayName());
@@ -809,7 +810,7 @@ class ParserInfoExtractionTest {
 
             for (JitLogFormat unsupported : List.of(JitLogFormat.J9, JitLogFormat.GRAAL)) {
                 assertThatThrownBy(() -> JitLogAnalysis.parse("id", "name", logFile,
-                    new ParseConfiguration(unsupported, tempDir.toString(), jdkHome.toString())))
+                    new ParseConfiguration(unsupported, tempDir.toString())))
                     .isInstanceOf(SessionParseException.class)
                     .hasMessageContaining("Failed to parse/build report")
                     .hasCauseInstanceOf(IllegalArgumentException.class)
@@ -825,7 +826,7 @@ class ParserInfoExtractionTest {
 
         private JitLogAnalysisResult analyze() throws SessionParseException {
             return JitLogAnalysis.parse("edge", "hotspot.log", logFile,
-                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), jdkHome.toString()));
+                new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString()));
         }
 
         @Test
@@ -951,7 +952,7 @@ class ParserInfoExtractionTest {
         @DisplayName("a class file newer than the parser JVM is reported as an ERROR session")
         void test_too_new_class_file_is_a_parse_error() throws Exception {
             compileProbeClass();
-            bumpClassFileMajorVersion(99);
+            bumpClassFileMajorVersion99();
             writeLog("""
                 <?xml version='1.0' encoding='UTF-8'?>
                 <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
@@ -960,6 +961,9 @@ class ParserInfoExtractionTest {
                 <args>
                 -Ddb.password=hunter2
                 </args>
+                <properties>
+                java.class.path=target/classes
+                </properties>
                 </vm_arguments>
                 <tty>
                 [Loaded com.observe.probe.ProbeOuter$Nested from file:/C:/app/classes/]
@@ -983,18 +987,24 @@ class ParserInfoExtractionTest {
         @DisplayName("a too-new class referenced by a compilation tag fails cleanly, not with a raw Error")
         void test_too_new_class_in_a_compilation_tag_is_wrapped_as_a_parse_failure() throws Exception {
             compileProbeClass();
-            bumpClassFileMajorVersion(99);
+            bumpClassFileMajorVersion99();
+
+            Path classesDir = tempDir.resolve("target/classes");
+
             writeLog("""
                 <?xml version='1.0' encoding='UTF-8'?>
                 <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
                 """ + VM_VERSION_BLOCK + """
+                <properties>
+                    java.class.path=%s
+                </properties>
                 <tty>
                 [Loaded com.observe.probe.ProbeOuter$Nested from file:/C:/app/classes/]
                 <task_queued compile_id='1' method='com.observe.probe.ProbeOuter$Nested compiledMethod (I)I' bytes='9' count='1' iicount='1' level='3' stamp='0.1'/>
                 </tty>
                 <hotspot_log_done method_count='1' stamps='0.3'/>
                 </hotspot_log>
-                """);
+                """.formatted(classesDir));
 
             // JITWatch's late class load throws UnsupportedClassVersionError (an Error,
             // not an Exception) from inside the parse; it must come back as the same
@@ -1006,11 +1016,11 @@ class ParserInfoExtractionTest {
                 .hasMessageNotContaining("hunter2");
         }
 
-        private void bumpClassFileMajorVersion(int major) throws IOException {
+        private void bumpClassFileMajorVersion99() throws IOException {
             Path classFile = tempDir.resolve("target/classes/com/observe/probe/ProbeOuter$Nested.class");
             byte[] bytes = Files.readAllBytes(classFile);
-            bytes[6] = (byte) (major >>> 8);
-            bytes[7] = (byte) major;
+            bytes[6] = (byte) (99 >>> 8);
+            bytes[7] = (byte) 99;
             Files.write(classFile, bytes);
         }
     }

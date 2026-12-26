@@ -1,12 +1,12 @@
 package com.observe.session;
 
-import com.observe.domain.analysis.AnalysisReport;
-import com.observe.domain.analysis.report.parserinfo.ParserInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
+import com.observe.domain.jitlog.AnalysisReport;
 import com.observe.domain.jitlog.JitLogAnalysis;
 import com.observe.domain.jitlog.JitLogAnalysisResult;
+import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.domain.jitlog.parser.ParseConfiguration;
 import com.observe.domain.session.SessionService;
@@ -740,6 +740,6 @@ class SessionServiceOwnershipTest {
     }
 
     private ParseConfiguration defaultParseConfiguration() {
-        return new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), tempDir.toString());
+        return new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString());
     }
 }

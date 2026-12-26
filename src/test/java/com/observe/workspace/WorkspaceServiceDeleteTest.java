@@ -211,7 +211,7 @@ class WorkspaceServiceDeleteTest {
                 if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timed out waiting to race");
                 return sessionService.createAndUpload(workspaceId, "test1",
                     new ByteArrayInputStream(MINIMAL_LOG.getBytes(StandardCharsets.UTF_8)), "race.log",
-                    new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString(), "null"));
+                    new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString()));
             });
             Future<?> deletion = executor.submit(() -> {
                 ready.countDown();

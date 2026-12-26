@@ -1,6 +1,7 @@
 package com.observe.domain.analysis.report.methods;
 
 import com.chrisnewland.jitwatch.model.Tag;
+import com.observe.domain.jitlog.extract.TagValues;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

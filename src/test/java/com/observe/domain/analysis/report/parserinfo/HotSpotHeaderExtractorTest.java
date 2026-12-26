@@ -1,6 +1,7 @@
 package com.observe.domain.analysis.report.parserinfo;
 
 import com.chrisnewland.jitwatch.model.NumberedLine;
+import com.observe.domain.jitlog.extract.info.HotSpotHeaderExtractor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

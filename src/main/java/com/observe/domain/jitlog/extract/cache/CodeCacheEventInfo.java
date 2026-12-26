@@ -1,4 +1,4 @@
-package com.observe.domain.analysis.report.codecache;
+package com.observe.domain.jitlog.extract.cache;
 
 public record CodeCacheEventInfo(Type type, double timestampMillis, long freeCodeCacheBytes) {
 

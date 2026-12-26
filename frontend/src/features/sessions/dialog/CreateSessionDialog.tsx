@@ -37,7 +37,6 @@ const EMPTY_FIELD_VALUES: CreateSessionFieldValues = {
     file: null,
     logFormat: DEFAULT_LOG_FORMAT,
     projectDirectory: '',
-    jdkHome: '',
 };
 
 function validateSessionForm({name, file}: CreateSessionFieldValues): FieldValidation<'name' | 'file'> {
@@ -86,13 +85,9 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
         (projectDirectory: string) => handleChange({projectDirectory}),
         [handleChange],
     );
-    const handleJdkHomeChange = useCallback(
-        (jdkHome: string) => handleChange({jdkHome}),
-        [handleChange],
-    );
 
     const handleSubmit = () => {
-        const {name, file, logFormat, projectDirectory, jdkHome} = valuesRef.current;
+        const {name, file, logFormat, projectDirectory} = valuesRef.current;
         if (validateNow().field || !file) return;
 
         void submit(() => onSubmit({
@@ -101,7 +96,6 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
             config: {
                 logFormat,
                 projectDirectory: projectDirectory.trim(),
-                jdkHome: jdkHome.trim(),
             },
         }));
     };
@@ -144,15 +138,6 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
                         required={false}
                         disabled={submitting}
                         onChange={handleProjectDirectoryChange}
-                    />
-                    <FormTextField
-                        id="session-jdk-home-input"
-                        label="JDK HOME"
-                        initialValue=""
-                        maxLength={PATH_MAX_LENGTH}
-                        required={false}
-                        disabled={submitting}
-                        onChange={handleJdkHomeChange}
                     />
                 </FieldGroup>
             </FieldGroup>

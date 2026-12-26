@@ -1,4 +1,4 @@
-package com.observe.domain.analysis.report.timeline;
+package com.observe.domain.jitlog.extract.compilation_timeline;
 
 import com.observe.domain.compiled_methods.model.CompilationKind;
 import com.observe.domain.compiled_methods.model.Compiler;

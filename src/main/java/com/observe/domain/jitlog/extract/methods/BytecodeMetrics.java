@@ -1,4 +1,4 @@
-package com.observe.domain.analysis.report.methods;
+package com.observe.domain.jitlog.extract.methods;
 
 import com.chrisnewland.jitwatch.model.bytecode.LineTable;
 import com.chrisnewland.jitwatch.model.bytecode.MemberBytecode;

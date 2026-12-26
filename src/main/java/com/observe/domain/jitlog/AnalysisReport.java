@@ -1,9 +1,9 @@
-package com.observe.domain.analysis;
+package com.observe.domain.jitlog;
 
-import com.observe.domain.analysis.report.codecache.CodeCacheEventInfo;
-import com.observe.domain.analysis.report.parserinfo.ParserInfo;
-import com.observe.domain.analysis.report.timeline.CompilationTimelineEvent;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
+import com.observe.domain.jitlog.extract.cache.CodeCacheEventInfo;
+import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
+import com.observe.domain.jitlog.extract.info.ParserInfo;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

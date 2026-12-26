@@ -3,8 +3,8 @@ package com.observe.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.ApiServer;
-import com.observe.domain.analysis.AnalysisReport;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
+import com.observe.domain.jitlog.AnalysisReport;
 import com.observe.domain.session.SessionService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -22,8 +22,6 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -86,7 +84,6 @@ class ApiIntegrationTest {
     private static String base;
     private static Path storeRoot;
     private static Path projectDirectory;
-    private static Path jdkHome;
 
     @TempDir
     static Path tempDir;
@@ -103,14 +100,6 @@ class ApiIntegrationTest {
 
         projectDirectory = Files.createDirectory(tempDir.resolve("project"));
         Files.createDirectories(projectDirectory.resolve("target/classes"));
-
-        jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
-        Path lib = Files.createDirectories(jdkHome.resolve("lib"));
-        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(lib.resolve("src.zip")))) {
-            zip.putNextEntry(new ZipEntry("java/lang/Object.java"));
-            zip.write("package java.lang;\n".getBytes(StandardCharsets.UTF_8));
-            zip.closeEntry();
-        }
     }
 
     @AfterAll
@@ -173,8 +162,7 @@ class ApiIntegrationTest {
     private static Map<String, List<String>> defaultConfiguration() {
         return Map.of(
             "logFormat", List.of("hotspot"),
-            "projectDirectory", List.of(projectDirectory.toString()),
-            "jdkHome", List.of(jdkHome.toString())
+            "projectDirectory", List.of(projectDirectory.toString())
         );
     }
 
@@ -576,9 +564,10 @@ class ApiIntegrationTest {
             assertThat(parser.get(field).isArray()).as(field).isTrue();
         }
 
-        assertThat(parser.get("configuredClassLocations").get(0).asText())
-            .isEqualTo(projectDirectory.resolve("target/classes").toString());
-        assertThat(parser.get("configuredSourceLocations")).hasSize(1);
+        assertThat(parser.get("configuredClassLocations")).isEmpty();
+        assertThat(parser.get("configuredSourceLocations")).isEmpty();
+        assertThat(parser.get("configurationWarnings").toString())
+            .contains("No class locations were found");
 
         assertThat(parser.get("mainClass").isNull()).isTrue();
         assertThat(parser.get("vmVersion").isNull()).isTrue();
@@ -614,6 +603,9 @@ class ApiIntegrationTest {
         assertThat(parser.get("loggedClassLocations").toString()).contains("/C:/app/classes/");
         assertThat(parser.get("configuredClassLocations").get(0).asText())
             .isEqualTo(projectDirectory.resolve("target/classes").toString());
+        assertThat(parser.get("configuredClassLocations").toString()).doesNotContain("libs");
+        assertThat(parser.get("configuredSourceLocations")).isEmpty();
+        assertThat(parser.get("configurationWarnings").toString()).contains("libs").contains("dep.jar");
 
         assertThat(body).doesNotContain("hunter2");
         assertThat(body).doesNotContain("letmein");
@@ -1332,8 +1324,7 @@ class ApiIntegrationTest {
             MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
             "test",
             Map.of(
-                "logFormat", List.of("hotspot"),
-                "jdkHome", List.of(jdkHome.toString())
+                "logFormat", List.of("hotspot")
             )
         );
 
@@ -1342,23 +1333,20 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("a missing jdkHome answers INVALID_REQUEST")
-    void missing_jdk_home_is_rejected() throws Exception {
-        String workspaceId = createWorkspace("config-no-jdk-" + UUID.randomUUID());
+    @DisplayName("a legacy jdkHome form field is accepted and ignored")
+    void legacy_jdk_home_form_field_is_ignored() throws Exception {
+        String workspaceId = createWorkspace("config-legacy-jdk-" + UUID.randomUUID());
 
         HttpResponse<String> response = postMultipart(
             "/workspaces/" + workspaceId + "/sessions",
             "hotspot.log",
             MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
             "test",
-            Map.of(
-                "logFormat", List.of("hotspot"),
-                "projectDirectory", List.of(projectDirectory.toString())
-            )
+            configuration("jdkHome", List.of("/ignored/jdk"))
         );
 
-        assertError(response, 400, "INVALID_REQUEST");
-        assertThat(listSessions(workspaceId)).isEmpty();
+        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(jsonBody(response).get("state").asText()).isEqualTo("DONE");
     }
 
     @Test

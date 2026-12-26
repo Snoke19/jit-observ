@@ -1,4 +1,4 @@
-package com.observe.domain.analysis.report.methods;
+package com.observe.domain.jitlog.extract;
 
 import com.chrisnewland.jitwatch.model.Tag;
 import lombok.extern.slf4j.Slf4j;

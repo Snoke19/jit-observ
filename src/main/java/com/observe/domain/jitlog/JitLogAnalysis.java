@@ -1,12 +1,10 @@
 package com.observe.domain.jitlog;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.analysis.AnalysisReport;
-import com.observe.domain.analysis.report.AnalysisReportFactory;
-import com.observe.domain.analysis.report.parserinfo.ParserInfo;
-import com.observe.domain.analysis.report.parserinfo.ParserInfoExtractor;
-import com.observe.domain.jitlog.extract.CodeCacheEventsExtractor;
-import com.observe.domain.jitlog.extract.CompiledMethodsExtractor;
+import com.observe.domain.jitlog.extract.cache.CodeCacheEventsExtractor;
+import com.observe.domain.jitlog.extract.info.ParserInfo;
+import com.observe.domain.jitlog.extract.info.ParserInfoExtractor;
+import com.observe.domain.jitlog.extract.methods.CompiledMethodsExtractor;
 import com.observe.domain.jitlog.parser.*;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
@@ -40,7 +38,7 @@ public final class JitLogAnalysis {
      * applied to the other log's assembly), so parsing is serialized
      * process-wide. JITWatch 1.7.0 also exposes no automatic log-format
      * detection - the format comes from the request via
-     * {@link ParseConfiguration#getJitLogFormat()}.
+     * {@link ParseConfiguration#jitLogFormat()}.
      */
     public static synchronized JitLogAnalysisResult parse(String sessionId,
                                                           String name,
@@ -64,7 +62,7 @@ public final class JitLogAnalysis {
         }
 
         ParseCollector collected = new ParseCollector();
-        JitLogFormat format = configuration.getJitLogFormat();
+        JitLogFormat format = configuration.jitLogFormat();
         ParserConfigurer.ResolvedLocations locations;
 
         final AnalysisReport report;
