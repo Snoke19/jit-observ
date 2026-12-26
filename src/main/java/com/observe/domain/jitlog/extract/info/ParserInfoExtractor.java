@@ -78,14 +78,12 @@ public class ParserInfoExtractor {
     /**
      * @param logFilePath         display name of the parsed log, recorded on the piece
      *                            (never a server-local path; may be null when unknown)
-     * @param configuredLocations server-side class/source locations the parser was
+     * @param configuredLocations server-side class locations the parser was
      *                            configured with for this parse (may be null when unknown)
      * @param collected           diagnostics collected from the parse-time listeners
      *                            (may be null when unknown)
      */
-    public ParserInfo buildParserInfo(String logFilePath,
-                                      ParserConfigurer.ResolvedLocations configuredLocations,
-                                      ParseCollector collected) {
+    public ParserInfo buildParserInfo(String logFilePath, ParserConfigurer.ResolvedLocations configuredLocations, ParseCollector collected) {
         ParserInfo info = new ParserInfo();
         info.setLogFile(logFilePath);
         info.setMainClass(parser.getVMCommand());
@@ -98,7 +96,8 @@ public class ParserInfoExtractor {
         info.setLogFormat(jitLogFormat.displayName());
         try {
             info.setHiddenClassWarningNeeded(parser.isHiddenClassWarningNeeded());
-            info.setHiddenClassWarning(parser.getHiddenClassWarningMessage());
+            String warning = parser.getHiddenClassWarningMessage();
+            info.setHiddenClassWarning(collected == null ? warning : collected.safeMessage(warning));
         } catch (LinkageError ignored) {
             // Optional information. These are default interface methods, so against
             // an older JITWatch jar the call fails with NoSuchMethodError.
@@ -129,7 +128,6 @@ public class ParserInfoExtractor {
 
         if (configuredLocations != null) {
             info.getConfiguredClassLocations().addAll(configuredLocations.classLocations());
-            info.getConfiguredSourceLocations().addAll(configuredLocations.sourceLocations());
             info.getConfigurationWarnings().addAll(configuredLocations.warnings());
         }
 

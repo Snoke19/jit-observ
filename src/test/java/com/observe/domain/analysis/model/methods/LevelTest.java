@@ -13,6 +13,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class LevelTest {
 
+    @Test
+    void missing_level_is_empty() {
+        assertThat(Level.fromValue(null)).isEmpty();
+    }
+
     @Nested
     @DisplayName("getValue")
     class GetValue {

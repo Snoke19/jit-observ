@@ -12,12 +12,11 @@ export function ClassesLocations({info}: ParserInfoProps) {
     return (
         <ReportSection
             title="Classes and locations"
-            description="Logged locations are derived from the log and may refer to paths on the machine that
-                produced it. Configured class/source locations are server-side paths used for analysis; empty
-                source locations only mean source lookup was not configured. Model classes are class names, not
-                filesystem locations."
+            description="Logged locations may refer to paths on the machine that produced the log.
+                Configured class locations are server-side paths used for analysis. Model classes are class names,
+                not filesystem locations."
         >
-            <div className="grid items-start gap-4 xl:grid-cols-2">
+            <div className="grid items-start gap-4">
                 <div className="flex min-w-0 flex-col gap-2">
                     <ClassLocationsExplorer title="Model classes"
                                             locations={info.modelClasses}
@@ -44,11 +43,6 @@ export function ClassesLocations({info}: ParserInfoProps) {
                     label="Configured class locations"
                     locations={info.configuredClassLocations}
                     emptyNote="No class locations were configured for this parse — application classes may not have been resolved."
-                />
-                <ConfiguredLocationList
-                    label="Configured source locations"
-                    locations={info.configuredSourceLocations}
-                    emptyNote="No source locations were configured — source viewing is simply unavailable, which is not a parse failure."
                 />
             </div>
         </ReportSection>

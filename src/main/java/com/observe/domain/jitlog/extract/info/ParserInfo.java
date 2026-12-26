@@ -180,21 +180,13 @@ public class ParserInfo {
      */
     private List<String> configuredClassLocations = new ArrayList<>();
     /**
-     * Server-side source locations configured for this parse via the request's
-     * {@code sourceLocations} field plus the JDK {@code src.zip}, when the
-     * optional JDK-source enrichment found one
-     * ({@code ParserConfigurer.ResolvedLocations.sourceLocations()}).
-     * Empty when none were configured — source viewing is simply unavailable,
-     * which is not a parse failure and does not warn on its own: source lookup
-     * is opt-in. Only when JDK sources were requested but could not be
-     * resolved does a warning appear on {@link #configurationWarnings}.
+     * Retained for older reports. New analyses do not configure Java source locations.
      */
     private List<String> configuredSourceLocations = new ArrayList<>();
     /**
      * Warnings generated while resolving the parser configuration for this
      * parse ({@code ParserConfigurer.ResolvedLocations.warnings()}),
-     * e.g. "No class locations were configured..." or "JDK sources requested,
-     * but no readable src.zip was found...". These describe the analysis
+     * e.g. "No class locations were configured...". These describe the analysis
      * configuration, not the parse, and are kept in their own list so their
      * origin stays distinguishable from the JITWatch diagnostics ({@link
      * #parserWarnings}, {@link #parseErrors}). The session status is derived

@@ -66,7 +66,7 @@ describe('SessionOverviewView parser report', () => {
         expect(screen.getByText('Logged class locations (2)')).toBeTruthy();
         expect(screen.getByText('Configured class locations')).toBeTruthy();
         expect(screen.getByText('/data/classes')).toBeTruthy();
-        expect(screen.getByText('/data/sources')).toBeTruthy();
+        expect(screen.queryByText('/data/sources')).toBeNull();
         expect(screen.getByText('JITWatch 1.7.0')).toBeTruthy();
     });
 
@@ -176,7 +176,7 @@ describe('SessionOverviewView parser report', () => {
         expect(screen.getByText('No classes were registered in the parser model.')).toBeTruthy();
         expect(screen.getByText('No class locations were parsed from the log.')).toBeTruthy();
         expect(screen.getByText(/No class locations were configured for this parse/)).toBeTruthy();
-        expect(screen.getByText(/No source locations were configured/)).toBeTruthy();
+        expect(screen.queryByText('Configured source locations')).toBeNull();
         expect(screen.getByText(/No diagnostics were reported/)).toBeTruthy();
         expect(screen.queryByText('Configured class locations (')).toBeNull();
     });

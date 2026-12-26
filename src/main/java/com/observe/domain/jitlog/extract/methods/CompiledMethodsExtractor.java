@@ -7,7 +7,6 @@ import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodJson;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
-import com.observe.domain.jitlog.extract.CompilationEntryExtractor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;

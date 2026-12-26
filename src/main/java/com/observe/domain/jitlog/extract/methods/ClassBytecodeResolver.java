@@ -9,7 +9,6 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.File;
 import java.io.IOException;
 import java.util.*;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
@@ -24,11 +23,12 @@ public final class ClassBytecodeResolver {
 
     private final List<String> classLocations;
     private final Map<String, Boolean> classLocationCache = new HashMap<>();
-    private final Map<String, Optional<ClassBC>> classBytecodeCache = new HashMap<>();
     private final Map<String, Set<String>> archiveClassEntries = new HashMap<>();
+    private String currentClass;
+    private ClassBC currentBytecode;
 
     public ClassBytecodeResolver(List<String> classLocations) {
-        this.classLocations = classLocations == null ? List.of() : classLocations;
+        this.classLocations = classLocations == null ? List.of() : List.copyOf(classLocations);
     }
 
     private static List<String> candidateRelativePaths(String className) {
@@ -63,21 +63,36 @@ public final class ClassBytecodeResolver {
     }
 
     public MemberBytecode resolve(IMetaMember member, String classSignature) {
-        if (!isInClassLocations(classSignature)) return null;
+        if (member == null || !isInClassLocations(classSignature)) return null;
 
-        ClassBC classBytecode = classBytecodeCache.computeIfAbsent(classSignature, name ->
-            Optional.ofNullable(BytecodeLoader.fetchBytecodeForClass(classLocations, name, true))
-        ).orElse(null);
+        if (!classSignature.equals(currentClass)) {
+            currentClass = classSignature;
+            currentBytecode = null;
+            try {
+                currentBytecode = BytecodeLoader.fetchBytecodeForClass(classLocations, classSignature, true);
+            } catch (RuntimeException e) {
+                log.warn("Could not read bytecode for {}", classSignature, e);
+            }
+        }
+        ClassBC classBytecode = currentBytecode;
 
         if (classBytecode == null) {
             log.debug("No bytecode for {}: CLASS_BYTECODE_UNAVAILABLE", classSignature);
             return null;
         }
 
-        MemberBytecode bytecode = classBytecode.getMemberBytecode(member);
+        MemberBytecode bytecode;
+        try {
+            bytecode = classBytecode.getMemberBytecode(member);
+        } catch (RuntimeException e) {
+            log.warn("Could not resolve bytecode for {}", classSignature, e);
+            return null;
+        }
+
         if (bytecode == null) {
             log.debug("No bytecode for {}.{}: MEMBER_NOT_FOUND", classSignature, member.getMemberName());
         }
+
         return bytecode;
     }
 
@@ -111,7 +126,7 @@ public final class ClassBytecodeResolver {
             Set<String> entries = new HashSet<>();
 
             try (ZipFile zip = new ZipFile(archive)) {
-                Enumeration<? extends ZipEntry> iterator = zip.entries();
+                var iterator = zip.entries();
 
                 while (iterator.hasMoreElements()) {
                     String entry = iterator.nextElement().getName();

@@ -2,6 +2,8 @@ package com.observe.domain.jitlog.parser;
 
 import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.parser.ILogParser;
+import com.observe.domain.jitlog.parser.resolve.ClassPathResolver;
+import com.observe.domain.jitlog.parser.resolve.LambdaDumpResolver;
 import com.observe.exception.SessionParseException;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -14,21 +16,8 @@ import java.nio.file.Path;
 import java.util.*;
 
 import static com.observe.domain.jitlog.extract.LogClasspathExtractor.*;
+import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
 
-/**
- * Coordinates the per-parse configuration of an {@link ILogParser}: resolves
- * class locations, JDK sources and the project's own {@code src/main/java}
- * from the JVM log and the request-supplied project directory, delegating
- * each concern to its own resolver ({@link ClassPathResolver},
- * {@link JdkSourceResolver}, {@link LambdaDumpResolver}) and merging their
- * warnings. See each resolver for how it handles unresolvable input — the
- * consistent rule across all of them is "warn, never throw," since the log
- * was produced on a different machine and missing locations are expected.
- *
- * <p>Client-facing errors and warnings are built from caller-supplied names
- * ({@code logDisplayName}, {@code configuration.projectDirectory()}) and raw
- * log properties, never staged temp filenames or server-resolved paths.</p>
- */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ParserConfigurer {
 
@@ -41,22 +30,30 @@ public final class ParserConfigurer {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(logDisplayName, "logDisplayName");
 
+        ResolvedLocations locations = resolve(logFile, configuration, logDisplayName);
+        applyLocations(parser, locations);
+        return locations;
+    }
+
+    static void applyLocations(ILogParser parser, ResolvedLocations locations) {
+        JITWatchConfig jitWatchConfig = parser.getConfig();
+        jitWatchConfig.setClassLocations(new ArrayList<>(locations.classLocations()));
+    }
+
+    /**
+     * Resolves filesystem locations without creating or modifying a JITWatch parser.
+     */
+    public static ResolvedLocations resolve(Path logFile, ParseConfiguration configuration, String logDisplayName) throws SessionParseException {
+        Objects.requireNonNull(logFile, "logFile");
+        Objects.requireNonNull(configuration, "configuration");
+        Objects.requireNonNull(logDisplayName, "logDisplayName");
+
         Path workingDirectory = Path.of("").toAbsolutePath().normalize();
         Path projectDirectory = resolveProjectDirectory(configuration.projectDirectory(), workingDirectory);
         requireDirectory(projectDirectory, configuration.projectDirectory());
 
-        Set<String> sources = new LinkedHashSet<>();
         List<String> warnings = new ArrayList<>();
-        addIfReadableDirectory(projectDirectory.resolve("src/main/java"), sources);
-
         LogProperties properties = readLogProperties(logFile, logDisplayName, warnings);
-
-        if (properties.javaHome().isPresent()) {
-            Path archive = JdkSourceResolver.resolve(properties.javaHome().get(), projectDirectory, warnings);
-            if (archive != null) {
-                sources.add(archive.toString());
-            }
-        }
 
         ClassPathResolver.Resolved classPath = ClassPathResolver.resolve(properties.javaClassPathEntries(), projectDirectory);
         warnings.addAll(classPath.warnings());
@@ -77,32 +74,23 @@ public final class ParserConfigurer {
                 + "). Application classes may be missing unless available through another classpath.");
         }
 
-        JITWatchConfig jitWatchConfig = parser.getConfig();
-        jitWatchConfig.setClassLocations(new ArrayList<>(classLocationStrings));
-        jitWatchConfig.setSourceLocations(new ArrayList<>(sources));
-
-        return new ResolvedLocations(classLocationStrings, new ArrayList<>(sources), warnings);
+        return new ResolvedLocations(classLocationStrings, warnings);
     }
 
-    private static LogProperties readLogProperties(Path logFile, String logDisplayName, List<String> warnings) {
+    private static LogProperties readLogProperties(Path logFile, String logDisplayName, List<String> warnings) throws SessionParseException {
         try {
-            Optional<String> javaHome = readProperty(logFile, JAVA_HOME);
-            Set<String> javaClassPathEntries = readClassPathEntries(logFile, JAVA_CLASS_PATH);
-            Optional<String> lambdaProxyDumpDirectory = readProperty(logFile, LAMBDA_DUMP_PROXY_CLASSES);
-            return new LogProperties(javaHome, javaClassPathEntries, lambdaProxyDumpDirectory, true);
-        } catch (IOException e) {
-            // Do not include e.getMessage(): file I/O exceptions embed the staged temp file path.
-            warnings.add("Could not read JVM log properties (" + logDisplayName + ")");
-            return new LogProperties(Optional.empty(), Set.of(), Optional.empty(), false);
-        } catch (XMLStreamException e) {
-            warnings.add("Could not read JVM log properties (" + logDisplayName + "): " + e.getMessage());
-            return new LogProperties(Optional.empty(), Set.of(), Optional.empty(), false);
-        }
-    }
+            Map<String, String> properties = readConfigurationProperties(logFile);
 
-    private static void addIfReadableDirectory(Path path, Set<String> target) {
-        if (Files.isDirectory(path) && Files.isReadable(path)) {
-            target.add(path.normalize().toString());
+            return new LogProperties(
+                classPathEntries(properties.get(JAVA_CLASS_PATH)),
+                Optional.ofNullable(properties.get(LAMBDA_DUMP_PROXY_CLASSES)),
+                true
+            );
+        } catch (IOException e) {
+            throw new SessionParseException(STORAGE_ERROR, "Could not read JVM log properties (" + logDisplayName + ")", e);
+        } catch (XMLStreamException e) {
+            warnings.add("Could not read JVM log properties (" + logDisplayName + ")");
+            return new LogProperties(Set.of(), Optional.empty(), false);
         }
     }
 
@@ -125,16 +113,14 @@ public final class ParserConfigurer {
     /**
      * The subset of the JVM log's {@code <properties>} block this configurer needs.
      */
-    private record LogProperties(Optional<String> javaHome,
-                                 Set<String> javaClassPathEntries,
+    private record LogProperties(Set<String> javaClassPathEntries,
                                  Optional<String> lambdaProxyDumpDirectory,
                                  boolean readable) {
     }
 
-    public record ResolvedLocations(List<String> classLocations, List<String> sourceLocations, List<String> warnings) {
+    public record ResolvedLocations(List<String> classLocations, List<String> warnings) {
         public ResolvedLocations {
             classLocations = List.copyOf(classLocations);
-            sourceLocations = List.copyOf(sourceLocations);
             warnings = List.copyOf(warnings);
         }
     }

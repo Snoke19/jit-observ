@@ -6,7 +6,6 @@ import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.parser.AnalysisReport;
-import com.observe.domain.jitlog.parser.AnalysisReportFactory;
 import com.observe.domain.jitlog.parser.JitLogAnalysis;
 import com.observe.domain.jitlog.parser.ParseConfiguration;
 import com.observe.domain.session.dto.SessionListResponse;
@@ -227,7 +226,7 @@ public class SessionService {
 
         try {
             Session updated = transactionManager.execute(() -> {
-                persistCompiledMethods(sessionId, analysisResult.compiledMethodsReport());
+                persistCompiledMethods(sessionId, analysisResult.compiledMethods());
                 return sessionRepository.update(updatedSession)
                     .orElseThrow(() -> new SessionNotFoundException(sessionId));
             });
@@ -252,8 +251,7 @@ public class SessionService {
         }
     }
 
-    private void persistCompiledMethods(String sessionId, AnalysisReportFactory.CompiledMethodsReport compiledMethodsReport) {
-        CompiledMethodsInfo compiledMethods = compiledMethodsReport.compiledMethods();
+    private void persistCompiledMethods(String sessionId, CompiledMethodsInfo compiledMethods) {
         if (compiledMethods == null || compiledMethods.getMethods().isEmpty()) {
             return;
         }

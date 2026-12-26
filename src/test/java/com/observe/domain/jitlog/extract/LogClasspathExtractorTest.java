@@ -28,12 +28,10 @@ public class LogClasspathExtractorTest {
     }
 
     @Test
-    void test_return_empty_set_for_non_existent_log_file() throws XMLStreamException, IOException {
+    void reports_a_missing_log_file() {
         Path logPath = tempDir.resolve("missing.log");
-
-        Set<Path> paths = LogClasspathExtractor.readClassPaths(logPath, JAVA_CLASS_PATH, ";");
-
-        assertThat(paths).isEmpty();
+        assertThatThrownBy(() -> LogClasspathExtractor.readClassPaths(logPath, JAVA_CLASS_PATH, ";"))
+            .isInstanceOf(IOException.class);
     }
 
     @Test
@@ -202,7 +200,7 @@ public class LogClasspathExtractorTest {
     @Test
     void test_only_matching_prefix_extracted_when_multiple_properties_present() throws IOException, XMLStreamException {
         Map<String, String> properties = new LinkedHashMap<>();
-        properties.put(JAVA_HOME, "/usr/lib/jvm/jdk-21");
+        properties.put("java.home=", "/usr/lib/jvm/jdk-21");
         properties.put(SUN_BOOT_LIBRARY_PATH, "/usr/lib/jvm/jdk-21/lib");
         properties.put(JAVA_LIBRARY_PATH, "/usr/lib/jvm/jdk-21/lib:/usr/lib");
         properties.put(JAVA_CLASS_PATH, "target/classes;libs/dep.jar");
@@ -220,12 +218,12 @@ public class LogClasspathExtractorTest {
     @Test
     void test_extracting_java_home_property_instead_of_classpath() throws IOException, XMLStreamException {
         Map<String, String> properties = new LinkedHashMap<>();
-        properties.put(JAVA_HOME, "/usr/lib/jvm/jdk-21");
+        properties.put("java.home=", "/usr/lib/jvm/jdk-21");
         properties.put(JAVA_CLASS_PATH, "target/classes");
 
         Path logPath = createLogFile(createLogWithProperties(properties));
 
-        Set<Path> paths = LogClasspathExtractor.readClassPaths(logPath, JAVA_HOME, ";");
+        Set<Path> paths = LogClasspathExtractor.readClassPaths(logPath, "java.home=", ";");
 
         assertThat(paths).containsExactly(Path.of("/usr/lib/jvm/jdk-21"));
     }
@@ -331,12 +329,12 @@ public class LogClasspathExtractorTest {
     @Test
     void test_read_property_returns_java_home_as_a_single_value() throws IOException, XMLStreamException {
         Map<String, String> properties = new LinkedHashMap<>();
-        properties.put(JAVA_HOME, "C:\\Program Files\\Java\\jdk-21");
+        properties.put("java.home=", "C:\\Program Files\\Java\\jdk-21");
         properties.put(JAVA_CLASS_PATH, "target/classes;libs/dep.jar");
 
         Path logPath = createLogFile(createLogWithProperties(properties));
 
-        assertThat(LogClasspathExtractor.readProperty(logPath, JAVA_HOME))
+        assertThat(LogClasspathExtractor.readProperty(logPath, "java.home="))
             .contains("C:\\Program Files\\Java\\jdk-21");
     }
 

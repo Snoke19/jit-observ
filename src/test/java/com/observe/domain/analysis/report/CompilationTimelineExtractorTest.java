@@ -1,7 +1,6 @@
 package com.observe.domain.analysis.report;
 
 import com.chrisnewland.jitwatch.model.*;
-import com.chrisnewland.jitwatch.util.ParseUtil;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
@@ -18,6 +17,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class CompilationTimelineExtractorTest {
+
+    /**
+     * JITWatch stores whole milliseconds. Parse with a fixed decimal format
+     * so these fixtures do not depend on the machine's default locale.
+     */
+    private static JITEvent event(String stampMillis, EventType type, IMetaMember member) {
+        return new JITEvent((long) (Double.parseDouble(stampMillis) * 1000), type, member);
+    }
 
     private static final String CLASS_NAME = "example.Sample";
     private static final String MEMBER_NAME = "work";
@@ -52,13 +59,19 @@ class CompilationTimelineExtractorTest {
         return compilation;
     }
 
-    /**
-     * Builds the event stamp exactly as JITWatch does (which truncates the
-     * fractional part of the second), so the extractor is exercised with the
-     * same stamps a real parse produces.
-     */
-    private static JITEvent event(String stampMillis, EventType type, IMetaMember member) {
-        return new JITEvent(ParseUtil.parseStamp(stampMillis), type, member);
+    @Test
+    void ambiguous_millisecond_stamps_do_not_borrow_compilation_metadata() {
+        Compilation first = compilation(0, "stamp='1.0001' compile_id='1' level='3'", null);
+        Compilation second = compilation(1, "stamp='1.0009' compile_id='2' level='4'", null);
+        IMetaMember member = member(second, first);
+
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(List.of(
+            event("1.0001", EventType.QUEUE, member), event("1.0009", EventType.QUEUE, member)), null);
+
+        assertThat(timeline).hasSize(2);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getCompileId).containsExactly(null, null);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getLevel).containsExactly(null, null);
+        assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampMillis).containsExactly(1000.0, 1000.0);
     }
 
     private static CompiledMethodInfo method(UUID methodId) {
@@ -449,9 +462,7 @@ class CompilationTimelineExtractorTest {
 
     @Test
     void preserves_fractional_stage_stamps_and_matches_within_the_same_second() {
-        // Both JITWatch event stamps truncate to 1000ms, and the member lists
-        // the later compilation first: matching must follow the precise
-        // stage-tag stamps, not list order or the truncated event stamp.
+        // The member lists the later compilation first. Match by stage time.
         Compilation late = compilation(
             1,
             "stamp='1.900' compile_id='2' level='4'",
@@ -497,13 +508,10 @@ class CompilationTimelineExtractorTest {
             null
         );
 
-        // Without a usable stage stamp the compilation cannot be matched to
-        // its events by stamp (JITWatch reports 0 for it), so the events fall
-        // back to the truncated whole-second event stamp and keep null
-        // metadata instead of borrowing another attempt's values.
-        assertThat(timeline.get(0).getTimestampMillis()).isEqualTo(1000.0);
+        // Unusable stage stamps leave the event's millisecond time intact.
+        assertThat(timeline.get(0).getTimestampMillis()).isEqualTo(1732.0);
         assertThat(timeline.get(0).getLevel()).isNull();
-        assertThat(timeline.get(1).getTimestampMillis()).isEqualTo(2000.0);
+        assertThat(timeline.get(1).getTimestampMillis()).isEqualTo(2250.0);
         assertThat(timeline.get(1).getCompiler()).isNull();
         assertThat(timeline.get(1).getLevel()).isNull();
     }
@@ -530,7 +538,7 @@ class CompilationTimelineExtractorTest {
         // compilation at 5s.
         assertThat(timeline).hasSize(2);
         assertThat(timeline).extracting(CompilationTimelineEvent::getTimestampMillis)
-            .containsExactly(1000.0, 1000.0);
+            .containsExactly(1400.0, 1600.0);
         assertThat(timeline).extracting(CompilationTimelineEvent::getCompiler)
             .containsNull();
         assertThat(timeline).extracting(CompilationTimelineEvent::getLevel)
@@ -547,7 +555,7 @@ class CompilationTimelineExtractorTest {
         );
 
         assertThat(timeline).hasSize(1);
-        assertThat(timeline.get(0).getTimestampMillis()).isEqualTo(3000.0);
+        assertThat(timeline.get(0).getTimestampMillis()).isEqualTo(3900.0);
         assertThat(timeline.get(0).getMethod()).isNull();
         assertThat(timeline.get(0).getCompiler()).isNull();
         assertThat(timeline.get(0).getLevel()).isNull();

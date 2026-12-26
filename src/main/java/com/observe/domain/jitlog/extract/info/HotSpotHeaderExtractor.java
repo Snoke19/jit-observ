@@ -1,6 +1,7 @@
 package com.observe.domain.jitlog.extract.info;
 
 import com.chrisnewland.jitwatch.model.NumberedLine;
+import com.observe.domain.jitlog.extract.LogClasspathExtractor;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -22,14 +23,9 @@ public final class HotSpotHeaderExtractor {
     private static final String PROPERTIES_CLOSE = "</properties";
     private static final String CLASS_PATH_PREFIX = "java.class.path=";
 
-    private static final char UNIX_SEPARATOR = ':';
-    private static final char WINDOWS_SEPARATOR = ';';
-
     public static String extractVmVersion(List<NumberedLine> headerLines) {
         String block = firstBlock(headerLines);
-        if (block == null) {
-            return null;
-        }
+        if (block == null) return null;
 
         Matcher rel = RELEASE.matcher(block);
         if (!rel.find()) {
@@ -112,45 +108,9 @@ public final class HotSpotHeaderExtractor {
         if (raw.isBlank()) {
             return;
         }
-        char separator = raw.indexOf(WINDOWS_SEPARATOR) >= 0 ? WINDOWS_SEPARATOR : UNIX_SEPARATOR;
-        for (String part : splitClasspathEntries(raw, separator)) {
-            String entry = part.trim();
-            if (!entry.isEmpty() && !".".equals(entry)) {
-                locations.add(entry);
-            }
-        }
-    }
 
-    /**
-     * Splits on the given separator, except for a ':' that is part of a
-     * Windows drive prefix ({@code C:\} or {@code C:/}) — the only case where
-     * ':' legitimately appears inside a single entry.
-     */
-    private static List<String> splitClasspathEntries(String raw, char separator) {
-        List<String> entries = new ArrayList<>();
-        int start = 0;
-        for (int i = 0; i < raw.length(); i++) {
-            if (raw.charAt(i) == separator && !isWindowsDriveColon(raw, i)) {
-                entries.add(raw.substring(start, i));
-                start = i + 1;
-            }
-        }
-        entries.add(raw.substring(start));
-        return entries;
-    }
-
-    private static boolean isWindowsDriveColon(String value, int index) {
-        if (value.charAt(index) != UNIX_SEPARATOR || index + 1 >= value.length()) {
-            return false;
-        }
-        char next = value.charAt(index + 1);
-        if (next != '\\' && next != '/') {
-            return false;
-        }
-        if (index == 1) {
-            return Character.isLetter(value.charAt(0));
-        }
-        return Character.isLetter(value.charAt(index - 1))
-            && value.charAt(index - 2) == UNIX_SEPARATOR;
+        LogClasspathExtractor.classPathEntries(raw).stream()
+            .filter(entry -> !".".equals(entry))
+            .forEach(locations::add);
     }
 }

@@ -40,29 +40,25 @@ public final class JitLogParseRunner {
                                 String logDisplayName) throws SessionParseException {
         ParseCollector collected = new ParseCollector();
         ILogParser parser = JitLogParserFactory.create(format, collected);
-        ParserConfigurer.ResolvedLocations locations =
-            ParserConfigurer.configure(parser, logFile, configuration, logDisplayName);
+        ParserConfigurer.ResolvedLocations locations = ParserConfigurer.resolve(logFile, configuration, logDisplayName);
+        collected.protectPaths(logFile, configuration, locations);
+        ParserConfigurer.applyLocations(parser, locations);
 
-        log.info("Session analysis configuration: id={}, format={}, classes={}, sources={}",
-            sessionId, format.displayName(), locations.classLocations(), locations.sourceLocations());
+        log.info("Session analysis configuration: id={}, format={}, classes={}", sessionId, format.displayName(), locations.classLocations());
 
-        // HotSpotLogParser stores Architecture in a private static field overwritten by
-        // handleVmVersion and read back during assembly parsing, so processLogFile must be serialized.
         synchronized (PARSE_LOCK) {
             try {
                 parser.processLogFile(logFile.toFile(), collected);
             } catch (IOException e) {
                 throw new SessionParseException(
-                    STORAGE_ERROR,
-                    "Could not read the log file while parsing " + logDisplayName,
-                    e
+                    STORAGE_ERROR, "Could not read the log file while parsing " + logDisplayName, e
                 );
             } catch (UnsupportedClassVersionError e) {
                 throw new SessionParseException(
-                    PARSE_FAILURE,
-                    "A class file referenced by " + logDisplayName + " was compiled for a newer Java version than this server runs",
-                    e
+                    PARSE_FAILURE, "A class file referenced by " + logDisplayName + " was compiled for a newer Java version than this server runs", e
                 );
+            } catch (RuntimeException e) {
+                throw new SessionParseException(PARSE_FAILURE, "JITWatch could not parse " + logDisplayName, e);
             }
         }
 

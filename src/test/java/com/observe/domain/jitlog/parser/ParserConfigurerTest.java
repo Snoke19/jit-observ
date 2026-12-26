@@ -16,10 +16,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
-import static com.observe.domain.jitlog.extract.LogClasspathExtractor.*;
+import static com.observe.domain.jitlog.extract.LogClasspathExtractor.JAVA_CLASS_PATH;
+import static com.observe.domain.jitlog.extract.LogClasspathExtractor.LAMBDA_DUMP_PROXY_CLASSES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
@@ -35,26 +34,15 @@ class ParserConfigurerTest {
     private JITWatchConfig jitWatchConfig;
 
     @Test
-    void resolves_src_main_java_automatically() throws IOException, SessionParseException {
+    void does_not_configure_source_locations_even_when_project_sources_exist() throws Exception {
         when(parser.getConfig()).thenReturn(jitWatchConfig);
-
         Path project = Files.createDirectory(tempDir.resolve("project"));
-        Path sources = Files.createDirectories(project.resolve("src/main/java"));
+        Files.createDirectories(project.resolve("src/main/java"));
+        Path log = logFileWithProperties(Map.of("java.home=", project.toString()));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, emptyLogFile(), config(project), "test");
+        ParserConfigurer.configure(parser, log, config(project), "test");
 
-        assertThat(result.sourceLocations()).containsExactly(sources.toString());
-    }
-
-    @Test
-    void does_not_include_src_main_java_when_missing() throws IOException, SessionParseException {
-        when(parser.getConfig()).thenReturn(jitWatchConfig);
-
-        Path project = Files.createDirectory(tempDir.resolve("project"));
-
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, emptyLogFile(), config(project), "test");
-
-        assertThat(result.sourceLocations()).isEmpty();
+        verify(jitWatchConfig, never()).setSourceLocations(anyList());
     }
 
     @Test
@@ -202,21 +190,6 @@ class ParserConfigurerTest {
     }
 
     @Test
-    void resolves_relative_java_home_from_log() throws IOException, SessionParseException {
-        when(parser.getConfig()).thenReturn(jitWatchConfig);
-
-        Path project = Files.createDirectory(tempDir.resolve("project"));
-        Path jdkHome = Files.createDirectory(project.resolve("jdk"));
-        Path sourceArchive = createSourceZip(Files.createDirectories(jdkHome.resolve("lib")).resolve("src.zip"));
-
-        Path logFile = logFileWithProperties(Map.of(JAVA_HOME, "jdk"));
-
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
-
-        assertThat(result.sourceLocations()).containsExactly(sourceArchive.toString());
-    }
-
-    @Test
     void warns_when_no_class_locations_found_in_log() throws IOException, SessionParseException {
         when(parser.getConfig()).thenReturn(jitWatchConfig);
 
@@ -230,86 +203,6 @@ class ParserConfigurerTest {
             .contains("No class locations were found in the JVM log")
             .contains("test")
             .doesNotContain(logFile.getFileName().toString()));
-    }
-
-    @Test
-    void includes_jdk_sources_when_src_zip_found() throws IOException, SessionParseException {
-        when(parser.getConfig()).thenReturn(jitWatchConfig);
-
-        Path project = Files.createDirectory(tempDir.resolve("project"));
-        Path jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
-        Path lib = Files.createDirectory(jdkHome.resolve("lib"));
-        Path sourceArchive = createSourceZip(lib.resolve("src.zip"));
-
-        Path logFile = logFileWithProperties(Map.of(JAVA_HOME, jdkHome.toString()));
-
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
-
-        assertThat(result.sourceLocations()).containsExactly(sourceArchive.toString());
-        assertThat(result.warnings()).noneMatch(w -> w.contains("src.zip"));
-    }
-
-    @Test
-    void warns_when_jdk_src_zip_not_found() throws IOException, SessionParseException {
-        when(parser.getConfig()).thenReturn(jitWatchConfig);
-
-        Path project = Files.createDirectory(tempDir.resolve("project"));
-        Path jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
-
-        Path logFile = logFileWithProperties(Map.of(JAVA_HOME, jdkHome.toString()));
-
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
-
-        assertThat(result.sourceLocations()).isEmpty();
-        assertThat(result.warnings()).anySatisfy(w -> assertThat(w)
-            .contains("JDK sources requested")
-            .contains("no readable src.zip was found")
-            .contains(jdkHome.toString()));
-    }
-
-    @Test
-    void warns_when_jdk_home_from_log_does_not_exist() throws IOException, SessionParseException {
-        when(parser.getConfig()).thenReturn(jitWatchConfig);
-
-        Path project = Files.createDirectory(tempDir.resolve("project"));
-        Path missingJdk = tempDir.resolve("missing-jdk");
-
-        Path logFile = logFileWithProperties(Map.of(JAVA_HOME, missingJdk.toString()));
-
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
-
-        assertThat(result.sourceLocations()).isEmpty();
-        assertThat(result.warnings()).anySatisfy(w -> assertThat(w)
-            .contains("JDK sources requested")
-            .contains("not a readable directory")
-            .contains(missingJdk.toString()));
-    }
-
-    @Test
-    void warns_when_jdk_home_from_log_is_not_a_directory() throws IOException, SessionParseException {
-        when(parser.getConfig()).thenReturn(jitWatchConfig);
-
-        Path project = Files.createDirectory(tempDir.resolve("project"));
-        Path file = Files.createFile(tempDir.resolve("not-a-dir.txt"));
-
-        Path logFile = logFileWithProperties(Map.of(JAVA_HOME, file.toString()));
-
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
-
-        assertThat(result.warnings()).anySatisfy(w -> assertThat(w)
-            .contains("JDK sources requested")
-            .contains("not a readable directory"));
-    }
-
-    @Test
-    void does_not_warn_about_jdk_sources_when_log_has_no_java_home_property() throws IOException, SessionParseException {
-        when(parser.getConfig()).thenReturn(jitWatchConfig);
-
-        Path project = Files.createDirectory(tempDir.resolve("project"));
-
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, emptyLogFile(), config(project), "test");
-
-        assertThat(result.warnings()).noneMatch(w -> w.contains("JDK sources requested"));
     }
 
     @Test
@@ -411,7 +304,7 @@ class ParserConfigurerTest {
         ParserConfigurer.configure(parser, emptyLogFile(), config(project), "test");
 
         verify(jitWatchConfig).setClassLocations(List.of());
-        verify(jitWatchConfig).setSourceLocations(List.of());
+        verify(jitWatchConfig, never()).setSourceLocations(anyList());
     }
 
     private ParseConfiguration config(Path projectDirectory) {
@@ -443,12 +336,4 @@ class ParserConfigurerTest {
         return logFile;
     }
 
-    private Path createSourceZip(Path target) throws IOException {
-        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(target))) {
-            zip.putNextEntry(new ZipEntry("java/lang/Object.java"));
-            zip.write("package java.lang;\n".getBytes(StandardCharsets.UTF_8));
-            zip.closeEntry();
-        }
-        return target;
-    }
 }

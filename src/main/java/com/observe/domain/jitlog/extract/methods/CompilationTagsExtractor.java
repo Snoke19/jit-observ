@@ -1,15 +1,19 @@
-package com.observe.domain.jitlog.extract;
+package com.observe.domain.jitlog.extract.methods;
 
 import com.chrisnewland.jitwatch.model.Compilation;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.model.Task;
 import com.observe.domain.compiled_methods.model.CompilationTagInfo;
 import com.observe.domain.compiled_methods.model.UncommonTrapInfo;
+import com.observe.domain.jitlog.extract.TagValues;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 import java.util.*;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class CompilationTagsExtractor {
 
     private static final Set<String> LIFECYCLE_TAG_NAMES = Set.of(
@@ -18,9 +22,6 @@ public final class CompilationTagsExtractor {
         TAG_TASK_DONE,
         TAG_NMETHOD
     );
-
-    private CompilationTagsExtractor() {
-    }
 
     public static Extraction extract(Compilation compilation) {
         if (compilation == null) {

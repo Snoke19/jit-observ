@@ -81,21 +81,16 @@ npx vite build
     values resolve against the server's working directory. A value that is
     not a readable directory (or is an invalid path) fails the parse as
     `422 INVALID_LOG`.
-    Class and source locations come from the uploaded log's `<properties>`
+    Class locations come from the uploaded log's `<properties>`
     block, read best-effort by `ParserConfigurer`/`LogClasspathExtractor`:
     - `java.class.path` — entries split on `;` or `:` (detected from the value);
       relative entries resolve against `projectDirectory`; readable directories
       and files are kept, deduplicated and normalized. Missing, unreadable or
       wildcard entries are skipped with a warning.
-    - `java.home` — read as a single value and resolved against the project
-    directory. The first readable `lib/src.zip`, `src.zip`, `jre/src.zip` or
-      `jre/lib/src.zip` under it (also the parent's `src.zip` locations when the
-      directory is named `jre`) is added to the source locations.
-    - Source locations also include `<projectDirectory>/src/main/java` when it is
-      a readable directory.
-      Configuration problems never fail the parse: malformed/unreadable log
-      properties, missing classpath entries, no usable classpath entries, or a
-      `java.home` without a readable `src.zip` are recorded per session on
+    - `jdk.internal.lambda.dumpProxyClasses` is resolved against the project
+      directory when present. Java source locations are not configured.
+      Location problems such as malformed log properties, missing classpath
+      entries or no usable classpath entries are recorded per session on
       `ParserInfo.configurationWarnings` (kept separate from the JITWatch
       diagnostics) and drive the session's WARN status.
 - JITWatch 1.7 keeps parser state in static fields, so

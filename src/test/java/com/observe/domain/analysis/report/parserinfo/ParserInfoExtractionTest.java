@@ -87,14 +87,8 @@ class ParserInfoExtractionTest {
             throw new SessionParseException(SessionParseException.Kind.PARSE_FAILURE, "JITWatch failed to process the log", e);
         }
 
-        return AnalysisReportFactory.builder()
-            .parserInfoExtractor(new ParserInfoExtractor(parser, JitLogFormat.HOTSPOT))
-            .logFile("hotspot.log")
-            .collected(collected)
-            .configuredLocations(configuredLocations)
-            .build()
-            .analysisReport()
-            .getParserInfo();
+        return new ParserInfoExtractor(parser, JitLogFormat.HOTSPOT)
+            .buildParserInfo("hotspot.log", configuredLocations, collected);
     }
 
     private void createSourceZip(Path target) throws IOException {
@@ -334,9 +328,7 @@ class ParserInfoExtractionTest {
             assertThat(info.getConfiguredClassLocations()).containsExactly(
                 tempDir.resolve("target/classes").toString(),
                 tempDir.resolve("libs/dep.jar").toString());
-            assertThat(info.getConfiguredSourceLocations()).containsExactly(
-                tempDir.resolve("src/main/java").toString(),
-                tempDir.resolve("jdk/lib/src.zip").toString());
+            assertThat(info.getConfiguredSourceLocations()).isEmpty();
             assertThat(info.getModelClasses()).containsExactly("com.observe.probe.ProbeOuter$Nested");
             assertThat(info.getParserMessages()).anySatisfy(entry -> assertThat(entry)
                 .startsWith("Adding configured classpath: ")

@@ -14,9 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.LinkedHashSet;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Consumer;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -24,13 +22,25 @@ public class LogClasspathExtractor {
 
     public final static String SUN_BOOT_LIBRARY_PATH = "sun.boot.library.path=";
     public final static String JAVA_LIBRARY_PATH = "java.library.path=";
-    public final static String JAVA_HOME = "java.home=";
     public final static String JAVA_CLASS_PATH = "java.class.path=";
     public final static String LAMBDA_DUMP_PROXY_CLASSES = "jdk.internal.lambda.dumpProxyClasses=";
 
     public final static String PROPERTIES_FIELD = "properties";
 
     private static final int READ_BUFFER_SIZE = 8192;
+
+    public static Map<String, String> readConfigurationProperties(Path logFile) throws IOException, XMLStreamException {
+        Map<String, String> properties = new LinkedHashMap<>();
+        readPropertyLines(logFile, line -> {
+            for (String prefix : Set.of(JAVA_CLASS_PATH, LAMBDA_DUMP_PROXY_CLASSES)) {
+                if (line.startsWith(prefix)) {
+                    String value = line.substring(prefix.length()).trim();
+                    if (!value.isEmpty()) properties.putIfAbsent(prefix, value);
+                }
+            }
+        });
+        return Map.copyOf(properties);
+    }
 
     public static Set<Path> readClassPaths(Path logFilePath, String prefix) throws IOException, XMLStreamException {
         return readClassPaths(logFilePath, prefix, null);
@@ -53,6 +63,12 @@ public class LogClasspathExtractor {
 
     public static Set<String> readClassPathEntries(Path logFilePath, String prefix) throws IOException, XMLStreamException {
         return readClassPathEntries(logFilePath, prefix, null);
+    }
+
+    public static Set<String> classPathEntries(String value) {
+        Set<String> entries = new LinkedHashSet<>();
+        if (value != null) splitPath(value, detectSeparator(value), entries);
+        return java.util.Collections.unmodifiableSet(entries);
     }
 
     private static Set<String> readClassPathEntries(Path logFilePath, String prefix, String separator) throws IOException, XMLStreamException {
@@ -81,12 +97,7 @@ public class LogClasspathExtractor {
     }
 
     private static void readPropertyLines(Path logFilePath, Consumer<String> lineConsumer) throws IOException, XMLStreamException {
-        BasicFileAttributes attributes;
-        try {
-            attributes = Files.readAttributes(logFilePath, BasicFileAttributes.class);
-        } catch (IOException e) {
-            return;
-        }
+        BasicFileAttributes attributes = Files.readAttributes(logFilePath, BasicFileAttributes.class);
 
         if (!attributes.isRegularFile() || attributes.size() == 0) {
             return;
@@ -96,25 +107,41 @@ public class LogClasspathExtractor {
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
         factory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
-        factory.setProperty(XMLInputFactory.IS_COALESCING, true);
+        factory.setProperty(XMLInputFactory.IS_COALESCING, false);
+        factory.setXMLResolver((publicId, systemId, baseUri, namespace) -> {
+            throw new XMLStreamException("External XML resources are disabled");
+        });
 
         try (InputStream input = new BufferedInputStream(Files.newInputStream(logFilePath), READ_BUFFER_SIZE)) {
             XMLStreamReader reader = factory.createXMLStreamReader(input);
 
             try {
                 boolean insideProperties = false;
+                StringBuilder line = new StringBuilder();
 
                 while (reader.hasNext()) {
                     int event = reader.next();
 
-                    if (event == XMLStreamConstants.START_ELEMENT && PROPERTIES_FIELD.equals(reader.getLocalName())) {
+                    if (event == XMLStreamConstants.DTD) {
+                        throw new XMLStreamException("DTD declarations are disabled", reader.getLocation());
+                    } else if (event == XMLStreamConstants.START_ELEMENT && PROPERTIES_FIELD.equals(reader.getLocalName())) {
                         insideProperties = true;
-                    } else if (event == XMLStreamConstants.CHARACTERS && insideProperties) {
-                        reader.getText().lines()
-                            .map(String::trim)
-                            .filter(line -> !line.isEmpty())
-                            .forEach(lineConsumer);
+                    } else if (insideProperties && (event == XMLStreamConstants.CHARACTERS ||
+                        event == XMLStreamConstants.CDATA ||
+                        event == XMLStreamConstants.SPACE)) {
+
+                        char[] characters = reader.getTextCharacters();
+                        int end = reader.getTextStart() + reader.getTextLength();
+                        for (int i = reader.getTextStart(); i < end; i++) {
+                            char character = characters[i];
+                            if (character == '\n' || character == '\r') {
+                                consumeLine(line, lineConsumer);
+                            } else {
+                                line.append(character);
+                            }
+                        }
                     } else if (event == XMLStreamConstants.END_ELEMENT && insideProperties && PROPERTIES_FIELD.equals(reader.getLocalName())) {
+                        consumeLine(line, lineConsumer);
                         break;
                     }
                 }
@@ -124,11 +151,14 @@ public class LogClasspathExtractor {
         }
     }
 
+    private static void consumeLine(StringBuilder line, Consumer<String> consumer) {
+        String value = line.toString().trim();
+        if (!value.isEmpty()) consumer.accept(value);
+        line.setLength(0);
+    }
+
     private static String detectSeparator(String value) {
         if (value.indexOf(';') >= 0) {
-            return ";";
-        }
-        if (value.length() >= 2 && Character.isLetter(value.charAt(0)) && value.charAt(1) == ':') {
             return ";";
         }
         return ":";

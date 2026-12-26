@@ -19,10 +19,7 @@ public final class CodeCacheEventsExtractor {
 
     public List<CodeCacheEventInfo> extract() {
         List<CodeCacheEvent> events = model.getCodeCacheEvents();
-
-        if (events == null || events.isEmpty()) {
-            return List.of();
-        }
+        if (events == null || events.isEmpty()) return List.of();
 
         return events.stream()
             .filter(Objects::nonNull)

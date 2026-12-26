@@ -1,4 +1,4 @@
-package com.observe.domain.jitlog.parser;
+package com.observe.domain.jitlog.parser.resolve;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -14,9 +14,9 @@ import java.util.List;
  * hidden-class {@code .class} files can be added as a class location.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class LambdaDumpResolver {
+public final class LambdaDumpResolver {
 
-    static Path resolve(String rawPath, Path projectDirectory, List<String> warnings) {
+    public static Path resolve(String rawPath, Path projectDirectory, List<String> warnings) {
         Path path;
         try {
             path = Path.of(rawPath);

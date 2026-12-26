@@ -4,6 +4,7 @@ import com.chrisnewland.jitwatch.model.Tag;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Locale;
+import java.util.Map;
 
 @Slf4j
 public final class TagValues {
@@ -12,9 +13,15 @@ public final class TagValues {
     }
 
     public static String string(Tag tag, String attribute) {
-        if (tag == null || tag.getAttributes() == null) return null;
+        return stringAttribute(tag == null ? null : tag.getAttributes(), attribute);
+    }
 
-        String value = tag.getAttributes().get(attribute);
+    /**
+     * Reads an attribute from a tag snapshot without reconstructing a JITWatch tag.
+     */
+    public static String stringAttribute(Map<String, String> attributes, String attribute) {
+        if (attributes == null) return null;
+        String value = attributes.get(attribute);
         return value == null || value.isEmpty() ? null : value;
     }
 
@@ -40,6 +47,18 @@ public final class TagValues {
         return parsed;
     }
 
+    /**
+     * Returns null for missing or malformed integer attributes.
+     */
+    public static Integer intAttribute(Map<String, String> attributes, String attribute) {
+        String value = stringAttribute(attributes, attribute);
+        Integer parsed = parseInt(value);
+        if (parsed == null && value != null) {
+            log.warn("Unparseable integer attribute '{}'", attribute);
+        }
+        return parsed;
+    }
+
     public static Boolean bool(Tag tag, String attribute) {
         return parseBool(string(tag, attribute));
     }
@@ -59,7 +78,8 @@ public final class TagValues {
         if (value == null) return null;
 
         try {
-            return Double.valueOf(value.trim()) * 1_000.0;
+            double millis = Double.parseDouble(value.trim()) * 1_000.0;
+            return Double.isFinite(millis) && millis >= 0 ? millis : null;
         } catch (NumberFormatException notANumber) {
             log.warn("Unparseable '{}' attribute on <{}> tag: '{}'", completed != null ? "stamp_completed" : "stamp", tag.getName(), value);
             return null;

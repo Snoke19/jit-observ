@@ -1,4 +1,4 @@
-package com.observe.domain.jitlog.parser;
+package com.observe.domain.jitlog.parser.resolve;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -17,9 +17,9 @@ import java.util.Set;
  * produced on a different machine, so a missing entry is expected, not fatal.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class ClassPathResolver {
+public final class ClassPathResolver {
 
-    static Resolved resolve(Set<String> javaClassPathEntries, Path projectDirectory) {
+    public static Resolved resolve(Set<String> javaClassPathEntries, Path projectDirectory) {
         List<String> warnings = new ArrayList<>();
         Set<Path> resolvedLocations = new LinkedHashSet<>();
         boolean hasResolvedEntry = false;
@@ -57,6 +57,6 @@ final class ClassPathResolver {
         return null;
     }
 
-    record Resolved(List<Path> locations, List<String> warnings, boolean hasResolvedEntry) {
+    public record Resolved(List<Path> locations, List<String> warnings, boolean hasResolvedEntry) {
     }
 }

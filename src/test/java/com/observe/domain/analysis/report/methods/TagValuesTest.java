@@ -4,9 +4,25 @@ import com.chrisnewland.jitwatch.model.Tag;
 import com.observe.domain.jitlog.extract.TagValues;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TagValuesTest {
+
+    @Test
+    void converts_snapshot_attributes_using_the_same_rules_as_tags() {
+        Map<String, String> attributes = Map.of("level", " 3 ", "compiler", "c2", "invalid", "abc", "empty", "");
+
+        assertThat(TagValues.intAttribute(attributes, "level"))
+            .isEqualTo(TagValues.intValue(tagWith("level", " 3 "), "level"));
+        assertThat(TagValues.stringAttribute(attributes, "compiler")).isEqualTo("c2");
+        assertThat(TagValues.intAttribute(attributes, "invalid")).isNull();
+        assertThat(TagValues.intAttribute(attributes, "empty")).isNull();
+        assertThat(TagValues.stringAttribute(attributes, "empty")).isNull();
+        assertThat(TagValues.intAttribute(null, "level")).isNull();
+        assertThat(TagValues.stringAttribute(null, "compiler")).isNull();
+    }
 
     private static Tag tagWith(String attr, String value) {
         return new Tag("task", attr + "='" + value + "'", true);

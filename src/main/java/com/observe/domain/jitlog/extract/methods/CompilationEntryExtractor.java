@@ -1,4 +1,4 @@
-package com.observe.domain.jitlog.extract;
+package com.observe.domain.jitlog.extract.methods;
 
 import com.chrisnewland.jitwatch.model.Compilation;
 import com.chrisnewland.jitwatch.model.Tag;
@@ -9,6 +9,9 @@ import com.observe.domain.compiled_methods.model.CompilationEntry.QueuedInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.TaskDoneInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.TaskInfo;
 import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.jitlog.extract.TagValues;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -17,12 +20,10 @@ import java.util.Map;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class CompilationEntryExtractor {
 
     private static final String ATTR_SUCCESS = "success";
-
-    private CompilationEntryExtractor() {
-    }
 
     public static CompilationEntry toEntry(Compilation compilation) {
         Tag nmethod = compilation.getTagNMethod();
@@ -103,8 +104,7 @@ public final class CompilationEntryExtractor {
     }
 
     private static Level level(Tag tag) {
-        Integer value = TagValues.intValue(tag, ATTR_LEVEL);
-        return value == null ? null : Level.fromValue(value).orElse(null);
+        return Level.fromValue(TagValues.intValue(tag, ATTR_LEVEL)).orElse(null);
     }
 
     private static String failureReason(Tag tag) {

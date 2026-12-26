@@ -1,5 +1,6 @@
 package com.observe.domain.jitlog.parser;
 
+import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.jitlog.extract.cache.CodeCacheEventsExtractor;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.extract.info.ParserInfoExtractor;
@@ -15,6 +16,8 @@ import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
+
+import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
 
 /**
  * Orchestrates one session's log analysis: delegates the actual JITWatch
@@ -40,37 +43,42 @@ public final class JitLogAnalysis {
 
         Path input = logFile.toAbsolutePath().normalize();
         if (!Files.isRegularFile(input) || !Files.isReadable(input)) {
-            throw new SessionParseException(SessionParseException.Kind.STORAGE_ERROR,
-                "The staged log file for " + logDisplayName + " is not readable");
+            throw new SessionParseException(STORAGE_ERROR, "The staged log file for " + logDisplayName + " is not readable");
         }
 
         JitLogFormat format = configuration.jitLogFormat();
         JitLogParseRunner.ParsedLog parsed = JitLogParseRunner.run(sessionId, format, input, configuration, logDisplayName);
 
-        AnalysisReportFactory factory = AnalysisReportFactory.builder()
-            .parserInfoExtractor(new ParserInfoExtractor(parsed.parser(), format))
-            .compiledMethodsExtractor(new CompiledMethodsExtractor(parsed.parser()))
-            .codeCacheEventsExtractor(new CodeCacheEventsExtractor(parsed.parser()))
-            .logFile(logDisplayName)
-            .collected(parsed.collected())
-            .configuredLocations(parsed.locations())
-            .build();
-
-        AnalysisReport report = factory.analysisReport();
-        AnalysisReportFactory.CompiledMethodsReport compiledMethodsReport = factory.compiledMethodsReport();
+        CompiledMethodsInfo methods = new CompiledMethodsExtractor(parsed.parser()).buildCompiledMethods();
+        AnalysisReport report = AnalysisReportFactory.build(
+            logDisplayName,
+            new ParserInfoExtractor(parsed.parser(), format),
+            new CodeCacheEventsExtractor(parsed.parser()),
+            parsed.collected(),
+            parsed.locations(),
+            methods
+        );
 
         ParserInfo info = report.getParserInfo();
         String warning = computeWarning(info);
         boolean reportedError = info.isHasParseError() || !info.getParseErrors().isEmpty();
         Session.Status status = reportedError ? Session.Status.ERROR : (warning == null ? Session.Status.OK : Session.Status.WARN);
 
-        log.info("Session parsed: id={}, name={}, status={}, warning={}, jdk={}, lines=[header={}, classLoader={}, " +
-                "compilation={}, assembly={}], configuredLocations=[classes={}, sources={}]",
+        log.info("Session parsed: id={}, " +
+                "name={}, " +
+                "status={}, " +
+                "warning={}, " +
+                "jdk={}, " +
+                "lines=[header={}, " +
+                "classLoader={}, " +
+                "compilation={}, " +
+                "assembly={}], " +
+                "configuredClasses={}",
             sessionId, logDisplayName, status, warning, info.getJdkMajorVersion(),
             info.getHeaderLines(), info.getClassLoaderLines(), info.getCompilationLines(), info.getAssemblyLines(),
-            parsed.locations().classLocations().size(), parsed.locations().sourceLocations().size());
+            parsed.locations().classLocations().size());
 
-        return new JitLogAnalysisResult(status, report, compiledMethodsReport);
+        return new JitLogAnalysisResult(status, report, methods);
     }
 
     private static String computeWarning(ParserInfo info) {
@@ -90,6 +98,6 @@ public final class JitLogAnalysis {
 
     public record JitLogAnalysisResult(Session.Status status,
                                        AnalysisReport report,
-                                       AnalysisReportFactory.CompiledMethodsReport compiledMethodsReport) {
+                                       CompiledMethodsInfo compiledMethods) {
     }
 }

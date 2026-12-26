@@ -18,7 +18,7 @@ import java.util.List;
  * Compiled methods are deliberately not part of this type: they're persisted
  * separately to the compiled_methods SQL table (CompiledMethodRepository),
  * where they can be paged, filtered and searched, and nothing reads them
- * back from the file. See CompiledMethodsReport for that half.
+ * back from the file. The analysis result carries that half separately.
  */
 @Data
 @Builder

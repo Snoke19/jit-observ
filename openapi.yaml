@@ -18,9 +18,9 @@ info:
     characters or containing control characters are rejected. Violations
     answer 400 INVALID_REQUEST.
     Parsing configuration is supplied per upload as two required multipart
-    form fields (`logFormat`, `projectDirectory`); class and source locations
+    form fields (`logFormat`, `projectDirectory`); class locations
     are derived server-side from the uploaded log's `java.class.path`,
-    `jdk.internal.lambda.dumpProxyClasses` and `java.home` properties (resolved
+    `jdk.internal.lambda.dumpProxyClasses` properties (resolved
     against `projectDirectory`) and are not request fields.
     Malformed path ids answer 400 INVALID_REQUEST before any lookup. An
     unknown but well-formed workspace id still answers 200 with an empty list
@@ -319,9 +319,8 @@ paths:
         Configuration values are validated before parsing starts: a
         supplied `projectDirectory` value that does not resolve to an
         existing, readable directory fails the parse with 422 INVALID_LOG.
-        Class and source locations are not request fields: the server reads
-        `java.class.path`, `jdk.internal.lambda.dumpProxyClasses` and
-        `java.home` from the uploaded log's properties
+        Class locations are not request fields: the server reads
+        `java.class.path` and `jdk.internal.lambda.dumpProxyClasses` from the uploaded log's properties
         block and resolves relative entries against `projectDirectory` (see
         the field descriptions below). Missing, unreadable or wildcard
         classpath entries and malformed log properties only record
@@ -400,9 +399,7 @@ paths:
                     this directory; readable directories or files among them
                     become class locations, while missing, unreadable or
                     wildcard entries are skipped with a configuration warning.
-                    Source locations include `<projectDirectory>/src/main/java`
-                    when it is a readable directory, plus a JDK src.zip resolved
-                    from the log's `java.home`. When no class location is found,
+                    Java source files are not resolved. When no class location is found,
                     parsing continues and the report records a configuration
                     warning (session status WARN).
             examples:
@@ -411,7 +408,7 @@ paths:
                 description: >
                   `name` and `log` parts plus the required configuration fields
                   logFormat=hotspot and projectDirectory=/path/to/project.
-                  Class and source locations come from the uploaded log's
+                  Class locations come from the uploaded log's
                   properties; no other configuration fields exist, and any
                   additional form fields (including legacy `jdkHome`) are
                   ignored.
@@ -419,7 +416,7 @@ paths:
                 summary: Same fields with explicit values
                 description: >
                   logFormat=hotspot, projectDirectory=/path/to/project.
-                  Parsing configuration has no other fields: class/source
+                  Parsing configuration has no other fields: class
                   locations are derived from the uploaded log and resolved
                   under projectDirectory.
       responses:
@@ -634,7 +631,7 @@ paths:
                       totalClassifiedLines: 147
                       loggedClassLocations: [ ]
                       configuredClassLocations: [ '/app/target/classes', '/app/libs/dep.jar' ]
-                      configuredSourceLocations: [ '/usr/lib/jvm/jdk/src.zip' ]
+                      configuredSourceLocations: [ ]
                       configurationWarnings: [ ]
                       modelClasses: [ 'com.example.Bar' ]
                       hasParseError: false
@@ -2008,25 +2005,15 @@ components:
           type: array
           items: { type: string }
           description: >
-            Server-side source locations the parser was given for source
-            viewing: `<projectDirectory>/src/main/java` when it is a readable
-            directory, plus the first readable JDK src.zip found from the
-            uploaded log's `java.home` property (`lib/src.zip`, `src.zip`,
-            `jre/src.zip`, `jre/lib/src.zip`, and the parent's `src.zip`
-            locations when the home is named `jre`). Empty when neither source
-            yields an entry - source viewing is simply unavailable, which is
-            not a parse failure. A `java.home` that is missing, invalid or not
-            a readable directory, or one without a readable src.zip, does not
-            fail the parse: it records a warning on configurationWarnings.
-            Empty on reports written by an earlier application version.
+            Legacy field retained for report compatibility. New analyses do
+            not resolve Java sources and return an empty array.
         configurationWarnings:
           type: array
           items: { type: string }
           description: >
             Warnings generated while resolving the parser configuration for
             this parse, e.g. 'No class locations were found in the JVM log...',
-            a skipped classpath entry, or 'JDK sources requested, but no
-            readable src.zip was found...'. These describe the analysis
+            or a skipped classpath entry. These describe the analysis
             configuration, not the parse, and are kept separate from the
             JITWatch diagnostics (parserWarnings, parseErrors) so the two
             origins stay distinguishable. A configuration warning contributes
