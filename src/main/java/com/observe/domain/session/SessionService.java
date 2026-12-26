@@ -3,11 +3,11 @@ package com.observe.domain.session;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
-import com.observe.domain.jitlog.AnalysisReport;
-import com.observe.domain.jitlog.JitLogAnalysis;
-import com.observe.domain.jitlog.JitLogAnalysisResult;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
+import com.observe.domain.jitlog.parser.AnalysisReport;
+import com.observe.domain.jitlog.parser.AnalysisReportFactory;
+import com.observe.domain.jitlog.parser.JitLogAnalysis;
 import com.observe.domain.jitlog.parser.ParseConfiguration;
 import com.observe.domain.session.dto.SessionListResponse;
 import com.observe.domain.session.dto.SessionParseInfo;
@@ -84,14 +84,6 @@ public class SessionService {
         return processUpload(session, logStream, fileName, configuration);
     }
 
-    public Optional<Session> findByIdAndWorkspaceId(String sessionId, String workspaceId) {
-        Objects.requireNonNull(sessionId, "sessionId");
-        Objects.requireNonNull(workspaceId, "workspaceId");
-        String id = sessionId.toLowerCase(Locale.ROOT);
-        String workspace = workspaceId.toLowerCase(Locale.ROOT);
-        return sessionRepository.findByIdAndWorkspaceId(id, workspace);
-    }
-
     public void delete(String sessionId, String workspaceId) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(workspaceId, "workspaceId");
@@ -143,6 +135,14 @@ public class SessionService {
         return timeline == null ? List.of() : timeline;
     }
 
+    public Optional<Session> findByIdAndWorkspaceId(String sessionId, String workspaceId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(workspaceId, "workspaceId");
+        String id = sessionId.toLowerCase(Locale.ROOT);
+        String workspace = workspaceId.toLowerCase(Locale.ROOT);
+        return sessionRepository.findByIdAndWorkspaceId(id, workspace);
+    }
+
     /**
      * Identity fields of every compiled method, in the report's order, for
      * clients that only need to list and identify methods.
@@ -172,7 +172,7 @@ public class SessionService {
             Files.createDirectories(temporaryUploadDirectory);
             stagedLogFile = Files.createTempFile(temporaryUploadDirectory, "upload-", ".log");
             Files.copy(logStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
-            JitLogAnalysisResult analysisResult = JitLogAnalysis.parse(sessionId, originalFilename, stagedLogFile, configuration);
+            JitLogAnalysis.JitLogAnalysisResult analysisResult = JitLogAnalysis.parse(sessionId, originalFilename, stagedLogFile, configuration);
 
             return saveReportAndUpdateSession(session, sessionName, analysisResult);
         } catch (IOException ioException) {
@@ -180,19 +180,10 @@ public class SessionService {
 
             StorageFailedException failure = new StorageFailedException(sessionId, ioException);
             markFailed(session, failure);
+
             throw failure;
         } catch (SessionParseException parseException) {
-            if (hasIOExceptionCause(parseException)) {
-                log.error("Failed to read staged log [STORAGE_ERROR]: sessionId={}", sessionId, parseException);
-                StorageFailedException failure = new StorageFailedException(sessionId, parseException);
-                markFailed(session, failure);
-                throw failure;
-            }
-            log.error("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, parseException);
-
-            InvalidLogFileException failure = new InvalidLogFileException(sessionId, sanitizeParseErrorMessage(parseException.getMessage(), stagedLogFile, originalFilename));
-            markFailed(session, failure);
-            throw failure;
+            throw handleParseFailure(session, sessionId, parseException);
         } catch (StorageFailedException | SessionNotFoundException uploadException) {
             throw uploadException;
         } catch (RuntimeException exception) {
@@ -208,7 +199,23 @@ public class SessionService {
         }
     }
 
-    private SessionResponse saveReportAndUpdateSession(Session session, String name, JitLogAnalysisResult analysisResult) {
+    private RuntimeException handleParseFailure(Session session, String sessionId, SessionParseException parseException) {
+        RuntimeException failure = switch (parseException.kind()) {
+            case STORAGE_ERROR -> {
+                log.error("Failed to parse session [STORAGE_ERROR]: sessionId={}", sessionId, parseException);
+                yield new StorageFailedException(sessionId, parseException);
+            }
+            case INVALID_INPUT, PARSE_FAILURE -> {
+                log.error("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, parseException);
+                yield new InvalidLogFileException(sessionId, parseException.getMessage());
+            }
+        };
+
+        markFailed(session, failure);
+        return failure;
+    }
+
+    private SessionResponse saveReportAndUpdateSession(Session session, String name, JitLogAnalysis.JitLogAnalysisResult analysisResult) {
         String sessionId = session.getId().toString();
         long reportFileSize = writeReportFile(session, analysisResult.report());
         Session updatedSession = session.copy(
@@ -220,7 +227,7 @@ public class SessionService {
 
         try {
             Session updated = transactionManager.execute(() -> {
-                persistCompiledMethods(sessionId, analysisResult.report());
+                persistCompiledMethods(sessionId, analysisResult.compiledMethodsReport());
                 return sessionRepository.update(updatedSession)
                     .orElseThrow(() -> new SessionNotFoundException(sessionId));
             });
@@ -245,8 +252,8 @@ public class SessionService {
         }
     }
 
-    private void persistCompiledMethods(String sessionId, AnalysisReport report) {
-        CompiledMethodsInfo compiledMethods = report.getCompiledMethodsInfo();
+    private void persistCompiledMethods(String sessionId, AnalysisReportFactory.CompiledMethodsReport compiledMethodsReport) {
+        CompiledMethodsInfo compiledMethods = compiledMethodsReport.compiledMethods();
         if (compiledMethods == null || compiledMethods.getMethods().isEmpty()) {
             return;
         }
@@ -258,13 +265,6 @@ public class SessionService {
         compiledMethodRepository.saveAll(id, methods);
     }
 
-    /**
-     * Best-effort failure marking during upload failure handling: the primary
-     * failure keeps propagating, so neither a persistence failure while marking
-     * the session FAILED nor a session that no longer exists may replace it.
-     * The secondary persistence failure is logged and attached as suppressed
-     * to the primary failure; the disappearance is only logged.
-     */
     private void markFailed(Session session, Throwable primaryFailure) {
         try {
             if (sessionRepository.update(session.failed()).isEmpty()) {
@@ -292,23 +292,5 @@ public class SessionService {
         } catch (IOException exception) {
             log.error("Failed to delete session [STORAGE_ERROR]: temporaryFile={}", temporaryFile, exception);
         }
-    }
-
-    private boolean hasIOExceptionCause(Throwable failure) {
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof IOException) return true;
-        }
-        return false;
-    }
-
-    private String sanitizeParseErrorMessage(String parseErrorMessage, Path stagedLogFile, String originalFilename) {
-        if (parseErrorMessage == null || parseErrorMessage.isBlank()) return "Log could not be analyzed";
-
-        if (stagedLogFile != null) {
-            String displayFilename = originalFilename == null || originalFilename.isBlank() ? "uploaded log" : originalFilename;
-            parseErrorMessage = parseErrorMessage.replace(stagedLogFile.toString(), displayFilename);
-
-        }
-        return parseErrorMessage;
     }
 }

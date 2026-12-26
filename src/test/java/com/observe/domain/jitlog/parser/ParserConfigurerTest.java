@@ -41,7 +41,7 @@ class ParserConfigurerTest {
         Path project = Files.createDirectory(tempDir.resolve("project"));
         Path sources = Files.createDirectories(project.resolve("src/main/java"));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, emptyLogFile(), config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, emptyLogFile(), config(project), "test");
 
         assertThat(result.sourceLocations()).containsExactly(sources.toString());
     }
@@ -52,7 +52,7 @@ class ParserConfigurerTest {
 
         Path project = Files.createDirectory(tempDir.resolve("project"));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, emptyLogFile(), config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, emptyLogFile(), config(project), "test");
 
         assertThat(result.sourceLocations()).isEmpty();
     }
@@ -65,7 +65,7 @@ class ParserConfigurerTest {
         Path dump = Files.createDirectories(project.resolve("lambda-proxy-dump"));
         Path logFile = logFileWithProperties(Map.of(LAMBDA_DUMP_PROXY_CLASSES, "lambda-proxy-dump"));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.classLocations()).containsExactly(dump.toString());
         assertThat(result.warnings()).singleElement()
@@ -85,7 +85,7 @@ class ParserConfigurerTest {
             LAMBDA_DUMP_PROXY_CLASSES, "lambda-proxy-dump"
         ));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.classLocations()).containsExactly(classes.toString(), dump.toString());
         assertThat(result.warnings()).isEmpty();
@@ -97,19 +97,20 @@ class ParserConfigurerTest {
 
         Path project = Files.createDirectory(tempDir.resolve("project"));
         Path classes = Files.createDirectories(project.resolve("target/classes"));
-        Path dumpFile = Files.writeString(project.resolve("not-a-dir.jar"), "file");
+        Files.writeString(project.resolve("not-a-dir.jar"), "file");
         Path logFile = logFileWithProperties(Map.of(
             JAVA_CLASS_PATH, "target/classes",
             LAMBDA_DUMP_PROXY_CLASSES, "not-a-dir.jar"
         ));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.classLocations()).containsExactly(classes.toString());
         assertThat(result.warnings()).singleElement()
             .asString()
             .contains("lambda proxy dump directory")
-            .contains(dumpFile.toString());
+            .contains("not-a-dir.jar")
+            .doesNotContain(project.toString());
     }
 
     @Test
@@ -119,7 +120,7 @@ class ParserConfigurerTest {
         Path project = Files.createDirectory(tempDir.resolve("project"));
         Path logFile = logFileWithProperties(Map.of(LAMBDA_DUMP_PROXY_CLASSES, "missing-dump"));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.classLocations()).isEmpty();
         assertThat(result.warnings()).anySatisfy(w -> assertThat(w).contains("missing-dump"));
@@ -136,7 +137,7 @@ class ParserConfigurerTest {
 
         Path logFile = logFileWithProperties(Map.of(JAVA_CLASS_PATH, "target/classes;libs/dep.jar"));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.classLocations()).containsExactly(classesDir.toString(), depJar.toString());
         assertThat(result.warnings()).isEmpty();
@@ -153,7 +154,7 @@ class ParserConfigurerTest {
 
         Path logFile = logFileWithProperties(Map.of(JAVA_CLASS_PATH, "target/classes:libs/dep.jar"));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.classLocations()).containsExactly(classesDir.toString(), depJar.toString());
     }
@@ -167,7 +168,7 @@ class ParserConfigurerTest {
 
         Path logFile = logFileWithProperties(Map.of(JAVA_CLASS_PATH, "target/classes;libs/*;missing/dep.jar"));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.classLocations()).containsExactly(classesDir.toString());
         assertThat(result.warnings())
@@ -189,11 +190,14 @@ class ParserConfigurerTest {
                         java.class.path=target/classes
             """, StandardCharsets.UTF_8);
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.classLocations()).isEmpty();
         assertThat(result.warnings()).anySatisfy(w ->
-            assertThat(w).contains("Could not read JVM log properties").contains(logFile.getFileName().toString()));
+            assertThat(w)
+                .contains("Could not read JVM log properties")
+                .contains("test")
+                .doesNotContain(logFile.getFileName().toString()));
         verify(jitWatchConfig).setClassLocations(List.of());
     }
 
@@ -207,7 +211,7 @@ class ParserConfigurerTest {
 
         Path logFile = logFileWithProperties(Map.of(JAVA_HOME, "jdk"));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.sourceLocations()).containsExactly(sourceArchive.toString());
     }
@@ -219,12 +223,13 @@ class ParserConfigurerTest {
         Path project = Files.createDirectory(tempDir.resolve("project"));
         Path logFile = emptyLogFile();
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.classLocations()).isEmpty();
         assertThat(result.warnings()).anySatisfy(w -> assertThat(w)
             .contains("No class locations were found in the JVM log")
-            .contains(logFile.getFileName().toString()));
+            .contains("test")
+            .doesNotContain(logFile.getFileName().toString()));
     }
 
     @Test
@@ -238,7 +243,7 @@ class ParserConfigurerTest {
 
         Path logFile = logFileWithProperties(Map.of(JAVA_HOME, jdkHome.toString()));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.sourceLocations()).containsExactly(sourceArchive.toString());
         assertThat(result.warnings()).noneMatch(w -> w.contains("src.zip"));
@@ -253,7 +258,7 @@ class ParserConfigurerTest {
 
         Path logFile = logFileWithProperties(Map.of(JAVA_HOME, jdkHome.toString()));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.sourceLocations()).isEmpty();
         assertThat(result.warnings()).anySatisfy(w -> assertThat(w)
@@ -271,7 +276,7 @@ class ParserConfigurerTest {
 
         Path logFile = logFileWithProperties(Map.of(JAVA_HOME, missingJdk.toString()));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.sourceLocations()).isEmpty();
         assertThat(result.warnings()).anySatisfy(w -> assertThat(w)
@@ -289,7 +294,7 @@ class ParserConfigurerTest {
 
         Path logFile = logFileWithProperties(Map.of(JAVA_HOME, file.toString()));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, logFile, config(project), "test");
 
         assertThat(result.warnings()).anySatisfy(w -> assertThat(w)
             .contains("JDK sources requested")
@@ -302,7 +307,7 @@ class ParserConfigurerTest {
 
         Path project = Files.createDirectory(tempDir.resolve("project"));
 
-        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, emptyLogFile(), config(project));
+        ParserConfigurer.ResolvedLocations result = ParserConfigurer.configure(parser, emptyLogFile(), config(project), "test");
 
         assertThat(result.warnings()).noneMatch(w -> w.contains("JDK sources requested"));
     }
@@ -311,7 +316,7 @@ class ParserConfigurerTest {
     void throws_when_project_directory_does_not_exist() {
         Path missing = tempDir.resolve("missing-project");
 
-        assertThatThrownBy(() -> ParserConfigurer.configure(parser, emptyLogFile(), config(missing)))
+        assertThatThrownBy(() -> ParserConfigurer.configure(parser, emptyLogFile(), config(missing), "test"))
             .isInstanceOf(SessionParseException.class)
             .hasMessageContaining("Project directory is not a readable directory");
     }
@@ -320,7 +325,7 @@ class ParserConfigurerTest {
     void throws_when_project_directory_is_a_file_not_a_directory() throws IOException {
         Path file = Files.createFile(tempDir.resolve("not-a-dir.txt"));
 
-        assertThatThrownBy(() -> ParserConfigurer.configure(parser, emptyLogFile(), config(file)))
+        assertThatThrownBy(() -> ParserConfigurer.configure(parser, emptyLogFile(), config(file), "test"))
             .isInstanceOf(SessionParseException.class)
             .hasMessageContaining("Project directory is not a readable directory");
     }
@@ -330,7 +335,7 @@ class ParserConfigurerTest {
         String malformed = "project" + '\u0000' + "dir";
 
         assertThatThrownBy(() -> ParserConfigurer.configure(
-            parser, emptyLogFile(), new ParseConfiguration(JitLogFormat.HOTSPOT, malformed)))
+            parser, emptyLogFile(), new ParseConfiguration(JitLogFormat.HOTSPOT, malformed), "test"))
             .isInstanceOf(SessionParseException.class)
             .hasMessageContaining("Invalid Project directory")
             .hasMessageContaining(malformed);
@@ -338,7 +343,7 @@ class ParserConfigurerTest {
 
     @Test
     void throws_when_configuration_is_null() {
-        assertThatThrownBy(() -> ParserConfigurer.configure(parser, emptyLogFile(), null))
+        assertThatThrownBy(() -> ParserConfigurer.configure(parser, emptyLogFile(), null, "test"))
             .isInstanceOf(NullPointerException.class)
             .hasMessage("configuration");
     }
@@ -347,7 +352,7 @@ class ParserConfigurerTest {
     void throws_when_parser_is_null() throws IOException {
         Path project = Files.createDirectory(tempDir.resolve("project"));
 
-        assertThatThrownBy(() -> ParserConfigurer.configure(null, emptyLogFile(), config(project)))
+        assertThatThrownBy(() -> ParserConfigurer.configure(null, emptyLogFile(), config(project), "test"))
             .isInstanceOf(NullPointerException.class)
             .hasMessage("parser");
     }
@@ -356,9 +361,21 @@ class ParserConfigurerTest {
     void throws_when_log_file_is_null() throws IOException {
         Path project = Files.createDirectory(tempDir.resolve("project"));
 
-        assertThatThrownBy(() -> ParserConfigurer.configure(parser, null, config(project)))
+        assertThatThrownBy(() -> ParserConfigurer.configure(parser, null, config(project), "test"))
             .isInstanceOf(NullPointerException.class)
             .hasMessage("logFile");
+    }
+
+    @Test
+    void relative_project_directory_failure_does_not_expose_working_directory() {
+        String relativeMissing = "nonexistent-relative-project-dir";
+
+        assertThatThrownBy(() -> ParserConfigurer.configure(
+            parser, emptyLogFile(), new ParseConfiguration(JitLogFormat.HOTSPOT, relativeMissing), "test"))
+            .isInstanceOf(SessionParseException.class)
+            .hasMessageContaining(relativeMissing)
+            .satisfies(ex -> assertThat(ex.getMessage())
+                .doesNotContain(Path.of("").toAbsolutePath().normalize().toString()));
     }
 
     @Test
@@ -376,8 +393,8 @@ class ParserConfigurerTest {
         Path firstLog = logFileWithProperties(Map.of(JAVA_CLASS_PATH, "first/classes"));
         Path secondLog = logFileWithProperties(Map.of(JAVA_CLASS_PATH, "second/classes"));
 
-        ParserConfigurer.configure(parser, firstLog, config(firstProject));
-        ParserConfigurer.configure(secondParser, secondLog, config(secondProject));
+        ParserConfigurer.configure(parser, firstLog, config(firstProject), "test");
+        ParserConfigurer.configure(secondParser, secondLog, config(secondProject), "test");
 
         verify(jitWatchConfig).setClassLocations(List.of(firstClasses.toString()));
         verify(secondConfig).setClassLocations(List.of(secondClasses.toString()));
@@ -391,7 +408,7 @@ class ParserConfigurerTest {
 
         Path project = Files.createDirectory(tempDir.resolve("project"));
 
-        ParserConfigurer.configure(parser, emptyLogFile(), config(project));
+        ParserConfigurer.configure(parser, emptyLogFile(), config(project), "test");
 
         verify(jitWatchConfig).setClassLocations(List.of());
         verify(jitWatchConfig).setSourceLocations(List.of());

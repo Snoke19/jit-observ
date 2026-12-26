@@ -1,6 +1,5 @@
 package com.observe.domain.jitlog.extract.info;
 
-import com.observe.domain.jitlog.parser.ParseCollector;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -9,59 +8,6 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The "parser" piece of a JIT report: everything about the parse of one JIT log
- * file that is not tied to a specific compilation, class or tag — the log's
- * identity, the environment it was produced in, how cleanly it parsed, and the
- * class/source locations involved in resolution.
- *
- * <p>Populated by {@code ParserInfoExtractor.buildParserInfo(...)} after the log has
- * been parsed. Three sources feed it:</p>
- * <ul>
- *   <li>the {@code ILogParser} itself — main class, parse-error flag, hidden-class
- *       warning, logged classpath, split-log line counts;</li>
- *   <li>the read-only JIT data model — JDK version, log base timestamp,
- *       end-of-log tag, classes registered during parsing;</li>
- *   <li>the parse-time listeners and the request configuration — the
- *       {@link ParseCollector} diagnostics and
- *       the {@code ParserConfigurer.ResolvedLocations}, handed to the
- *       builder after parsing because they are established before/while the
- *       builder runs.</li>
- * </ul>
- *
- * <p><strong>Parser health vs analysis completeness.</strong> The fields separate
- * the two: {@link #hasParseError}/{@link #parseErrors} and {@link #parseCompleted}
- * describe how cleanly the log itself parsed, while {@link #modelClasses},
- * {@link #configuredClassLocations} and {@link #configuredSourceLocations} describe
- * what could be resolved. A clean parse ({@code hasParseError == false}) does
- * <em>not</em> imply complete analysis: with no configured class locations the
- * model still registers JDK classes only, and {@code MetaClass} entries in
- * {@link #modelClasses} do not imply their bytecode was found. Conversely,
- * resolution limitations (a {@code ClassNotFoundException} during model building)
- * are warnings on {@link #parserWarnings}, not parse errors.</p>
- *
- * <p>Deliberately not carried here: the raw log header (it contains the
- * producer's full JVM arguments, system properties and filesystem paths), the
- * JVM argument list, and any compilation-, inlining-, code-cache- or
- * timeline-level data — those belong to separate report sections or nowhere.</p>
- *
- * <p>All state is private; access is via the Lombok-generated getters and
- * setters ({@code @Data}). The {@code final} list fields have getters only —
- * mutate them through the getter, e.g. {@code getModelClasses().addAll(...)}.</p>
- *
- * <p><strong>Serialization compatibility.</strong> {@code serialVersionUID} is
- * kept at {@code 1L} so reports written by earlier model versions still
- * deserialize: fields the earlier versions had that this model no longer does
- * ({@code vmCommand}, {@code locatedClasses}, {@code modelParseErrors}, the raw
- * {@code header} list, {@code classLocations}, {@code logMessages}) are silently
- * discarded by the stream reader, and fields this version added are left at their
- * defaults. Because field initializers do not run during deserialization,
- * and the required parser environment fields get the {@code "Unknown"}
- * fallback. Stale reports read back with empty class-location and diagnostic
- * lists, empty {@code mainClass}/{@code modelClasses} and {@code "Unknown"}
- * parser environment values — the established recovery is to delete the session
- * and re-upload the log.</p>
- */
 @Data
 @Builder
 @NoArgsConstructor

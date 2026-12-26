@@ -1,6 +1,6 @@
 package com.observe.domain.session.serialization;
 
-import com.observe.domain.jitlog.AnalysisReport;
+import com.observe.domain.jitlog.parser.AnalysisReport;
 
 import java.io.IOException;
 import java.io.InputStream;

@@ -1,13 +1,14 @@
 package com.observe.domain.jitlog.parser;
 
+import com.chrisnewland.jitwatch.core.IJITListener;
 import com.chrisnewland.jitwatch.parser.hotspot.HotSpotLogParser;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 final class CapturingHotSpotLogParser extends HotSpotLogParser {
 
-    CapturingHotSpotLogParser(ParseCollector collector) {
-        super(collector);
+    CapturingHotSpotLogParser(IJITListener listener) {
+        super(listener);
     }
 
     @Override

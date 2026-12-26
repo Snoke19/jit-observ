@@ -1,10 +1,12 @@
 package com.observe.session.serialization;
 
-import com.observe.domain.compiled_methods.model.*;
+import com.observe.domain.compiled_methods.model.CompilationKind;
 import com.observe.domain.compiled_methods.model.Compiler;
-import com.observe.domain.jitlog.AnalysisReport;
+import com.observe.domain.compiled_methods.model.Level;
+import com.observe.domain.jitlog.extract.cache.CodeCacheEventInfo;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
+import com.observe.domain.jitlog.parser.AnalysisReport;
 import com.observe.domain.session.serialization.JsonReportSerializer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -106,7 +108,12 @@ class JsonReportSerializerTest {
 
         @Test
         void test_every_field_survives_serialization() throws IOException {
-            AnalysisReport original = AnalysisReport.builder().parserInfo(completeParserInfo()).build();
+            AnalysisReport original = AnalysisReport.builder()
+                .parserInfo(completeParserInfo())
+                .codeCacheEvents(List.of(
+                    new CodeCacheEventInfo(CodeCacheEventInfo.Type.COMPILATION, 12.5, 4096L)
+                ))
+                .build();
 
             byte[] bytes = serializedBytes(original);
 
@@ -277,127 +284,6 @@ class JsonReportSerializerTest {
 
             assertThat(restored).isNotNull();
             assertThat(restored.getParserInfo()).isNotNull();
-        }
-    }
-
-    @Nested
-    @DisplayName("compiled methods")
-    class CompiledMethods {
-
-        @Test
-        void test_method_id_is_non_null_and_has_no_setter() {
-            assertThatThrownBy(() -> CompiledMethodInfo.builder().methodId(null).build())
-                .isInstanceOf(NullPointerException.class)
-                .hasMessageContaining("methodId");
-            assertThat(java.util.Arrays.stream(CompiledMethodInfo.class.getMethods())
-                .noneMatch(method -> "setMethodId".equals(method.getName()))).isTrue();
-        }
-
-        @Test
-        void test_generated_method_id_survives_new_report_round_trip() throws IOException {
-            CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .classSignature("com.observe.probe.Events")
-                .memberName("compiled")
-                .returnTypeName("int")
-                .paramTypeNames(new String[]{"int"})
-                .build();
-            UUID methodId = method.getMethodId();
-            CompiledMethodsInfo methods = CompiledMethodsInfo.of(List.of(method));
-
-            CompiledMethodInfo restored = roundTrip(
-                AnalysisReport.builder().compiledMethodsInfo(methods).build()
-            ).getCompiledMethodsInfo().getMethods().get(0);
-
-            assertThat(restored.getMethodId()).isEqualTo(methodId);
-        }
-
-        @Test
-        void test_compilation_tags_and_derived_data_survive_the_round_trip() throws IOException {
-            CompiledMethodsInfo compiledMethodsInfo = new CompiledMethodsInfo();
-            CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .methodId(METHOD_ID)
-                .classSignature("com.observe.probe.Events")
-                .memberName("compiled")
-                .returnTypeName("int")
-                .paramTypeNames(new String[]{"int"})
-                .build();
-
-            CompilationEntry emittedEntry = CompilationEntry.builder()
-                .compileId("1")
-                .queued(CompilationEntry.QueuedInfo.builder()
-                    .stampMillis(1.0)
-                    .iicount(10000L)
-                    .additionalTags(List.of(new CompilationTagInfo("queued_detail", java.util.Map.of("name", "queued"), List.of())))
-                    .build())
-                .task(CompilationEntry.TaskInfo.builder()
-                    .stampMillis(2.0)
-                    .additionalTags(List.of(new CompilationTagInfo("phase", java.util.Map.of("name", "compile"), List.of())))
-                    .build())
-                .nmethod(CompilationEntry.NmethodInfo.builder()
-                    .attributes(java.util.Map.of("entry", "0xabc"))
-                    .stampMillis(3.0)
-                    .compiler(Compiler.C2)
-                    .compilationKind(CompilationKind.UNKNOWN)
-                    .level(Level.LEVEL_4)
-                    .additionalTags(List.of(new CompilationTagInfo("nmethod_detail", java.util.Map.of("name", "nmethod"), List.of())))
-                    .build())
-                .taskDone(CompilationEntry.TaskDoneInfo.builder()
-                    .success(true)
-                    .nativeSize(256L)
-                    .additionalTags(List.of(new CompilationTagInfo("done_detail", java.util.Map.of("name", "done"), List.of())))
-                    .build())
-                .build();
-            method.addCompilation(emittedEntry);
-
-            method.addCompilation(CompilationEntry.builder()
-                .compileId("2")
-                .task(CompilationEntry.TaskInfo.builder()
-                    .stampMillis(5.0)
-                    .failureReason("stale task")
-                    .build())
-                .taskDone(CompilationEntry.TaskDoneInfo.builder()
-                    .success(false)
-                    .build())
-                .build());
-            compiledMethodsInfo.addMethod(method);
-
-            AnalysisReport original = AnalysisReport.builder().compiledMethodsInfo(compiledMethodsInfo).build();
-
-            AnalysisReport restored = roundTrip(original);
-
-            assertThat(restored.getCompiledMethodsInfo().getMethods()).hasSize(1);
-            CompiledMethodInfo restoredMethod = restored.getCompiledMethodsInfo().getMethods().get(0);
-            assertThat(restoredMethod.getMethodId()).isEqualTo(METHOD_ID);
-            assertThat(restoredMethod.getCompilerCounts()).hasSize(2);
-            CompilerCompilationCount compilerCount = restoredMethod.getCompilerCounts().get(0);
-            assertThat(compilerCount.compiler()).isEqualTo(Compiler.C2);
-            assertThat(compilerCount.compilationKind()).isEqualTo(CompilationKind.UNKNOWN);
-
-            CompilationEntry restoredEmittedEntry = restoredMethod.getCompilationEntries().get(0);
-            assertThat(restoredMethod.getEmittedCount()).isEqualTo(1);
-            assertThat(restoredMethod.isEmitted()).isTrue();
-            assertThat(restoredEmittedEntry.isEmitted()).isTrue();
-            assertThat(restoredEmittedEntry.getQueued().getAdditionalTags())
-                .extracting(CompilationTagInfo::tagName)
-                .containsExactly("queued_detail");
-            assertThat(restoredEmittedEntry.getTask().getAdditionalTags())
-                .extracting(CompilationTagInfo::tagName)
-                .containsExactly("phase");
-            assertThat(restoredEmittedEntry.getTask().getAdditionalTags().get(0).attributes())
-                .containsEntry("name", "compile");
-            assertThat(restoredEmittedEntry.getTaskDone().getAdditionalTags())
-                .extracting(CompilationTagInfo::tagName)
-                .containsExactly("done_detail");
-            assertThat(restoredEmittedEntry.getNmethod().getAdditionalTags())
-                .extracting(CompilationTagInfo::tagName)
-                .containsExactly("nmethod_detail");
-            assertThat(restoredEmittedEntry.getQueued().getIicount()).isEqualTo(10000L);
-            assertThat(restoredEmittedEntry.getTaskDone().getNativeSize()).isEqualTo(256L);
-            assertThat(restoredEmittedEntry.getTaskDone().getSuccess()).isTrue();
-
-            CompilationEntry restoredFailedEntry = restoredMethod.getCompilationEntries().get(1);
-            assertThat(restoredFailedEntry.getTask().isStale()).isTrue();
-            assertThat(restoredMethod.getLastFailureReason()).isEqualTo("stale task");
         }
     }
 

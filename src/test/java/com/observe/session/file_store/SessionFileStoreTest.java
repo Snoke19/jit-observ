@@ -1,7 +1,7 @@
 package com.observe.session.file_store;
 
-import com.observe.domain.jitlog.AnalysisReport;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
+import com.observe.domain.jitlog.parser.AnalysisReport;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.serialization.JsonReportSerializer;

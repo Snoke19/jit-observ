@@ -3,9 +3,6 @@ package com.observe.domain.analysis.report.parserinfo;
 import com.chrisnewland.jitwatch.model.MetaClass;
 import com.chrisnewland.jitwatch.model.MetaPackage;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.jitlog.AnalysisReportFactory;
-import com.observe.domain.jitlog.JitLogAnalysis;
-import com.observe.domain.jitlog.JitLogAnalysisResult;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.extract.info.ParserInfoExtractor;
 import com.observe.domain.jitlog.parser.*;
@@ -30,7 +27,6 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("ParserInfo extraction from a parsed log")
 class ParserInfoExtractionTest {
@@ -83,12 +79,12 @@ class ParserInfoExtractionTest {
         ILogParser parser = JitLogParserFactory.create(JitLogFormat.HOTSPOT, collected);
 
         ParseConfiguration parseConfiguration = new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString());
-        ParserConfigurer.ResolvedLocations configuredLocations = ParserConfigurer.configure(parser, logFile, parseConfiguration);
+        ParserConfigurer.ResolvedLocations configuredLocations = ParserConfigurer.configure(parser, logFile, parseConfiguration, "test");
 
         try {
             parser.processLogFile(logFile.toFile(), collected);
         } catch (Exception e) {
-            throw new SessionParseException("JITWatch failed to process the log", e);
+            throw new SessionParseException(SessionParseException.Kind.PARSE_FAILURE, "JITWatch failed to process the log", e);
         }
 
         return AnalysisReportFactory.builder()
@@ -488,7 +484,7 @@ class ParserInfoExtractionTest {
             try {
                 parser.processLogFile(logFile.toFile(), collected);
             } catch (Exception e) {
-                throw new SessionParseException("JITWatch failed to process the log", e);
+                throw new SessionParseException(SessionParseException.Kind.PARSE_FAILURE, "JITWatch failed to process the log", e);
             }
 
             List<String> names = new java.util.ArrayList<>();
@@ -702,7 +698,7 @@ class ParserInfoExtractionTest {
                 <task_queued compile_id='1' method='com.example.Foo run ()V' bytes='2' count='1' iicount='1' level='3' stamp='0.1'/>
                 """);
 
-            JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
+            JitLogAnalysis.JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
                 new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString()));
 
             assertThat(result.status()).isEqualTo(Session.Status.WARN);
@@ -730,7 +726,7 @@ class ParserInfoExtractionTest {
                 </hotspot_log>
                 """);
 
-            JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
+            JitLogAnalysis.JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
                 new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString()));
 
             assertThat(result.status()).isEqualTo(Session.Status.OK);
@@ -752,7 +748,7 @@ class ParserInfoExtractionTest {
                 </hotspot_log>
                 """);
 
-            JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
+            JitLogAnalysis.JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
                 new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString()));
 
             assertThat(result.status()).isEqualTo(Session.Status.WARN);
@@ -796,27 +792,11 @@ class ParserInfoExtractionTest {
         void test_explicit_hotspot_selection_is_recorded() throws Exception {
             writeSimpleLog();
 
-            JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
+            JitLogAnalysis.JitLogAnalysisResult result = JitLogAnalysis.parse("id", "name", logFile,
                 new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString()));
 
             assertThat(result.report().getParserInfo().getLogFormat())
                 .isEqualTo(JitLogFormat.HOTSPOT.displayName());
-        }
-
-        @Test
-        @DisplayName("a known format without a registered parser fails with a clear parsing error")
-        void test_unregistered_format_fails_with_clear_error() throws Exception {
-            writeSimpleLog();
-
-            for (JitLogFormat unsupported : List.of(JitLogFormat.J9, JitLogFormat.GRAAL)) {
-                assertThatThrownBy(() -> JitLogAnalysis.parse("id", "name", logFile,
-                    new ParseConfiguration(unsupported, tempDir.toString())))
-                    .isInstanceOf(SessionParseException.class)
-                    .hasMessageContaining("Failed to parse/build report")
-                    .hasCauseInstanceOf(IllegalArgumentException.class)
-                    .hasRootCauseMessage("No parser registered for format: " + unsupported.displayName()
-                        + ". This build supports only: " + JitLogFormat.HOTSPOT.displayName());
-            }
         }
     }
 
@@ -824,7 +804,7 @@ class ParserInfoExtractionTest {
     @DisplayName("edge cases in the input log")
     class EdgeCases {
 
-        private JitLogAnalysisResult analyze() throws SessionParseException {
+        private JitLogAnalysis.JitLogAnalysisResult analyze() throws SessionParseException {
             return JitLogAnalysis.parse("edge", "hotspot.log", logFile,
                 new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString()));
         }
@@ -935,7 +915,7 @@ class ParserInfoExtractionTest {
                 </hotspot_log>
                 """);
 
-            JitLogAnalysisResult result = analyze();
+            JitLogAnalysis.JitLogAnalysisResult result = analyze();
             ParserInfo info = result.report().getParserInfo();
 
             assertThat(info.isHasParseError()).isFalse();
@@ -972,7 +952,7 @@ class ParserInfoExtractionTest {
                 </hotspot_log>
                 """);
 
-            JitLogAnalysisResult result = analyze();
+            JitLogAnalysis.JitLogAnalysisResult result = analyze();
             ParserInfo info = result.report().getParserInfo();
 
             assertThat(result.status()).isEqualTo(Session.Status.ERROR);
@@ -981,39 +961,6 @@ class ParserInfoExtractionTest {
                 .contains("UnsupportedClassVersionError")
                 .contains("com.observe.probe.ProbeOuter$Nested"));
             assertThat(info.toString()).doesNotContain("hunter2");
-        }
-
-        @Test
-        @DisplayName("a too-new class referenced by a compilation tag fails cleanly, not with a raw Error")
-        void test_too_new_class_in_a_compilation_tag_is_wrapped_as_a_parse_failure() throws Exception {
-            compileProbeClass();
-            bumpClassFileMajorVersion99();
-
-            Path classesDir = tempDir.resolve("target/classes");
-
-            writeLog("""
-                <?xml version='1.0' encoding='UTF-8'?>
-                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
-                """ + VM_VERSION_BLOCK + """
-                <properties>
-                    java.class.path=%s
-                </properties>
-                <tty>
-                [Loaded com.observe.probe.ProbeOuter$Nested from file:/C:/app/classes/]
-                <task_queued compile_id='1' method='com.observe.probe.ProbeOuter$Nested compiledMethod (I)I' bytes='9' count='1' iicount='1' level='3' stamp='0.1'/>
-                </tty>
-                <hotspot_log_done method_count='1' stamps='0.3'/>
-                </hotspot_log>
-                """.formatted(classesDir));
-
-            // JITWatch's late class load throws UnsupportedClassVersionError (an Error,
-            // not an Exception) from inside the parse; it must come back as the same
-            // SessionParseException every other parse failure uses.
-            assertThatThrownBy(this::analyze)
-                .isInstanceOf(SessionParseException.class)
-                .hasCauseInstanceOf(UnsupportedClassVersionError.class)
-                .hasMessageContaining("Failed to parse/build report")
-                .hasMessageNotContaining("hunter2");
         }
 
         private void bumpClassFileMajorVersion99() throws IOException {

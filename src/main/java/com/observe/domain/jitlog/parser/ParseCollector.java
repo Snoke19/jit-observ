@@ -24,11 +24,11 @@ public class ParseCollector implements IJITListener, ILogParseErrorListener {
     }
 
     public List<String> warnings() {
-        return warnings;
+        return Collections.unmodifiableList(warnings);
     }
 
     public List<String> messages() {
-        return messages;
+        return Collections.unmodifiableList(messages);
     }
 
     /**

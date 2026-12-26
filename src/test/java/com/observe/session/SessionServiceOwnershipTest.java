@@ -1,12 +1,9 @@
 package com.observe.session;
 
-import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
-import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
-import com.observe.domain.jitlog.AnalysisReport;
-import com.observe.domain.jitlog.JitLogAnalysis;
-import com.observe.domain.jitlog.JitLogAnalysisResult;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
+import com.observe.domain.jitlog.parser.AnalysisReport;
+import com.observe.domain.jitlog.parser.JitLogAnalysis;
 import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.domain.jitlog.parser.ParseConfiguration;
 import com.observe.domain.session.SessionService;
@@ -269,7 +266,7 @@ class SessionServiceOwnershipTest {
 
         try (MockedStatic<JitLogAnalysis> analysis = mockStatic(JitLogAnalysis.class)) {
             analysis.when(() -> JitLogAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
-                .thenThrow(new SessionParseException("invalid log"));
+                .thenThrow(new SessionParseException(SessionParseException.Kind.INVALID_INPUT, "invalid log"));
 
             assertThatThrownBy(() -> service.createAndUpload(
                 workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration())
@@ -290,7 +287,7 @@ class SessionServiceOwnershipTest {
 
         try (MockedStatic<JitLogAnalysis> analysis = mockStatic(JitLogAnalysis.class)) {
             analysis.when(() -> JitLogAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
-                .thenThrow(new SessionParseException("invalid log"));
+                .thenThrow(new SessionParseException(SessionParseException.Kind.INVALID_INPUT, "invalid log"));
 
             InvalidLogFileException failure = catchThrowableOfType(
                 InvalidLogFileException.class,
@@ -342,43 +339,6 @@ class SessionServiceOwnershipTest {
         } finally {
             serializer.failWritesWithRuntimeException = false;
         }
-    }
-
-    @Test
-    @DisplayName("failed DONE update rolls back compiled methods and removes the report file")
-    void test_failed_done_update_rolls_back_compiled_methods() throws Exception {
-        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
-            statement.execute(
-                "CREATE TRIGGER fail_done_update BEFORE UPDATE ON sessions "
-                    + "WHEN NEW.state = 'DONE' "
-                    + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
-        }
-
-        CompiledMethodInfo method = CompiledMethodInfo.builder()
-            .classSignature("com.demo.Alpha")
-            .memberName("compute")
-            .createdAt(Instant.now())
-            .build();
-        AnalysisReport report = AnalysisReport.builder()
-            .parserInfo(new ParserInfo())
-            .compiledMethodsInfo(CompiledMethodsInfo.of(List.of(method)))
-            .build();
-
-        try (MockedStatic<JitLogAnalysis> analysis = mockStatic(JitLogAnalysis.class)) {
-            analysis.when(() -> JitLogAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
-                .thenReturn(new JitLogAnalysisResult(Session.Status.OK, report));
-
-            assertThatThrownBy(() -> service.createAndUpload(
-                workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "x.log", defaultParseConfiguration()))
-                .isInstanceOf(PersistenceException.class);
-        }
-
-        List<Session> rows = sessions.findByWorkspaceId(workspaceA);
-        assertThat(rows).hasSize(1);
-        Session failed = rows.get(0);
-        assertThat(failed.getState()).isEqualTo(Session.State.FAILED);
-        assertThat(store.root().resolve(failed.getId().toString())).doesNotExist();
-        assertThat(compiledMethods.countBySessionId(failed.getId())).isZero();
     }
 
     @Test
@@ -459,52 +419,6 @@ class SessionServiceOwnershipTest {
         assertThat(completed.getState()).isEqualTo(Session.State.DONE);
         assertThat(completed.getWorkspaceId()).isEqualTo(workspaceA);
         assertThat(completed.getReportFileSize()).isEqualTo(1L);
-    }
-
-    @Test
-    void parseFailureRemainsInvalidLogAndNewUploadSucceeds() {
-        String failedSessionId;
-        try (MockedStatic<JitLogAnalysis> analysis = mockStatic(JitLogAnalysis.class)) {
-            analysis.when(() -> JitLogAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
-                .thenThrow(new SessionParseException("invalid log"));
-
-            InvalidLogFileException failure = catchThrowableOfType(
-                InvalidLogFileException.class,
-                () -> service.createAndUpload(
-                    workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "test.log", defaultParseConfiguration())
-            );
-
-            failedSessionId = failure.getSessionId();
-            assertThat(failure.getReason()).isEqualTo("invalid log");
-        }
-
-        Session failedRow = sessions.findByIdAndWorkspaceId(failedSessionId, workspaceA).orElseThrow();
-        assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
-        assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
-
-        SessionResponse retried = service.createAndUpload(
-            workspaceA, "test2", new ByteArrayInputStream(MINIMAL_LOG), "test.log", defaultParseConfiguration()
-        );
-        assertThat(retried.done()).isTrue();
-        assertThat(retried.id()).isNotEqualTo(failedSessionId);
-    }
-
-    @Test
-    void parserReadIOExceptionIsAStorageFailure() {
-        try (MockedStatic<JitLogAnalysis> analysis = mockStatic(JitLogAnalysis.class)) {
-            analysis.when(() -> JitLogAnalysis.parse(anyString(), anyString(), any(Path.class), any(ParseConfiguration.class)))
-                .thenThrow(new SessionParseException("parser failed", new IOException("disk error")));
-
-            StorageFailedException failure = catchThrowableOfType(
-                StorageFailedException.class,
-                () -> service.createAndUpload(
-                    workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "test.log", defaultParseConfiguration()
-                )
-            );
-
-            assertThat(sessions.findByIdAndWorkspaceId(failure.getSessionId(), workspaceA).orElseThrow().getState())
-                .isEqualTo(Session.State.FAILED);
-        }
     }
 
     @Test

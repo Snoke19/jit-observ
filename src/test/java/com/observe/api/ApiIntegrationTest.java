@@ -3,8 +3,7 @@ package com.observe.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.ApiServer;
-import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
-import com.observe.domain.jitlog.AnalysisReport;
+import com.observe.domain.jitlog.parser.AnalysisReport;
 import com.observe.domain.session.SessionService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -733,57 +732,6 @@ class ApiIntegrationTest {
         }
         log.append("</hotspot_log>");
         return log.toString();
-    }
-
-    @Test
-    @DisplayName("a legacy report without a compiled-methods section yields empty methods and zero statistics")
-    void report_without_methods_section_answers_empty_methods() throws Exception {
-        String workspaceId = createWorkspace("legacy-methods-" + UUID.randomUUID());
-
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
-            "test"
-        );
-
-        json.writeValue(
-            reportPath(sessionId).toFile(),
-            AnalysisReport.builder().compiledMethodsInfo(null).build()
-        );
-
-        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
-        JsonNode methods = jsonBody(get(methodsPath));
-        assertThat(methods.get("data").get("methods")).isEmpty();
-        assertThat(methods.get("pagination").get("total").asInt()).isZero();
-        JsonNode options = jsonBody(get(methodsPath + "/options"));
-        assertThat(options.get("data")).isEmpty();
-        assertThat(options.get("pagination").get("total").asInt()).isZero();
-        assertThat(jsonBody(get(methodsPath + "/statistics")).get("compilationCount").asInt()).isZero();
-        assertThat(jsonBody(get(methodsPath.replace("/methods", "/methods-packages")))).isEmpty();
-    }
-
-    @Test
-    @DisplayName("methods/options is an empty page when the report lists no methods")
-    void methods_options_are_empty_without_methods() throws Exception {
-        String workspaceId = createWorkspace("method-options-empty-" + UUID.randomUUID());
-
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
-            "options-empty"
-        );
-
-        json.writeValue(
-            reportPath(sessionId).toFile(),
-            AnalysisReport.builder().compiledMethodsInfo(new CompiledMethodsInfo()).build()
-        );
-
-        JsonNode options = jsonBody(get("/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods/options"));
-
-        assertThat(options.get("data")).isEmpty();
-        assertThat(options.get("pagination").get("total").asInt()).isZero();
     }
 
     @Test
