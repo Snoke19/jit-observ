@@ -90,7 +90,7 @@ public final class CompiledMethodsExtractor {
         if (compilations.isEmpty()) return null;
 
         String classSignature = resolveClassSignature(member);
-        BytecodeMetrics metrics = resolveBytecodeMetrics(member, classSignature);
+        BytecodeMetrics metrics = BytecodeMetrics.from(bytecodeResolver.resolve(member, classSignature));
 
         List<CompilationEntry> entries = compilations.stream()
             .filter(Objects::nonNull)
@@ -112,7 +112,4 @@ public final class CompiledMethodsExtractor {
         }
     }
 
-    private BytecodeMetrics resolveBytecodeMetrics(IMetaMember member, String classSignature) {
-        return BytecodeMetrics.from(bytecodeResolver.resolve(member, classSignature));
-    }
 }

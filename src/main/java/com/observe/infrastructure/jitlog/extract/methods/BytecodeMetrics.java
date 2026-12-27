@@ -24,31 +24,20 @@ public record BytecodeMetrics(Integer sizeBytes,
         Integer instructionCount = bytecode.getInstructions() == null ? null : bytecode.getInstructions().size();
         Integer exceptionHandlerCount = bytecode.getExceptionTable() == null ? null : bytecode.getExceptionTable().size();
 
-        Integer lineTableEntryCount = null;
-        Integer firstSourceLine = null;
-        Integer lastSourceLine = null;
-
         LineTable lineTable = bytecode.getLineTable();
-        if (lineTable != null) {
-            lineTableEntryCount = lineTable.size();
-
-            int[] sourceRange = lineTable.getSourceRange();
-            if (sourceRange != null
-                && sourceRange.length >= 2
-                && sourceRange[0] > 0
-                && sourceRange[1] > 0) {
-                firstSourceLine = sourceRange[0];
-                lastSourceLine = sourceRange[1];
-            }
-        }
+        int[] sourceRange = lineTable == null ? null : lineTable.getSourceRange();
 
         return new BytecodeMetrics(
             bytecode.size(),
             instructionCount,
             exceptionHandlerCount,
-            lineTableEntryCount,
-            firstSourceLine,
-            lastSourceLine
+            lineTable == null ? null : lineTable.size(),
+            hasSourceRange(sourceRange) ? sourceRange[0] : null,
+            hasSourceRange(sourceRange) ? sourceRange[1] : null
         );
+    }
+
+    private static boolean hasSourceRange(int[] range) {
+        return range != null && range.length >= 2 && range[0] > 0 && range[1] > 0;
     }
 }

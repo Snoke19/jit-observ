@@ -24,9 +24,7 @@ public final class CompilationTagsExtractor {
     );
 
     public static Extraction extract(Compilation compilation) {
-        if (compilation == null) {
-            return new Extraction(List.of(), List.of(), List.of(), List.of(), List.of());
-        }
+        if (compilation == null) return Extraction.empty();
 
         Task task = compilation.getTagTask();
         Tag queued = compilation.getTagTaskQueued();
@@ -116,6 +114,10 @@ public final class CompilationTagsExtractor {
             taskDoneTags = immutable(taskDoneTags);
             nmethodTags = immutable(nmethodTags);
             uncommonTraps = uncommonTraps == null ? List.of() : List.copyOf(uncommonTraps);
+        }
+
+        private static Extraction empty() {
+            return new Extraction(List.of(), List.of(), List.of(), List.of(), List.of());
         }
 
         private static List<CompilationTagInfo> immutable(List<CompilationTagInfo> tags) {

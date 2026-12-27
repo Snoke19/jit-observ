@@ -35,36 +35,33 @@ final class JvmHeaderFragments {
         }
 
         XMLInputFactory inputFactory = newXmlInputFactory();
-        XMLOutputFactory outputFactory = XMLOutputFactory.newFactory();
-
         try (InputStream input = new BufferedInputStream(Files.newInputStream(logFilePath), READ_BUFFER_SIZE)) {
-            XMLEventReader eventReader = inputFactory.createXMLEventReader(input);
+            XMLEventReader reader = inputFactory.createXMLEventReader(input);
             try {
-                while (fragments.size() < TARGET_ELEMENTS.size() && eventReader.hasNext()) {
-                    XMLEvent event = eventReader.nextEvent();
-
-                    if (event.getEventType() == XMLStreamConstants.DTD) {
-                        throw new XMLStreamException("DTD declarations are disabled", event.getLocation());
-                    }
-
-                    if (!event.isStartElement()) {
-                        continue;
-                    }
-
-                    String localName = event.asStartElement().getName().getLocalPart();
-
-                    if (TARGET_ELEMENTS.contains(localName) && !fragments.containsKey(localName)) {
-                        fragments.put(localName, copyElementToString(eventReader, outputFactory, event));
-                    } else if (TERMINAL_ELEMENTS.contains(localName)) {
-                        break;
-                    }
-                }
+                readFragments(reader, fragments);
             } finally {
-                eventReader.close();
+                reader.close();
             }
         }
-
         return fragments;
+    }
+
+    private static void readFragments(XMLEventReader reader, Map<String, String> fragments) throws XMLStreamException {
+        XMLOutputFactory outputFactory = XMLOutputFactory.newFactory();
+
+        while (fragments.size() < TARGET_ELEMENTS.size() && reader.hasNext()) {
+            XMLEvent event = reader.nextEvent();
+            if (event.getEventType() == XMLStreamConstants.DTD) {
+                throw new XMLStreamException("DTD declarations are disabled", event.getLocation());
+            }
+            if (!event.isStartElement()) continue;
+
+            String name = event.asStartElement().getName().getLocalPart();
+            if (TERMINAL_ELEMENTS.contains(name)) return;
+            if (!TARGET_ELEMENTS.contains(name) || fragments.containsKey(name)) continue;
+
+            fragments.put(name, copyElementToString(reader, outputFactory, event));
+        }
     }
 
     private static String copyElementToString(XMLEventReader eventReader, XMLOutputFactory outputFactory, XMLEvent startEvent)

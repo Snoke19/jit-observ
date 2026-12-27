@@ -95,6 +95,13 @@ public final class CompilationTimelineExtractor {
         return mapEvents(pending);
     }
 
+    private static CompilationTimelineEvent toTimelineEvent(PendingEvent event, CompilationTimelineEvent.MethodRef method) {
+        if (event.stage() != null) {
+            return fromStage(event.type(), event.stage(), event.timestampMillis(), method);
+        }
+        return toTimelineEvent(event.type(), event.compilation(), event.timestampMillis(), method);
+    }
+
     private List<PendingEvent> collectPending(List<JITEvent> jitEvents) {
         CompilationIndex compilations = new CompilationIndex();
 
@@ -102,17 +109,8 @@ public final class CompilationTimelineExtractor {
         List<PendingEvent> pending = new ArrayList<>(jitEvents.size());
 
         for (int i = 0; i < jitEvents.size(); i++) {
-            JITEvent event = jitEvents.get(i);
-            if (event == null) continue;
-
-            CompilationTimelineEvent.Type type = timelineType(event.getEventType());
-            if (type == null) continue;
-
-            JitWatchEventSnapshot.Stage stage = events.stageFor(event);
-            Compilation compilation = stage == null ? compilations.claim(event.getEventMember(), event.getStamp(), type) : null;
-            double timestamp = stage != null && stage.timestampMillis() != null ? stage.timestampMillis() : timestampMillis(type, event, compilation);
-
-            pending.add(new PendingEvent(i, event, type, compilation, stage, timestamp));
+            PendingEvent event = pendingEvent(i, jitEvents.get(i), compilations);
+            if (event != null) pending.add(event);
         }
 
         return pending;
@@ -128,16 +126,28 @@ public final class CompilationTimelineExtractor {
         }
     }
 
+    private PendingEvent pendingEvent(int index, JITEvent event, CompilationIndex compilations) {
+        if (event == null) return null;
+
+        CompilationTimelineEvent.Type type = timelineType(event.getEventType());
+        if (type == null) return null;
+
+        JitWatchEventSnapshot.Stage stage = events.stageFor(event);
+        Compilation compilation = stage == null ? compilations.claim(event.getEventMember(), event.getStamp(), type) : null;
+        double timestamp = stage != null && stage.timestampMillis() != null
+            ? stage.timestampMillis()
+            : timestampMillis(type, event, compilation);
+
+        return new PendingEvent(index, event, type, compilation, stage, timestamp);
+    }
+
     private List<CompilationTimelineEvent> mapEvents(List<PendingEvent> pending) {
         MethodReferenceResolver methodRefs = new MethodReferenceResolver(methods);
         List<CompilationTimelineEvent> result = new ArrayList<>(pending.size());
 
         for (PendingEvent item : pending) {
             CompilationTimelineEvent.MethodRef method = methodRefs.resolve(item.event().getEventMember());
-            result.add(item.stage() != null ?
-                fromStage(item.type(), item.stage(), item.timestampMillis(), method) :
-                toTimelineEvent(item.type(), item.compilation(), item.timestampMillis(), method)
-            );
+            result.add(toTimelineEvent(item, method));
         }
 
         return List.copyOf(result);

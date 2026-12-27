@@ -100,6 +100,19 @@ public class ParserInfoExtractor {
         }
     }
 
+    private static void addHiddenClassWarning(ParserInfo info) {
+        if (!info.isHiddenClassWarningNeeded()) return;
+
+        String warning = info.getHiddenClassWarning();
+        if (warning == null || warning.isBlank()) {
+            warning = "Hidden/dynamic class files could not be located.";
+        }
+
+        if (!info.getWarnings().contains(warning)) {
+            info.getWarnings().add(warning);
+        }
+    }
+
     private void populateDiagnostics(ParserInfo info) {
         info.getConfiguredClassLocations().addAll(classpath.classLocations());
         info.getWarnings().addAll(classpath.warnings());
@@ -107,11 +120,7 @@ public class ParserInfoExtractor {
         info.getWarnings().addAll(diagnostics.warnings());
         info.getParserMessages().addAll(diagnostics.messages());
 
-        if (info.isHiddenClassWarningNeeded()) {
-            String warning = info.getHiddenClassWarning();
-            if (warning == null || warning.isBlank()) warning = "Hidden/dynamic class files could not be located.";
-            if (!info.getWarnings().contains(warning)) info.getWarnings().add(warning);
-        }
+        addHiddenClassWarning(info);
     }
 
     private JvmLogHeaderReader.JvmLogHeader readJvmLogHeader(ParserInfo info) {
