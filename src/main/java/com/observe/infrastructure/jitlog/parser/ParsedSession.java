@@ -2,7 +2,7 @@ package com.observe.infrastructure.jitlog.parser;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.jitlog.parser.JitLogFormat;
-import com.observe.infrastructure.jitlog.parser.classpath.ClassLocationConfigurer;
+import com.observe.infrastructure.jitlog.parser.classpath.ClassLocations;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 
 import java.nio.file.Path;
@@ -23,7 +23,7 @@ public record ParsedSession(String sessionId,
     public record ParseResults(ILogParser parser,
                                Path logFile,
                                JitWatchEventSnapshot events,
-                               ClassLocationConfigurer.ResolvedLocations locations) {
+                               ClassLocations locations) {
 
         public ParseResults {
             Objects.requireNonNull(parser, "parser");

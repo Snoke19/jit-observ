@@ -16,7 +16,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.S_REASON_STALE_TASK;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class CompilationEntryTest {
@@ -147,7 +146,7 @@ class CompilationEntryTest {
         @Test
         void true_for_the_jitwatch_stale_reason() {
             CompilationEntry entry = CompilationEntry.builder()
-                .task(TaskInfo.builder().failureReason(S_REASON_STALE_TASK).build())
+                .task(TaskInfo.builder().failureReason("stale task").build())
                 .build();
 
             assertThat(entry.getTask().isStale()).isTrue();

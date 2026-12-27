@@ -12,6 +12,7 @@ import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import com.observe.infrastructure.jitlog.parser.JitLogAnalyzer;
 import com.observe.infrastructure.jitlog.parser.classpath.ClassLocationConfigurer;
+import com.observe.infrastructure.jitlog.parser.classpath.ClassLocations;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventCollector;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchParserFactory;
@@ -83,7 +84,7 @@ class ParserInfoExtractionTest {
     }
 
     private ParserInfo parse() throws SessionParseException {
-        ClassLocationConfigurer.ResolvedLocations configuredLocations = ClassLocationConfigurer.configure(logFile, "test");
+        ClassLocations configuredLocations = ClassLocationConfigurer.configure(logFile, "test");
 
         JitWatchEventCollector collected = new JitWatchEventCollector();
         ILogParser parser = JitWatchParserFactory.create(JitLogFormat.HOTSPOT, collected);

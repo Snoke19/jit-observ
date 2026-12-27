@@ -17,7 +17,7 @@ import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ClassLocationConfigurer {
 
-    public static ResolvedLocations configure(Path logFile, String logDisplayName) throws SessionParseException {
+    public static ClassLocations configure(Path logFile, String logDisplayName) throws SessionParseException {
         Objects.requireNonNull(logFile, "logFile");
         Objects.requireNonNull(logDisplayName, "logDisplayName");
 
@@ -31,7 +31,7 @@ public final class ClassLocationConfigurer {
             resolved.ifPresent(classLocations::add);
         }
 
-        return new ResolvedLocations(classLocations, warnings);
+        return new ClassLocations(classLocations, warnings);
     }
 
     private static LogProperties readLogProperties(Path logFile, String logDisplayName) throws SessionParseException {
@@ -55,13 +55,5 @@ public final class ClassLocationConfigurer {
     }
 
     private record LogProperties(Set<String> javaClassPathEntries, Optional<String> lambdaProxyDumpDirectory) {
-    }
-
-    public record ResolvedLocations(Set<String> classLocations, List<String> warnings) {
-
-        public ResolvedLocations {
-            classLocations = Collections.unmodifiableSet(new LinkedHashSet<>(Objects.requireNonNull(classLocations, "classLocations")));
-            warnings = List.copyOf(Objects.requireNonNull(warnings, "warnings"));
-        }
     }
 }

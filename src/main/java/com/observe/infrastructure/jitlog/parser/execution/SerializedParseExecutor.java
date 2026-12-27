@@ -5,6 +5,7 @@ import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.exception.SessionParseException;
 import com.observe.infrastructure.jitlog.parser.ParsedSession;
 import com.observe.infrastructure.jitlog.parser.classpath.ClassLocationConfigurer;
+import com.observe.infrastructure.jitlog.parser.classpath.ClassLocations;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,7 +23,7 @@ public final class SerializedParseExecutor {
 
     public static ParsedSession run(String sessionId, JitLogFormat format, Path logFile, String logDisplayName) throws SessionParseException {
 
-        ClassLocationConfigurer.ResolvedLocations locations = ClassLocationConfigurer.configure(logFile, logDisplayName);
+        ClassLocations locations = ClassLocationConfigurer.configure(logFile, logDisplayName);
 
         JitWatchEventCollector collected = new JitWatchEventCollector();
         ILogParser parser = JitWatchParserFactory.create(format, collected);

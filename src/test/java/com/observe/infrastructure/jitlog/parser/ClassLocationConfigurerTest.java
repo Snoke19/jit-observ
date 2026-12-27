@@ -2,6 +2,7 @@ package com.observe.infrastructure.jitlog.parser;
 
 import com.observe.exception.SessionParseException;
 import com.observe.infrastructure.jitlog.parser.classpath.ClassLocationConfigurer;
+import com.observe.infrastructure.jitlog.parser.classpath.ClassLocations;
 import com.observe.infrastructure.jitlog.parser.classpath.ClassPathResolver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -97,7 +98,7 @@ class ClassLocationConfigurerTest {
         Set<String> locations = new LinkedHashSet<>(List.of("/second", "/first"));
         List<String> warnings = new ArrayList<>(List.of("first warning", "second warning"));
 
-        var resolved = new ClassLocationConfigurer.ResolvedLocations(locations, warnings);
+        var resolved = new ClassLocations(locations, warnings);
         locations.add("/later");
         warnings.add("later warning");
 
