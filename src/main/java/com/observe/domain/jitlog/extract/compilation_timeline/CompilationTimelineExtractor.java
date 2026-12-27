@@ -66,20 +66,18 @@ public final class CompilationTimelineExtractor {
 
     public List<CompilationTimelineEvent> extract() {
         List<JITEvent> jitEvents = events.jitEvents();
-
         if (jitEvents == null || jitEvents.isEmpty()) return List.of();
 
-        MethodReferenceResolver methodRefs = new MethodReferenceResolver(methods);
+        List<PendingEvent> pending = collectPending(jitEvents);
+        pending.sort(Comparator.comparingDouble(PendingEvent::timestampMillis).thenComparingInt(PendingEvent::originalIndex));
+
+        return mapEvents(pending);
+    }
+
+    private List<PendingEvent> collectPending(List<JITEvent> jitEvents) {
         CompilationIndex compilations = new CompilationIndex();
 
-        for (JITEvent event : jitEvents) {
-            if (event != null) {
-                CompilationTimelineEvent.Type type = timelineType(event.getEventType());
-                if (type != null && events.stageFor(event) == null) {
-                    compilations.recordEvent(event.getEventMember(), event.getStamp(), type);
-                }
-            }
-        }
+        indexFallbackEvents(jitEvents, compilations);
         List<PendingEvent> pending = new ArrayList<>(jitEvents.size());
 
         for (int i = 0; i < jitEvents.size(); i++) {
@@ -96,10 +94,21 @@ public final class CompilationTimelineExtractor {
             pending.add(new PendingEvent(i, event, type, compilation, stage, timestamp));
         }
 
-        pending.sort(Comparator
-            .comparingDouble(PendingEvent::timestampMillis)
-            .thenComparingInt(PendingEvent::originalIndex));
+        return pending;
+    }
 
+    private void indexFallbackEvents(List<JITEvent> jitEvents, CompilationIndex compilations) {
+        for (JITEvent event : jitEvents) {
+            if (event == null) continue;
+            CompilationTimelineEvent.Type type = timelineType(event.getEventType());
+
+            if (type == null || events.stageFor(event) != null) continue;
+            compilations.recordEvent(event.getEventMember(), event.getStamp(), type);
+        }
+    }
+
+    private List<CompilationTimelineEvent> mapEvents(List<PendingEvent> pending) {
+        MethodReferenceResolver methodRefs = new MethodReferenceResolver(methods);
         List<CompilationTimelineEvent> result = new ArrayList<>(pending.size());
 
         for (PendingEvent item : pending) {

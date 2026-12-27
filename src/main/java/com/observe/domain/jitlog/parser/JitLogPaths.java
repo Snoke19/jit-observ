@@ -1,4 +1,4 @@
-package com.observe.domain.jitlog.util;
+package com.observe.domain.jitlog.parser;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -7,7 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class ReadablePaths {
+public final class JitLogPaths {
 
     public static boolean isDirectory(Path path) {
         return Files.isDirectory(path) && Files.isReadable(path);

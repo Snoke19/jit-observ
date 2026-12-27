@@ -1,6 +1,6 @@
 package com.observe.domain.jitlog.parser.classpath;
 
-import com.observe.domain.jitlog.util.ReadablePaths;
+import com.observe.domain.jitlog.parser.JitLogPaths;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -9,11 +9,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Resolves the lambda proxy-class dump directory ({@code
- * jdk.internal.lambda.dumpProxyClasses}) recorded in the JVM log, so dumped
- * hidden-class {@code .class} files can be added as a class location.
- */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class LambdaDumpResolver {
 
@@ -32,7 +27,7 @@ public final class LambdaDumpResolver {
         }
 
         Path resolved = path.normalize();
-        if (ReadablePaths.isDirectory(resolved)) {
+        if (JitLogPaths.isDirectory(resolved)) {
             return Optional.of(resolved.toString());
         }
 

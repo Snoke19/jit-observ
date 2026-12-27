@@ -1,6 +1,6 @@
 package com.observe.domain.jitlog.parser.classpath;
 
-import com.observe.domain.jitlog.util.ReadablePaths;
+import com.observe.domain.jitlog.parser.JitLogPaths;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -8,11 +8,6 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.*;
 
-/**
- * Resolves JVM-log-reported classpath entries onto the local filesystem.
- * Entries that don't resolve become warnings, never exceptions — the log was
- * produced on a different machine, so a missing entry is expected, not fatal.
- */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ClassPathResolver {
 
@@ -55,7 +50,7 @@ public final class ClassPathResolver {
             return null;
         }
         Path resolved = path.normalize();
-        if (ReadablePaths.isFileOrDirectory(resolved)) return resolved;
+        if (JitLogPaths.isFileOrDirectory(resolved)) return resolved;
 
         warnings.add("Skipped classpath entry from the JVM log that is not a readable directory or file: " + rawEntry);
         return null;

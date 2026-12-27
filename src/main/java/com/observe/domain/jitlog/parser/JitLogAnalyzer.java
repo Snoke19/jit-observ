@@ -2,7 +2,6 @@ package com.observe.domain.jitlog.parser;
 
 import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.parser.execution.SerializedParseExecutor;
-import com.observe.domain.jitlog.util.ReadablePaths;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import lombok.AccessLevel;
@@ -27,7 +26,7 @@ public final class JitLogAnalyzer {
         if (sessionId.isBlank()) throw new IllegalArgumentException("session id is blank");
 
         Path input = logFile.toAbsolutePath().normalize();
-        if (!ReadablePaths.isFile(input)) {
+        if (!JitLogPaths.isFile(input)) {
             throw new SessionParseException(STORAGE_ERROR, "The staged log file for " + logDisplayName + " is not readable");
         }
 

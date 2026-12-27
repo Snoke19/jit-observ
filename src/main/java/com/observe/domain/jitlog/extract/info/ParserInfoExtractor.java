@@ -1,6 +1,9 @@
 package com.observe.domain.jitlog.extract.info;
 
-import com.chrisnewland.jitwatch.model.*;
+import com.chrisnewland.jitwatch.model.IReadOnlyJITDataModel;
+import com.chrisnewland.jitwatch.model.NumberedLine;
+import com.chrisnewland.jitwatch.model.ParsedClasspath;
+import com.chrisnewland.jitwatch.model.SplitLog;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.jitlog.analysis.ClasspathInfo;
 import com.observe.domain.jitlog.analysis.ParseDiagnostics;
@@ -10,7 +13,6 @@ import com.observe.domain.jitlog.extract.JvmLogHeaderReader;
 import javax.xml.stream.XMLStreamException;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
@@ -43,39 +45,18 @@ public class ParserInfoExtractor {
         return list == null ? 0 : list.size();
     }
 
-    private static void collectModelClasses(List<String> target, PackageManager packageManager) {
-        if (packageManager == null || packageManager.getRootPackages() == null) return;
-
-        for (MetaPackage root : packageManager.getRootPackages()) {
-            collectFromPackage(target, root);
-        }
-
-        Collections.sort(target);
-    }
-
-    private static void collectFromPackage(List<String> target, MetaPackage metaPackage) {
-        if (metaPackage == null) return;
-
-        List<MetaClass> classes = metaPackage.getPackageClasses();
-
-        if (classes != null) {
-            for (MetaClass metaClass : classes) {
-                if (metaClass != null && metaClass.getFullyQualifiedName() != null) {
-                    target.add(metaClass.getFullyQualifiedName());
-                }
-            }
-        }
-
-        List<MetaPackage> children = metaPackage.getChildPackages();
-        if (children != null) {
-            for (MetaPackage child : children) {
-                collectFromPackage(target, child);
-            }
-        }
-    }
-
     public ParserInfo extract() {
         ParserInfo info = new ParserInfo();
+        populateMetadata(info);
+        populateLoggedClasspath(info);
+        populateLineCounts(info);
+        populateHeader(info);
+        ModelClassNames.collectModelClasses(info.getModelClasses(), model.getPackageManager());
+        populateDiagnostics(info);
+        return info;
+    }
+
+    private void populateMetadata(ParserInfo info) {
         info.setLogFile(session.logDisplayName());
         info.setMainClass(parser.getVMCommand());
         info.setHasParseError(parser.hasParseError());
@@ -87,19 +68,26 @@ public class ParserInfoExtractor {
         info.setLogFormat(session.format().displayName());
         info.setHiddenClassWarningNeeded(parser.isHiddenClassWarningNeeded());
         info.setHiddenClassWarning(parser.getHiddenClassWarningMessage());
+    }
 
+    private void populateLoggedClasspath(ParserInfo info) {
         ParsedClasspath parsedClasspath = parser.getParsedClasspath();
+
         if (parsedClasspath != null && parsedClasspath.getClassLocations() != null) {
             info.getLoggedClassLocations().addAll(parsedClasspath.getClassLocations());
         }
+    }
 
+    private void populateLineCounts(ParserInfo info) {
         SplitLog splitLog = parser.getSplitLog();
         List<NumberedLine> headerLines = splitLog == null || splitLog.getHeaderLines() == null ? List.of() : splitLog.getHeaderLines();
         info.setHeaderLines(headerLines.size());
         info.setClassLoaderLines(size(splitLog == null ? null : splitLog.getClassLoaderLines()));
         info.setCompilationLines(size(splitLog == null ? null : splitLog.getCompilationLines()));
         info.setAssemblyLines(size(splitLog == null ? null : splitLog.getAssemblyLines()));
+    }
 
+    private void populateHeader(ParserInfo info) {
         JvmLogHeaderReader.JvmLogHeader jvmLogHeader = readJvmLogHeader(info);
 
         if (info.getLoggedClassLocations().isEmpty() && jvmLogHeader != null && jvmLogHeader.vmArguments() != null) {
@@ -109,9 +97,9 @@ public class ParserInfoExtractor {
             JvmLogHeaderReader.VmVersion vmVersion = jvmLogHeader.vmVersion();
             info.setVmVersion(vmVersion.name() + " (" + vmVersion.release() + ")");
         }
+    }
 
-        collectModelClasses(info.getModelClasses(), model.getPackageManager());
-
+    private void populateDiagnostics(ParserInfo info) {
         info.getConfiguredClassLocations().addAll(classpath.classLocations());
         info.getWarnings().addAll(classpath.warnings());
         info.getParseErrors().addAll(diagnostics.parseErrors());
@@ -123,7 +111,6 @@ public class ParserInfoExtractor {
             if (warning == null || warning.isBlank()) warning = "Hidden/dynamic class files could not be located.";
             if (!info.getWarnings().contains(warning)) info.getWarnings().add(warning);
         }
-        return info;
     }
 
     private JvmLogHeaderReader.JvmLogHeader readJvmLogHeader(ParserInfo info) {
