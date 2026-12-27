@@ -1,13 +1,13 @@
-package com.observe.domain.analysis.report.parserinfo;
+package com.observe.domain.jitlog.extract.info;
 
 import com.chrisnewland.jitwatch.model.MetaClass;
 import com.chrisnewland.jitwatch.model.MetaPackage;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.jitlog.extract.info.ParserInfo;
-import com.observe.domain.jitlog.extract.info.ParserInfoExtractor;
+import com.observe.domain.jitlog.analysis.ClasspathInfo;
+import com.observe.domain.jitlog.analysis.ParseDiagnostics;
+import com.observe.domain.jitlog.analysis.SessionMetadata;
 import com.observe.domain.jitlog.parser.JitLogAnalyzer;
 import com.observe.domain.jitlog.parser.JitLogFormat;
-import com.observe.domain.jitlog.parser.ParsedSession;
 import com.observe.domain.jitlog.parser.classpath.ClassLocationConfigurer;
 import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
 import com.observe.domain.jitlog.parser.execution.JitWatchParserFactory;
@@ -94,9 +94,12 @@ class ParserInfoExtractionTest {
             throw new SessionParseException(SessionParseException.Kind.PARSE_FAILURE, "JITWatch failed to process the log", e);
         }
 
-        ParsedSession session = new ParsedSession("test", "hotspot.log", JitLogFormat.HOTSPOT,
-            parser, collected, configuredLocations);
-        return new ParserInfoExtractor(session).extract();
+        return new ParserInfoExtractor(
+            parser,
+            new SessionMetadata("test", "hotspot.log", JitLogFormat.HOTSPOT),
+            new ClasspathInfo(configuredLocations.classLocations(), configuredLocations.warnings()),
+            new ParseDiagnostics(collected.parseErrors(), collected.warnings(), collected.messages())
+        ).extract();
     }
 
     private void createSourceZip(Path target) throws IOException {

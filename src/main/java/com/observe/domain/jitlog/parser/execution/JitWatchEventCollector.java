@@ -8,21 +8,35 @@ import com.observe.domain.jitlog.extract.TagValues;
 
 import java.util.*;
 
+/**
+ * Mutable parse-time listener that records events and diagnostics.
+ *
+ * <p>Parsing (under {@link JitWatchProcessLock}) is the only phase that
+ * mutates this collector. After parsing completes,
+ * {@link SerializedParseExecutor} calls {@link #snapshot()} once and hands the
+ * immutable {@link JitWatchEventSnapshot} to analysis. The getters on this
+ * class are unmodifiable parse-time views for diagnostics and tests; they are
+ * not a concurrent view of an in-progress parse.</p>
+ */
 public class JitWatchEventCollector implements IJITListener, ILogParseErrorListener {
 
     private final List<String> parseErrors = new ArrayList<>();
     private final List<String> warnings = new ArrayList<>();
     private final List<String> messages = new ArrayList<>();
     private final List<JITEvent> jitEvents = new ArrayList<>();
-    private final Map<JITEvent, Stage> stages = new IdentityHashMap<>();
-    private Stage currentStage;
+    private final Map<JITEvent, JitWatchEventSnapshot.Stage> stages = new IdentityHashMap<>();
+    private JitWatchEventSnapshot.Stage currentStage;
 
     public void captureStage(Tag tag) {
-        currentStage = new Stage(TagValues.stampMillis(tag), tag.getAttributes());
+        currentStage = new JitWatchEventSnapshot.Stage(TagValues.stampMillis(tag), tag.getAttributes());
     }
 
-    public Stage stageFor(JITEvent event) {
-        return stages.get(event);
+    /**
+     * Creates the immutable snapshot consumed by analysis. Call once after
+     * parsing finishes; later collector mutations are not visible to it.
+     */
+    public JitWatchEventSnapshot snapshot() {
+        return new JitWatchEventSnapshot(parseErrors, warnings, messages, jitEvents, stages);
     }
 
     public List<String> parseErrors() {
@@ -54,12 +68,6 @@ public class JitWatchEventCollector implements IJITListener, ILogParseErrorListe
     @Override
     public void handleErrorEntry(String entry) {
         warnings.add(entry);
-    }
-
-    public record Stage(Double timestampMillis, Map<String, String> attributes) {
-        public Stage {
-            attributes = Collections.unmodifiableMap(new LinkedHashMap<>(attributes));
-        }
     }
 
     @Override

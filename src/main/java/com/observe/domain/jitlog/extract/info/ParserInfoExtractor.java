@@ -2,33 +2,41 @@ package com.observe.domain.jitlog.extract.info;
 
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.jitlog.extract.Extractor;
-import com.observe.domain.jitlog.parser.ParsedSession;
+import com.observe.domain.jitlog.analysis.ClasspathInfo;
+import com.observe.domain.jitlog.analysis.ParseDiagnostics;
+import com.observe.domain.jitlog.analysis.SessionMetadata;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-public class ParserInfoExtractor implements Extractor<ParserInfo> {
+public class ParserInfoExtractor {
 
     public static final String PARSER_NAME = "JITWatch";
     public static final String PARSER_VERSION = "1.7.0";
 
     private final ILogParser parser;
-    private final ParsedSession session;
     private final IReadOnlyJITDataModel model;
+    private final SessionMetadata session;
+    private final ClasspathInfo classpath;
+    private final ParseDiagnostics diagnostics;
 
-    public ParserInfoExtractor(ParsedSession session) {
-        this.parser = session.parser();
-        this.session = Objects.requireNonNull(session, "session");
+    public ParserInfoExtractor(ILogParser parser,
+                               SessionMetadata session,
+                               ClasspathInfo classpath,
+                               ParseDiagnostics diagnostics) {
+        this.parser = Objects.requireNonNull(parser, "parser");
         this.model = Objects.requireNonNull(parser.getModel(), "parser model");
+        this.session = Objects.requireNonNull(session, "session");
+        this.classpath = Objects.requireNonNull(classpath, "classpath");
+        this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
     }
 
     private static int size(List<?> list) {
         return list == null ? 0 : list.size();
     }
 
-    private void collectModelClasses(List<String> target, PackageManager packageManager) {
+    private static void collectModelClasses(List<String> target, PackageManager packageManager) {
         if (packageManager == null || packageManager.getRootPackages() == null) return;
 
         for (MetaPackage root : packageManager.getRootPackages()) {
@@ -38,15 +46,15 @@ public class ParserInfoExtractor implements Extractor<ParserInfo> {
         Collections.sort(target);
     }
 
-    private void collectFromPackage(List<String> target, MetaPackage metaPackage) {
+    private static void collectFromPackage(List<String> target, MetaPackage metaPackage) {
         if (metaPackage == null) return;
 
         List<MetaClass> classes = metaPackage.getPackageClasses();
 
         if (classes != null) {
-            for (MetaClass mc : classes) {
-                if (mc != null && mc.getFullyQualifiedName() != null) {
-                    target.add(mc.getFullyQualifiedName());
+            for (MetaClass metaClass : classes) {
+                if (metaClass != null && metaClass.getFullyQualifiedName() != null) {
+                    target.add(metaClass.getFullyQualifiedName());
                 }
             }
         }
@@ -59,7 +67,6 @@ public class ParserInfoExtractor implements Extractor<ParserInfo> {
         }
     }
 
-    @Override
     public ParserInfo extract() {
         ParserInfo info = new ParserInfo();
         info.setLogFile(session.logDisplayName());
@@ -78,33 +85,33 @@ public class ParserInfoExtractor implements Extractor<ParserInfo> {
             // Optional information; absent on older JITWatch jars.
         }
 
-        ParsedClasspath classpath = parser.getParsedClasspath();
-        if (classpath != null && classpath.getClassLocations() != null) {
-            info.getLoggedClassLocations().addAll(classpath.getClassLocations());
+        ParsedClasspath parsedClasspath = parser.getParsedClasspath();
+        if (parsedClasspath != null && parsedClasspath.getClassLocations() != null) {
+            info.getLoggedClassLocations().addAll(parsedClasspath.getClassLocations());
         }
 
         SplitLog splitLog = parser.getSplitLog();
-        if (splitLog != null) {
-            info.setHeaderLines(size(splitLog.getHeaderLines()));
-            info.setClassLoaderLines(size(splitLog.getClassLoaderLines()));
-            info.setCompilationLines(size(splitLog.getCompilationLines()));
-            info.setAssemblyLines(size(splitLog.getAssemblyLines()));
+        List<NumberedLine> headerLines = splitLog == null || splitLog.getHeaderLines() == null
+            ? List.of() : splitLog.getHeaderLines();
+        info.setHeaderLines(headerLines.size());
+        info.setClassLoaderLines(size(splitLog == null ? null : splitLog.getClassLoaderLines()));
+        info.setCompilationLines(size(splitLog == null ? null : splitLog.getCompilationLines()));
+        info.setAssemblyLines(size(splitLog == null ? null : splitLog.getAssemblyLines()));
 
-            if (info.getLoggedClassLocations().isEmpty()) {
-                info.getLoggedClassLocations().addAll(HotSpotHeaderExtractor.extractHeaderClasspath(splitLog.getHeaderLines()));
-            }
-            if (info.getVmVersion() == null) {
-                info.setVmVersion(HotSpotHeaderExtractor.extractVmVersion(splitLog.getHeaderLines()));
-            }
+        if (info.getLoggedClassLocations().isEmpty()) {
+            info.getLoggedClassLocations().addAll(HotSpotHeaderExtractor.extractHeaderClasspath(headerLines));
+        }
+        if (info.getVmVersion() == null) {
+            info.setVmVersion(HotSpotHeaderExtractor.extractVmVersion(headerLines));
         }
 
         collectModelClasses(info.getModelClasses(), model.getPackageManager());
 
-        info.getConfiguredClassLocations().addAll(session.locations().classLocations());
-        info.getWarnings().addAll(session.locations().warnings());
-        info.getParseErrors().addAll(session.collected().parseErrors());
-        info.getWarnings().addAll(session.collected().warnings());
-        info.getParserMessages().addAll(session.collected().messages());
+        info.getConfiguredClassLocations().addAll(classpath.classLocations());
+        info.getWarnings().addAll(classpath.warnings());
+        info.getParseErrors().addAll(diagnostics.parseErrors());
+        info.getWarnings().addAll(diagnostics.warnings());
+        info.getParserMessages().addAll(diagnostics.messages());
 
         if (info.isHiddenClassWarningNeeded()) {
             String warning = info.getHiddenClassWarning();

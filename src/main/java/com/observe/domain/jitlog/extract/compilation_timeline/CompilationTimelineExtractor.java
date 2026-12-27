@@ -3,27 +3,25 @@ package com.observe.domain.jitlog.extract.compilation_timeline;
 import com.chrisnewland.jitwatch.model.*;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
-import com.observe.domain.jitlog.extract.Extractor;
 import com.observe.domain.jitlog.extract.TagValues;
-import com.observe.domain.jitlog.parser.ParsedSession;
-import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
+import com.observe.domain.jitlog.parser.execution.JitWatchEventSnapshot;
 
 import java.util.*;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
-public final class CompilationTimelineExtractor implements Extractor<List<CompilationTimelineEvent>> {
+public final class CompilationTimelineExtractor {
 
-    private final JitWatchEventCollector collected;
+    private final JitWatchEventSnapshot events;
     private final CompiledMethodsInfo methods;
 
-    public CompilationTimelineExtractor(ParsedSession session, CompiledMethodsInfo methods) {
-        this.collected = Objects.requireNonNull(session, "session").collected();
+    public CompilationTimelineExtractor(JitWatchEventSnapshot events, CompiledMethodsInfo methods) {
+        this.events = Objects.requireNonNull(events, "events");
         this.methods = methods;
     }
 
     private static CompilationTimelineEvent fromStage(CompilationTimelineEvent.Type type,
-                                                      JitWatchEventCollector.Stage stage,
+                                                      JitWatchEventSnapshot.Stage stage,
                                                       double timestamp,
                                                       CompilationTimelineEvent.MethodRef method) {
         Map<String, String> attributes = stage.attributes();
@@ -38,9 +36,8 @@ public final class CompilationTimelineExtractor implements Extractor<List<Compil
             .build();
     }
 
-    @Override
     public List<CompilationTimelineEvent> extract() {
-        List<JITEvent> jitEvents = collected.jitEvents();
+        List<JITEvent> jitEvents = events.jitEvents();
 
         if (jitEvents == null || jitEvents.isEmpty()) return List.of();
 
@@ -50,7 +47,7 @@ public final class CompilationTimelineExtractor implements Extractor<List<Compil
         for (JITEvent event : jitEvents) {
             if (event != null) {
                 CompilationTimelineEvent.Type type = timelineType(event.getEventType());
-                if (type != null && collected.stageFor(event) == null) {
+                if (type != null && events.stageFor(event) == null) {
                     compilations.recordEvent(event.getEventMember(), event.getStamp(), type);
                 }
             }
@@ -64,7 +61,7 @@ public final class CompilationTimelineExtractor implements Extractor<List<Compil
             CompilationTimelineEvent.Type type = timelineType(event.getEventType());
             if (type == null) continue;
 
-            JitWatchEventCollector.Stage stage = collected.stageFor(event);
+            JitWatchEventSnapshot.Stage stage = events.stageFor(event);
             Compilation compilation = stage == null ? compilations.claim(event.getEventMember(), event.getStamp(), type) : null;
             double timestamp = stage != null && stage.timestampMillis() != null ? stage.timestampMillis() : timestampMillis(type, event, compilation);
 
@@ -143,7 +140,7 @@ public final class CompilationTimelineExtractor implements Extractor<List<Compil
         JITEvent event,
         CompilationTimelineEvent.Type type,
         Compilation compilation,
-        JitWatchEventCollector.Stage stage,
+        JitWatchEventSnapshot.Stage stage,
         double timestampMillis
     ) {
     }

@@ -1,11 +1,8 @@
-package com.observe.domain.analysis.report;
+package com.observe.domain.jitlog.extract.compilation_timeline;
 
 import com.chrisnewland.jitwatch.model.*;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
-import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
-import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineExtractor;
-import com.observe.domain.jitlog.parser.ParsedSession;
 import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
 import org.junit.jupiter.api.Test;
 
@@ -21,11 +18,11 @@ import static org.mockito.Mockito.when;
 class CompilationTimelineExtractorTest {
 
     private static List<CompilationTimelineEvent> extract(List<JITEvent> events, CompiledMethodsInfo methods) {
-        JitWatchEventCollector collector = mock(JitWatchEventCollector.class);
-        when(collector.jitEvents()).thenReturn(events);
-        ParsedSession session = mock(ParsedSession.class);
-        when(session.collected()).thenReturn(collector);
-        return new CompilationTimelineExtractor(session, methods).extract();
+        JitWatchEventCollector collector = new JitWatchEventCollector();
+        if (events != null) {
+            events.forEach(collector::handleJITEvent);
+        }
+        return new CompilationTimelineExtractor(collector.snapshot(), methods).extract();
     }
 
     /**

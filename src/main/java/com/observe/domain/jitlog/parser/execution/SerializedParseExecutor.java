@@ -33,10 +33,7 @@ import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SerializedParseExecutor {
 
-    public static ParsedSession run(String sessionId,
-                                    JitLogFormat format,
-                                    Path logFile,
-                                    String logDisplayName) throws SessionParseException {
+    public static ParsedSession run(String sessionId, JitLogFormat format, Path logFile, String logDisplayName) throws SessionParseException {
 
         ClassLocationConfigurer.ResolvedLocations locations = ClassLocationConfigurer.configure(logFile, logDisplayName);
 
@@ -62,12 +59,13 @@ public final class SerializedParseExecutor {
             throw new SessionParseException(PARSE_FAILURE, "JITWatch could not parse " + logDisplayName, e);
         }
 
-        if (parser.hasParseError() || !collected.parseErrors().isEmpty()) {
-            String detail = collected.parseErrors().isEmpty() ? "JITWatch reported a parse error" : collected.parseErrors().get(0);
+        JitWatchEventSnapshot events = collected.snapshot();
+        if (parser.hasParseError() || !events.parseErrors().isEmpty()) {
+            String detail = events.parseErrors().isEmpty() ? "JITWatch reported a parse error" : events.parseErrors().get(0);
             throw new SessionParseException(PARSE_FAILURE, "Invalid JIT log (" + logDisplayName + "): " + detail);
         }
 
-        return new ParsedSession(sessionId, logDisplayName, format, parser, collected, locations);
+        return new ParsedSession(sessionId, logDisplayName, format, parser, events, locations);
     }
 
     private static final class WrappedIOException extends RuntimeException {

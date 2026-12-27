@@ -13,7 +13,6 @@ import com.observe.domain.jitlog.extract.methods.ClassBytecodeResolver;
 import com.observe.domain.jitlog.extract.methods.CompiledMethodsExtractor;
 import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.domain.jitlog.parser.ParsedSession;
-import com.observe.domain.jitlog.parser.classpath.ClassLocationConfigurer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
@@ -23,7 +22,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -209,15 +207,8 @@ class JitWatchProcessLockTest {
             }));
             await(lockHeld);
 
-            ILogParser parser = mock(ILogParser.class);
-            when(parser.getModel()).thenReturn(new JITDataModel());
-            when(parser.getConfig()).thenReturn(null);
-            ParsedSession session = new ParsedSession("test", "test", JitLogFormat.HOTSPOT, parser,
-                new JitWatchEventCollector(),
-                new ClassLocationConfigurer.ResolvedLocations(Set.of(), List.of()));
-
             Future<CompiledMethodsInfo> extraction = executor.submit(
-                () -> new CompiledMethodsExtractor(session).extract()
+                () -> new CompiledMethodsExtractor(new JITDataModel(), List.of()).extract()
             );
             assertThat(extraction.get(WAIT_SECONDS, TimeUnit.SECONDS).getMethods()).isEmpty();
 

@@ -2,10 +2,13 @@ package com.observe.domain.analysis.parser;
 
 import com.chrisnewland.jitwatch.model.EventType;
 import com.chrisnewland.jitwatch.model.JITEvent;
+import com.chrisnewland.jitwatch.model.Tag;
 import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
+import com.observe.domain.jitlog.parser.execution.JitWatchEventSnapshot;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JitWatchEventCollectorTest {
 
@@ -76,5 +79,67 @@ class JitWatchEventCollectorTest {
         assertThat(collector.messages()).hasSize(1);
         assertThat(collector.warnings()).hasSize(1);
         assertThat(collector.parseErrors()).isEmpty();
+    }
+
+    @Test
+    void snapshot_is_immutable_and_does_not_observe_later_collector_mutations() {
+        JitWatchEventCollector collector = new JitWatchEventCollector();
+        JITEvent first = new JITEvent(1_000L, EventType.QUEUE, null);
+        JITEvent second = new JITEvent(2_000L, EventType.NMETHOD_C1, null);
+        collector.handleError("title", "body");
+        collector.handleErrorEntry("before warning");
+        collector.handleLogEntry("before message");
+        collector.handleJITEvent(first);
+        collector.handleJITEvent(second);
+
+        JitWatchEventSnapshot snapshot = collector.snapshot();
+
+        collector.handleErrorEntry("after warning");
+        collector.handleLogEntry("after message");
+        collector.handleJITEvent(new JITEvent(3_000L, EventType.QUEUE, null));
+
+        assertThat(snapshot.parseErrors()).containsExactly("title: body");
+        assertThat(snapshot.warnings()).containsExactly("before warning");
+        assertThat(snapshot.messages()).containsExactly("before message");
+        assertThat(snapshot.jitEvents()).containsExactly(first, second);
+        assertThatThrownBy(() -> snapshot.parseErrors().add("other"))
+            .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> snapshot.warnings().add("other"))
+            .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> snapshot.messages().add("other"))
+            .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> snapshot.jitEvents().add(null))
+            .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void snapshot_preserves_stage_lookup_by_event_identity() {
+        JitWatchEventCollector collector = new JitWatchEventCollector();
+        JITEvent first = new EqualJitEvent(1_000L);
+        JITEvent second = new EqualJitEvent(1_000L);
+        collector.captureStage(new Tag("task_queued", "stamp='1.000' compile_id='7'", true));
+        collector.handleJITEvent(first);
+
+        JitWatchEventSnapshot snapshot = collector.snapshot();
+
+        assertThat(first).isEqualTo(second);
+        assertThat(snapshot.stageFor(first)).isNotNull();
+        assertThat(snapshot.stageFor(second)).isNull();
+    }
+
+    private static final class EqualJitEvent extends JITEvent {
+        private EqualJitEvent(long stamp) {
+            super(stamp, EventType.QUEUE, null);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof EqualJitEvent;
+        }
+
+        @Override
+        public int hashCode() {
+            return 1;
+        }
     }
 }

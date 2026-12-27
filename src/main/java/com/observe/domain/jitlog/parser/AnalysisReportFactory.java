@@ -1,6 +1,12 @@
 package com.observe.domain.jitlog.parser;
 
+import com.chrisnewland.jitwatch.core.JITWatchConfig;
+import com.chrisnewland.jitwatch.model.IReadOnlyJITDataModel;
+import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
+import com.observe.domain.jitlog.analysis.ClasspathInfo;
+import com.observe.domain.jitlog.analysis.ParseDiagnostics;
+import com.observe.domain.jitlog.analysis.SessionMetadata;
 import com.observe.domain.jitlog.extract.cache.CodeCacheEventInfo;
 import com.observe.domain.jitlog.extract.cache.CodeCacheEventsExtractor;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
@@ -8,6 +14,7 @@ import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelin
 import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.extract.info.ParserInfoExtractor;
 import com.observe.domain.jitlog.extract.methods.CompiledMethodsExtractor;
+import com.observe.domain.jitlog.parser.execution.JitWatchEventSnapshot;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -20,11 +27,23 @@ public final class AnalysisReportFactory {
     public static Built build(ParsedSession session) {
         Objects.requireNonNull(session, "session");
 
-        CompiledMethodsInfo methods = new CompiledMethodsExtractor(session).extract();
+        ILogParser parser = session.parser();
+        IReadOnlyJITDataModel model = Objects.requireNonNull(parser.getModel(), "parser model");
+        JITWatchConfig config = parser.getConfig();
+        List<String> effectiveClassLocations = config == null ? List.of() : config.getAllClassLocations();
 
-        ParserInfo parserInfo = new ParserInfoExtractor(session).extract();
-        List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(session, methods).extract();
-        List<CodeCacheEventInfo> codeCacheEvents = new CodeCacheEventsExtractor(session).extract();
+        CompiledMethodsInfo methods = new CompiledMethodsExtractor(model, effectiveClassLocations).extract();
+
+        JitWatchEventSnapshot events = session.events();
+        ParserInfo parserInfo = new ParserInfoExtractor(
+            parser,
+            new SessionMetadata(session.sessionId(), session.logDisplayName(), session.format()),
+            new ClasspathInfo(session.locations().classLocations(), session.locations().warnings()),
+            new ParseDiagnostics(events.parseErrors(), events.warnings(), events.messages())
+        ).extract();
+
+        List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(events, methods).extract();
+        List<CodeCacheEventInfo> codeCacheEvents = new CodeCacheEventsExtractor(model.getCodeCacheEvents()).extract();
 
         AnalysisReport report = AnalysisReport.builder()
             .parserInfo(parserInfo)

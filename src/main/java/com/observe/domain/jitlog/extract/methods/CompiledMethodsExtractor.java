@@ -1,14 +1,10 @@
 package com.observe.domain.jitlog.extract.methods;
 
-import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.model.*;
-import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodJson;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
-import com.observe.domain.jitlog.extract.Extractor;
-import com.observe.domain.jitlog.parser.ParsedSession;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
@@ -17,21 +13,16 @@ import java.util.List;
 import java.util.Objects;
 
 @Slf4j
-public final class CompiledMethodsExtractor implements Extractor<CompiledMethodsInfo> {
+public final class CompiledMethodsExtractor {
 
     private final IReadOnlyJITDataModel model;
     private final ClassBytecodeResolver bytecodeResolver;
 
-    public CompiledMethodsExtractor(ParsedSession session) {
-        ILogParser parser = Objects.requireNonNull(session, "session").parser();
-        this.model = parser.getModel();
-
-        JITWatchConfig config = parser.getConfig();
-        List<String> classLocations = config == null ? List.of() : config.getAllClassLocations();
-        this.bytecodeResolver = new ClassBytecodeResolver(classLocations);
+    public CompiledMethodsExtractor(IReadOnlyJITDataModel model, List<String> effectiveClassLocations) {
+        this.model = Objects.requireNonNull(model, "model");
+        this.bytecodeResolver = new ClassBytecodeResolver(effectiveClassLocations);
     }
 
-    @Override
     public CompiledMethodsInfo extract() {
         CompiledMethodsInfo info = new CompiledMethodsInfo();
 

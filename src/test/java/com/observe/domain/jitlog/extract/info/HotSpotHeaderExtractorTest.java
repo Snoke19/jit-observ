@@ -1,7 +1,6 @@
-package com.observe.domain.analysis.report.parserinfo;
+package com.observe.domain.jitlog.extract.info;
 
 import com.chrisnewland.jitwatch.model.NumberedLine;
-import com.observe.domain.jitlog.extract.info.HotSpotHeaderExtractor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -125,28 +124,28 @@ class HotSpotHeaderExtractorTest {
     class Classpath {
 
         @ParameterizedTest(name = "[{index}] {0}")
-        @MethodSource("com.observe.domain.analysis.report.parserinfo.HotSpotHeaderExtractorTest#classpathBasicForms")
+        @MethodSource("com.observe.domain.jitlog.extract.info.HotSpotHeaderExtractorTest#classpathBasicForms")
         @DisplayName("key/value lines — the only form real -Xlog headers use")
         void basicForms(String name, List<NumberedLine> header, List<String> expected) {
             assertThat(HotSpotHeaderExtractor.extractHeaderClasspath(header)).isEqualTo(expected);
         }
 
         @ParameterizedTest(name = "[{index}] {0}")
-        @MethodSource("com.observe.domain.analysis.report.parserinfo.HotSpotHeaderExtractorTest#classpathEntrySemantics")
+        @MethodSource("com.observe.domain.jitlog.extract.info.HotSpotHeaderExtractorTest#classpathEntrySemantics")
         @DisplayName("splitting, dedup and filtering of entries")
         void entrySemantics(String name, List<NumberedLine> header, List<String> expected) {
             assertThat(HotSpotHeaderExtractor.extractHeaderClasspath(header)).isEqualTo(expected);
         }
 
         @ParameterizedTest(name = "[{index}] {0}")
-        @MethodSource("com.observe.domain.analysis.report.parserinfo.HotSpotHeaderExtractorTest#classpathTagMatching")
+        @MethodSource("com.observe.domain.jitlog.extract.info.HotSpotHeaderExtractorTest#classpathTagMatching")
         @DisplayName("XML tag matching regressions")
         void tagMatching(String name, List<NumberedLine> header, List<String> expected) {
             assertThat(HotSpotHeaderExtractor.extractHeaderClasspath(header)).isEqualTo(expected);
         }
 
         @ParameterizedTest(name = "[{index}] {0}")
-        @MethodSource("com.observe.domain.analysis.report.parserinfo.HotSpotHeaderExtractorTest#classpathEmptyOrAbsent")
+        @MethodSource("com.observe.domain.jitlog.extract.info.HotSpotHeaderExtractorTest#classpathEmptyOrAbsent")
         @DisplayName("empty or absent input")
         void emptyOrAbsent(String name, List<NumberedLine> header, List<String> expected) {
             assertThat(HotSpotHeaderExtractor.extractHeaderClasspath(header)).isEqualTo(expected);
