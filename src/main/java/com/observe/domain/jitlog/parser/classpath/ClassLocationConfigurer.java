@@ -36,14 +36,15 @@ public final class ClassLocationConfigurer {
 
     private static LogProperties readLogProperties(Path logFile, String logDisplayName) throws SessionParseException {
         try {
-            Optional<JvmLogHeaderReader.JvmLogHeader> header = JvmLogHeaderReader.readHeader(logFile);
-            if (header.isEmpty()) {
-                throw new SessionParseException(PARSE_FAILURE, "JVM log has no header (" + logDisplayName + ")");
-            }
+            VmProperties vmProperties = JvmLogHeaderReader.readHeader(logFile)
+                .map(JvmLogHeaderReader.JvmLogHeader::vmArguments)
+                .map(JvmLogHeaderReader.VmArguments::properties)
+                .orElse(null);
 
-            VmProperties vmProperties = header.get().vmArguments().properties();
-            Set<String> classPathEntries = vmProperties.classPathEntries();
-            Optional<String> lambdaProxyDumpDirectory = Optional.ofNullable(vmProperties.jdkInternalLambdaDumpProxyClasses());
+            Set<String> classPathEntries = vmProperties == null ? Set.of() : vmProperties.classPathEntries();
+            Optional<String> lambdaProxyDumpDirectory = vmProperties == null
+                ? Optional.empty()
+                : Optional.ofNullable(vmProperties.jdkInternalLambdaDumpProxyClasses());
 
             return new LogProperties(classPathEntries, lambdaProxyDumpDirectory);
         } catch (IOException e) {

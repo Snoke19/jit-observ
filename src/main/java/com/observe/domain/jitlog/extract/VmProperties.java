@@ -1,6 +1,8 @@
 package com.observe.domain.jitlog.extract;
 
-import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 
 public record VmProperties(String javaVmSpecificationName,
                            String javaVmVersion,
@@ -67,52 +69,6 @@ public record VmProperties(String javaVmSpecificationName,
         return result;
     }
 
-    private static String detectSeparator(String value) {
-        if (value.indexOf(';') >= 0) {
-            return ";";
-        }
-        return ":";
-    }
-
-    private static void splitPath(String value, String separator, Set<String> entries) {
-        int start = 0;
-        int i = 0;
-        while (i <= value.length() - separator.length()) {
-            if (value.startsWith(separator, i)
-                && !(":".equals(separator) && isWindowsDriveColon(value, i))) {
-                addEntry(value.substring(start, i), entries);
-                i += separator.length();
-                start = i;
-            } else {
-                i++;
-            }
-        }
-        addEntry(value.substring(start), entries);
-    }
-
-    private static boolean isWindowsDriveColon(String value, int index) {
-        if (index + 1 >= value.length()) {
-            return false;
-        }
-        char next = value.charAt(index + 1);
-        if (next != '\\' && next != '/') {
-            return false;
-        }
-        if (index == 1) {
-            return Character.isLetter(value.charAt(0));
-        }
-        return index >= 2
-            && Character.isLetter(value.charAt(index - 1))
-            && value.charAt(index - 2) == ':';
-    }
-
-    private static void addEntry(String rawEntry, Set<String> entries) {
-        String entry = rawEntry.trim();
-        if (!entry.isEmpty()) {
-            entries.add(entry);
-        }
-    }
-
     /**
      * Splits {@link #javaClassPath()} into individual entries.
      * Handles both {@code ;}-separated (Windows) and {@code :}-separated (Unix)
@@ -120,10 +76,6 @@ public record VmProperties(String javaVmSpecificationName,
      * prefix ({@code C:\} or {@code C:/}).
      */
     public Set<String> classPathEntries() {
-        Set<String> entries = new LinkedHashSet<>();
-        if (javaClassPath != null) {
-            splitPath(javaClassPath, detectSeparator(javaClassPath), entries);
-        }
-        return Collections.unmodifiableSet(entries);
+        return JvmClassPathEntries.classPathEntries(javaClassPath);
     }
 }

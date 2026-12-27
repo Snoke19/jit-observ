@@ -7,14 +7,14 @@ import com.observe.domain.jitlog.extract.TagValues;
 
 import java.util.*;
 
-public final class CompilationIndex {
+final class CompilationIndex {
 
     private final Map<CompilationTimelineEvent.Type, Map<IMetaMember, Map<Long, List<Compilation>>>> byStampByType =
         new EnumMap<>(CompilationTimelineEvent.Type.class);
     private final Map<CompilationTimelineEvent.Type, Map<IMetaMember, Map<Long, Integer>>> eventCounts =
         new EnumMap<>(CompilationTimelineEvent.Type.class);
 
-    public CompilationIndex() {
+    CompilationIndex() {
         for (CompilationTimelineEvent.Type type : CompilationTimelineEvent.Type.values()) {
             byStampByType.put(type, new IdentityHashMap<>());
             eventCounts.put(type, new IdentityHashMap<>());

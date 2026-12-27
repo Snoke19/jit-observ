@@ -39,6 +39,60 @@ class ClassLocationConfigurerTest {
     }
 
     @Test
+    void vm_version_without_vm_arguments_is_treated_as_missing_properties() throws Exception {
+        Path log = Files.writeString(tempDir.resolve("vm-version-only.log"), """
+            <?xml version='1.0' encoding='UTF-8'?>
+            <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+            <vm_version>
+            <name>OpenJDK 64-Bit Server VM</name>
+            </vm_version>
+            </hotspot_log>
+            """);
+
+        var result = ClassLocationConfigurer.configure(log, "test");
+
+        assertThat(result.classLocations()).isEmpty();
+        assertThat(result.warnings()).singleElement().asString().contains("No class locations", "test");
+    }
+
+    @Test
+    void log_without_header_blocks_is_treated_as_missing_properties() throws Exception {
+        Path log = Files.writeString(tempDir.resolve("no-header.log"), """
+            <?xml version='1.0' encoding='UTF-8'?>
+            <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+            </hotspot_log>
+            """);
+
+        var result = ClassLocationConfigurer.configure(log, "test");
+
+        assertThat(result.classLocations()).isEmpty();
+        assertThat(result.warnings()).singleElement().asString().contains("No class locations", "test");
+    }
+
+    @Test
+    void complete_header_resolves_classpath_from_properties() throws Exception {
+        Path log = Files.writeString(tempDir.resolve("complete.log"), """
+            <?xml version='1.0' encoding='UTF-8'?>
+            <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+            <vm_version>
+            <name>OpenJDK 64-Bit Server VM</name>
+            <release>17.0.21.1+2-LTS</release>
+            </vm_version>
+            <vm_arguments>
+            <properties>
+            java.class.path=%s
+            </properties>
+            </vm_arguments>
+            </hotspot_log>
+            """.formatted(tempDir));
+
+        var result = ClassLocationConfigurer.configure(log, "test");
+
+        assertThat(result.classLocations()).containsExactly(tempDir.toString());
+        assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
     void resolved_locations_defensively_copy_inputs_preserve_order_and_are_unmodifiable() {
         Set<String> locations = new LinkedHashSet<>(List.of("/second", "/first"));
         List<String> warnings = new ArrayList<>(List.of("first warning", "second warning"));

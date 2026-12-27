@@ -6,12 +6,12 @@ import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 
 import java.util.*;
 
-public final class MethodReferenceResolver {
+final class MethodReferenceResolver {
 
     private final Map<MethodKey, CompilationTimelineEvent.MethodRef> refsBySignature;
     private final Map<IMetaMember, Optional<CompilationTimelineEvent.MethodRef>> refsByMember = new IdentityHashMap<>();
 
-    public MethodReferenceResolver(CompiledMethodsInfo methods) {
+    MethodReferenceResolver(CompiledMethodsInfo methods) {
         Map<MethodKey, CompilationTimelineEvent.MethodRef> index = new HashMap<>();
         if (methods != null) {
             for (CompiledMethodInfo method : methods.getMethods()) {
@@ -41,7 +41,7 @@ public final class MethodReferenceResolver {
         return parameterTypes == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(Arrays.asList(parameterTypes)));
     }
 
-    public CompilationTimelineEvent.MethodRef resolve(IMetaMember member) {
+    CompilationTimelineEvent.MethodRef resolve(IMetaMember member) {
         if (member == null || refsBySignature.isEmpty()) return null;
 
         return refsByMember.computeIfAbsent(member, this::lookup).orElse(null);
