@@ -3,8 +3,8 @@ package com.observe.domain.analysis.parser;
 import com.chrisnewland.jitwatch.model.EventType;
 import com.chrisnewland.jitwatch.model.JITEvent;
 import com.chrisnewland.jitwatch.model.Tag;
-import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
-import com.observe.domain.jitlog.parser.execution.JitWatchEventSnapshot;
+import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventCollector;
+import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;

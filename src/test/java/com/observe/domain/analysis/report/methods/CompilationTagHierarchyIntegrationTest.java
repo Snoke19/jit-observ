@@ -9,10 +9,10 @@ import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompilationTagInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodJson;
 import com.observe.domain.compiled_methods.model.UncommonTrapInfo;
-import com.observe.domain.jitlog.extract.methods.CompilationEntryExtractor;
 import com.observe.domain.jitlog.parser.JitLogFormat;
-import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
-import com.observe.domain.jitlog.parser.execution.JitWatchParserFactory;
+import com.observe.infrastructure.jitlog.extract.methods.CompilationEntryExtractor;
+import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventCollector;
+import com.observe.infrastructure.jitlog.parser.execution.JitWatchParserFactory;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;

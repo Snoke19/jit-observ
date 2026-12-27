@@ -1,6 +1,6 @@
 package com.observe.domain.jitlog.analysis;
 
-import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
+import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventCollector;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

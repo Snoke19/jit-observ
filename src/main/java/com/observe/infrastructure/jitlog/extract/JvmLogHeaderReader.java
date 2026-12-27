@@ -1,0 +1,65 @@
+package com.observe.infrastructure.jitlog.extract;
+
+import com.fasterxml.jackson.annotation.JsonRootName;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+import tools.jackson.dataformat.xml.XmlMapper;
+import tools.jackson.dataformat.xml.annotation.JacksonXmlProperty;
+
+import javax.xml.stream.XMLStreamException;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Optional;
+
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class JvmLogHeaderReader {
+
+    private static final String VM_VERSION = "vm_version";
+    private static final String VM_ARGUMENTS = "vm_arguments";
+    private static final XmlMapper XML_MAPPER = new XmlMapper();
+
+    public static Optional<JvmLogHeader> readHeader(Path logFilePath) throws IOException, XMLStreamException {
+        Map<String, String> fragments = JvmHeaderFragments.extractFragments(logFilePath);
+
+        VmVersion vmVersion = fragments.containsKey(VM_VERSION)
+            ? XML_MAPPER.readValue(fragments.get(VM_VERSION), VmVersion.class)
+            : null;
+
+        VmArguments vmArguments = fragments.containsKey(VM_ARGUMENTS)
+            ? toVmArguments(XML_MAPPER.readValue(fragments.get(VM_ARGUMENTS), RawVmArguments.class))
+            : null;
+
+        if (vmVersion == null && vmArguments == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new JvmLogHeader(vmVersion, vmArguments));
+    }
+
+    private static VmArguments toVmArguments(RawVmArguments raw) {
+        return new VmArguments(raw.args(), raw.command(), raw.launcher(), VmProperties.fromRawText(raw.properties()));
+    }
+
+    @JsonRootName(value = VM_VERSION)
+    public record VmVersion(
+        @JacksonXmlProperty(localName = "name") String name,
+        @JacksonXmlProperty(localName = "release") String release,
+        @JacksonXmlProperty(localName = "info") String info
+    ) {
+    }
+
+    @JsonRootName(value = VM_ARGUMENTS)
+    private record RawVmArguments(
+        @JacksonXmlProperty(localName = "args") String args,
+        @JacksonXmlProperty(localName = "command") String command,
+        @JacksonXmlProperty(localName = "launcher") String launcher,
+        @JacksonXmlProperty(localName = "properties") String properties
+    ) {
+    }
+
+    public record VmArguments(String args, String command, String launcher, VmProperties properties) {
+    }
+
+    public record JvmLogHeader(VmVersion vmVersion, VmArguments vmArguments) {
+    }
+}

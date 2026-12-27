@@ -6,7 +6,7 @@ import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.parser.AnalysisReport;
-import com.observe.domain.jitlog.parser.JitLogAnalyzer;
+import com.observe.domain.jitlog.parser.JitLogAnalysis;
 import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.domain.session.dto.SessionListResponse;
 import com.observe.domain.session.dto.SessionParseInfo;
@@ -38,17 +38,20 @@ public class SessionService {
     private final WorkspaceRepository workspaceRepository;
     private final CompiledMethodRepository compiledMethodRepository;
     private final TransactionManager transactionManager;
+    private final JitLogAnalysis jitLogAnalysis;
 
     public SessionService(SessionReportStore sessionReportStore,
                           SessionRepository sessionRepository,
                           WorkspaceRepository workspaceRepository,
                           CompiledMethodRepository compiledMethodRepository,
-                          TransactionManager transactionManager) {
+                          TransactionManager transactionManager,
+                          JitLogAnalysis jitLogAnalysis) {
         this.sessionReportStore = Objects.requireNonNull(sessionReportStore, "sessionReportStore");
         this.sessionRepository = Objects.requireNonNull(sessionRepository, "sessionRepository");
         this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
         this.compiledMethodRepository = Objects.requireNonNull(compiledMethodRepository, "compiledMethodRepository");
         this.transactionManager = Objects.requireNonNull(transactionManager, "transactionManager");
+        this.jitLogAnalysis = Objects.requireNonNull(jitLogAnalysis, "jitLogAnalysis");
     }
 
     public static Path temporaryUploadDirectory() {
@@ -171,7 +174,7 @@ public class SessionService {
             Files.createDirectories(temporaryUploadDirectory);
             stagedLogFile = Files.createTempFile(temporaryUploadDirectory, "upload-", ".log");
             Files.copy(logStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
-            JitLogAnalyzer.JitLogAnalysisResult analysisResult = JitLogAnalyzer.parse(sessionId, originalFilename, stagedLogFile, format);
+            JitLogAnalysis.Result analysisResult = jitLogAnalysis.parse(sessionId, originalFilename, stagedLogFile, format);
 
             return saveReportAndUpdateSession(session, sessionName, analysisResult);
         } catch (IOException ioException) {
@@ -214,7 +217,7 @@ public class SessionService {
         return failure;
     }
 
-    private SessionResponse saveReportAndUpdateSession(Session session, String name, JitLogAnalyzer.JitLogAnalysisResult analysisResult) {
+    private SessionResponse saveReportAndUpdateSession(Session session, String name, JitLogAnalysis.Result analysisResult) {
         String sessionId = session.getId().toString();
         long reportFileSize = writeReportFile(session, analysisResult.report());
         Session updatedSession = session.copy(

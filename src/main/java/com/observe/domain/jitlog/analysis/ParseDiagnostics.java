@@ -1,7 +1,5 @@
 package com.observe.domain.jitlog.analysis;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
@@ -10,8 +8,8 @@ public record ParseDiagnostics(List<String> parseErrors,
                                List<String> messages) {
 
     public ParseDiagnostics {
-        parseErrors = Collections.unmodifiableList(new ArrayList<>(Objects.requireNonNull(parseErrors, "parseErrors")));
-        warnings = Collections.unmodifiableList(new ArrayList<>(Objects.requireNonNull(warnings, "warnings")));
-        messages = Collections.unmodifiableList(new ArrayList<>(Objects.requireNonNull(messages, "messages")));
+        parseErrors = List.copyOf(Objects.requireNonNull(parseErrors, "parseErrors"));
+        warnings = List.copyOf(Objects.requireNonNull(warnings, "warnings"));
+        messages = List.copyOf(Objects.requireNonNull(messages, "messages"));
     }
 }

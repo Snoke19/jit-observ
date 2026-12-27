@@ -3,7 +3,7 @@ package com.observe.domain.analysis.report.methods;
 import com.chrisnewland.jitwatch.model.IMetaMember;
 import com.chrisnewland.jitwatch.model.MemberSignatureParts;
 import com.chrisnewland.jitwatch.model.bytecode.MemberBytecode;
-import com.observe.domain.jitlog.extract.methods.ClassBytecodeResolver;
+import com.observe.infrastructure.jitlog.extract.methods.ClassBytecodeResolver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

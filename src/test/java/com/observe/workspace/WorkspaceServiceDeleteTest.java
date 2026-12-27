@@ -15,6 +15,7 @@ import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.exception.SessionNotFoundException;
 import com.observe.exception.WorkspaceMissingException;
+import com.observe.infrastructure.jitlog.parser.JitLogAnalyzer;
 import com.observe.shared.persistence.PersistenceException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.sqlite.LiquibaseMigrator;
@@ -199,7 +200,8 @@ class WorkspaceServiceDeleteTest {
             sessions,
             workspaces,
             new CompiledMethodRepository(jdbc, transactions),
-            transactions
+            transactions,
+            JitLogAnalyzer::parse
         );
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);

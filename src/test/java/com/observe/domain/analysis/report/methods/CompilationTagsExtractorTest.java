@@ -6,8 +6,8 @@ import com.chrisnewland.jitwatch.model.Task;
 import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompilationTagInfo;
 import com.observe.domain.compiled_methods.model.UncommonTrapInfo;
-import com.observe.domain.jitlog.extract.methods.CompilationEntryExtractor;
-import com.observe.domain.jitlog.extract.methods.CompilationTagsExtractor;
+import com.observe.infrastructure.jitlog.extract.methods.CompilationEntryExtractor;
+import com.observe.infrastructure.jitlog.extract.methods.CompilationTagsExtractor;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
