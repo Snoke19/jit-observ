@@ -4,6 +4,7 @@ import com.chrisnewland.jitwatch.loader.BytecodeLoader;
 import com.chrisnewland.jitwatch.model.IMetaMember;
 import com.chrisnewland.jitwatch.model.bytecode.ClassBC;
 import com.chrisnewland.jitwatch.model.bytecode.MemberBytecode;
+import com.observe.domain.jitlog.parser.execution.JitWatchProcessLock;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
@@ -14,7 +15,9 @@ import java.util.zip.ZipFile;
 /**
  * Resolves whether a class's bytecode is available and, if so, fetches it.
  * Owns the filesystem/jar scanning and caching that bytecode lookup requires —
- * concerns unrelated to mapping JITWatch tags into our DTOs.
+ * concerns unrelated to mapping JITWatch tags into our DTOs. Only the
+ * {@link BytecodeLoader#fetchBytecodeForClass} call itself takes the shared
+ * JITWatch lock; scanning and caching stay outside it.
  */
 @Slf4j
 public final class ClassBytecodeResolver {
@@ -69,7 +72,8 @@ public final class ClassBytecodeResolver {
             currentClass = classSignature;
             currentBytecode = null;
             try {
-                currentBytecode = BytecodeLoader.fetchBytecodeForClass(classLocations, classSignature, true);
+                currentBytecode = JitWatchProcessLock.call(
+                    () -> BytecodeLoader.fetchBytecodeForClass(classLocations, classSignature, true));
             } catch (RuntimeException e) {
                 log.warn("Could not read bytecode for {}", classSignature, e);
             }
