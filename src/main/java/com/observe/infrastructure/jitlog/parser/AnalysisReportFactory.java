@@ -19,6 +19,7 @@ import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -33,15 +34,20 @@ public final class AnalysisReportFactory {
         JITWatchConfig config = parser.getConfig();
         List<String> effectiveClassLocations = config == null ? List.of() : config.getAllClassLocations();
 
-        CompiledMethodsInfo methods = new CompiledMethodsExtractor(model, effectiveClassLocations).extract();
+        CompiledMethodsExtractor methodsExtractor = new CompiledMethodsExtractor(model, effectiveClassLocations);
+        CompiledMethodsInfo methods = methodsExtractor.extract();
 
         JitWatchEventSnapshot events = parsedSession.results().events();
+
+        List<String> classpathWarnings = new ArrayList<>(parsedSession.results().locations().warnings());
+        classpathWarnings.addAll(methodsExtractor.warnings());
+
         ParserInfo parserInfo = new ParserInfoExtractor(
             new ParserInfoExtractor.ParserInfoContext(
                 parsedSession.results().logFile(),
                 parser,
                 new SessionMetadata(parsedSession.logDisplayName(), parsedSession.format()),
-                new ClasspathInfo(parsedSession.results().locations().classLocations(), parsedSession.results().locations().warnings()),
+                new ClasspathInfo(parsedSession.results().locations().classLocations(), classpathWarnings),
                 new ParseDiagnostics(events.parseErrors(), events.warnings(), events.messages())
             )
         ).extract();

@@ -22,6 +22,22 @@ final class HeaderInfoExtractor {
         this.session = Objects.requireNonNull(session, "session");
     }
 
+    private static String formatVmVersion(JvmLogHeaderReader.VmVersion vmVersion) {
+        String name = trimmedOrNull(vmVersion.name());
+        String release = trimmedOrNull(vmVersion.release());
+
+        if (name == null && release == null) return null;
+        if (name == null) return release;
+        if (release == null) return name;
+        return name + " (" + release + ")";
+    }
+
+    private static String trimmedOrNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.strip();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     void extract(ParserInfo info) {
         JvmLogHeaderReader.JvmLogHeader jvmLogHeader = readJvmLogHeader(info);
 
@@ -34,8 +50,10 @@ final class HeaderInfoExtractor {
         }
 
         if (info.getVmVersion() == null && jvmLogHeader != null && jvmLogHeader.vmVersion() != null) {
-            JvmLogHeaderReader.VmVersion vmVersion = jvmLogHeader.vmVersion();
-            info.setVmVersion(vmVersion.name() + " (" + vmVersion.release() + ")");
+            String vmVersion = formatVmVersion(jvmLogHeader.vmVersion());
+            if (vmVersion != null) {
+                info.setVmVersion(vmVersion);
+            }
         }
     }
 

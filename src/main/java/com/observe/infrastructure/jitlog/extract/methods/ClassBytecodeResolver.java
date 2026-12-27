@@ -22,6 +22,13 @@ public final class ClassBytecodeResolver {
         this.classLocationIndex = new ClassLocationIndex(this.classLocations);
     }
 
+    /**
+     * Warnings collected while inspecting class locations, e.g. unreadable archives.
+     */
+    public List<String> warnings() {
+        return classLocationIndex.warnings();
+    }
+
     public MemberBytecode resolve(IMetaMember member, String classSignature) {
         if (member == null || !classLocationIndex.contains(classSignature)) return null;
 

@@ -15,6 +15,7 @@ final class ClassLocationIndex {
     private final List<String> classLocations;
     private final Map<String, Boolean> classLocationCache = new HashMap<>();
     private final Map<String, Set<String>> archiveClassEntries = new HashMap<>();
+    private final List<String> warnings = new ArrayList<>();
 
     ClassLocationIndex(List<String> classLocations) {
         this.classLocations = classLocations;
@@ -72,6 +73,10 @@ final class ClassLocationIndex {
         return archiveClassEntries.computeIfAbsent(archive.getPath(), ignored -> readClassEntries(archive));
     }
 
+    List<String> warnings() {
+        return List.copyOf(warnings);
+    }
+
     private Set<String> readClassEntries(File archive) {
         Set<String> entries = new HashSet<>();
 
@@ -81,7 +86,8 @@ final class ClassLocationIndex {
                 .filter(name -> name.endsWith(CLASS_EXTENSION))
                 .forEach(entries::add);
         } catch (IOException e) {
-            log.error("Could not read class entries from {}: {}", archive, e.getMessage());
+            log.error("Could not read class entries from {}", archive, e);
+            warnings.add("Could not read bytecode archive " + archive + ": " + e.getMessage());
         }
 
         return entries;

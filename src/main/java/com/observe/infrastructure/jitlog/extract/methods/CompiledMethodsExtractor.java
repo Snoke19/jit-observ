@@ -24,6 +24,13 @@ public final class CompiledMethodsExtractor {
         this.bytecodeResolver = new ClassBytecodeResolver(effectiveClassLocations);
     }
 
+    /**
+     * Warnings collected while resolving bytecode, e.g. unreadable archives.
+     */
+    public List<String> warnings() {
+        return bytecodeResolver.warnings();
+    }
+
     private static CompiledMethodInfo buildMethodInfo(IMetaMember member, String classSignature, BytecodeMetrics metrics) {
         return CompiledMethodInfo.builder()
             .classSignature(classSignature)
