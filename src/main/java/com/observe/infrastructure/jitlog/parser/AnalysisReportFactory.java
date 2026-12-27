@@ -28,20 +28,22 @@ public final class AnalysisReportFactory {
     public static Built build(ParsedSession parsedSession) {
         Objects.requireNonNull(parsedSession, "parsedSession");
 
-        ILogParser parser = parsedSession.parser();
+        ILogParser parser = parsedSession.results().parser();
         IReadOnlyJITDataModel model = Objects.requireNonNull(parser.getModel(), "parser model");
         JITWatchConfig config = parser.getConfig();
         List<String> effectiveClassLocations = config == null ? List.of() : config.getAllClassLocations();
 
         CompiledMethodsInfo methods = new CompiledMethodsExtractor(model, effectiveClassLocations).extract();
 
-        JitWatchEventSnapshot events = parsedSession.events();
+        JitWatchEventSnapshot events = parsedSession.results().events();
         ParserInfo parserInfo = new ParserInfoExtractor(
-            parsedSession.logFile(),
-            parser,
-            new SessionMetadata(parsedSession.logDisplayName(), parsedSession.format()),
-            new ClasspathInfo(parsedSession.locations().classLocations(), parsedSession.locations().warnings()),
-            new ParseDiagnostics(events.parseErrors(), events.warnings(), events.messages())
+            new ParserInfoExtractor.ParserInfoContext(
+                parsedSession.results().logFile(),
+                parser,
+                new SessionMetadata(parsedSession.logDisplayName(), parsedSession.format()),
+                new ClasspathInfo(parsedSession.results().locations().classLocations(), parsedSession.results().locations().warnings()),
+                new ParseDiagnostics(events.parseErrors(), events.warnings(), events.messages())
+            )
         ).extract();
 
         List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(events, methods).extract();

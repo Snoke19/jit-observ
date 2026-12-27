@@ -18,10 +18,11 @@ class JitWatchEventCollectorTest {
     @Test
     void fresh_collector_has_empty_channels() {
         JitWatchEventCollector collector = new JitWatchEventCollector();
+        JitWatchEventSnapshot snapshot = collector.snapshot();
 
-        assertThat(collector.parseErrors()).isEmpty();
-        assertThat(collector.warnings()).isEmpty();
-        assertThat(collector.messages()).isEmpty();
+        assertThat(snapshot.parseErrors()).isEmpty();
+        assertThat(snapshot.warnings()).isEmpty();
+        assertThat(snapshot.messages()).isEmpty();
     }
 
     @Test
@@ -29,10 +30,11 @@ class JitWatchEventCollectorTest {
         JitWatchEventCollector collector = new JitWatchEventCollector();
 
         collector.handleError("title", "body");
+        JitWatchEventSnapshot snapshot = collector.snapshot();
 
-        assertThat(collector.parseErrors()).containsExactly("title: body");
-        assertThat(collector.warnings()).isEmpty();
-        assertThat(collector.messages()).isEmpty();
+        assertThat(snapshot.parseErrors()).containsExactly("title: body");
+        assertThat(snapshot.warnings()).isEmpty();
+        assertThat(snapshot.messages()).isEmpty();
     }
 
     @Test
@@ -41,12 +43,13 @@ class JitWatchEventCollectorTest {
 
         collector.handleErrorEntry("Missing Compiler attribute <nmethod compile_id='7'/>");
         collector.handleErrorEntry("Hidden/dynamic class files could not be located; see parse log for details.");
+        JitWatchEventSnapshot snapshot = collector.snapshot();
 
-        assertThat(collector.warnings()).containsExactly(
+        assertThat(snapshot.warnings()).containsExactly(
             "Missing Compiler attribute <nmethod compile_id='7'/>",
             "Hidden/dynamic class files could not be located; see parse log for details.");
-        assertThat(collector.parseErrors()).isEmpty();
-        assertThat(collector.messages()).isEmpty();
+        assertThat(snapshot.parseErrors()).isEmpty();
+        assertThat(snapshot.messages()).isEmpty();
     }
 
     @Test
@@ -54,10 +57,11 @@ class JitWatchEventCollectorTest {
         JitWatchEventCollector collector = new JitWatchEventCollector();
 
         collector.handleLogEntry("Adding configured classpath: file:/app/target/classes/");
+        JitWatchEventSnapshot snapshot = collector.snapshot();
 
-        assertThat(collector.messages()).containsExactly("Adding configured classpath: file:/app/target/classes/");
-        assertThat(collector.parseErrors()).isEmpty();
-        assertThat(collector.warnings()).isEmpty();
+        assertThat(snapshot.messages()).containsExactly("Adding configured classpath: file:/app/target/classes/");
+        assertThat(snapshot.parseErrors()).isEmpty();
+        assertThat(snapshot.warnings()).isEmpty();
     }
 
     @Test
@@ -69,7 +73,7 @@ class JitWatchEventCollectorTest {
         collector.handleJITEvent(queue);
         collector.handleJITEvent(nmethod);
 
-        assertThat(collector.jitEvents()).containsExactly(queue, nmethod);
+        assertThat(collector.snapshot().jitEvents()).containsExactly(queue, nmethod);
     }
 
     @Test
@@ -78,10 +82,11 @@ class JitWatchEventCollectorTest {
 
         collector.handleLogEntry("Adding parsed classpath: Error occurs here: not an error");
         collector.handleErrorEntry("mentions errors: no parse error");
+        JitWatchEventSnapshot snapshot = collector.snapshot();
 
-        assertThat(collector.messages()).hasSize(1);
-        assertThat(collector.warnings()).hasSize(1);
-        assertThat(collector.parseErrors()).isEmpty();
+        assertThat(snapshot.messages()).hasSize(1);
+        assertThat(snapshot.warnings()).hasSize(1);
+        assertThat(snapshot.parseErrors()).isEmpty();
     }
 
     @Test

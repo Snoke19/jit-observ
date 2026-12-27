@@ -46,21 +46,25 @@ final class ClassLocationIndex {
 
     private boolean classFileExists(String className) {
         List<String> relativePaths = candidateRelativePaths(className);
+        return classLocations.stream()
+            .map(File::new)
+            .anyMatch(location -> containsClass(location, relativePaths));
+    }
 
-        for (String location : classLocations) {
-            if (containsClass(new File(location), relativePaths)) return true;
-        }
+    private boolean containsClass(File location, List<String> relativePaths) {
+        if (location.isDirectory()) return containsInDirectory(location, relativePaths);
+        if (location.isFile()) return containsInArchive(location, relativePaths);
 
         return false;
     }
 
-    private boolean containsClass(File location, List<String> relativePaths) {
-        if (location.isDirectory()) {
-            return relativePaths.stream().anyMatch(path -> new File(location, path).isFile());
-        }
-        if (!location.isFile()) return false;
+    private boolean containsInDirectory(File directory, List<String> relativePaths) {
+        return relativePaths.stream()
+            .anyMatch(path -> new File(directory, path).isFile());
+    }
 
-        Set<String> entries = archiveClassEntries(location);
+    private boolean containsInArchive(File archive, List<String> relativePaths) {
+        Set<String> entries = archiveClassEntries(archive);
         return relativePaths.stream().anyMatch(entries::contains);
     }
 

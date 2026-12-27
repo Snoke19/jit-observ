@@ -4,50 +4,14 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
-public record VmProperties(String javaVmSpecificationName,
-                           String javaVmVersion,
-                           String javaVmName,
-                           String jdkDebug,
-                           String sunBootLibraryPath,
-                           String javaLibraryPath,
-                           String javaHome,
-                           String javaClassPath,
-                           String jdkBootClassPathAppend,
-                           String javaVmInfo,
-                           String javaVmSpecificationVendor,
-                           String javaVmSpecificationVersion,
-                           String javaVmVendor,
-                           String jdkInvokeLambdaMetafactoryDumpProxyClassFiles,
-                           String jdkInvokeMethodHandleDumpClassFiles,
-                           String jdkInternalLambdaDumpProxyClasses,
-                           String fileEncoding,
-                           String sunJavaCommand,
-                           String sunJavaLauncher) {
+public record VmProperties(Map<String, String> raw) {
+
+    public VmProperties {
+        raw = Map.copyOf(raw);
+    }
 
     static VmProperties fromRawText(String rawText) {
-        Map<String, String> raw = parseLines(rawText);
-
-        return new VmProperties(
-            raw.get("java.vm.specification.name"),
-            raw.get("java.vm.version"),
-            raw.get("java.vm.name"),
-            raw.get("jdk.debug"),
-            raw.get("sun.boot.library.path"),
-            raw.get("java.library.path"),
-            raw.get("java.home"),
-            raw.get("java.class.path"),
-            raw.get("jdk.boot.class.path.append"),
-            raw.get("java.vm.info"),
-            raw.get("java.vm.specification.vendor"),
-            raw.get("java.vm.specification.version"),
-            raw.get("java.vm.vendor"),
-            raw.get("jdk.invoke.LambdaMetafactory.dumpProxyClassFiles"),
-            raw.get("jdk.invoke.MethodHandle.dumpClassFiles"),
-            raw.get("jdk.internal.lambda.dumpProxyClasses"),
-            raw.get("file.encoding"),
-            raw.get("sun.java.command"),
-            raw.get("sun.java.launcher")
-        );
+        return new VmProperties(parseLines(rawText));
     }
 
     private static Map<String, String> parseLines(String rawText) {
@@ -70,12 +34,16 @@ public record VmProperties(String javaVmSpecificationName,
     }
 
     /**
-     * Splits {@link #javaClassPath()} into individual entries.
+     * Splits the java.class.path property into individual entries.
      * Handles both {@code ;}-separated (Windows) and {@code :}-separated (Unix)
      * class paths, and does not split on a ':' that is part of a Windows drive
      * prefix ({@code C:\} or {@code C:/}).
      */
     public Set<String> classPathEntries() {
-        return JvmClassPathEntries.classPathEntries(javaClassPath);
+        return JvmClassPathEntries.classPathEntries(raw.get("java.class.path"));
+    }
+
+    public String jdkInternalLambdaDumpProxyClasses() {
+        return raw.get("jdk.internal.lambda.dumpProxyClasses");
     }
 }

@@ -55,7 +55,7 @@ class JvmLogHeaderReaderTest {
         assertThat(header).isPresent();
         assertThat(header.get().vmVersion()).isNull();
         assertThat(header.get().vmArguments()).isNotNull();
-        assertThat(header.get().vmArguments().properties().javaClassPath())
+        assertThat(header.get().vmArguments().properties().raw().get("java.class.path"))
             .isEqualTo("/app/classes:/app/lib/a.jar");
     }
 

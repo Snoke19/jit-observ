@@ -4,7 +4,7 @@ import com.chrisnewland.jitwatch.model.Compilation;
 import com.chrisnewland.jitwatch.model.IMetaMember;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
-import com.observe.infrastructure.jitlog.extract.TagValues;
+import com.observe.infrastructure.jitlog.extract.TagStamps;
 
 import java.util.*;
 
@@ -35,7 +35,7 @@ final class CompilationIndex {
         for (Compilation compilation : compilationsOf(member)) {
             if (compilation == null) continue;
 
-            Double stamp = TagValues.stampMillis(ownStageTag(type, compilation));
+            Double stamp = TagStamps.stampMillis(ownStageTag(type, compilation));
             if (stamp == null) continue;
 
             index.computeIfAbsent(stamp.longValue(), ignored -> new ArrayList<>()).add(compilation);

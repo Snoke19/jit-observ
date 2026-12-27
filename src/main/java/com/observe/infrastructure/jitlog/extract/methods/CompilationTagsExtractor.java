@@ -5,7 +5,7 @@ import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.model.Task;
 import com.observe.domain.compiled_methods.model.CompilationTagInfo;
 import com.observe.domain.compiled_methods.model.UncommonTrapInfo;
-import com.observe.infrastructure.jitlog.extract.TagValues;
+import com.observe.infrastructure.jitlog.extract.TagNumbers;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -80,7 +80,7 @@ public final class CompilationTagsExtractor {
             if (child == null || isLifecycleTag(child)) continue;
 
             if (TAG_UNCOMMON_TRAP.equals(child.getName())) {
-                result.add(new UncommonTrapInfo(TagValues.intValue(child, ATTR_BCI), child.getAttributes()));
+                result.add(new UncommonTrapInfo(TagNumbers.intValue(child, ATTR_BCI), child.getAttributes()));
             }
 
             collectUncommonTraps(child, result);

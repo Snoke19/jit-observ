@@ -4,20 +4,13 @@ import com.chrisnewland.jitwatch.core.IJITListener;
 import com.chrisnewland.jitwatch.model.JITEvent;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.parser.ILogParseErrorListener;
-import com.observe.infrastructure.jitlog.extract.TagValues;
+import com.observe.infrastructure.jitlog.extract.TagStamps;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 
-/**
- * Mutable parse-time listener that records events and diagnostics.
- *
- * <p>Parsing (under {@link JitWatchProcessLock}) is the only phase that
- * mutates this collector. After parsing completes,
- * {@link SerializedParseExecutor} calls {@link #snapshot()} once and hands the
- * immutable {@link JitWatchEventSnapshot} to analysis. The getters on this
- * class are unmodifiable parse-time views for diagnostics and tests; they are
- * not a concurrent view of an in-progress parse.</p>
- */
 public class JitWatchEventCollector implements IJITListener, ILogParseErrorListener {
 
     private final List<String> parseErrors = new ArrayList<>();
@@ -28,31 +21,11 @@ public class JitWatchEventCollector implements IJITListener, ILogParseErrorListe
     private JitWatchEventSnapshot.Stage currentStage;
 
     public void captureStage(Tag tag) {
-        currentStage = new JitWatchEventSnapshot.Stage(TagValues.stampMillis(tag), tag.getAttributes());
+        currentStage = new JitWatchEventSnapshot.Stage(TagStamps.stampMillis(tag), tag.getAttributes());
     }
 
-    /**
-     * Creates the immutable snapshot consumed by analysis. Call once after
-     * parsing finishes; later collector mutations are not visible to it.
-     */
     public JitWatchEventSnapshot snapshot() {
         return new JitWatchEventSnapshot(parseErrors, warnings, messages, jitEvents, stages);
-    }
-
-    public List<String> parseErrors() {
-        return Collections.unmodifiableList(parseErrors);
-    }
-
-    public List<String> warnings() {
-        return Collections.unmodifiableList(warnings);
-    }
-
-    public List<String> messages() {
-        return Collections.unmodifiableList(messages);
-    }
-
-    public List<JITEvent> jitEvents() {
-        return Collections.unmodifiableList(jitEvents);
     }
 
     @Override

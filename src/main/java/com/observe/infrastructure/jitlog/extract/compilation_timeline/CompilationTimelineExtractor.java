@@ -9,7 +9,9 @@ import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.compiled_methods.model.Level;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
-import com.observe.infrastructure.jitlog.extract.TagValues;
+import com.observe.infrastructure.jitlog.extract.TagNumbers;
+import com.observe.infrastructure.jitlog.extract.TagStamps;
+import com.observe.infrastructure.jitlog.extract.TagStrings;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 
 import java.util.*;
@@ -34,16 +36,16 @@ public final class CompilationTimelineExtractor {
         return CompilationTimelineEvent.builder()
             .type(type)
             .timestampMillis(timestamp)
-            .compileId(TagValues.stringAttribute(attributes, ATTR_COMPILE_ID))
+            .compileId(TagStrings.stringAttribute(attributes, ATTR_COMPILE_ID))
             .method(method)
-            .compiler(Compiler.classify(TagValues.stringAttribute(attributes, ATTR_COMPILER)))
-            .compilationKind(CompilationKind.from(TagValues.stringAttribute(attributes, ATTR_COMPILE_KIND)))
+            .compiler(Compiler.classify(TagStrings.stringAttribute(attributes, ATTR_COMPILER)))
+            .compilationKind(CompilationKind.from(TagStrings.stringAttribute(attributes, ATTR_COMPILE_KIND)))
             .level(explicitLevel(attributes))
             .build();
     }
 
     private static double timestampMillis(CompilationTimelineEvent.Type type, JITEvent event, Compilation compilation) {
-        Double stamped = TagValues.stampMillis(CompilationIndex.ownStageTag(type, compilation));
+        Double stamped = TagStamps.stampMillis(CompilationIndex.ownStageTag(type, compilation));
 
         return stamped == null ? event.getStamp() : stamped;
     }
@@ -59,8 +61,8 @@ public final class CompilationTimelineExtractor {
             .timestampMillis(timestampMillis)
             .compileId(compilation == null ? null : compilation.getCompileID())
             .method(method)
-            .compiler(Compiler.classify(TagValues.string(stage, ATTR_COMPILER)))
-            .compilationKind(CompilationKind.from(TagValues.string(stage, ATTR_COMPILE_KIND)))
+            .compiler(Compiler.classify(TagStrings.string(stage, ATTR_COMPILER)))
+            .compilationKind(CompilationKind.from(TagStrings.string(stage, ATTR_COMPILE_KIND)))
             .level(explicitLevel(stage == null ? null : stage.getAttributes()))
             .build();
     }
@@ -82,7 +84,7 @@ public final class CompilationTimelineExtractor {
     }
 
     private static Level explicitLevel(Map<String, String> attributes) {
-        return Level.fromValue(TagValues.intAttribute(attributes, ATTR_LEVEL)).orElse(null);
+        return Level.fromValue(TagNumbers.intAttribute(attributes, ATTR_LEVEL)).orElse(null);
     }
 
     public List<CompilationTimelineEvent> extract() {

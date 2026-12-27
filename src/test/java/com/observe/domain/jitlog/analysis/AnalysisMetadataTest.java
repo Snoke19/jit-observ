@@ -1,6 +1,7 @@
 package com.observe.domain.jitlog.analysis;
 
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventCollector;
+import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -48,20 +49,22 @@ class AnalysisMetadataTest {
     }
 
     @Test
-    void collector_read_collections_do_not_expose_mutation() {
+    void snapshot_collections_are_unmodifiable() {
         JitWatchEventCollector collector = new JitWatchEventCollector();
         collector.handleError("title", "body");
         collector.handleErrorEntry("warning");
         collector.handleLogEntry("message");
         collector.handleJITEvent(null);
 
-        assertThatThrownBy(() -> collector.parseErrors().add("other"))
+        JitWatchEventSnapshot snapshot = collector.snapshot();
+
+        assertThatThrownBy(() -> snapshot.parseErrors().add("other"))
             .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> collector.warnings().add("other"))
+        assertThatThrownBy(() -> snapshot.warnings().add("other"))
             .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> collector.messages().add("other"))
+        assertThatThrownBy(() -> snapshot.messages().add("other"))
             .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> collector.jitEvents().add(null))
+        assertThatThrownBy(() -> snapshot.jitEvents().add(null))
             .isInstanceOf(UnsupportedOperationException.class);
     }
 }

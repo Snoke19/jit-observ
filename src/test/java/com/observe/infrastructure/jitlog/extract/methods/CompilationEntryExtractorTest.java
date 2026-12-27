@@ -9,7 +9,6 @@ import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.compiled_methods.model.Level;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Method;
 import java.util.*;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_REASON;
@@ -74,9 +73,9 @@ public class CompilationEntryExtractorTest {
         assertEquals(123456.0, entry.getTask().getStampMillis());
         assertEquals(100L, entry.getTask().getIicount());
         assertEquals(Compiler.C2, entry.getTask().getCompiler());
-        assertEquals(CompilationKind.OSR, entry.getTask().getCompilationKind()); // Assumes CompilationKind.OSR exists
+        assertEquals(CompilationKind.OSR, entry.getTask().getCompilationKind());
         assertEquals(Level.fromValue(4).orElse(null), entry.getTask().getLevel());
-        assertEquals("inline failed", entry.getTask().getFailureReason()); // Verifies trimming worked
+        assertEquals("inline failed", entry.getTask().getFailureReason());
 
         assertNotNull(entry.getTaskDone());
         assertTrue(entry.getTaskDone().getSuccess());
@@ -132,101 +131,91 @@ public class CompilationEntryExtractorTest {
     }
 
     @Test
-    void failureReason_whenTagIsNull_shouldReturnNull() throws Exception {
-        Method method = getPrivateMethod("failureReason", Tag.class);
-        String result = (String) method.invoke(null, (Tag) null);
+    void failureReason_whenTagIsNull_shouldReturnNull() {
+        String result = CompilationTagSupport.failureReason(null);
         assertNull(result);
     }
 
     @Test
-    void failureReason_whenChildrenIsNull_shouldReturnNull() throws Exception {
+    void failureReason_whenChildrenIsNull_shouldReturnNull() {
         Tag tag = mock(Tag.class);
         when(tag.getChildren()).thenReturn(null);
 
-        Method method = getPrivateMethod("failureReason", Tag.class);
-        String result = (String) method.invoke(null, tag);
+        String result = CompilationTagSupport.failureReason(tag);
         assertNull(result);
     }
 
     @Test
-    void failureReason_whenChildrenIsEmpty_shouldReturnNull() throws Exception {
+    void failureReason_whenChildrenIsEmpty_shouldReturnNull() {
         Tag tag = mock(Tag.class);
         when(tag.getChildren()).thenReturn(Collections.emptyList());
 
-        Method method = getPrivateMethod("failureReason", Tag.class);
-        String result = (String) method.invoke(null, tag);
+        String result = CompilationTagSupport.failureReason(tag);
         assertNull(result);
     }
 
     @Test
-    void failureReason_whenNoFailureTagExists_shouldReturnNull() throws Exception {
+    void failureReason_whenNoFailureTagExists_shouldReturnNull() {
         Tag tag = mock(Tag.class);
         Tag otherTag = mock(Tag.class);
         when(otherTag.getName()).thenReturn("unrelated_tag");
         when(tag.getChildren()).thenReturn(List.of(otherTag));
 
-        Method method = getPrivateMethod("failureReason", Tag.class);
-        String result = (String) method.invoke(null, tag);
+        String result = CompilationTagSupport.failureReason(tag);
         assertNull(result);
     }
 
     @Test
-    void failureReason_whenFailureTagHasNullAttributes_shouldReturnNull() throws Exception {
+    void failureReason_whenFailureTagHasNullAttributes_shouldReturnNull() {
         Tag tag = mock(Tag.class);
         Tag failureTag = mock(Tag.class);
         when(failureTag.getName()).thenReturn(TAG_FAILURE);
         when(failureTag.getAttributes()).thenReturn(null);
         when(tag.getChildren()).thenReturn(List.of(failureTag));
 
-        Method method = getPrivateMethod("failureReason", Tag.class);
-        String result = (String) method.invoke(null, tag);
+        String result = CompilationTagSupport.failureReason(tag);
         assertNull(result);
     }
 
     @Test
-    void failureReason_whenFailureTagHasNoReasonAttribute_shouldReturnNull() throws Exception {
+    void failureReason_whenFailureTagHasNoReasonAttribute_shouldReturnNull() {
         Tag tag = mock(Tag.class);
         Tag failureTag = mock(Tag.class);
         when(failureTag.getName()).thenReturn(TAG_FAILURE);
         when(failureTag.getAttributes()).thenReturn(Map.of("other_attr", "value"));
         when(tag.getChildren()).thenReturn(List.of(failureTag));
 
-        Method method = getPrivateMethod("failureReason", Tag.class);
-        String result = (String) method.invoke(null, tag);
+        String result = CompilationTagSupport.failureReason(tag);
         assertNull(result);
     }
 
     @Test
-    void failureReason_whenFailureTagHasBlankReason_shouldReturnNull() throws Exception {
+    void failureReason_whenFailureTagHasBlankReason_shouldReturnNull() {
         Tag tag = mock(Tag.class);
         Tag failureTag = mock(Tag.class);
         when(failureTag.getName()).thenReturn(TAG_FAILURE);
         when(failureTag.getAttributes()).thenReturn(Map.of(ATTR_REASON, "   "));
         when(tag.getChildren()).thenReturn(List.of(failureTag));
 
-        Method method = getPrivateMethod("failureReason", Tag.class);
-        String result = (String) method.invoke(null, tag);
+        String result = CompilationTagSupport.failureReason(tag);
         assertNull(result);
     }
 
     @Test
-    void failureReason_whenFailureTagHasValidReason_shouldReturnTrimmedReason() throws Exception {
+    void failureReason_whenFailureTagHasValidReason_shouldReturnTrimmedReason() {
         Tag tag = mock(Tag.class);
         Tag failureTag = mock(Tag.class);
         when(failureTag.getName()).thenReturn(TAG_FAILURE);
         when(failureTag.getAttributes()).thenReturn(Map.of(ATTR_REASON, "  inline failed  "));
         when(tag.getChildren()).thenReturn(List.of(failureTag));
 
-        Method method = getPrivateMethod("failureReason", Tag.class);
-        String result = (String) method.invoke(null, tag);
+        String result = CompilationTagSupport.failureReason(tag);
         assertEquals("inline failed", result);
     }
 
     @Test
-    void copyOf_whenAttributesIsNull_shouldReturnEmptyMap() throws Exception {
-        Method method = getPrivateMethod("copyOf", Map.class);
-        @SuppressWarnings("unchecked")
-        Map<String, String> result = (Map<String, String>) method.invoke(null, (Map<String, String>) null);
+    void copyOf_whenAttributesIsNull_shouldReturnEmptyMap() {
+        Map<String, String> result = CompilationTagSupport.copyOf(null);
 
         assertNotNull(result);
         assertTrue(result.isEmpty());
@@ -234,14 +223,12 @@ public class CompilationEntryExtractorTest {
     }
 
     @Test
-    void copyOf_whenAttributesIsNotNull_shouldReturnUnmodifiableCopy() throws Exception {
+    void copyOf_whenAttributesIsNotNull_shouldReturnUnmodifiableCopy() {
         Map<String, String> original = new LinkedHashMap<>();
         original.put("key1", "value1");
         original.put("key2", "value2");
 
-        Method method = getPrivateMethod("copyOf", Map.class);
-        @SuppressWarnings("unchecked")
-        Map<String, String> result = (Map<String, String>) method.invoke(null, original);
+        Map<String, String> result = CompilationTagSupport.copyOf(original);
 
         assertEquals("value1", result.get("key1"));
         assertEquals("value2", result.get("key2"));
@@ -256,7 +243,6 @@ public class CompilationEntryExtractorTest {
     void toTaskInfo_whenTaskChildrenIsNull_shouldNotThrowNPE() {
         Task task = mock(Task.class);
         when(task.getAttributes()).thenReturn(createValidAttributes());
-
         when(task.getChildren()).thenReturn(null);
 
         Compilation compilation = mockCompilationWithTask(task);
@@ -362,12 +348,6 @@ public class CompilationEntryExtractorTest {
         when(compilation.getCompileID()).thenReturn("123");
         when(compilation.getTagTask()).thenReturn(task);
         return compilation;
-    }
-
-    private Method getPrivateMethod(String methodName, Class<?>... parameterTypes) throws Exception {
-        Method method = CompilationEntryExtractor.class.getDeclaredMethod(methodName, parameterTypes);
-        method.setAccessible(true);
-        return method;
     }
 
     private Map<String, String> createValidAttributes() {

@@ -11,18 +11,25 @@ import java.util.Objects;
 public record ParsedSession(String sessionId,
                             String logDisplayName,
                             JitLogFormat format,
-                            ILogParser parser,
-                            Path logFile,
-                            JitWatchEventSnapshot events,
-                            ClassLocationConfigurer.ResolvedLocations locations) {
+                            ParseResults results) {
 
     public ParsedSession {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(logDisplayName, "logDisplayName");
         Objects.requireNonNull(format, "format");
-        Objects.requireNonNull(parser, "parser");
-        Objects.requireNonNull(logFile, "logFile");
-        Objects.requireNonNull(events, "events");
-        Objects.requireNonNull(locations, "locations");
+        Objects.requireNonNull(results, "results");
+    }
+
+    public record ParseResults(ILogParser parser,
+                               Path logFile,
+                               JitWatchEventSnapshot events,
+                               ClassLocationConfigurer.ResolvedLocations locations) {
+
+        public ParseResults {
+            Objects.requireNonNull(parser, "parser");
+            Objects.requireNonNull(logFile, "logFile");
+            Objects.requireNonNull(events, "events");
+            Objects.requireNonNull(locations, "locations");
+        }
     }
 }

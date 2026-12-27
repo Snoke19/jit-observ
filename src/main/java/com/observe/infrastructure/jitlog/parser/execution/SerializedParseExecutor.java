@@ -16,19 +16,6 @@ import java.util.ArrayList;
 import static com.observe.exception.SessionParseException.Kind.PARSE_FAILURE;
 import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
 
-/**
- * Serializes JITWatch parsing process-wide through
- * {@link JitWatchProcessLock}. Parsing resets the static {@code SourceMapper},
- * replaces the static {@code ClassUtil} class loader and overwrites/reads
- * {@code HotSpotLogParser}'s static architecture field; bytecode loading shares
- * the same lock because it uses the same static state.
- *
- * <p>Classpath/source resolution, report extraction, DTO mapping and status
- * computation operate on already-parsed, per-session state and may run
- * concurrently across sessions. Bytecode loading is the exception: it goes
- * through {@link JitWatchProcessLock} around the actual JITWatch call, without
- * serializing the surrounding extraction work.</p>
- */
 @Slf4j
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SerializedParseExecutor {
@@ -65,7 +52,12 @@ public final class SerializedParseExecutor {
             throw new SessionParseException(PARSE_FAILURE, "Invalid JIT log (" + logDisplayName + "): " + detail);
         }
 
-        return new ParsedSession(sessionId, logDisplayName, format, parser, logFile, events, locations);
+        return new ParsedSession(
+            sessionId,
+            logDisplayName,
+            format,
+            new ParsedSession.ParseResults(parser, logFile, events, locations)
+        );
     }
 
     private static final class WrappedIOException extends RuntimeException {

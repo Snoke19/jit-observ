@@ -13,6 +13,7 @@ import com.observe.exception.SessionParseException;
 import com.observe.infrastructure.jitlog.parser.JitLogAnalyzer;
 import com.observe.infrastructure.jitlog.parser.classpath.ClassLocationConfigurer;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventCollector;
+import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchParserFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -94,12 +95,15 @@ class ParserInfoExtractionTest {
             throw new SessionParseException(SessionParseException.Kind.PARSE_FAILURE, "JITWatch failed to process the log", e);
         }
 
+        JitWatchEventSnapshot snapshot = collected.snapshot();
         return new ParserInfoExtractor(
-            tempDir,
-            parser,
-            new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT),
-            new ClasspathInfo(configuredLocations.classLocations(), configuredLocations.warnings()),
-            new ParseDiagnostics(collected.parseErrors(), collected.warnings(), collected.messages())
+            new ParserInfoExtractor.ParserInfoContext(
+                tempDir,
+                parser,
+                new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT),
+                new ClasspathInfo(configuredLocations.classLocations(), configuredLocations.warnings()),
+                new ParseDiagnostics(snapshot.parseErrors(), snapshot.warnings(), snapshot.messages())
+            )
         ).extract();
     }
 
@@ -157,8 +161,8 @@ class ParserInfoExtractionTest {
             Matcher matcher = Pattern.compile("<jitwatch\\.version>([^<]+)</jitwatch\\.version>").matcher(pom);
             assertThat(matcher.find()).as("a <jitwatch.version> property in pom.xml").isTrue();
 
-            assertThat(ParserInfoExtractor.PARSER_VERSION)
-                .as("ParserInfoExtractor.PARSER_VERSION must match the jitwatch.version property in pom.xml")
+            assertThat(MetadataExtractor.PARSER_VERSION)
+                .as("MetadataExtractor.PARSER_VERSION must match the jitwatch.version property in pom.xml")
                 .isEqualTo(matcher.group(1).trim());
         }
 

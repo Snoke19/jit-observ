@@ -75,7 +75,7 @@ class CompilationTagHierarchyIntegrationTest {
 
         parser.processLogFile(log, collected);
 
-        assertThat(collected.parseErrors()).isEmpty();
+        assertThat(collected.snapshot().parseErrors()).isEmpty();
         Compilation compilation = findCompilation(parser, "1");
         assertThat(compilation).isNotNull();
 
@@ -125,7 +125,7 @@ class CompilationTagHierarchyIntegrationTest {
 
         parser.processLogFile(log, collected);
 
-        assertThat(collected.parseErrors()).isEmpty();
+        assertThat(collected.snapshot().parseErrors()).isEmpty();
         Compilation first = findCompilation(parser, "1");
         Compilation second = findCompilation(parser, "2");
         assertThat(first).isNotNull();

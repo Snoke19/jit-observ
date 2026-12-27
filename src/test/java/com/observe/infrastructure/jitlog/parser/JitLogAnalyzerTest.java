@@ -55,7 +55,8 @@ class JitLogAnalyzerTest {
         Path upload = directory.resolve("upload.xml");
         collector.handleErrorEntry("Cannot read " + upload);
         collector.handleLogEntry("Configured " + directory);
-        assertThat(collector.warnings()).containsExactly("Cannot read " + upload);
-        assertThat(collector.messages()).containsExactly("Configured " + directory);
+        var snapshot = collector.snapshot();
+        assertThat(snapshot.warnings()).containsExactly("Cannot read " + upload);
+        assertThat(snapshot.messages()).containsExactly("Configured " + directory);
     }
 }

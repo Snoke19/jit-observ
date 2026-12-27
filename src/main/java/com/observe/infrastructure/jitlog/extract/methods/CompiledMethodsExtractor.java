@@ -8,6 +8,7 @@ import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -52,7 +53,7 @@ public final class CompiledMethodsExtractor {
 
         if (packageManager != null) {
             for (MetaPackage root : orEmpty(packageManager.getRootPackages())) {
-                collect(root, info);
+                collect(root).forEach(info::addMethod);
             }
         }
 
@@ -63,24 +64,27 @@ public final class CompiledMethodsExtractor {
         return info;
     }
 
-    private void collect(MetaPackage metaPackage, CompiledMethodsInfo info) {
-        if (metaPackage == null) return;
+    private List<CompiledMethodInfo> collect(MetaPackage metaPackage) {
+        if (metaPackage == null) return List.of();
+
+        List<CompiledMethodInfo> result = new ArrayList<>();
 
         for (MetaClass metaClass : orEmpty(metaPackage.getPackageClasses())) {
             if (metaClass == null) continue;
 
             for (IMetaMember member : orEmpty(metaClass.getMetaMembers())) {
                 CompiledMethodInfo method = toMethod(member);
-
                 if (method != null) {
-                    info.addMethod(method);
+                    result.add(method);
                 }
             }
         }
 
         for (MetaPackage child : orEmpty(metaPackage.getChildPackages())) {
-            collect(child, info);
+            result.addAll(collect(child));
         }
+
+        return result;
     }
 
     private CompiledMethodInfo toMethod(IMetaMember member) {
