@@ -96,7 +96,7 @@ class ParserInfoExtractionTest {
 
         return new ParserInfoExtractor(
             parser,
-            new SessionMetadata("test", "hotspot.log", JitLogFormat.HOTSPOT),
+            new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT),
             new ClasspathInfo(configuredLocations.classLocations(), configuredLocations.warnings()),
             new ParseDiagnostics(collected.parseErrors(), collected.warnings(), collected.messages())
         ).extract();

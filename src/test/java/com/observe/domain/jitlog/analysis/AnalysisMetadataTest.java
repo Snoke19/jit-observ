@@ -72,7 +72,7 @@ class AnalysisMetadataTest {
 
         ParserInfo info = new ParserInfoExtractor(
             parser,
-            new SessionMetadata("session-1", "custom.log", JitLogFormat.HOTSPOT),
+            new SessionMetadata("custom.log", JitLogFormat.HOTSPOT),
             new ClasspathInfo(Set.of("/configured/classes"), List.of("config warning")),
             new ParseDiagnostics(List.of("parse failure"), List.of("parser warning"), List.of("parser message"))
         ).extract();

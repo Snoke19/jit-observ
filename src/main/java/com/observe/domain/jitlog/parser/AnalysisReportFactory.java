@@ -37,7 +37,7 @@ public final class AnalysisReportFactory {
         JitWatchEventSnapshot events = session.events();
         ParserInfo parserInfo = new ParserInfoExtractor(
             parser,
-            new SessionMetadata(session.sessionId(), session.logDisplayName(), session.format()),
+            new SessionMetadata(session.logDisplayName(), session.format()),
             new ClasspathInfo(session.locations().classLocations(), session.locations().warnings()),
             new ParseDiagnostics(events.parseErrors(), events.warnings(), events.messages())
         ).extract();
