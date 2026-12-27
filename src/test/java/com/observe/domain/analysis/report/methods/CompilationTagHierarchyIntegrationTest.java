@@ -11,8 +11,8 @@ import com.observe.domain.compiled_methods.model.CompiledMethodJson;
 import com.observe.domain.compiled_methods.model.UncommonTrapInfo;
 import com.observe.domain.jitlog.extract.methods.CompilationEntryExtractor;
 import com.observe.domain.jitlog.parser.JitLogFormat;
-import com.observe.domain.jitlog.parser.JitLogParserFactory;
-import com.observe.domain.jitlog.parser.ParseCollector;
+import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
+import com.observe.domain.jitlog.parser.execution.JitWatchParserFactory;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
@@ -68,8 +68,8 @@ class CompilationTagHierarchyIntegrationTest {
 
     @Test
     void real_parser_preserves_recursive_hierarchy_and_identity_based_lifecycle_ownership() throws Exception {
-        ParseCollector collected = new ParseCollector();
-        ILogParser parser = JitLogParserFactory.create(JitLogFormat.HOTSPOT, collected);
+        JitWatchEventCollector collected = new JitWatchEventCollector();
+        ILogParser parser = JitWatchParserFactory.create(JitLogFormat.HOTSPOT, collected);
         File log = new File(Objects.requireNonNull(
             getClass().getResource("/hotspot-nested-compilation-tags.log")).toURI());
 
@@ -118,8 +118,8 @@ class CompilationTagHierarchyIntegrationTest {
 
     @Test
     void real_parser_preserves_lifecycle_positions_arbitrary_tags_and_isolates_entries() throws Exception {
-        ParseCollector collected = new ParseCollector();
-        ILogParser parser = JitLogParserFactory.create(JitLogFormat.HOTSPOT, collected);
+        JitWatchEventCollector collected = new JitWatchEventCollector();
+        ILogParser parser = JitWatchParserFactory.create(JitLogFormat.HOTSPOT, collected);
         File log = new File(Objects.requireNonNull(
             getClass().getResource("/hotspot-nested-compilation-tags.log")).toURI());
 

@@ -30,19 +30,12 @@ export function createAndUploadSession(workspaceId: string,
     const form = new FormData();
     form.append('name', name);
     form.append('log', log, filename ?? (log instanceof File ? log.name : 'log'));
-    appendUploadConfig(form, config);
+    form.append('logFormat', config.logFormat);
 
     return apiFetch(sessionsPath(workspaceId), SessionSchema, {
         method: 'POST',
         body: form,
     });
-}
-
-function appendUploadConfig(form: FormData, config: SessionUploadConfig): void {
-    for (const key of ['logFormat', 'projectDirectory'] as const) {
-        const value = config[key].trim();
-        if (value) form.append(key, value);
-    }
 }
 
 /** Deletes the session and its persisted report files. Expects HTTP 204. */

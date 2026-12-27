@@ -1,12 +1,13 @@
-package com.observe.domain.jitlog.parser.resolve;
+package com.observe.domain.jitlog.parser.classpath;
 
+import com.observe.domain.jitlog.util.ReadablePaths;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Resolves the lambda proxy-class dump directory ({@code
@@ -16,21 +17,26 @@ import java.util.List;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class LambdaDumpResolver {
 
-    public static Path resolve(String rawPath, Path projectDirectory, List<String> warnings) {
+    public static Optional<String> resolve(String rawPath, List<String> warnings) {
         Path path;
         try {
             path = Path.of(rawPath);
         } catch (InvalidPathException e) {
             warnings.add("Skipped invalid lambda proxy dump directory from the JVM log: " + rawPath);
-            return null;
+            return Optional.empty();
         }
 
-        Path resolved = (path.isAbsolute() ? path : projectDirectory.resolve(path)).toAbsolutePath().normalize();
-        if (Files.isDirectory(resolved) && Files.isReadable(resolved)) {
-            return resolved;
+        if (!path.isAbsolute()) {
+            warnings.add("Skipped relative lambda proxy dump directory from the JVM log: " + rawPath);
+            return Optional.empty();
+        }
+
+        Path resolved = path.normalize();
+        if (ReadablePaths.isDirectory(resolved)) {
+            return Optional.of(resolved.toString());
         }
 
         warnings.add("Skipped lambda proxy dump directory from the JVM log that is not a readable directory: " + rawPath);
-        return null;
+        return Optional.empty();
     }
 }

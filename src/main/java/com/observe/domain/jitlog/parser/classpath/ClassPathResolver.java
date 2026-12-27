@@ -1,9 +1,9 @@
-package com.observe.domain.jitlog.parser.resolve;
+package com.observe.domain.jitlog.parser.classpath;
 
+import com.observe.domain.jitlog.util.ReadablePaths;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -19,10 +19,9 @@ import java.util.Set;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ClassPathResolver {
 
-    public static Resolved resolve(Set<String> javaClassPathEntries, Path projectDirectory) {
+    public static Resolved resolve(Set<String> javaClassPathEntries, String logDisplayName) {
         List<String> warnings = new ArrayList<>();
         Set<Path> resolvedLocations = new LinkedHashSet<>();
-        boolean hasResolvedEntry = false;
 
         for (String entry : javaClassPathEntries) {
             if (entry.indexOf('*') >= 0 || entry.indexOf('?') >= 0) {
@@ -38,25 +37,33 @@ public final class ClassPathResolver {
                 continue;
             }
 
-            Path resolved = resolve(path, entry, projectDirectory, warnings);
+            Path resolved = resolve(path, entry, warnings);
             if (resolved != null) {
                 resolvedLocations.add(resolved);
-                hasResolvedEntry = true;
             }
         }
 
-        return new Resolved(new ArrayList<>(resolvedLocations), warnings, hasResolvedEntry);
+        if (resolvedLocations.isEmpty()) {
+            warnings.add("No class locations were found in the JVM log (" + logDisplayName
+                + "). Application classes may be missing unless available through another classpath.");
+        }
+
+        Set<String> resolvedLocationsStr = new LinkedHashSet<>(resolvedLocations.stream().map(Path::toString).toList());
+        return new Resolved(resolvedLocationsStr, warnings);
     }
 
-    private static Path resolve(Path path, String rawEntry, Path projectDirectory, List<String> warnings) {
-        Path resolved = (path.isAbsolute() ? path : projectDirectory.resolve(path)).toAbsolutePath().normalize();
-        if ((Files.isDirectory(resolved) || Files.isRegularFile(resolved)) && Files.isReadable(resolved)) {
-            return resolved;
+    private static Path resolve(Path path, String rawEntry, List<String> warnings) {
+        if (!path.isAbsolute()) {
+            warnings.add("Skipped relative classpath entry from the JVM log: " + rawEntry);
+            return null;
         }
+        Path resolved = path.normalize();
+        if (ReadablePaths.isFileOrDirectory(resolved)) return resolved;
+
         warnings.add("Skipped classpath entry from the JVM log that is not a readable directory or file: " + rawEntry);
         return null;
     }
 
-    public record Resolved(List<Path> locations, List<String> warnings, boolean hasResolvedEntry) {
+    public record Resolved(Set<String> locations, List<String> warnings) {
     }
 }

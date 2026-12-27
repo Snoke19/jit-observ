@@ -6,8 +6,8 @@ import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.parser.AnalysisReport;
-import com.observe.domain.jitlog.parser.JitLogAnalysis;
-import com.observe.domain.jitlog.parser.ParseConfiguration;
+import com.observe.domain.jitlog.parser.JitLogAnalyzer;
+import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.domain.session.dto.SessionListResponse;
 import com.observe.domain.session.dto.SessionParseInfo;
 import com.observe.domain.session.dto.SessionResponse;
@@ -55,11 +55,11 @@ public class SessionService {
         return Path.of(System.getProperty("java.io.tmpdir"), "jit-observ-uploads");
     }
 
-    public SessionResponse createAndUpload(String workspaceId, String name, InputStream logStream, String fileName, ParseConfiguration configuration) {
+    public SessionResponse createAndUpload(String workspaceId, String name, InputStream logStream, String fileName, JitLogFormat format) {
         Objects.requireNonNull(workspaceId, "workspaceId");
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(logStream, "logStream");
-        Objects.requireNonNull(configuration, "configuration");
+        Objects.requireNonNull(format, "format");
         workspaceId = workspaceId.toLowerCase(Locale.ROOT);
 
         Session session = Session.builder()
@@ -80,7 +80,7 @@ public class SessionService {
             throw exception;
         }
 
-        return processUpload(session, logStream, fileName, configuration);
+        return processUpload(session, logStream, fileName, format);
     }
 
     public void delete(String sessionId, String workspaceId) {
@@ -161,7 +161,7 @@ public class SessionService {
         }
     }
 
-    private SessionResponse processUpload(Session session, InputStream logStream, String originalFilename, ParseConfiguration configuration) {
+    private SessionResponse processUpload(Session session, InputStream logStream, String originalFilename, JitLogFormat format) {
         String sessionId = session.getId().toString();
         String sessionName = session.getName();
         Path stagedLogFile = null;
@@ -171,7 +171,7 @@ public class SessionService {
             Files.createDirectories(temporaryUploadDirectory);
             stagedLogFile = Files.createTempFile(temporaryUploadDirectory, "upload-", ".log");
             Files.copy(logStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
-            JitLogAnalysis.JitLogAnalysisResult analysisResult = JitLogAnalysis.parse(sessionId, originalFilename, stagedLogFile, configuration);
+            JitLogAnalyzer.JitLogAnalysisResult analysisResult = JitLogAnalyzer.parse(sessionId, originalFilename, stagedLogFile, format);
 
             return saveReportAndUpdateSession(session, sessionName, analysisResult);
         } catch (IOException ioException) {
@@ -214,7 +214,7 @@ public class SessionService {
         return failure;
     }
 
-    private SessionResponse saveReportAndUpdateSession(Session session, String name, JitLogAnalysis.JitLogAnalysisResult analysisResult) {
+    private SessionResponse saveReportAndUpdateSession(Session session, String name, JitLogAnalyzer.JitLogAnalysisResult analysisResult) {
         String sessionId = session.getId().toString();
         long reportFileSize = writeReportFile(session, analysisResult.report());
         Session updatedSession = session.copy(

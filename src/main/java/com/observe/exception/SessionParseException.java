@@ -29,7 +29,7 @@ public class SessionParseException extends Exception {
 
     public enum Kind {
         /**
-         * The request itself was invalid: unsupported log format, a bad project directory, etc.
+         * The request itself was invalid or requested an unsupported log format.
          */
         INVALID_INPUT,
         /**

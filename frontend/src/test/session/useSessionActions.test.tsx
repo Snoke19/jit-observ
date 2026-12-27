@@ -89,7 +89,6 @@ afterEach(() => {
 
 const defaultConfig: SessionUploadConfig = {
     logFormat: 'hotspot',
-    projectDirectory: '.',
 };
 
 describe('useSessionActions — create-and-upload flow', () => {
@@ -114,7 +113,7 @@ describe('useSessionActions — create-and-upload flow', () => {
         const logPart = form.get('log') as File;
         expect(logPart.name).toBe('run.log');
         expect(form.get('logFormat')).toBe('hotspot');
-        expect(form.get('projectDirectory')).toBe('.');
+        expect(form.has('projectDirectory')).toBe(false);
 
         // No optimistic update: the list is refreshed by revalidating.
         expect(loaderRuns).toBe(2);
@@ -155,14 +154,13 @@ describe('useSessionActions — create-and-upload flow', () => {
                 file,
                 config: {
                     logFormat: 'j9',
-                    projectDirectory: '  /data/project  ',
                 },
             });
         });
 
         const form = fetchMock.mock.calls[0][1].body as FormData;
         expect(form.get('logFormat')).toBe('j9');
-        expect(form.get('projectDirectory')).toBe('/data/project');
+        expect(form.has('projectDirectory')).toBe(false);
     });
 
     it('422 INVALID_LOG failure: revalidates to pick up the FAILED row and rethrows for the dialog', async () => {

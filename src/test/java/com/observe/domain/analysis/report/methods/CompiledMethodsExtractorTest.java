@@ -6,11 +6,16 @@ import com.observe.domain.compiled_methods.mapper.MethodInfoMapper;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.jitlog.extract.methods.CompiledMethodsExtractor;
+import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.parser.ParsedSession;
+import com.observe.domain.jitlog.parser.classpath.ClassLocationConfigurer;
+import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -64,7 +69,9 @@ class CompiledMethodsExtractorTest {
         ILogParser parser = mock(ILogParser.class);
         when(parser.getModel()).thenReturn(model);
         when(parser.getSplitLog()).thenReturn(splitLog);
-        return new CompiledMethodsExtractor(parser).buildCompiledMethods();
+        ParsedSession session = new ParsedSession("test", "test", JitLogFormat.HOTSPOT, parser,
+            new JitWatchEventCollector(), new ClassLocationConfigurer.ResolvedLocations(Set.of(), List.of()));
+        return new CompiledMethodsExtractor(session).extract();
     }
 
     @Test

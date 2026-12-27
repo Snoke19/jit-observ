@@ -1,5 +1,6 @@
 package com.observe.domain.jitlog.extract.info;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -22,6 +23,7 @@ public class ParserInfo {
      * normalized instead of serving nulls.
      */
     private static final String UNKNOWN_PARSER_METADATA = "Unknown";
+
     /**
      * Parse errors reported through the {@code ILogParseErrorListener}, one
      * {@code "title: body"} string. In JITWatch 1.7.0 this fires at most once,
@@ -30,6 +32,7 @@ public class ParserInfo {
      * afterwards. Empty unless the parse failed.
      */
     private final List<String> parseErrors = new ArrayList<>();
+
     /**
      * Display name of the JIT log file that was parsed (the uploaded filename,
      * never a server-local path), as passed to
@@ -37,6 +40,7 @@ public class ParserInfo {
      * describes when several reports are compared. Null when unknown.
      */
     private String logFile;
+
     /**
      * The main class / launcher target recorded in the log header's
      * {@code <vm_arguments><command>} element ({@code ILogParser.getVMCommand()}).
@@ -46,6 +50,7 @@ public class ParserInfo {
      * {@code <command>} element (e.g. trimmed or hand-made logs).
      */
     private String mainClass;
+
     /**
      * The {@code <release>} text from the log header's {@code <vm_version>}
      * block, extracted application-side from the raw header lines (JITWatch
@@ -54,6 +59,7 @@ public class ParserInfo {
      * has no {@code <vm_version><release>} block.
      */
     private String vmVersion;
+
     /**
      * Name of the parser that produced this report — the constant
      * {@code ParserInfoExtractor.PARSER_NAME} ("JITWatch") on reports written
@@ -61,6 +67,7 @@ public class ParserInfo {
      * before this field existed.
      */
     private String parserName;
+
     /**
      * Version of the parser that produced this report — the constant
      * {@code ParserInfoExtractor.PARSER_VERSION} ("1.7.0") on reports written
@@ -68,6 +75,7 @@ public class ParserInfo {
      * before this field existed.
      */
     private String parserVersion;
+
     /**
      * Display name of the log format actually used to parse this log
      * ("HotSpot LogCompilation" — the format is selected per request via the
@@ -75,12 +83,14 @@ public class ParserInfo {
      * {@code "Unknown"} on reports written before this field existed.
      */
     private String logFormat;
+
     /**
      * Major version of the JDK that produced the log (8, 11, 17, ...), detected
      * by JITWatch while parsing ({@code IReadOnlyJITDataModel.getJDKMajorVersion()}).
      * 0 when the log carries no version information.
      */
     private int jdkMajorVersion;
+
     /**
      * Wall-clock start time of the log, in <em>milliseconds</em> since the
      * epoch, taken from the {@code time_ms} attribute of the
@@ -91,6 +101,7 @@ public class ParserInfo {
      * when the log has no {@code time_ms} attribute.
      */
     private long baseTimestamp;
+
     /**
      * True when the parsed model contains the log's {@code <hotspot_log_done>}
      * tag ({@code IReadOnlyJITDataModel.getEndOfLogTag() != null}) — the marker
@@ -105,6 +116,7 @@ public class ParserInfo {
      * reported normally. The two flags are independent signals.</p>
      */
     private boolean parseCompleted;
+
     /**
      * Number of header lines retained by JITWatch — the log preamble from the
      * {@code <?xml} declaration up to (but excluding) the {@code <tty>} tag
@@ -116,6 +128,7 @@ public class ParserInfo {
      * summed by {@link #getTotalClassifiedLines()}.
      */
     private int headerLines;
+
     /**
      * Number of class-loading records found in the log, i.e. lines starting
      * with {@code [Loaded}, e.g. {@code [Loaded java.lang.String from ...]}
@@ -126,6 +139,7 @@ public class ParserInfo {
      * categories summed by {@link #getTotalClassifiedLines()}.
      */
     private int classLoaderLines;
+
     /**
      * Number of XML tag lines JITWatch filed under its compilation category —
      * every post-header line starting with {@code <}, including non-compilation
@@ -136,6 +150,7 @@ public class ParserInfo {
      * {@link #getTotalClassifiedLines()}.
      */
     private int compilationLines;
+
     /**
      * Number of lines inside decoded-nmethod blocks JITWatch filed under its
      * assembly category ({@code SplitLog.getAssemblyLines().size()}). A
@@ -145,6 +160,7 @@ public class ParserInfo {
      * summed by {@link #getTotalClassifiedLines()}.
      */
     private int assemblyLines;
+
     /**
      * Classpath locations JITWatch derived from the <em>log content</em> — paths
      * of the machine that <em>produced</em> the log, not of the analysis server.
@@ -168,6 +184,7 @@ public class ParserInfo {
      * yields entries.
      */
     private List<String> loggedClassLocations = new ArrayList<>();
+
     /**
      * Server-side class locations configured for this parse via the request's
      * {@code classLocations} field plus discovered class-dump directories under
@@ -179,23 +196,27 @@ public class ParserInfo {
      * warning), not a parse error.
      */
     private List<String> configuredClassLocations = new ArrayList<>();
+
     /**
      * Retained for older reports. New analyses do not configure Java source locations.
      */
     private List<String> configuredSourceLocations = new ArrayList<>();
+
     /**
-     * Warnings generated while resolving the parser configuration for this
-     * parse ({@code ParserConfigurer.ResolvedLocations.warnings()}),
-     * e.g. "No class locations were configured...". These describe the analysis
-     * configuration, not the parse, and are kept in their own list so their
-     * origin stays distinguishable from the JITWatch diagnostics ({@link
-     * #parserWarnings}, {@link #parseErrors}). The session status is derived
-     * from exactly these values plus the parser diagnostics, so a WARN status
-     * always has a matching entry in this report. Empty when the configuration
-     * resolved without warnings.
-     *
+     * Non-fatal warnings from the application and JITWatch.
      */
-    private List<String> configurationWarnings = new ArrayList<>();
+    private List<String> warnings = new ArrayList<>();
+
+    @JsonSetter("configurationWarnings")
+    private void readLegacyConfigurationWarnings(List<String> values) {
+        if (values != null) warnings.addAll(values);
+    }
+
+    @JsonSetter("parserWarnings")
+    private void readLegacyParserWarnings(List<String> values) {
+        if (values != null) warnings.addAll(values);
+    }
+
     /**
      * Fully-qualified names of every class JITWatch registered in its model
      * while parsing ({@code PackageManager} root-package walk, sorted
@@ -208,6 +229,7 @@ public class ParserInfo {
      *
      */
     private List<String> modelClasses = new ArrayList<>();
+
     /**
      * True when JITWatch could not parse the log cleanly
      * ({@code ILogParser.hasParseError()}) — e.g. unrecognized tags or truncated
@@ -215,19 +237,6 @@ public class ParserInfo {
      * of {@link #parseCompleted}.
      */
     private boolean hasParseError;
-    /**
-     * Non-fatal parser diagnostics (severity: WARNING) reported through the
-     * {@code ILogListener} error channel — entries the parser logged via
-     * {@code handleErrorEntry} while continuing to parse: unresolvable members,
-     * ClassNotFoundException/NoClassDefFoundError during model building,
-     * "Unexpected/Missing Compiler attribute", the hidden-class notice. Stored
-     * verbatim (no prefix); severity comes from the listener method that fired,
-     * not from message text. Collected during parsing by the
-     * {@code ParseCollector}. These are analysis/resolution limitations, not
-     * parse errors — see {@link #parseErrors} for those.
-     *
-     */
-    private List<String> parserWarnings = new ArrayList<>();
 
     /**
      * Informational parser messages (severity: INFO) reported through the

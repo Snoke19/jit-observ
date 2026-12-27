@@ -1,4 +1,4 @@
-package com.observe.domain.jitlog.parser;
+package com.observe.domain.jitlog.parser.execution;
 
 import com.chrisnewland.jitwatch.core.IJITListener;
 import com.chrisnewland.jitwatch.model.IMetaMember;
@@ -7,13 +7,13 @@ import com.chrisnewland.jitwatch.parser.hotspot.HotSpotLogParser;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
-final class CapturingHotSpotLogParser extends HotSpotLogParser {
+public final class CapturingHotSpotLogParser extends HotSpotLogParser {
 
-    private final ParseCollector collector;
+    private final JitWatchEventCollector collector;
 
-    CapturingHotSpotLogParser(IJITListener listener) {
+    public CapturingHotSpotLogParser(IJITListener listener) {
         super(listener);
-        this.collector = listener instanceof ParseCollector c ? c : null;
+        this.collector = listener instanceof JitWatchEventCollector c ? c : null;
     }
 
     @Override

@@ -124,6 +124,10 @@ public class LogClasspathExtractor {
 
                     if (event == XMLStreamConstants.DTD) {
                         throw new XMLStreamException("DTD declarations are disabled", reader.getLocation());
+                    } else if (event == XMLStreamConstants.START_ELEMENT && !insideProperties
+                        && ("tty".equals(reader.getLocalName()) || "compilation_log".equals(reader.getLocalName())
+                        || "hotspot_log_done".equals(reader.getLocalName()))) {
+                        break;
                     } else if (event == XMLStreamConstants.START_ELEMENT && PROPERTIES_FIELD.equals(reader.getLocalName())) {
                         insideProperties = true;
                     } else if (insideProperties && (event == XMLStreamConstants.CHARACTERS ||

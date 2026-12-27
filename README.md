@@ -340,14 +340,13 @@ The session creation endpoint requires:
 | Field              | Description                                                                     |
 |--------------------|---------------------------------------------------------------------------------|
 | `logFormat`        | Log format key. The current build registers the HotSpot parser.                 |
-| `projectDirectory` | Existing, readable project base directory used for class and source resolution. |
 
 Supported format keys include `hotspot`, `j9`, and `graal`, but only the HotSpot parser is currently registered in this
 build.
 
-Class and source locations are derived from the uploaded log: `java.class.path` entries are resolved against
-`projectDirectory`, and `java.home` locates a readable JDK `src.zip`. Missing or unreadable entries produce a
-configuration warning rather than failing parsing.
+Class locations come from `java.class.path` and `jdk.internal.lambda.dumpProxyClasses` in the uploaded log.
+Only absolute paths readable by the server are used. Relative or unavailable entries produce warnings.
+Java sources are not required.
 
 ---
 

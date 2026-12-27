@@ -7,6 +7,8 @@ import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodJson;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
+import com.observe.domain.jitlog.extract.Extractor;
+import com.observe.domain.jitlog.parser.ParsedSession;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
@@ -14,30 +16,23 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Reads the compiled-method part of a parsed JITWatch model into the report's
- * own model. This is the only place that knows both sides: it walks JITWatch's
- * package tree and keeps every member with at least one compilation (skipping
- * members JITWatch never compiled), delegating bytecode lookup to
- * {@link ClassBytecodeResolver} and tag-to-entry mapping to
- * {@link CompilationEntryExtractor}.
- */
 @Slf4j
-public final class CompiledMethodsExtractor {
+public final class CompiledMethodsExtractor implements Extractor<CompiledMethodsInfo> {
 
     private final IReadOnlyJITDataModel model;
     private final ClassBytecodeResolver bytecodeResolver;
 
-    public CompiledMethodsExtractor(ILogParser parser) {
-        ILogParser source = Objects.requireNonNull(parser, "parser");
-        this.model = source.getModel();
+    public CompiledMethodsExtractor(ParsedSession session) {
+        ILogParser parser = Objects.requireNonNull(session, "session").parser();
+        this.model = parser.getModel();
 
-        JITWatchConfig config = source.getConfig();
+        JITWatchConfig config = parser.getConfig();
         List<String> classLocations = config == null ? List.of() : config.getAllClassLocations();
         this.bytecodeResolver = new ClassBytecodeResolver(classLocations);
     }
 
-    public CompiledMethodsInfo buildCompiledMethods() {
+    @Override
+    public CompiledMethodsInfo extract() {
         CompiledMethodsInfo info = new CompiledMethodsInfo();
 
         PackageManager packageManager = model.getPackageManager();

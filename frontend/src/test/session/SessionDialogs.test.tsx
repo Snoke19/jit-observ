@@ -148,7 +148,6 @@ describe('session dialogs', () => {
             file,
             config: {
                 logFormat: 'hotspot',
-                projectDirectory: '',
             },
         }));
     });
@@ -189,7 +188,6 @@ describe('session dialogs', () => {
             file,
             config: {
                 logFormat: 'hotspot',
-                projectDirectory: '',
             },
         }));
     });
@@ -228,7 +226,7 @@ describe('session dialogs', () => {
             />,
         );
 
-        expect(screen.getByLabelText(/project directory/i)).not.toBeNull();
+        expect(screen.queryByLabelText(/project directory/i)).toBeNull();
         expect(screen.getByLabelText(/log format/i)).not.toBeNull();
         expect(screen.queryByLabelText(/class locations/i)).toBeNull();
         expect(screen.queryByLabelText(/source locations/i)).toBeNull();
@@ -266,10 +264,6 @@ describe('session dialogs', () => {
             {target: {files: [file]}},
         );
 
-        fireEvent.change(screen.getByLabelText(/project directory/i), {
-            target: {value: '  /data/project  '},
-        });
-
         fireEvent.click(screen.getByRole('button', {name: 'Create session'}));
 
         await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
@@ -277,7 +271,6 @@ describe('session dialogs', () => {
             file,
             config: {
                 logFormat: 'hotspot',
-                projectDirectory: '/data/project',
             },
         }));
     });
@@ -285,17 +278,13 @@ describe('session dialogs', () => {
     it('clears the parsing configuration after a reopen', async () => {
         render(<ReopenableSessionDialog/>);
 
-        fireEvent.change(screen.getByLabelText(/project directory/i), {
-            target: {value: '/data/project'},
-        });
-
         fireEvent.click(screen.getByRole('button', {name: /cancel/i}));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
         fireEvent.click(screen.getByRole('button', {name: 'Open dialog'}));
         await screen.findByRole('dialog');
 
-        expect(screen.getByLabelText(/project directory/i)).toHaveProperty('value', '');
+        expect(screen.queryByLabelText(/project directory/i)).toBeNull();
         expect(screen.getByLabelText(/log format/i).textContent).toContain('HotSpot LogCompilation');
     });
 
@@ -385,7 +374,6 @@ describe('session dialogs', () => {
             file,
             config: {
                 logFormat: 'hotspot',
-                projectDirectory: '',
             },
         }));
     });
@@ -410,6 +398,6 @@ describe('session dialogs', () => {
 
         await screen.findByRole('dialog');
         expect(screen.queryByRole('alert')).toBeNull();
-        expect(screen.getByLabelText(/project directory/i)).toHaveProperty('value', '');
+        expect(screen.queryByLabelText(/project directory/i)).toBeNull();
     });
 });

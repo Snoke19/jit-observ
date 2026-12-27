@@ -42,20 +42,11 @@ and fails startup if another instance owns either one.
 
 ## Analysis configuration
 
-Parser configuration is supplied per upload through the multipart form fields
-`logFormat` and `projectDirectory`. There is no global properties file.
-
-Class and source locations are derived from the uploaded log's `<properties>`
-block: `java.class.path` entries and `jdk.internal.lambda.dumpProxyClasses`
-(if present) are resolved against `projectDirectory`, and `java.home` locates a
-readable JDK `src.zip`. Missing, unreadable or wildcard classpath entries,
-unreadable lambda dump directories, and missing JDK sources produce configuration
-warnings on the session rather than failing the parse.
-
-`projectDirectory` must be an existing, readable directory; relative values
-resolve against the server's working directory. Uploaded logs are staged under
-`java.io.tmpdir/jit-observ-uploads`, so for local development compile first and
-set `projectDirectory` to the repository root.
+Each upload requires the multipart field `logFormat`. Class locations come
+from `java.class.path` and `jdk.internal.lambda.dumpProxyClasses` in the log.
+Only absolute paths readable inside the container are used. Relative, missing,
+unreadable and wildcard paths produce warnings. Log parsing continues without
+those locations. Java sources are not required.
 
 ## Docker
 

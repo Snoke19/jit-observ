@@ -1,7 +1,8 @@
-package com.observe.domain.jitlog.parser;
+package com.observe.domain.jitlog.parser.execution;
 
 import com.chrisnewland.jitwatch.core.IJITListener;
 import com.chrisnewland.jitwatch.parser.ILogParser;
+import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.exception.SessionParseException;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -12,7 +13,7 @@ import static com.observe.domain.jitlog.parser.JitLogFormat.HOTSPOT;
 import static com.observe.exception.SessionParseException.Kind.INVALID_INPUT;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class JitLogParserFactory {
+public final class JitWatchParserFactory {
 
     public static ILogParser create(JitLogFormat format, IJITListener listener) throws SessionParseException {
         Objects.requireNonNull(format, "format");

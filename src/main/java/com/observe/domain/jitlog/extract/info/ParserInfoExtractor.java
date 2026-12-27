@@ -2,42 +2,26 @@ package com.observe.domain.jitlog.extract.info;
 
 import com.chrisnewland.jitwatch.model.*;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.jitlog.parser.JitLogFormat;
-import com.observe.domain.jitlog.parser.ParseCollector;
-import com.observe.domain.jitlog.parser.ParserConfigurer;
+import com.observe.domain.jitlog.extract.Extractor;
+import com.observe.domain.jitlog.parser.ParsedSession;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Builds the ParserInfo piece of the report: everything about the parse itself
- * (main class, JVM version, classpath, split-log line counts, warnings) plus
- * model-level scalars (JDK version, base timestamp, end-of-log tag, registered
- * classes).
- *
- * <p>The raw log header is deliberately not copied into the report: its
- * {@code <args>} and {@code <properties>} content carries the producer's JVM
- * arguments, system properties and filesystem paths. Only the safe facts this
- * page needs are extracted from it here ({@code <vm_version><release>} and the
- * {@code java.class.path} fallback).</p>
- *
- * <p>The model is encapsulated, so this builder writes through the ParserInfo
- * setters and mutates the final list fields through their getters.</p>
- */
-public class ParserInfoExtractor {
+public class ParserInfoExtractor implements Extractor<ParserInfo> {
 
     public static final String PARSER_NAME = "JITWatch";
     public static final String PARSER_VERSION = "1.7.0";
 
     private final ILogParser parser;
-    private final JitLogFormat jitLogFormat;
+    private final ParsedSession session;
     private final IReadOnlyJITDataModel model;
 
-    public ParserInfoExtractor(ILogParser parser, JitLogFormat jitLogFormat) {
-        this.parser = Objects.requireNonNull(parser, "parser");
+    public ParserInfoExtractor(ParsedSession session) {
+        this.parser = session.parser();
+        this.session = Objects.requireNonNull(session, "session");
         this.model = Objects.requireNonNull(parser.getModel(), "parser model");
-        this.jitLogFormat = Objects.requireNonNull(jitLogFormat, "logFormat");
     }
 
     private static int size(List<?> list) {
@@ -75,17 +59,10 @@ public class ParserInfoExtractor {
         }
     }
 
-    /**
-     * @param logFilePath         display name of the parsed log, recorded on the piece
-     *                            (never a server-local path; may be null when unknown)
-     * @param configuredLocations server-side class locations the parser was
-     *                            configured with for this parse (may be null when unknown)
-     * @param collected           diagnostics collected from the parse-time listeners
-     *                            (may be null when unknown)
-     */
-    public ParserInfo buildParserInfo(String logFilePath, ParserConfigurer.ResolvedLocations configuredLocations, ParseCollector collected) {
+    @Override
+    public ParserInfo extract() {
         ParserInfo info = new ParserInfo();
-        info.setLogFile(logFilePath);
+        info.setLogFile(session.logDisplayName());
         info.setMainClass(parser.getVMCommand());
         info.setHasParseError(parser.hasParseError());
         info.setJdkMajorVersion(model.getJDKMajorVersion());
@@ -93,14 +70,12 @@ public class ParserInfoExtractor {
         info.setParseCompleted(model.getEndOfLogTag() != null);
         info.setParserName(PARSER_NAME);
         info.setParserVersion(PARSER_VERSION);
-        info.setLogFormat(jitLogFormat.displayName());
+        info.setLogFormat(session.format().displayName());
         try {
             info.setHiddenClassWarningNeeded(parser.isHiddenClassWarningNeeded());
-            String warning = parser.getHiddenClassWarningMessage();
-            info.setHiddenClassWarning(collected == null ? warning : collected.safeMessage(warning));
+            info.setHiddenClassWarning(parser.getHiddenClassWarningMessage());
         } catch (LinkageError ignored) {
-            // Optional information. These are default interface methods, so against
-            // an older JITWatch jar the call fails with NoSuchMethodError.
+            // Optional information; absent on older JITWatch jars.
         }
 
         ParsedClasspath classpath = parser.getParsedClasspath();
@@ -118,7 +93,6 @@ public class ParserInfoExtractor {
             if (info.getLoggedClassLocations().isEmpty()) {
                 info.getLoggedClassLocations().addAll(HotSpotHeaderExtractor.extractHeaderClasspath(splitLog.getHeaderLines()));
             }
-
             if (info.getVmVersion() == null) {
                 info.setVmVersion(HotSpotHeaderExtractor.extractVmVersion(splitLog.getHeaderLines()));
             }
@@ -126,17 +100,17 @@ public class ParserInfoExtractor {
 
         collectModelClasses(info.getModelClasses(), model.getPackageManager());
 
-        if (configuredLocations != null) {
-            info.getConfiguredClassLocations().addAll(configuredLocations.classLocations());
-            info.getConfigurationWarnings().addAll(configuredLocations.warnings());
-        }
+        info.getConfiguredClassLocations().addAll(session.locations().classLocations());
+        info.getWarnings().addAll(session.locations().warnings());
+        info.getParseErrors().addAll(session.collected().parseErrors());
+        info.getWarnings().addAll(session.collected().warnings());
+        info.getParserMessages().addAll(session.collected().messages());
 
-        if (collected != null) {
-            info.getParseErrors().addAll(collected.parseErrors());
-            info.getParserWarnings().addAll(collected.warnings());
-            info.getParserMessages().addAll(collected.messages());
+        if (info.isHiddenClassWarningNeeded()) {
+            String warning = info.getHiddenClassWarning();
+            if (warning == null || warning.isBlank()) warning = "Hidden/dynamic class files could not be located.";
+            if (!info.getWarnings().contains(warning)) info.getWarnings().add(warning);
         }
-
         return info;
     }
 }

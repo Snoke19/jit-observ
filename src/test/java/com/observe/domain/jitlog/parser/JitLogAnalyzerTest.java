@@ -1,6 +1,7 @@
 package com.observe.domain.jitlog.parser;
 
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
+import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
 import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -12,7 +13,7 @@ import java.util.Objects;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class JitLogAnalysisTest {
+class JitLogAnalyzerTest {
     @TempDir
     Path directory;
 
@@ -26,8 +27,8 @@ class JitLogAnalysisTest {
         Files.writeString(log, fixture.replace("stamp='0.100'", "stamp='0.1001'")
             .replace("stamp='0.120'", "stamp='0.1009'"));
 
-        var result = JitLogAnalysis.parse("test", "log.xml", log,
-            new ParseConfiguration(JitLogFormat.HOTSPOT, directory.toString()));
+        var result = JitLogAnalyzer.parse("test", "log.xml", log,
+            JitLogFormat.HOTSPOT);
 
         var queues = result.report().getCompilationTimeline().stream()
             .filter(event -> event.getType() == CompilationTimelineEvent.Type.QUEUE).toList();
@@ -39,8 +40,8 @@ class JitLogAnalysisTest {
     @Test
     void missing_upload_is_a_storage_failure() {
         Path missing = directory.resolve("private-upload.xml");
-        assertThatThrownBy(() -> JitLogAnalysis.parse("test", "upload.xml", missing,
-            new ParseConfiguration(JitLogFormat.HOTSPOT, directory.toString())))
+        assertThatThrownBy(() -> JitLogAnalyzer.parse("test", "upload.xml", missing,
+            JitLogFormat.HOTSPOT))
             .isInstanceOfSatisfying(SessionParseException.class, failure -> {
                 assertThat(failure.kind()).isEqualTo(SessionParseException.Kind.STORAGE_ERROR);
                 assertThat(failure.getMessage()).doesNotContain(directory.toString());
@@ -48,14 +49,12 @@ class JitLogAnalysisTest {
     }
 
     @Test
-    void collector_redacts_known_server_paths_from_diagnostics() {
-        ParseCollector collector = new ParseCollector();
+    void collector_preserves_diagnostic_messages() {
+        JitWatchEventCollector collector = new JitWatchEventCollector();
         Path upload = directory.resolve("upload.xml");
-        collector.protectPaths(upload, new ParseConfiguration(JitLogFormat.HOTSPOT, directory.toString()),
-            new ParserConfigurer.ResolvedLocations(java.util.List.of(), java.util.List.of()));
         collector.handleErrorEntry("Cannot read " + upload);
         collector.handleLogEntry("Configured " + directory);
-        assertThat(collector.warnings()).containsExactly("Cannot read [location]");
-        assertThat(collector.messages()).containsExactly("Configured [location]");
+        assertThat(collector.warnings()).containsExactly("Cannot read " + upload);
+        assertThat(collector.messages()).containsExactly("Configured " + directory);
     }
 }

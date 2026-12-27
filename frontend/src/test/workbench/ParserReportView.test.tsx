@@ -23,13 +23,12 @@ function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
         loggedClassLocations: ['/app/classes', 'lib/app.jar'],
         configuredClassLocations: ['/data/classes'],
         configuredSourceLocations: ['/data/sources'],
-        configurationWarnings: [],
+        warnings: [],
         modelClasses: ['com.observe.demo.Test', 'java.lang.String'],
         hasParseError: false,
         hiddenClassWarningNeeded: false,
         hiddenClassWarning: null,
         parseErrors: [],
-        parserWarnings: [],
         parserMessages: [],
         ...overrides,
     };
@@ -169,7 +168,7 @@ describe('SessionOverviewView parser report', () => {
             configuredClassLocations: [],
             configuredSourceLocations: [],
             modelClasses: [],
-            parserWarnings: [],
+            warnings: [],
             parserMessages: [],
         });
 
@@ -181,19 +180,18 @@ describe('SessionOverviewView parser report', () => {
         expect(screen.queryByText('Configured class locations (')).toBeNull();
     });
 
-    it('separates configuration warnings from parser warnings without changing parser health', () => {
+    it('shows application and parser warnings together', () => {
         renderReport({
-            configurationWarnings: [
+            warnings: [
                 'No class locations were configured; application classes may be unresolved.',
+                'ClassNotFound during model building',
             ],
-            parserWarnings: ['ClassNotFound during model building'],
             parserMessages: ['Adding configured classpath: /data/classes'],
         });
 
         expect(screen.getByText('Parsing completed without reported errors'),).toBeTruthy();
-        expect(screen.getByText('Configuration warnings (1)')).toBeTruthy();
+        expect(screen.getByText('Warnings (2)')).toBeTruthy();
         expect(screen.getByText('No class locations were configured; application classes may be unresolved.')).toBeTruthy();
-        expect(screen.getByText('Parser warnings (1)')).toBeTruthy();
         expect(screen.getByText('ClassNotFound during model building')).toBeTruthy();
     });
 
@@ -201,7 +199,7 @@ describe('SessionOverviewView parser report', () => {
         renderReport({
             hasParseError: true,
             parseErrors: ['Unexpected end of file'],
-            configurationWarnings: [
+            warnings: [
                 'JDK sources requested, but no readable src.zip was found.',
             ],
         });
@@ -209,7 +207,7 @@ describe('SessionOverviewView parser report', () => {
         expect(screen.getByText('Parsing completed with errors')).toBeTruthy();
         expect(screen.getByText('Parse errors (1)')).toBeTruthy();
         expect(screen.getByText('Unexpected end of file')).toBeTruthy();
-        expect(screen.getByText('Configuration warnings (1)')).toBeTruthy();
+        expect(screen.getByText('Warnings (1)')).toBeTruthy();
     });
 
     it('keeps diagnostic counters visible and displays informational parser messages', () => {
@@ -236,7 +234,7 @@ describe('SessionOverviewView parser report', () => {
             hiddenClassWarning: 'Hidden class com.example.Hidden cannot be resolved.',
         });
 
-        expect(screen.getByText(/Warning: Hidden class com\.example\.Hidden/),).toBeTruthy();
+        expect(screen.getByText('Hidden class com.example.Hidden cannot be resolved.')).toBeTruthy();
         expect(screen.getByText('Parsing completed without reported errors'),).toBeTruthy();
     });
 
@@ -276,7 +274,7 @@ describe('SessionOverviewView parser report', () => {
         expect(screen.getAllByText('Main-class package', {selector: 'span'}),).toHaveLength(2);
         expect(screen.getByText('com.example.service.Helper').closest('li')?.textContent,).toContain('Other');
         expect(screen.getByText('java.lang.String').closest('li')?.textContent,).toContain('Java platform');
-        expect(screen.queryByText(/Application/)).toBeNull();
+        expect(screen.queryByText('Application', {selector: 'span'})).toBeNull();
     });
 
     it('classifies JAR, ZIP, Maven JAR and other locations', () => {

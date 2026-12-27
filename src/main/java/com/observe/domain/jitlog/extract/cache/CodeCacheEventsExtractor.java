@@ -2,21 +2,23 @@ package com.observe.domain.jitlog.extract.cache;
 
 import com.chrisnewland.jitwatch.model.CodeCacheEvent;
 import com.chrisnewland.jitwatch.model.IReadOnlyJITDataModel;
-import com.chrisnewland.jitwatch.parser.ILogParser;
+import com.observe.domain.jitlog.extract.Extractor;
+import com.observe.domain.jitlog.parser.ParsedSession;
 
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
-public final class CodeCacheEventsExtractor {
+public final class CodeCacheEventsExtractor implements Extractor<List<CodeCacheEventInfo>> {
 
     private final IReadOnlyJITDataModel model;
 
-    public CodeCacheEventsExtractor(ILogParser parser) {
-        ILogParser source = Objects.requireNonNull(parser, "parser");
-        this.model = Objects.requireNonNull(source.getModel(), "parser model");
+    public CodeCacheEventsExtractor(ParsedSession parsedSession) {
+        ParsedSession session = Objects.requireNonNull(parsedSession, "parsedSession");
+        this.model = Objects.requireNonNull(session.parser().getModel(), "parser model");
     }
 
+    @Override
     public List<CodeCacheEventInfo> extract() {
         List<CodeCacheEvent> events = model.getCodeCacheEvents();
         if (events == null || events.isEmpty()) return List.of();

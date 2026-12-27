@@ -9,7 +9,6 @@ export type CreateSessionFieldValues = {
     name: string;
     file: File | null;
     logFormat: LogFormat;
-    projectDirectory: string;
 };
 
 export type SessionNameSeed = {

@@ -69,7 +69,6 @@ export type SessionListResponse = z.infer<typeof SessionListResponseSchema>;
 
 export const SessionUploadConfigSchema = z.object({
     logFormat: LogFormatSchema,
-    projectDirectory: text.trim().min(1),
 });
 export type SessionUploadConfig = z.infer<typeof SessionUploadConfigSchema>;
 
@@ -94,10 +93,9 @@ export const ParserInfoSchema = z.object({
     loggedClassLocations: strings,
     configuredClassLocations: strings,
     configuredSourceLocations: strings,
-    configurationWarnings: strings,
+    warnings: strings,
     modelClasses: strings,
     parseErrors: strings,
-    parserWarnings: strings,
     parserMessages: strings,
 });
 export type ParserInfo = z.infer<typeof ParserInfoSchema>;

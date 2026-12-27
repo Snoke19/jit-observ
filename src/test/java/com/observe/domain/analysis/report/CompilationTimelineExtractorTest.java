@@ -5,6 +5,8 @@ import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineExtractor;
+import com.observe.domain.jitlog.parser.ParsedSession;
+import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -17,6 +19,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class CompilationTimelineExtractorTest {
+
+    private static List<CompilationTimelineEvent> extract(List<JITEvent> events, CompiledMethodsInfo methods) {
+        JitWatchEventCollector collector = mock(JitWatchEventCollector.class);
+        when(collector.jitEvents()).thenReturn(events);
+        ParsedSession session = mock(ParsedSession.class);
+        when(session.collected()).thenReturn(collector);
+        return new CompilationTimelineExtractor(session, methods).extract();
+    }
 
     /**
      * JITWatch stores whole milliseconds. Parse with a fixed decimal format
@@ -65,7 +75,7 @@ class CompilationTimelineExtractorTest {
         Compilation second = compilation(1, "stamp='1.0009' compile_id='2' level='4'", null);
         IMetaMember member = member(second, first);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(List.of(
+        List<CompilationTimelineEvent> timeline = extract(List.of(
             event("1.0001", EventType.QUEUE, member), event("1.0009", EventType.QUEUE, member)), null);
 
         assertThat(timeline).hasSize(2);
@@ -102,7 +112,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("2.500", EventType.NMETHOD_C1, member),
                 event("1.000", EventType.QUEUE, member)
@@ -155,7 +165,7 @@ class CompilationTimelineExtractorTest {
 
         // Resolution needs the full signature, so a class-less report entry
         // cannot claim the event (and its fields are never borrowed).
-        assertThat(CompilationTimelineExtractor.extract(
+        assertThat(extract(
             List.of(event("1.000", EventType.QUEUE, member)),
             methods(memberOnly)
         ).get(0).getMethod()).isNull();
@@ -181,7 +191,7 @@ class CompilationTimelineExtractorTest {
             .paramTypeNames(PARAMS)
             .build();
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(event("1.000", EventType.QUEUE, member)),
             methods(reportMethod)
         );
@@ -217,7 +227,7 @@ class CompilationTimelineExtractorTest {
             .memberName(MEMBER_NAME)
             .build();
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(event("1.000", EventType.QUEUE, member)),
             methods(sparse)
         );
@@ -253,7 +263,7 @@ class CompilationTimelineExtractorTest {
             .paramTypeNames(PARAMS)
             .build();
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(event("1.000", EventType.QUEUE, member)),
             methods(classOnly)
         );
@@ -272,7 +282,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(event("1.500", EventType.QUEUE, member)),
             null
         );
@@ -293,7 +303,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(event("3.000", EventType.NMETHOD_C2, member)),
             null
         );
@@ -319,7 +329,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(c1, c2);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.000", EventType.QUEUE, member),
                 event("1.100", EventType.NMETHOD_C1, member),
@@ -358,7 +368,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(c1, c2);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.000", EventType.QUEUE, member),
                 event("1.100", EventType.NMETHOD_C1, member),
@@ -383,7 +393,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.000", EventType.QUEUE, member),
                 event("1.100", EventType.NMETHOD_C1, member)
@@ -404,7 +414,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.000", EventType.QUEUE, member),
                 event("1.100", EventType.NMETHOD_C1, member)
@@ -427,7 +437,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(unrelated);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(event("1.400", EventType.QUEUE, member)),
             null
         );
@@ -445,7 +455,7 @@ class CompilationTimelineExtractorTest {
             0, "stamp='1.000' compile_id='2' compiler='c2' level='4'", null
         ));
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.000", EventType.QUEUE, second),
                 event("1.000", EventType.QUEUE, first)
@@ -475,7 +485,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(late, early);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.950", EventType.NMETHOD_C1, member),
                 event("1.100", EventType.QUEUE, member),
@@ -500,7 +510,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.732", EventType.QUEUE, member),
                 event("2.250", EventType.NMETHOD_C2, member)
@@ -525,7 +535,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(unrelated);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.400", EventType.QUEUE, member),
                 event("1.600", EventType.NMETHOD_C2, member)
@@ -549,7 +559,7 @@ class CompilationTimelineExtractorTest {
     void event_for_a_member_without_compilations_is_retained_with_fallback_stamp() {
         IMetaMember member = member();
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(event("3.900", EventType.NMETHOD_C1, member)),
             null
         );
@@ -570,7 +580,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(event("1.000", EventType.QUEUE, member)),
             null
         );
@@ -593,7 +603,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.000", EventType.QUEUE, member),
                 event("1.100", EventType.NMETHOD_C2, member)
@@ -620,7 +630,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.000", EventType.QUEUE, member),
                 event("1.100", EventType.NMETHOD_C2, member)
@@ -645,7 +655,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(event("1.100", EventType.NMETHOD_C2, member)),
             null
         );
@@ -662,7 +672,7 @@ class CompilationTimelineExtractorTest {
         compilation.setTagNMethod(new Tag("nmethod", "stamp='1.100' compile_id='1' compiler='c2' level='4'", true));
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.000", EventType.QUEUE, member),
                 event("1.100", EventType.NMETHOD_C2, member)
@@ -687,7 +697,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.000", EventType.QUEUE, member),
                 event("1.400", EventType.NMETHOD_C2N, member)
@@ -712,7 +722,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(event("2.500", EventType.NMETHOD_C2, member)),
             null
         );
@@ -739,15 +749,15 @@ class CompilationTimelineExtractorTest {
         events.add(event("3.000", null, member));
         events.add(null);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(events, null);
+        List<CompilationTimelineEvent> timeline = extract(events, null);
 
         assertThat(timeline).isEmpty();
     }
 
     @Test
     void empty_events_produce_an_empty_timeline() {
-        assertThat(CompilationTimelineExtractor.extract(List.of(), null)).isEmpty();
-        assertThat(CompilationTimelineExtractor.extract(null, null)).isEmpty();
+        assertThat(extract(List.of(), null)).isEmpty();
+        assertThat(extract(null, null)).isEmpty();
     }
 
     @Test
@@ -762,7 +772,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.900", EventType.QUEUE, member),
                 event("2.900", EventType.NMETHOD_C1, member)
@@ -783,7 +793,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.000", EventType.QUEUE, member),
                 event("1.250", EventType.TASK, member),
@@ -809,7 +819,7 @@ class CompilationTimelineExtractorTest {
         );
         IMetaMember member = member(compilation);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(
+        List<CompilationTimelineEvent> timeline = extract(
             List.of(
                 event("1.000", EventType.QUEUE, member),
                 event("1.000", EventType.NMETHOD_C1, member)

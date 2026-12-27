@@ -1,5 +1,6 @@
 package com.observe.session.serialization;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.domain.compiled_methods.model.CompilationKind;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.compiled_methods.model.Level;
@@ -26,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class JsonReportSerializerTest {
 
     private static final UUID METHOD_ID = UUID.fromString("7f2c5ad8-5cc4-4d86-b53b-92dc75432a10");
-
     private final JsonReportSerializer serializer = new JsonReportSerializer();
 
     private static ParserInfo completeParserInfo() {
@@ -49,19 +49,31 @@ class JsonReportSerializerTest {
         info.getLoggedClassLocations().add("/app/lib/dep.jar");
         info.getConfiguredClassLocations().add("target/classes");
         info.getConfiguredSourceLocations().add("jdk/lib/src.zip");
-        info.getConfigurationWarnings().add(
+        info.getWarnings().add(
             "No class locations were configured. JDK classes may still resolve, "
                 + "but application classes may be missing unless available to the analyzer through another classpath."
         );
         info.getParseErrors().add("tag error: unrecognized <task> attribute");
         info.getParseErrors().add("truncation: unexpected end of file");
-        info.getParserWarnings().add("No compiler thread set");
+        info.getWarnings().add("No compiler thread set");
         info.getParserMessages().add("Adding configured classpath: file:/app/target/classes/");
         info.setHeaderLines(3);
         info.setClassLoaderLines(5);
         info.setCompilationLines(7);
         info.setAssemblyLines(11);
         return info;
+    }
+
+    @Test
+    void merges_warning_lists_from_older_reports() throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        ParserInfo info = mapper.readValue("""
+            {"configurationWarnings":["missing classpath"],"parserWarnings":["missing class"]}
+            """, ParserInfo.class);
+
+        assertThat(info.getWarnings()).containsExactly("missing classpath", "missing class");
+        assertThat(mapper.valueToTree(info).has("configurationWarnings")).isFalse();
+        assertThat(mapper.valueToTree(info).has("parserWarnings")).isFalse();
     }
 
     private static byte[] serializedBytes(AnalysisReport report) throws IOException {
@@ -157,15 +169,14 @@ class JsonReportSerializerTest {
                 "truncation: unexpected end of file"
             );
 
-            assertThat(info.getParserWarnings()).containsExactly("No compiler thread set");
+            assertThat(info.getWarnings()).containsExactly(
+                "No class locations were configured. JDK classes may still resolve, "
+                    + "but application classes may be missing unless available to the analyzer through another classpath.",
+                "No compiler thread set");
             assertThat(info.getParserMessages()).containsExactly("Adding configured classpath: file:/app/target/classes/");
             assertThat(info.getLoggedClassLocations()).containsExactly("/app/app.jar", "/app/lib/dep.jar");
             assertThat(info.getConfiguredClassLocations()).containsExactly("target/classes");
             assertThat(info.getConfiguredSourceLocations()).containsExactly("jdk/lib/src.zip");
-            assertThat(info.getConfigurationWarnings()).containsExactly(
-                "No class locations were configured. JDK classes may still resolve, "
-                    + "but application classes may be missing unless available to the analyzer through another classpath."
-            );
 
             assertThat(info.isHasParseError()).isTrue();
             assertThat(info.getTotalClassifiedLines()).isEqualTo(3 + 5 + 7 + 11);
@@ -194,8 +205,8 @@ class JsonReportSerializerTest {
             assertThat(info.getLoggedClassLocations()).isEmpty();
             assertThat(info.getConfiguredClassLocations()).isEmpty();
             assertThat(info.getConfiguredSourceLocations()).isEmpty();
-            assertThat(info.getConfigurationWarnings()).isEmpty();
-            assertThat(info.getParserWarnings()).isEmpty();
+            assertThat(info.getWarnings()).isEmpty();
+            assertThat(info.getWarnings()).isEmpty();
             assertThat(info.getParserMessages()).isEmpty();
         }
     }

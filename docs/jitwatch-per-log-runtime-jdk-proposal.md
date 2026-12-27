@@ -2,7 +2,7 @@
 
 **Status:** Proposed / deferred  
 **Scope:** Backend parsing architecture  
-**Related code:** `ParserConfigurer`, `LogClasspathExtractor`, `JitLogAnalysis`
+**Related code:** `ClassLocationConfigurer`, `LogClasspathExtractor`, `JitLogAnalyzer`
 
 ## Background
 
@@ -34,7 +34,7 @@ log:
       containing `bin/java` (`bin/java.exe` on Windows).
 3. Start a worker JVM with `ProcessBuilder`, passing the staged log, `projectDirectory`, log format, and a temporary
    report output path.
-4. The worker runs `JitLogAnalysis.parse(...)` on the selected JDK and writes the serialized report.
+4. The worker runs `JitLogAnalyzer.parse(...)` on the selected JDK and writes the serialized report.
 5. The server validates the result and size limit, moves the report into `SessionFileStore`, and updates the session
    as usual.
 

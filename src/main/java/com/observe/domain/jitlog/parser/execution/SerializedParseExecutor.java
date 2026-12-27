@@ -1,6 +1,10 @@
-package com.observe.domain.jitlog.parser;
+package com.observe.domain.jitlog.parser.execution;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
+import com.observe.domain.jitlog.parser.JitLogAnalyzer;
+import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.parser.ParsedSession;
+import com.observe.domain.jitlog.parser.classpath.ClassLocationConfigurer;
 import com.observe.exception.SessionParseException;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -8,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 
 import static com.observe.exception.SessionParseException.Kind.PARSE_FAILURE;
 import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
@@ -25,24 +30,24 @@ import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
  * extraction and status computation operate on already-parsed, per-call state
  * and may run concurrently across sessions. Keeping those outside the lock is
  * the whole point of this class existing separately from
- * {@link JitLogAnalysis}.</p>
+ * {@link JitLogAnalyzer}.</p>
  */
 @Slf4j
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class JitLogParseRunner {
+public final class SerializedParseExecutor {
 
     private static final Object PARSE_LOCK = new Object();
 
-    public static ParsedLog run(String sessionId,
-                                JitLogFormat format,
-                                Path logFile,
-                                ParseConfiguration configuration,
-                                String logDisplayName) throws SessionParseException {
-        ParseCollector collected = new ParseCollector();
-        ILogParser parser = JitLogParserFactory.create(format, collected);
-        ParserConfigurer.ResolvedLocations locations = ParserConfigurer.resolve(logFile, configuration, logDisplayName);
-        collected.protectPaths(logFile, configuration, locations);
-        ParserConfigurer.applyLocations(parser, locations);
+    public static ParsedSession run(String sessionId,
+                                    JitLogFormat format,
+                                    Path logFile,
+                                    String logDisplayName) throws SessionParseException {
+
+        ClassLocationConfigurer.ResolvedLocations locations = ClassLocationConfigurer.configure(logFile, logDisplayName);
+
+        JitWatchEventCollector collected = new JitWatchEventCollector();
+        ILogParser parser = JitWatchParserFactory.create(format, collected);
+        parser.getConfig().setClassLocations(new ArrayList<>(locations.classLocations()));
 
         log.info("Session analysis configuration: id={}, format={}, classes={}", sessionId, format.displayName(), locations.classLocations());
 
@@ -50,23 +55,19 @@ public final class JitLogParseRunner {
             try {
                 parser.processLogFile(logFile.toFile(), collected);
             } catch (IOException e) {
-                throw new SessionParseException(
-                    STORAGE_ERROR, "Could not read the log file while parsing " + logDisplayName, e
-                );
+                throw new SessionParseException(STORAGE_ERROR, "Could not read the log file while parsing " + logDisplayName, e);
             } catch (UnsupportedClassVersionError e) {
-                throw new SessionParseException(
-                    PARSE_FAILURE, "A class file referenced by " + logDisplayName + " was compiled for a newer Java version than this server runs", e
-                );
+                throw new SessionParseException(PARSE_FAILURE, "A class file referenced by " + logDisplayName + " was compiled for a newer Java version than this server runs", e);
             } catch (RuntimeException e) {
                 throw new SessionParseException(PARSE_FAILURE, "JITWatch could not parse " + logDisplayName, e);
             }
+
+            if (parser.hasParseError() || !collected.parseErrors().isEmpty()) {
+                String detail = collected.parseErrors().isEmpty() ? "JITWatch reported a parse error" : collected.parseErrors().get(0);
+                throw new SessionParseException(PARSE_FAILURE, "Invalid JIT log (" + logDisplayName + "): " + detail);
+            }
         }
 
-        return new ParsedLog(parser, collected, locations);
-    }
-
-    public record ParsedLog(ILogParser parser,
-                            ParseCollector collected,
-                            ParserConfigurer.ResolvedLocations locations) {
+        return new ParsedSession(sessionId, logDisplayName, format, parser, collected, locations);
     }
 }

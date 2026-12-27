@@ -82,7 +82,6 @@ class ApiIntegrationTest {
     private static ObjectMapper json;
     private static String base;
     private static Path storeRoot;
-    private static Path projectDirectory;
 
     @TempDir
     static Path tempDir;
@@ -97,8 +96,6 @@ class ApiIntegrationTest {
         http = HttpClient.newHttpClient();
         json = new ObjectMapper();
 
-        projectDirectory = Files.createDirectory(tempDir.resolve("project"));
-        Files.createDirectories(projectDirectory.resolve("target/classes"));
     }
 
     @AfterAll
@@ -159,10 +156,7 @@ class ApiIntegrationTest {
     }
 
     private static Map<String, List<String>> defaultConfiguration() {
-        return Map.of(
-            "logFormat", List.of("hotspot"),
-            "projectDirectory", List.of(projectDirectory.toString())
-        );
+        return Map.of("logFormat", List.of("hotspot"));
     }
 
     private static Map<String, List<String>> configuration(String field, List<String> values) {
@@ -554,10 +548,9 @@ class ApiIntegrationTest {
             "loggedClassLocations",
             "configuredClassLocations",
             "configuredSourceLocations",
-            "configurationWarnings",
+            "warnings",
             "modelClasses",
             "parseErrors",
-            "parserWarnings",
             "parserMessages"
         )) {
             assertThat(parser.get(field).isArray()).as(field).isTrue();
@@ -565,13 +558,13 @@ class ApiIntegrationTest {
 
         assertThat(parser.get("configuredClassLocations")).isEmpty();
         assertThat(parser.get("configuredSourceLocations")).isEmpty();
-        assertThat(parser.get("configurationWarnings").toString())
+        assertThat(parser.get("warnings").toString())
             .contains("No class locations were found");
 
         assertThat(parser.get("mainClass").isNull()).isTrue();
         assertThat(parser.get("vmVersion").isNull()).isTrue();
         assertThat(parser.has("header")).as("raw header lines are not exposed").isFalse();
-        assertThat(parser.size()).isEqualTo(25);
+        assertThat(parser.size()).isEqualTo(24);
     }
 
     @Test
@@ -600,11 +593,10 @@ class ApiIntegrationTest {
         assertThat(parser.get("hasParseError").asBoolean()).isFalse();
         assertThat(parser.get("classLoaderLines").asInt()).isEqualTo(1);
         assertThat(parser.get("loggedClassLocations").toString()).contains("/C:/app/classes/");
-        assertThat(parser.get("configuredClassLocations").get(0).asText())
-            .isEqualTo(projectDirectory.resolve("target/classes").toString());
+        assertThat(parser.get("configuredClassLocations")).isEmpty();
         assertThat(parser.get("configuredClassLocations").toString()).doesNotContain("libs");
         assertThat(parser.get("configuredSourceLocations")).isEmpty();
-        assertThat(parser.get("configurationWarnings").toString()).contains("libs").contains("dep.jar");
+        assertThat(parser.get("warnings").toString()).contains("libs").contains("dep.jar");
 
         assertThat(body).doesNotContain("hunter2");
         assertThat(body).doesNotContain("letmein");
@@ -1262,25 +1254,6 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("a missing projectDirectory answers INVALID_REQUEST")
-    void missing_project_directory_is_rejected() throws Exception {
-        String workspaceId = createWorkspace("config-no-project-" + UUID.randomUUID());
-
-        HttpResponse<String> response = postMultipart(
-            "/workspaces/" + workspaceId + "/sessions",
-            "hotspot.log",
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "test",
-            Map.of(
-                "logFormat", List.of("hotspot")
-            )
-        );
-
-        assertError(response, 400, "INVALID_REQUEST");
-        assertThat(listSessions(workspaceId)).isEmpty();
-    }
-
-    @Test
     @DisplayName("a legacy jdkHome form field is accepted and ignored")
     void legacy_jdk_home_form_field_is_ignored() throws Exception {
         String workspaceId = createWorkspace("config-legacy-jdk-" + UUID.randomUUID());
@@ -1298,46 +1271,19 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("a project directory that does not exist fails parsing")
-    void missing_project_directory_path_fails_parsing() throws Exception {
-        String workspaceId = createWorkspace("config-invalid-" + UUID.randomUUID());
-        Path missingProject = tempDir.resolve("missing-project-" + UUID.randomUUID());
-
-        HttpResponse<String> response = postMultipart(
-            "/workspaces/" + workspaceId + "/sessions",
-            "hotspot.log",
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "test",
-            configuration("projectDirectory", List.of(missingProject.toString()))
-        );
-
-        assertError(response, 422, "INVALID_LOG");
-    }
-
-    @Test
-    @DisplayName("a project without target/classes parses with a configuration warning")
-    void missing_class_locations_warns() throws Exception {
+    @DisplayName("legacy projectDirectory is ignored and missing class locations warn")
+    void legacy_project_directory_is_ignored() throws Exception {
         String workspaceId = createWorkspace("config-warn-" + UUID.randomUUID());
-        Path project = Files.createDirectory(tempDir.resolve("empty-project-" + UUID.randomUUID()));
-
         HttpResponse<String> response = postMultipart(
-            "/workspaces/" + workspaceId + "/sessions",
-            "hotspot.log",
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "test",
-            configuration("projectDirectory", List.of(project.toString()))
+            "/workspaces/" + workspaceId + "/sessions", "hotspot.log",
+            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "test",
+            configuration("projectDirectory", List.of("/ignored/project"))
         );
-
         assertThat(response.statusCode()).isEqualTo(201);
-        assertThat(jsonBody(response).get("state").asText()).isEqualTo("DONE");
-
         HttpResponse<String> info = get(parserInfoPath(workspaceId, jsonBody(response).get("id").asText()));
-        assertThat(info.statusCode()).isEqualTo(200);
-
         JsonNode parser = jsonBody(info).get("parserInfo");
         assertThat(parser.get("configuredClassLocations")).isEmpty();
-        assertThat(parser.get("configurationWarnings").toString())
-            .contains("No class locations were found");
+        assertThat(parser.get("warnings").toString()).contains("No class locations were found");
     }
 
     @Test

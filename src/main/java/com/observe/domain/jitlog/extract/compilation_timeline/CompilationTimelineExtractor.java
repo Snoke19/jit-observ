@@ -3,38 +3,54 @@ package com.observe.domain.jitlog.extract.compilation_timeline;
 import com.chrisnewland.jitwatch.model.*;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.jitlog.extract.Extractor;
 import com.observe.domain.jitlog.extract.TagValues;
-import com.observe.domain.jitlog.parser.ParseCollector;
-import lombok.AccessLevel;
-import lombok.NoArgsConstructor;
+import com.observe.domain.jitlog.parser.ParsedSession;
+import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
 
 import java.util.*;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
-@NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class CompilationTimelineExtractor {
+public final class CompilationTimelineExtractor implements Extractor<List<CompilationTimelineEvent>> {
 
-    public static List<CompilationTimelineEvent> extract(List<JITEvent> jitEvents, CompiledMethodsInfo methods) {
-        return extract(jitEvents, methods, null);
+    private final JitWatchEventCollector collected;
+    private final CompiledMethodsInfo methods;
+
+    public CompilationTimelineExtractor(ParsedSession session, CompiledMethodsInfo methods) {
+        this.collected = Objects.requireNonNull(session, "session").collected();
+        this.methods = methods;
     }
 
-    public static List<CompilationTimelineEvent> extractCollected(ParseCollector collector, CompiledMethodsInfo methods) {
-        return extract(collector.jitEvents(), methods, collector);
+    private static CompilationTimelineEvent fromStage(CompilationTimelineEvent.Type type,
+                                                      JitWatchEventCollector.Stage stage,
+                                                      double timestamp,
+                                                      CompilationTimelineEvent.MethodRef method) {
+        Map<String, String> attributes = stage.attributes();
+        return CompilationTimelineEvent.builder()
+            .type(type)
+            .timestampMillis(timestamp)
+            .compileId(TagValues.stringAttribute(attributes, ATTR_COMPILE_ID))
+            .method(method)
+            .compiler(Compiler.classify(TagValues.stringAttribute(attributes, ATTR_COMPILER)))
+            .compilationKind(CompilationKind.from(TagValues.stringAttribute(attributes, ATTR_COMPILE_KIND)))
+            .level(explicitLevel(attributes))
+            .build();
     }
 
-    private static List<CompilationTimelineEvent> extract(List<JITEvent> jitEvents,
-                                                          CompiledMethodsInfo compiledMethodsInfo,
-                                                          ParseCollector collector) {
+    @Override
+    public List<CompilationTimelineEvent> extract() {
+        List<JITEvent> jitEvents = collected.jitEvents();
+
         if (jitEvents == null || jitEvents.isEmpty()) return List.of();
 
-        MethodRefs methodRefs = new MethodRefs(compiledMethodsInfo);
+        MethodRefs methodRefs = new MethodRefs(methods);
         CompilationIndex compilations = new CompilationIndex();
 
         for (JITEvent event : jitEvents) {
             if (event != null) {
                 CompilationTimelineEvent.Type type = timelineType(event.getEventType());
-                if (type != null && (collector == null || collector.stageFor(event) == null)) {
+                if (type != null && collected.stageFor(event) == null) {
                     compilations.recordEvent(event.getEventMember(), event.getStamp(), type);
                 }
             }
@@ -48,7 +64,7 @@ public final class CompilationTimelineExtractor {
             CompilationTimelineEvent.Type type = timelineType(event.getEventType());
             if (type == null) continue;
 
-            ParseCollector.Stage stage = collector == null ? null : collector.stageFor(event);
+            JitWatchEventCollector.Stage stage = collected.stageFor(event);
             Compilation compilation = stage == null ? compilations.claim(event.getEventMember(), event.getStamp(), type) : null;
             double timestamp = stage != null && stage.timestampMillis() != null ? stage.timestampMillis() : timestampMillis(type, event, compilation);
 
@@ -72,28 +88,6 @@ public final class CompilationTimelineExtractor {
         return List.copyOf(result);
     }
 
-    private static CompilationTimelineEvent fromStage(CompilationTimelineEvent.Type type,
-                                                      ParseCollector.Stage stage,
-                                                      double timestamp,
-                                                      CompilationTimelineEvent.MethodRef method) {
-        Map<String, String> attributes = stage.attributes();
-        return CompilationTimelineEvent.builder()
-            .type(type)
-            .timestampMillis(timestamp)
-            .compileId(TagValues.stringAttribute(attributes, ATTR_COMPILE_ID))
-            .method(method)
-            .compiler(Compiler.classify(TagValues.stringAttribute(attributes, ATTR_COMPILER)))
-            .compilationKind(CompilationKind.from(TagValues.stringAttribute(attributes, ATTR_COMPILE_KIND)))
-            .level(explicitLevel(attributes))
-            .build();
-    }
-
-    /**
-     * Returns the event timestamp in milliseconds. Prefers the lifecycle tag's
-     * {@code stamp} attribute (seconds in the log, converted to millis with
-     * fractional precision preserved); falls back to the JITWatch event stamp,
-     * which is already in milliseconds.
-     */
     private static double timestampMillis(CompilationTimelineEvent.Type type, JITEvent event, Compilation compilation) {
         Double stamped = TagValues.stampMillis(ownStageTag(type, compilation));
 
@@ -149,7 +143,7 @@ public final class CompilationTimelineExtractor {
         JITEvent event,
         CompilationTimelineEvent.Type type,
         Compilation compilation,
-        ParseCollector.Stage stage,
+        JitWatchEventCollector.Stage stage,
         double timestampMillis
     ) {
     }

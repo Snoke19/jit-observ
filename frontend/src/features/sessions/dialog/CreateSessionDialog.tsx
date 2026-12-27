@@ -1,7 +1,6 @@
 import {useCallback, useState} from 'react';
 import {FormDialog} from "@/components/common/dialog/FormDialog.tsx";
 import {FieldGroup} from "@/components/ui/field.tsx";
-import {FormTextField} from '@/components/common/fields/FormTextField.tsx';
 import {
     type CreateSessionFieldValues,
     SessionLogFileField,
@@ -28,7 +27,6 @@ type CreateSessionDialogProps = {
 };
 
 const FILENAME_MAX_LENGTH = 128;
-const PATH_MAX_LENGTH = 1024;
 const DEFAULT_LOG_FORMAT = LogFormat.hotspot;
 const CONFIG_FIELDS_ID = 'session-config-fields';
 
@@ -36,7 +34,6 @@ const EMPTY_FIELD_VALUES: CreateSessionFieldValues = {
     name: '',
     file: null,
     logFormat: DEFAULT_LOG_FORMAT,
-    projectDirectory: '',
 };
 
 function validateSessionForm({name, file}: CreateSessionFieldValues): FieldValidation<'name' | 'file'> {
@@ -81,13 +78,8 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
         handleChange(patch);
     }, [handleChange, valuesRef]);
 
-    const handleProjectDirectoryChange = useCallback(
-        (projectDirectory: string) => handleChange({projectDirectory}),
-        [handleChange],
-    );
-
     const handleSubmit = () => {
-        const {name, file, logFormat, projectDirectory} = valuesRef.current;
+        const {name, file, logFormat} = valuesRef.current;
         if (validateNow().field || !file) return;
 
         void submit(() => onSubmit({
@@ -95,7 +87,6 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
             file,
             config: {
                 logFormat,
-                projectDirectory: projectDirectory.trim(),
             },
         }));
     };
@@ -129,15 +120,6 @@ export default function CreateSessionDialog({open, onOpenChange, onSubmit}: Crea
                         defaultLogFormat={DEFAULT_LOG_FORMAT}
                         disabled={submitting}
                         onChange={handleFieldChange}
-                    />
-                    <FormTextField
-                        id="session-project-directory-input"
-                        label="PROJECT DIRECTORY"
-                        initialValue=""
-                        maxLength={PATH_MAX_LENGTH}
-                        required={false}
-                        disabled={submitting}
-                        onChange={handleProjectDirectoryChange}
                     />
                 </FieldGroup>
             </FieldGroup>

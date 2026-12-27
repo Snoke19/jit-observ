@@ -195,7 +195,7 @@ Then:
 1. Create the dump directory before starting the app.
 2. Start the Spring app with `-Djdk.internal.lambda.dumpProxyClasses=C:\path\to\lambda-proxy-dump`.
 3. Make JITWatch/Observatory see that directory:
-    - **JIT Observatory API:** no extra classpath entry is needed; `ParserConfigurer` reads
+    - **JIT Observatory API:** no extra classpath entry is needed; `ClassLocationConfigurer` reads
       `jdk.internal.lambda.dumpProxyClasses` from the log properties and adds it to class locations automatically.
     - **JITWatch desktop UI:** add the same directory under **Class locations**.
 4. Use the dump directory from the same run as the log — hidden lambda names/addresses change between runs.
@@ -229,7 +229,7 @@ hidden-class warning.
   those; they require instrumentation/JVMTI, so that part is not fixable via flags.
 - Nothing needs fixing in JITWatch for the core behavior; it is expected. A possible JITWatch improvement is to read the
   dump directory directly from the log's `jdk.internal.lambda.dumpProxyClasses` property instead of requiring manual
-  Class locations (JIT Observatory already performs this auto-pickup in `ParserConfigurer`).
+  Class locations (JIT Observatory already performs this auto-pickup in `ClassLocationConfigurer`).
 - The current `demo_jitlog_spring/hotspot.log` (~1.3 MB) contains no `$$Lambda` lines, so the warning likely came from
   an older/larger run or a previous class-locations configuration.
 
@@ -243,7 +243,8 @@ hidden-class warning.
 4. **Log generation for JDK 17 lambdas**: use `-Djdk.internal.lambda.dumpProxyClasses=<dir>` and expose that directory
    to JITWatch/Observatory.
 5. **Performance (fixed)**: start the JVM with `--add-exports jdk.jdeps/com.sun.tools.javap=ALL-UNNAMED` so JITWatch
-   uses in-process javap instead of spawning `javap.exe` per class; `ParserConfigurer` also auto-detects the lambda dump
+   uses in-process javap instead of spawning `javap.exe` per class; `ClassLocationConfigurer` also auto-detects the
+   lambda dump
    directory from the log properties.
 
 ## Not a Bug / Not Fixable via Classpath

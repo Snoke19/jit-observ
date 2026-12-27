@@ -2,20 +2,23 @@
 
 ## Processing flow
 
-`JitLogAnalysis` validates the staged input, runs the parser, extracts compiled
+`JitLogAnalyzer` validates the staged input, runs the parser, extracts compiled
 methods once, and builds the JSON report from that same method collection.
 `SessionService` owns staging, persistence and session state. The JSON report
 contains parser information, timeline and code-cache events. The method
 collection is persisted separately in SQLite.
 
-`ParserConfigurer.resolve` validates the requested project directory and reads
-the required JVM properties in one streaming XML pass. The path resolvers
+`ClassLocationConfigurer.configure` reads the JVM properties in one streaming XML
+pass. The path resolvers
 handle classpath entries and lambda dumps independently. Missing
-producer locations are warnings. `applyLocations` transfers the resolved
-class locations to the per-parse JITWatch configuration. Java source files are
+producer locations and relative paths produce warnings. The method updates the
+supplied JITWatch configuration and returns the locations and warnings for the
+report. Java source files are
 not resolved or required for analysis. The legacy report field remains readable.
+Application and JITWatch warnings are combined in `ParserInfo.warnings`.
+Invalid property XML and JITWatch parse errors fail the upload before report extraction.
 
-`JitLogParseRunner` creates a parser and collector per session. Only the
+`SerializedParseExecutor` creates a parser and collector per session. Only the
 JITWatch parse is serialized. JITWatch 1.7.0 uses a static HotSpot architecture
 field during assembly parsing, so concurrent parses could interfere. Filesystem
 resolution, extraction and persistence remain outside the lock.
@@ -24,7 +27,7 @@ resolution, extraction and persistence remain outside the lock.
 
 `CapturingHotSpotLogParser` captures queue and nmethod tags immediately after
 JITWatch sets the corresponding stage. JITWatch then emits the event to
-`ParseCollector`. The event itself carries a member and a millisecond timestamp,
+`JitWatchEventCollector`. The event itself carries a member and a millisecond timestamp,
 but no compile ID. JITWatch also parses stamps using the process default locale.
 Capturing the original stage attributes preserves precision and identity even
 when multiple events have the same millisecond stamp or the host locale treats
@@ -49,12 +52,10 @@ reason independently of JITWatch constants.
 
 ## Compatibility and limitations
 
-The JSON field names, SQLite layout and session status rules are unchanged.
 Configured location fields remain part of the existing API contract. Parser
-diagnostics redact known server paths, while logged locations and raw
-compilation attributes still reflect the uploaded log. An unreadable input is
-reported as a storage failure. Malformed property XML produces a configuration
-warning so JITWatch can still determine the log's parse status. DTDs and
+diagnostics are returned without path redaction and may contain server paths.
+An unreadable input is reported as a storage failure. Malformed property XML
+fails the upload. DTDs and
 external XML resources are disabled. Property scanning stops at the end of the
 properties block and does not validate the rest of the log.
 

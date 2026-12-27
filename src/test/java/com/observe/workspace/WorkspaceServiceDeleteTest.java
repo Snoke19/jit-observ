@@ -2,7 +2,6 @@ package com.observe.workspace;
 
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.jitlog.parser.JitLogFormat;
-import com.observe.domain.jitlog.parser.ParseConfiguration;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.file_store.SessionFileStore;
@@ -211,7 +210,7 @@ class WorkspaceServiceDeleteTest {
                 if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timed out waiting to race");
                 return sessionService.createAndUpload(workspaceId, "test1",
                     new ByteArrayInputStream(MINIMAL_LOG.getBytes(StandardCharsets.UTF_8)), "race.log",
-                    new ParseConfiguration(JitLogFormat.HOTSPOT, tempDir.toString()));
+                    JitLogFormat.HOTSPOT);
             });
             Future<?> deletion = executor.submit(() -> {
                 ready.countDown();
