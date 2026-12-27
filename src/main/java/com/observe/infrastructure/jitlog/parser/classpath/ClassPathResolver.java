@@ -16,23 +16,7 @@ public final class ClassPathResolver {
         Set<Path> resolvedLocations = new LinkedHashSet<>();
 
         for (String entry : javaClassPathEntries) {
-            if (entry.indexOf('*') >= 0 || entry.indexOf('?') >= 0) {
-                warnings.add("Skipped wildcard classpath entry from the JVM log: " + entry);
-                continue;
-            }
-
-            Path path;
-            try {
-                path = Path.of(entry);
-            } catch (InvalidPathException e) {
-                warnings.add("Skipped invalid classpath entry from the JVM log: " + entry);
-                continue;
-            }
-
-            Path resolved = resolve(path, entry, warnings);
-            if (resolved != null) {
-                resolvedLocations.add(resolved);
-            }
+            resolveEntry(entry, warnings).ifPresent(resolvedLocations::add);
         }
 
         if (resolvedLocations.isEmpty()) {
@@ -44,16 +28,31 @@ public final class ClassPathResolver {
         return new Resolved(resolvedLocationsStr, warnings);
     }
 
-    private static Path resolve(Path path, String rawEntry, List<String> warnings) {
+    private static Optional<Path> resolveEntry(String entry, List<String> warnings) {
+        if (entry.indexOf('*') >= 0 || entry.indexOf('?') >= 0) {
+            warnings.add("Skipped wildcard classpath entry from the JVM log: " + entry);
+            return Optional.empty();
+        }
+
+        try {
+            return resolve(Path.of(entry), entry, warnings);
+        } catch (InvalidPathException e) {
+            warnings.add("Skipped invalid classpath entry from the JVM log: " + entry);
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<Path> resolve(Path path, String rawEntry, List<String> warnings) {
         if (!path.isAbsolute()) {
             warnings.add("Skipped relative classpath entry from the JVM log: " + rawEntry);
-            return null;
+            return Optional.empty();
         }
+
         Path resolved = path.normalize();
-        if (JitLogPaths.isFileOrDirectory(resolved)) return resolved;
+        if (JitLogPaths.isFileOrDirectory(resolved)) return Optional.of(resolved);
 
         warnings.add("Skipped classpath entry from the JVM log that is not a readable directory or file: " + rawEntry);
-        return null;
+        return Optional.empty();
     }
 
     public record Resolved(Set<String> locations, List<String> warnings) {

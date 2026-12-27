@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.File;
 import java.io.IOException;
 import java.util.*;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 @Slf4j
@@ -47,46 +48,38 @@ final class ClassLocationIndex {
         List<String> relativePaths = candidateRelativePaths(className);
 
         for (String location : classLocations) {
-            File file = new File(location);
-
-            if (file.isDirectory()) {
-                for (String relativePath : relativePaths) {
-                    if (new File(file, relativePath).isFile()) {
-                        return true;
-                    }
-                }
-            } else if (file.isFile()) {
-                Set<String> entries = archiveClassEntries(file);
-                for (String relativePath : relativePaths) {
-                    if (entries.contains(relativePath)) {
-                        return true;
-                    }
-                }
-            }
+            if (containsClass(new File(location), relativePaths)) return true;
         }
 
         return false;
     }
 
+    private boolean containsClass(File location, List<String> relativePaths) {
+        if (location.isDirectory()) {
+            return relativePaths.stream().anyMatch(path -> new File(location, path).isFile());
+        }
+        if (!location.isFile()) return false;
+
+        Set<String> entries = archiveClassEntries(location);
+        return relativePaths.stream().anyMatch(entries::contains);
+    }
+
     private Set<String> archiveClassEntries(File archive) {
-        return archiveClassEntries.computeIfAbsent(archive.getPath(), path -> {
-            Set<String> entries = new HashSet<>();
+        return archiveClassEntries.computeIfAbsent(archive.getPath(), ignored -> readClassEntries(archive));
+    }
 
-            try (ZipFile zip = new ZipFile(archive)) {
-                var iterator = zip.entries();
+    private Set<String> readClassEntries(File archive) {
+        Set<String> entries = new HashSet<>();
 
-                while (iterator.hasMoreElements()) {
-                    String entry = iterator.nextElement().getName();
+        try (ZipFile zip = new ZipFile(archive)) {
+            zip.stream()
+                .map(ZipEntry::getName)
+                .filter(name -> name.endsWith(CLASS_EXTENSION))
+                .forEach(entries::add);
+        } catch (IOException e) {
+            log.error("Could not read class entries from {}: {}", archive, e.getMessage());
+        }
 
-                    if (entry.endsWith(CLASS_EXTENSION)) {
-                        entries.add(entry);
-                    }
-                }
-            } catch (IOException e) {
-                log.error("Could not read class entries from {}: {}", archive, e.getMessage());
-            }
-
-            return entries;
-        });
+        return entries;
     }
 }
