@@ -4,12 +4,14 @@ import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.jitlog.parser.classpath.ClassLocationConfigurer;
 import com.observe.domain.jitlog.parser.execution.JitWatchEventSnapshot;
 
+import java.nio.file.Path;
 import java.util.Objects;
 
 public record ParsedSession(String sessionId,
                             String logDisplayName,
                             JitLogFormat format,
                             ILogParser parser,
+                            Path logFile,
                             JitWatchEventSnapshot events,
                             ClassLocationConfigurer.ResolvedLocations locations) {
 
@@ -18,6 +20,7 @@ public record ParsedSession(String sessionId,
         Objects.requireNonNull(logDisplayName, "logDisplayName");
         Objects.requireNonNull(format, "format");
         Objects.requireNonNull(parser, "parser");
+        Objects.requireNonNull(logFile, "logFile");
         Objects.requireNonNull(events, "events");
         Objects.requireNonNull(locations, "locations");
     }

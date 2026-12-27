@@ -6,10 +6,7 @@ import lombok.NoArgsConstructor;
 
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 /**
  * Resolves JVM-log-reported classpath entries onto the local filesystem.
@@ -65,5 +62,10 @@ public final class ClassPathResolver {
     }
 
     public record Resolved(Set<String> locations, List<String> warnings) {
+
+        public Resolved {
+            locations = Collections.unmodifiableSet(new LinkedHashSet<>(Objects.requireNonNull(locations, "locations")));
+            warnings = Collections.unmodifiableList(new ArrayList<>(Objects.requireNonNull(warnings, "warnings")));
+        }
     }
 }

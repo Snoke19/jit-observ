@@ -1,5 +1,7 @@
 package com.observe.domain.jitlog.parser.classpath;
 
+import com.observe.domain.jitlog.extract.JvmLogHeaderReader;
+import com.observe.domain.jitlog.extract.VmProperties;
 import com.observe.exception.SessionParseException;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -9,7 +11,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
 
-import static com.observe.domain.jitlog.extract.LogClasspathExtractor.*;
 import static com.observe.exception.SessionParseException.Kind.PARSE_FAILURE;
 import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
 
@@ -23,20 +24,26 @@ public final class ClassLocationConfigurer {
         LogProperties properties = readLogProperties(logFile, logDisplayName);
         ClassPathResolver.Resolved classPath = ClassPathResolver.resolve(properties.javaClassPathEntries(), logDisplayName);
 
+        Set<String> classLocations = new LinkedHashSet<>(classPath.locations());
         List<String> warnings = new ArrayList<>(classPath.warnings());
         if (properties.lambdaProxyDumpDirectory().isPresent()) {
             Optional<String> resolved = LambdaDumpResolver.resolve(properties.lambdaProxyDumpDirectory().get(), warnings);
-            resolved.ifPresent(classPath.locations()::add);
+            resolved.ifPresent(classLocations::add);
         }
 
-        return new ResolvedLocations(classPath.locations(), warnings);
+        return new ResolvedLocations(classLocations, warnings);
     }
 
     private static LogProperties readLogProperties(Path logFile, String logDisplayName) throws SessionParseException {
         try {
-            Map<String, String> properties = readConfigurationProperties(logFile);
-            Set<String> classPathEntries = classPathEntries(properties.get(JAVA_CLASS_PATH));
-            Optional<String> lambdaProxyDumpDirectory = Optional.ofNullable(properties.get(LAMBDA_DUMP_PROXY_CLASSES));
+            Optional<JvmLogHeaderReader.JvmLogHeader> header = JvmLogHeaderReader.readHeader(logFile);
+            if (header.isEmpty()) {
+                throw new SessionParseException(PARSE_FAILURE, "JVM log has no header (" + logDisplayName + ")");
+            }
+
+            VmProperties vmProperties = header.get().vmArguments().properties();
+            Set<String> classPathEntries = vmProperties.classPathEntries();
+            Optional<String> lambdaProxyDumpDirectory = Optional.ofNullable(vmProperties.jdkInternalLambdaDumpProxyClasses());
 
             return new LogProperties(classPathEntries, lambdaProxyDumpDirectory);
         } catch (IOException e) {
@@ -50,5 +57,10 @@ public final class ClassLocationConfigurer {
     }
 
     public record ResolvedLocations(Set<String> classLocations, List<String> warnings) {
+
+        public ResolvedLocations {
+            classLocations = Collections.unmodifiableSet(new LinkedHashSet<>(Objects.requireNonNull(classLocations, "classLocations")));
+            warnings = Collections.unmodifiableList(new ArrayList<>(Objects.requireNonNull(warnings, "warnings")));
+        }
     }
 }

@@ -2,7 +2,7 @@
 
 **Status:** Proposed / deferred  
 **Scope:** Backend parsing architecture  
-**Related code:** `ClassLocationConfigurer`, `LogClasspathExtractor`, `JitLogAnalyzer`
+**Related code:** `ClassLocationConfigurer`, `JvmLogPropertiesReader`, `JvmClassPathEntries`, `JitLogAnalyzer`
 
 ## Background
 

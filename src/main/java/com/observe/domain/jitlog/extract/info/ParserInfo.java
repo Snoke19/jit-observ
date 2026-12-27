@@ -16,15 +16,6 @@ import java.util.List;
 public class ParserInfo {
 
     /**
-     * Fallback for parser environment fields ({@link #parserName},
-     * {@link #parserVersion}, {@link #logFormat}) on reports written by
-     * application versions that did not yet record them. The OpenAPI contract
-     * declares these fields as required non-null strings, so a stale report is
-     * normalized instead of serving nulls.
-     */
-    private static final String UNKNOWN_PARSER_METADATA = "Unknown";
-
-    /**
      * Parse errors reported through the {@code ILogParseErrorListener}, one
      * {@code "title: body"} string. In JITWatch 1.7.0 this fires at most once,
      * after parsing, and only when {@link #hasParseError} is set. Collected

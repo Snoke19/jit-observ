@@ -14,22 +14,28 @@ public final class CodeCacheEventsExtractor {
         this.codeCacheEvents = codeCacheEvents;
     }
 
+    private static CodeCacheEventInfo.Type mapType(CodeCacheEvent.CodeCacheEventType eventType) {
+        if (eventType == CodeCacheEvent.CodeCacheEventType.COMPILATION) return CodeCacheEventInfo.Type.COMPILATION;
+        if (eventType == CodeCacheEvent.CodeCacheEventType.SWEEPER) return CodeCacheEventInfo.Type.SWEEPER;
+        if (eventType == CodeCacheEvent.CodeCacheEventType.CACHE_FULL) return CodeCacheEventInfo.Type.CACHE_FULL;
+        return null;
+    }
+
     public List<CodeCacheEventInfo> extract() {
         if (codeCacheEvents == null || codeCacheEvents.isEmpty()) return List.of();
 
         return codeCacheEvents.stream()
             .filter(Objects::nonNull)
-            .filter(event -> event.getEventType() != null)
             .sorted(Comparator.comparingLong(CodeCacheEvent::getStamp))
             .map(this::toInfo)
+            .filter(Objects::nonNull)
             .toList();
     }
 
     private CodeCacheEventInfo toInfo(CodeCacheEvent event) {
-        return new CodeCacheEventInfo(
-            CodeCacheEventInfo.Type.valueOf(event.getEventType().name()),
-            event.getStamp(),
-            event.getFreeCodeCache()
-        );
+        CodeCacheEventInfo.Type type = mapType(event.getEventType());
+        if (type == null) return null;
+
+        return new CodeCacheEventInfo(type, event.getStamp(), event.getFreeCodeCache());
     }
 }

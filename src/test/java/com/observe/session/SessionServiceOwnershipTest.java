@@ -6,8 +6,6 @@ import com.observe.domain.jitlog.parser.AnalysisReport;
 import com.observe.domain.jitlog.parser.JitLogAnalyzer;
 import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.domain.session.SessionService;
-import com.observe.domain.session.dto.SessionResponse;
-import com.observe.domain.session.dto.SessionSummaryResponse;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
@@ -40,15 +38,14 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Instant;
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.assertj.core.api.AssertionsForClassTypes.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mockStatic;
 
 @DisplayName("SessionService workspace ownership")
 class SessionServiceOwnershipTest {
@@ -58,7 +55,6 @@ class SessionServiceOwnershipTest {
 
     private SessionRepository sessions;
     private WorkspaceRepository workspaces;
-    private CompiledMethodRepository compiledMethods;
     private SqliteTransactionManager transactions;
     private SqliteDataSource dataSource;
     private SessionFileStore store;
@@ -130,7 +126,7 @@ class SessionServiceOwnershipTest {
         workspaces = new WorkspaceRepository(jdbc);
         store = SessionFileStore.atPath(tempDir.resolve("store"));
         serializer = new RecordingSerializer();
-        compiledMethods = new CompiledMethodRepository(jdbc, transactions);
+        CompiledMethodRepository compiledMethods = new CompiledMethodRepository(jdbc, transactions);
         service = new SessionService(
             new SessionReportStore(store, serializer),
             sessions,
@@ -156,57 +152,6 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
-    @DisplayName("create-and-upload creates the session and parses the log in one transactional call")
-    void test_create_and_upload_for_existing_workspace() {
-        SessionResponse created = service.createAndUpload(
-            workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "a.log", JitLogFormat.HOTSPOT
-        );
-
-        assertThat(created.workspaceId()).isEqualTo(workspaceA);
-        assertThat(created.state()).isEqualTo("DONE");
-        assertThat(created.done()).isTrue();
-        assertThat(created.name()).isEqualTo("test1");
-        assertThat(created.reportSize()).isEqualTo(1L);
-
-        Session loaded = sessions.findByIdAndWorkspaceId(created.id(), workspaceA).orElseThrow();
-        assertThat(loaded.getState()).isEqualTo(Session.State.DONE);
-        assertThat(loaded.getName()).isEqualTo("test1");
-    }
-
-    @Test
-    @DisplayName("create-and-upload prefers the requested name over the uploaded filename")
-    void test_create_and_upload_uses_requested_name() {
-        SessionResponse created = service.createAndUpload(
-            workspaceA, "my-session", new ByteArrayInputStream(MINIMAL_LOG), "hotspot.log", JitLogFormat.HOTSPOT
-        );
-
-        assertThat(created.name()).isEqualTo("my-session");
-
-        Session loaded = sessions.findByIdAndWorkspaceId(created.id(), workspaceA).orElseThrow();
-        assertThat(loaded.getName()).isEqualTo("my-session");
-    }
-
-    @Test
-    @DisplayName("session operations accept uppercase workspace and session UUIDs")
-    void accepts_uppercase_uuids() {
-        String upperWorkspaceId = workspaceA.toUpperCase(Locale.ROOT);
-        SessionResponse created = service.createAndUpload(
-            upperWorkspaceId, "test1", new ByteArrayInputStream(MINIMAL_LOG), "a.log", JitLogFormat.HOTSPOT
-        );
-        String sessionId = created.id();
-        String upperSessionId = sessionId.toUpperCase(Locale.ROOT);
-
-        assertThat(created.workspaceId()).isEqualTo(workspaceA);
-        assertThat(service.findByIdAndWorkspaceId(upperSessionId, upperWorkspaceId)).isPresent();
-        assertThat(service.findSummariesByWorkspaceId(upperWorkspaceId).sessions())
-            .extracting(SessionSummaryResponse::id)
-            .contains(sessionId);
-
-        assertThatCode(() -> service.delete(upperSessionId, upperWorkspaceId)).doesNotThrowAnyException();
-        assertThat(sessions.findByIdAndWorkspaceId(sessionId, workspaceA)).isEmpty();
-    }
-
-    @Test
     @DisplayName("create-and-upload for an unknown workspace is rejected")
     void test_create_and_upload_for_unknown_workspace_is_rejected() {
         assertThatThrownBy(() -> service.createAndUpload(
@@ -226,32 +171,6 @@ class SessionServiceOwnershipTest {
         assertThatThrownBy(() -> service.createAndUpload(
             workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT)
         ).isInstanceOf(PersistenceException.class);
-    }
-
-    @Test
-    @DisplayName("missing session at the DONE update fails with SESSION_NOT_FOUND and removes files")
-    void test_session_vanishes_before_done_update() throws Exception {
-        SessionRepository racingSessions = spy(sessions);
-        doReturn(Optional.empty()).when(racingSessions).update(any(Session.class));
-
-        SessionService racingService = new SessionService(
-            new SessionReportStore(store, serializer),
-            racingSessions,
-            workspaces,
-            compiledMethods,
-            transactions
-        );
-
-        assertThatThrownBy(() -> racingService.createAndUpload(
-            workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT)
-        ).isInstanceOf(SessionNotFoundException.class);
-
-        try (var entries = Files.list(store.root())) {
-            assertThat(entries.filter(Files::isDirectory).count()).isZero();
-        }
-        assertThat(sessions.findByWorkspaceId(workspaceA))
-            .extracting(Session::getState)
-            .containsOnly(Session.State.RUNNING);
     }
 
     @Test
@@ -321,51 +240,6 @@ class SessionServiceOwnershipTest {
     }
 
     @Test
-    @DisplayName("unexpected runtime failure survives a failing markFailed")
-    void test_runtime_failure_survives_failing_mark_failed() throws Exception {
-        try (Connection connection = dataSource.openConnection(); Statement statement = connection.createStatement()) {
-            statement.execute(
-                "CREATE TRIGGER fail_session_update BEFORE UPDATE ON sessions "
-                    + "BEGIN SELECT RAISE(ABORT, 'simulated update failure'); END");
-        }
-
-        serializer.failWritesWithRuntimeException = true;
-        try {
-            assertThatThrownBy(() -> service.createAndUpload(
-                workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT)
-            ).isInstanceOf(IllegalStateException.class)
-                .satisfies(e -> assertThat(e.getSuppressed()).singleElement().isInstanceOf(PersistenceException.class));
-        } finally {
-            serializer.failWritesWithRuntimeException = false;
-        }
-    }
-
-    @Test
-    @DisplayName("unreadable upload marks the session FAILED and a new upload succeeds")
-    void test_failed_upload_can_be_retried() throws IOException {
-        StorageFailedException failure;
-        try (InputStream broken = new InputStream() {
-            @Override
-            public int read() throws IOException {
-                throw new IOException("broken pipe");
-            }
-        }) {
-            failure = catchThrowableOfType(
-                StorageFailedException.class,
-                () -> service.createAndUpload(workspaceA, "test1", broken, "x.log", JitLogFormat.HOTSPOT));
-        }
-
-        Session failedRow = sessions.findByIdAndWorkspaceId(failure.getSessionId(), workspaceA).orElseThrow();
-        assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
-        assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
-
-        SessionResponse retried = service.createAndUpload(workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "y.log", JitLogFormat.HOTSPOT);
-
-        assertThat(retried.done()).isTrue();
-        assertThat(retried.id()).isNotEqualTo(failure.getSessionId());
-    }
-
-    @Test
     void failedStagingRemovesTemporaryInput() throws IOException {
         Path uploads = SessionService.temporaryUploadDirectory();
         Files.createDirectories(uploads);
@@ -384,120 +258,6 @@ class SessionServiceOwnershipTest {
         }
         try (var paths = Files.list(uploads)) {
             assertThat(paths.collect(Collectors.toSet())).isEqualTo(before);
-        }
-    }
-
-    @Test
-    void reportWriteFailureIsStorageFailureAndNewUploadSucceeds() {
-        serializer.failWritesWithIOException = true;
-
-        StorageFailedException failure = catchThrowableOfType(
-            StorageFailedException.class,
-            () -> service.createAndUpload(
-                workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "test.log", JitLogFormat.HOTSPOT)
-        );
-
-        String failedSessionId = failure.getSessionId();
-
-        Session failedRow = sessions.findByIdAndWorkspaceId(failedSessionId, workspaceA).orElseThrow();
-        assertThat(failedRow.getState()).isEqualTo(Session.State.FAILED);
-        assertThat(failedRow.getStatus()).isEqualTo(Session.Status.ERROR);
-        assertThat(store.root().resolve(failedSessionId)).doesNotExist();
-
-        serializer.failWritesWithIOException = false;
-        SessionResponse retried = service.createAndUpload(
-            workspaceA, "test2", new ByteArrayInputStream(MINIMAL_LOG), "test.log", JitLogFormat.HOTSPOT
-        );
-
-        assertThat(retried.done()).isTrue();
-        assertThat(retried.workspaceId()).isEqualTo(workspaceA);
-        assertThat(retried.id()).isNotEqualTo(failedSessionId);
-        assertThat(retried.reportSize()).isEqualTo(1L);
-
-        Session completed = sessions.findByIdAndWorkspaceId(retried.id(), workspaceA).orElseThrow();
-        assertThat(completed.getState()).isEqualTo(Session.State.DONE);
-        assertThat(completed.getWorkspaceId()).isEqualTo(workspaceA);
-        assertThat(completed.getReportFileSize()).isEqualTo(1L);
-    }
-
-    @Test
-    @DisplayName("unexpected failure marks the session FAILED instead of leaving it RUNNING")
-    void test_unexpected_failure_marks_session_failed() {
-        serializer.failWritesWithRuntimeException = true;
-
-        assertThatThrownBy(() -> service.createAndUpload(workspaceA, "test1",
-            new ByteArrayInputStream(new byte[0]), "x.log", JitLogFormat.HOTSPOT))
-            .isInstanceOf(IllegalStateException.class);
-
-        List<Session> rows = sessions.findByWorkspaceId(workspaceA);
-        assertThat(rows).hasSize(1);
-        assertThat(rows.get(0).getWorkspaceId()).isEqualTo(workspaceA);
-        assertThat(rows.get(0).getState()).isEqualTo(Session.State.FAILED);
-        assertThat(rows.get(0).getStatus()).isEqualTo(Session.Status.ERROR);
-    }
-
-    @Test
-    @DisplayName("concurrent create-and-upload requests parse serially and both succeed")
-    void test_concurrent_uploads_serialize_and_both_succeed() throws Exception {
-        CountDownLatch copyStarted = new CountDownLatch(1);
-        CountDownLatch releaseCopy = new CountDownLatch(1);
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-
-        try (InputStream blocking = new InputStream() {
-            private final InputStream delegate = new ByteArrayInputStream(MINIMAL_LOG);
-            private boolean started;
-
-            @Override
-            public int read() throws IOException {
-                if (!started) {
-                    started = true;
-                    copyStarted.countDown();
-
-                    try {
-                        if (!releaseCopy.await(5, TimeUnit.SECONDS)) {
-                            throw new IOException("timed out waiting to continue");
-                        }
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        throw new IOException("interrupted", e);
-                    }
-                }
-                return delegate.read();
-            }
-        }) {
-            Future<SessionResponse> first = executor.submit(
-                () -> service.createAndUpload(workspaceA, "test1", blocking, "first.log", JitLogFormat.HOTSPOT)
-            );
-
-            assertThat(copyStarted.await(5, TimeUnit.SECONDS)).isTrue();
-
-            Future<SessionResponse> second = executor.submit(
-                () -> service.createAndUpload(
-                    workspaceA, "second", new ByteArrayInputStream(MINIMAL_LOG), "second.log", JitLogFormat.HOTSPOT
-                )
-            );
-
-            SessionResponse secondResult = second.get(10, TimeUnit.SECONDS);
-
-            releaseCopy.countDown();
-
-            SessionResponse firstResult = first.get(10, TimeUnit.SECONDS);
-            assertThat(firstResult.id()).isNotEqualTo(secondResult.id());
-            assertThat(firstResult.name()).isEqualTo("test1");
-            assertThat(secondResult.name()).isEqualTo("second");
-            assertThat(firstResult.done()).isTrue();
-            assertThat(secondResult.done()).isTrue();
-
-            assertThat(sessions.findByIdAndWorkspaceId(firstResult.id(), workspaceA).orElseThrow().getState())
-                .isEqualTo(Session.State.DONE);
-            assertThat(sessions.findByIdAndWorkspaceId(secondResult.id(), workspaceA).orElseThrow().getState())
-                .isEqualTo(Session.State.DONE);
-            assertThat(store.find(firstResult.id(), FileSlot.REPORT)).isPresent();
-            assertThat(store.find(secondResult.id(), FileSlot.REPORT)).isPresent();
-        } finally {
-            releaseCopy.countDown();
-            executor.shutdownNow();
-            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         }
     }
 

@@ -5,10 +5,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Diagnostics recorded while parsing. Collections are defensively copied and
- * unmodifiable.
- */
 public record ParseDiagnostics(List<String> parseErrors,
                                List<String> warnings,
                                List<String> messages) {

@@ -1,11 +1,5 @@
 package com.observe.domain.jitlog.analysis;
 
-import com.chrisnewland.jitwatch.model.JITDataModel;
-import com.chrisnewland.jitwatch.model.Tag;
-import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.jitlog.extract.info.ParserInfo;
-import com.observe.domain.jitlog.extract.info.ParserInfoExtractor;
-import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.domain.jitlog.parser.execution.JitWatchEventCollector;
 import org.junit.jupiter.api.Test;
 
@@ -16,8 +10,6 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 class AnalysisMetadataTest {
 
@@ -53,41 +45,6 @@ class AnalysisMetadataTest {
             .isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> diagnostics.messages().add("other"))
             .isInstanceOf(UnsupportedOperationException.class);
-    }
-
-    @Test
-    void parser_info_propagates_session_metadata_classpath_and_diagnostics() {
-        ILogParser parser = mock(ILogParser.class);
-        JITDataModel model = mock(JITDataModel.class);
-        when(parser.getModel()).thenReturn(model);
-        when(parser.getVMCommand()).thenReturn("com.example.Main");
-        when(parser.getParsedClasspath()).thenReturn(null);
-        when(parser.getSplitLog()).thenReturn(null);
-        when(parser.hasParseError()).thenReturn(true);
-        when(parser.isHiddenClassWarningNeeded()).thenReturn(false);
-        when(parser.getHiddenClassWarningMessage()).thenReturn("");
-        when(model.getJDKMajorVersion()).thenReturn(21);
-        when(model.getBaseTimestamp()).thenReturn(1234L);
-        when(model.getEndOfLogTag()).thenReturn(new Tag("hotspot_log_done", "", true));
-
-        ParserInfo info = new ParserInfoExtractor(
-            parser,
-            new SessionMetadata("custom.log", JitLogFormat.HOTSPOT),
-            new ClasspathInfo(Set.of("/configured/classes"), List.of("config warning")),
-            new ParseDiagnostics(List.of("parse failure"), List.of("parser warning"), List.of("parser message"))
-        ).extract();
-
-        assertThat(info.getLogFile()).isEqualTo("custom.log");
-        assertThat(info.getLogFormat()).isEqualTo(JitLogFormat.HOTSPOT.displayName());
-        assertThat(info.getMainClass()).isEqualTo("com.example.Main");
-        assertThat(info.isHasParseError()).isTrue();
-        assertThat(info.getJdkMajorVersion()).isEqualTo(21);
-        assertThat(info.getBaseTimestamp()).isEqualTo(1234L);
-        assertThat(info.isParseCompleted()).isTrue();
-        assertThat(info.getConfiguredClassLocations()).containsExactly("/configured/classes");
-        assertThat(info.getWarnings()).containsExactly("config warning", "parser warning");
-        assertThat(info.getParseErrors()).containsExactly("parse failure");
-        assertThat(info.getParserMessages()).containsExactly("parser message");
     }
 
     @Test

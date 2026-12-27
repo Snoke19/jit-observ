@@ -24,21 +24,22 @@ import java.util.Objects;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class AnalysisReportFactory {
 
-    public static Built build(ParsedSession session) {
-        Objects.requireNonNull(session, "session");
+    public static Built build(ParsedSession parsedSession) {
+        Objects.requireNonNull(parsedSession, "parsedSession");
 
-        ILogParser parser = session.parser();
+        ILogParser parser = parsedSession.parser();
         IReadOnlyJITDataModel model = Objects.requireNonNull(parser.getModel(), "parser model");
         JITWatchConfig config = parser.getConfig();
         List<String> effectiveClassLocations = config == null ? List.of() : config.getAllClassLocations();
 
         CompiledMethodsInfo methods = new CompiledMethodsExtractor(model, effectiveClassLocations).extract();
 
-        JitWatchEventSnapshot events = session.events();
+        JitWatchEventSnapshot events = parsedSession.events();
         ParserInfo parserInfo = new ParserInfoExtractor(
+            parsedSession.logFile(),
             parser,
-            new SessionMetadata(session.logDisplayName(), session.format()),
-            new ClasspathInfo(session.locations().classLocations(), session.locations().warnings()),
+            new SessionMetadata(parsedSession.logDisplayName(), parsedSession.format()),
+            new ClasspathInfo(parsedSession.locations().classLocations(), parsedSession.locations().warnings()),
             new ParseDiagnostics(events.parseErrors(), events.warnings(), events.messages())
         ).extract();
 

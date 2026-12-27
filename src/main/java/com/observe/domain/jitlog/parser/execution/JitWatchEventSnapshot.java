@@ -58,7 +58,9 @@ public final class JitWatchEventSnapshot {
 
     public record Stage(Double timestampMillis, Map<String, String> attributes) {
         public Stage {
-            attributes = Collections.unmodifiableMap(new LinkedHashMap<>(attributes));
+            attributes = attributes == null
+                ? Map.of()
+                : Collections.unmodifiableMap(new LinkedHashMap<>(attributes));
         }
     }
 }

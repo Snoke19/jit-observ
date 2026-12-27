@@ -65,7 +65,7 @@ public final class SerializedParseExecutor {
             throw new SessionParseException(PARSE_FAILURE, "Invalid JIT log (" + logDisplayName + "): " + detail);
         }
 
-        return new ParsedSession(sessionId, logDisplayName, format, parser, events, locations);
+        return new ParsedSession(sessionId, logDisplayName, format, parser, logFile, events, locations);
     }
 
     private static final class WrappedIOException extends RuntimeException {

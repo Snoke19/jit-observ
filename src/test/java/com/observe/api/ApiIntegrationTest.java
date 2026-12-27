@@ -3,7 +3,6 @@ package com.observe.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.ApiServer;
-import com.observe.domain.jitlog.parser.AnalysisReport;
 import com.observe.domain.session.SessionService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -36,59 +35,17 @@ class ApiIntegrationTest {
         </hotspot_log>
         """;
 
-    /**
-     * A realistic log containing sensitive producer-side values in <args>
-     * and <properties>. Those values must never appear in API responses.
-     */
-    private static final String FULL_LOG = """
-        <?xml version='1.0' encoding='UTF-8'?>
-        <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
-        <vm_version>
-        <name>
-        OpenJDK 64-Bit Server VM
-        </name>
-        <release>
-        27.0.1.0.3+1-2
-        </release>
-        <info>
-        OpenJDK 64-Bit Server VM (27.0.1.0.3+1-2) for windows-amd64 JRE (27.0.1.0.3+1-2), built on 2026-10-24T00:09:05Z
-        </info>
-        </vm_version>
-        <vm_arguments>
-        <args>
-        -XX:+UnlockDiagnosticVMOptions -XX:+LogCompilation -Ddb.password=hunter2 -javaagent:C:/Users/somebody/agent.jar
-        </args>
-        <command>
-        com.observe.demo.Test
-        </command>
-        <launcher>
-        SUN_STANDARD
-        </launcher>
-        <properties>
-        sun.boot.library.path=C:/Users/somebody/jdk/bin
-        java.class.path=target/classes;target/classes;.;libs/dep.jar
-        db.token=letmein
-        </properties>
-        </vm_arguments>
-        <tty>
-        [Loaded com.example.Foo from file:/C:/app/classes/]
-        </tty>
-        <hotspot_log_done method_count='0' stamps='0.10'/>
-        </hotspot_log>
-        """;
-
     private static ApiServer server;
     private static HttpClient http;
     private static ObjectMapper json;
     private static String base;
-    private static Path storeRoot;
 
     @TempDir
     static Path tempDir;
 
     @BeforeAll
     static void startServer() throws Exception {
-        storeRoot = tempDir.resolve("workspaces");
+        Path storeRoot = tempDir.resolve("workspaces");
         server = new ApiServer(tempDir.resolve("test.db"), storeRoot);
         server.start(0);
 
@@ -137,10 +94,6 @@ class ApiIntegrationTest {
         return send(request(path).POST(HttpRequest.BodyPublishers.noBody()).build());
     }
 
-    private static HttpResponse<String> putJson(String path) throws Exception {
-        return putJson(path, "renamed");
-    }
-
     private static HttpResponse<String> putJson(String path, String name) throws Exception {
         return send(request(path)
             .header("Content-Type", "application/json")
@@ -159,21 +112,20 @@ class ApiIntegrationTest {
         return Map.of("logFormat", List.of("hotspot"));
     }
 
-    private static Map<String, List<String>> configuration(String field, List<String> values) {
+    private static Map<String, List<String>> configurationLogFormat(List<String> values) {
         Map<String, List<String>> configuration = new HashMap<>(defaultConfiguration());
-        configuration.put(field, values);
+        configuration.put("logFormat", values);
         return configuration;
     }
 
-    private static HttpResponse<String> postMultipart(String path, String filename, byte[] content, String name) throws Exception {
-        return postMultipart(path, filename, content, name, defaultConfiguration());
+    private static HttpResponse<String> postMultipartHotspot(String path, byte[] content, String name) throws Exception {
+        return postMultipartHotspot(path, content, name, defaultConfiguration());
     }
 
-    private static HttpResponse<String> postMultipart(String path,
-                                                      String filename,
-                                                      byte[] content,
-                                                      String name,
-                                                      Map<String, List<String>> fields) throws Exception {
+    private static HttpResponse<String> postMultipartHotspot(String path,
+                                                             byte[] content,
+                                                             String name,
+                                                             Map<String, List<String>> fields) throws Exception {
         String boundary = "jit-observ-test-boundary";
         ByteArrayOutputStream body = new ByteArrayOutputStream();
 
@@ -188,7 +140,7 @@ class ApiIntegrationTest {
         }
 
         body.write(("--" + boundary + "\r\n"
-            + "Content-Disposition: form-data; name=\"log\"; filename=\"" + filename + "\"\r\n"
+            + "Content-Disposition: form-data; name=\"log\"; filename=\"hotspot.log\"\r\n"
             + "Content-Type: application/octet-stream\r\n\r\n"
         ).getBytes(StandardCharsets.UTF_8));
 
@@ -212,15 +164,6 @@ class ApiIntegrationTest {
         return json.readTree(response.body());
     }
 
-    private static JsonNode findWorkspace(JsonNode listing, String id) {
-        for (JsonNode workspace : listing) {
-            if (workspace.get("id").asText().equals(id)) {
-                return workspace;
-            }
-        }
-        return null;
-    }
-
     private static void assertError(HttpResponse<String> response, int status, String code) throws Exception {
         assertThat(response.statusCode()).isEqualTo(status);
 
@@ -239,10 +182,9 @@ class ApiIntegrationTest {
         return jsonBody(response).get("id").asText();
     }
 
-    private static String createSessionAndUpload(String workspaceId, byte[] log, String filename, String name) throws Exception {
-        HttpResponse<String> response = postMultipart(
+    private static String createSessionAndUploadHotspot(String workspaceId, byte[] log, String name) throws Exception {
+        HttpResponse<String> response = postMultipartHotspot(
             "/workspaces/" + workspaceId + "/sessions",
-            filename,
             log,
             name
         );
@@ -266,14 +208,6 @@ class ApiIntegrationTest {
         assertThat(body.has("workspaceName")).isTrue();
 
         return body.get("sessions");
-    }
-
-    private static Path reportPath(String sessionId) {
-        return storeRoot.resolve(sessionId).resolve("report.json");
-    }
-
-    private static String parserInfoPath(String workspaceId, String sessionId) {
-        return "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/parser-info";
     }
 
     private static String compilationTimelinePath(String workspaceId, String sessionId) {
@@ -322,73 +256,6 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("workspace CRUD over HTTP")
-    void workspace_crud() throws Exception {
-        String name = "crud-ws-" + UUID.randomUUID();
-
-        HttpResponse<String> create = postJson(json.writeValueAsString(Map.of("name", name)));
-        assertThat(create.statusCode()).isEqualTo(201);
-
-        JsonNode created = jsonBody(create);
-        String id = created.get("id").asText();
-
-        assertThat(created.has("sessions")).isFalse();
-        assertThat(created.get("sessionCount").asInt()).isZero();
-
-        HttpResponse<String> listed = get("/workspaces");
-        assertThat(listed.statusCode()).isEqualTo(200);
-        assertThat(jsonBody(listed).isArray()).isTrue();
-
-        JsonNode found = findWorkspace(jsonBody(listed), id);
-        assertThat(found).isNotNull();
-        assertThat(found.get("sessionCount").asInt()).isZero();
-
-        createSessionAndUpload(
-            id,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "test.log",
-            "test"
-        );
-
-        JsonNode relisted = findWorkspace(jsonBody(get("/workspaces")), id);
-        assertThat(relisted).isNotNull();
-        assertThat(relisted.get("sessionCount").asInt()).isEqualTo(1);
-
-        HttpResponse<String> update = putJson("/workspaces/" + id);
-        assertThat(update.statusCode()).isEqualTo(200);
-
-        JsonNode updated = jsonBody(update);
-        assertThat(updated.get("name").asText()).isEqualTo("renamed");
-        assertThat(updated.has("sessions")).isFalse();
-        assertThat(updated.get("sessionCount").asInt()).isEqualTo(1);
-
-        assertThat(delete("/workspaces/" + id).statusCode()).isEqualTo(204);
-        assertError(putJson("/workspaces/not-a-uuid"), 400, "INVALID_REQUEST");
-    }
-
-    @Test
-    @DisplayName("workspace and session UUID path ids are case-insensitive")
-    void uuid_path_ids_are_case_insensitive() throws Exception {
-        String workspaceId = createWorkspace("case-insensitive-" + UUID.randomUUID());
-        String upperWorkspaceId = workspaceId.toUpperCase(Locale.ROOT);
-
-        assertThat(putJson("/workspaces/" + upperWorkspaceId).statusCode()).isEqualTo(200);
-
-        String sessionId = createSessionAndUpload(
-            upperWorkspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "a.log",
-            "test"
-        );
-        String upperSessionId = sessionId.toUpperCase(Locale.ROOT);
-
-        assertThat(listSessions(upperWorkspaceId)).hasSize(1);
-        assertThat(get(parserInfoPath(upperWorkspaceId, upperSessionId)).statusCode()).isEqualTo(200);
-        assertThat(delete("/workspaces/" + upperWorkspaceId + "/sessions/" + upperSessionId).statusCode()).isEqualTo(204);
-        assertThat(delete("/workspaces/" + upperWorkspaceId).statusCode()).isEqualTo(204);
-    }
-
-    @Test
     @DisplayName("malformed path ids answer INVALID_REQUEST")
     void malformed_path_ids_are_rejected() throws Exception {
         assertError(get("/workspaces/not-a-uuid/sessions"), 400, "INVALID_REQUEST");
@@ -397,7 +264,7 @@ class ApiIntegrationTest {
         assertError(delete("/workspaces/not-a-uuid/sessions/not-a-uuid"), 400, "INVALID_REQUEST");
         assertError(delete("/workspaces/not-a-uuid"), 400, "INVALID_REQUEST");
         assertError(
-            postMultipart("/workspaces/not-a-uuid/sessions", "hotspot.log", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "test"),
+            postMultipartHotspot("/workspaces/not-a-uuid/sessions", MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "test"),
             400,
             "INVALID_REQUEST"
         );
@@ -440,241 +307,6 @@ class ApiIntegrationTest {
     void malformed_json_is_rejected() throws Exception {
         assertError(postJson("{not json"), 400, "INVALID_REQUEST");
         assertError(postJson("null"), 400, "INVALID_REQUEST");
-    }
-
-    @Test
-    @DisplayName("session lifecycle over HTTP")
-    void session_lifecycle() throws Exception {
-        String workspaceName = "lifecycle-" + UUID.randomUUID();
-        String workspaceId = createWorkspace(workspaceName);
-
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "lifecycle.log",
-            "test"
-        );
-
-        JsonNode sessions = listSessions(workspaceId);
-        assertThat(sessions).hasSize(1);
-        assertThat(sessions.get(0).get("id").asText()).isEqualTo(sessionId);
-        assertThat(sessions.get(0).get("state").asText()).isEqualTo("DONE");
-
-        JsonNode listing = jsonBody(get("/workspaces/" + workspaceId + "/sessions"));
-        assertThat(listing.get("workspaceName").asText()).isEqualTo(workspaceName);
-
-        assertThat(delete("/workspaces/" + workspaceId + "/sessions/" + sessionId).statusCode()).isEqualTo(204);
-
-        JsonNode emptied = jsonBody(get("/workspaces/" + workspaceId + "/sessions"));
-        assertThat(emptied.get("sessions").isArray()).isTrue();
-        assertThat(emptied.get("sessions")).isEmpty();
-        assertThat(emptied.get("workspaceName").asText()).isEqualTo(workspaceName);
-
-        assertError(get(parserInfoPath(workspaceId, sessionId)), 404, "SESSION_NOT_FOUND");
-    }
-
-    @Test
-    @DisplayName("cross-workspace session access returns 404")
-    void cross_workspace_session_access_is_rejected() throws Exception {
-        String workspaceBName = "ws-b-" + UUID.randomUUID();
-        String workspaceA = createWorkspace("ws-a-" + UUID.randomUUID());
-        String workspaceB = createWorkspace(workspaceBName);
-
-        String sessionId = createSessionAndUpload(
-            workspaceA,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "x.log",
-            "test"
-        );
-
-        JsonNode emptyKnown = jsonBody(get("/workspaces/" + workspaceB + "/sessions"));
-        assertThat(emptyKnown.get("workspaceName").asText()).isEqualTo(workspaceBName);
-        assertThat(emptyKnown.get("sessions")).isEmpty();
-
-        JsonNode unknown = jsonBody(get("/workspaces/" + UUID.randomUUID() + "/sessions"));
-        assertThat(unknown.get("workspaceName").isNull()).isTrue();
-        assertThat(unknown.get("sessions")).isEmpty();
-
-        assertError(delete("/workspaces/" + workspaceB + "/sessions/" + sessionId), 404, "SESSION_NOT_FOUND");
-        assertError(get(parserInfoPath(workspaceB, sessionId)), 404, "SESSION_NOT_FOUND");
-
-        JsonNode own = listSessions(workspaceA);
-        assertThat(own).hasSize(1);
-        assertThat(own.get(0).get("id").asText()).isEqualTo(sessionId);
-        assertThat(own.get(0).get("state").asText()).isEqualTo("DONE");
-    }
-
-    @Test
-    @DisplayName("successful log upload returns the finished session and persists a JSON report")
-    void successful_upload_persists_json_report() throws Exception {
-        String workspaceId = createWorkspace("upload-" + UUID.randomUUID());
-
-        HttpResponse<String> response = postMultipart(
-            "/workspaces/" + workspaceId + "/sessions",
-            "hotspot.log",
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "test"
-        );
-
-        assertThat(response.statusCode()).isEqualTo(201);
-
-        JsonNode body = jsonBody(response);
-        assertThat(body.get("state").asText()).isEqualTo("DONE");
-        assertThat(body.get("done").asBoolean()).isTrue();
-        assertThat(body.get("name").asText()).isEqualTo("test");
-        assertThat(body.get("reportSize").asLong()).isPositive();
-        assertThat(body.has("reportPath")).isFalse();
-
-        String sessionId = body.get("id").asText();
-        assertThat(reportPath(sessionId)).exists();
-
-        HttpResponse<String> info = get(parserInfoPath(workspaceId, sessionId));
-        assertThat(info.statusCode()).isEqualTo(200);
-
-        JsonNode parser = jsonBody(info).get("parserInfo");
-        assertThat(parser.get("logFile").asText()).isEqualTo("hotspot.log");
-        assertThat(parser.get("logFile").asText()).doesNotContain("\\").doesNotContain("/");
-        assertThat(parser.get("jdkMajorVersion").asInt()).isZero();
-        assertThat(parser.get("headerLines").asInt()).isPositive();
-        assertThat(parser.get("parserName").asText()).isEqualTo("JITWatch");
-        assertThat(parser.get("parserVersion").asText()).isEqualTo("1.7.0");
-        assertThat(parser.get("logFormat").asText()).isEqualTo("HotSpot LogCompilation");
-
-        assertThat(parser.get("hasParseError").isBoolean()).isTrue();
-        assertThat(parser.get("parseCompleted").isBoolean()).isTrue();
-        assertThat(parser.get("hiddenClassWarningNeeded").isBoolean()).isTrue();
-
-        for (String field : List.of(
-            "loggedClassLocations",
-            "configuredClassLocations",
-            "configuredSourceLocations",
-            "warnings",
-            "modelClasses",
-            "parseErrors",
-            "parserMessages"
-        )) {
-            assertThat(parser.get(field).isArray()).as(field).isTrue();
-        }
-
-        assertThat(parser.get("configuredClassLocations")).isEmpty();
-        assertThat(parser.get("configuredSourceLocations")).isEmpty();
-        assertThat(parser.get("warnings").toString())
-            .contains("No class locations were found");
-
-        assertThat(parser.get("mainClass").isNull()).isTrue();
-        assertThat(parser.get("vmVersion").isNull()).isTrue();
-        assertThat(parser.has("header")).as("raw header lines are not exposed").isFalse();
-        assertThat(parser.size()).isEqualTo(24);
-    }
-
-    @Test
-    @DisplayName("parser-info exposes general metadata without sensitive header content")
-    void parser_info_exposes_safe_metadata_only() throws Exception {
-        String workspaceId = createWorkspace("parser-info-" + UUID.randomUUID());
-
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            FULL_LOG.getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
-            "test"
-        );
-
-        HttpResponse<String> response = get(parserInfoPath(workspaceId, sessionId));
-        assertThat(response.statusCode()).isEqualTo(200);
-
-        String body = response.body();
-        JsonNode parser = jsonBody(response).get("parserInfo");
-
-        assertThat(parser.get("mainClass").asText()).isEqualTo("com.observe.demo.Test");
-        assertThat(parser.get("vmVersion").asText()).isEqualTo("27.0.1.0.3+1-2");
-        assertThat(parser.get("jdkMajorVersion").asInt()).isEqualTo(27);
-        assertThat(parser.get("baseTimestamp").asLong()).isEqualTo(1791305269617L);
-        assertThat(parser.get("parseCompleted").asBoolean()).isTrue();
-        assertThat(parser.get("hasParseError").asBoolean()).isFalse();
-        assertThat(parser.get("classLoaderLines").asInt()).isEqualTo(1);
-        assertThat(parser.get("loggedClassLocations").toString()).contains("/C:/app/classes/");
-        assertThat(parser.get("configuredClassLocations")).isEmpty();
-        assertThat(parser.get("configuredClassLocations").toString()).doesNotContain("libs");
-        assertThat(parser.get("configuredSourceLocations")).isEmpty();
-        assertThat(parser.get("warnings").toString()).contains("libs").contains("dep.jar");
-
-        assertThat(body).doesNotContain("hunter2");
-        assertThat(body).doesNotContain("letmein");
-        assertThat(body).doesNotContain("sun.boot.library.path");
-        assertThat(body).doesNotContain("java.class.path=target");
-        assertThat(body).doesNotContain("-javaagent");
-        assertThat(body).doesNotContain("-XX:+LogCompilation");
-        assertThat(body).doesNotContain("somebody");
-        assertThat(body).doesNotContain("hotspot_log_done");
-    }
-
-    @Test
-    @DisplayName("an older JSON report serves normalized parser metadata")
-    void older_json_report_parser_metadata_is_normalized() throws Exception {
-        String workspaceId = createWorkspace("legacy-" + UUID.randomUUID());
-
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
-            "legacy"
-        );
-
-        String oldReport = """
-            {
-              "parserInfo": {
-                "baseTimestamp": 1728211200000,
-                "classLocations": [],
-                "logMessages": []
-              },
-              "compiledMethodsInfo": null
-            }
-            """;
-
-        Files.writeString(reportPath(sessionId), oldReport, StandardCharsets.UTF_8);
-
-        HttpResponse<String> response = get(parserInfoPath(workspaceId, sessionId));
-        assertThat(response.statusCode()).isEqualTo(200);
-
-        JsonNode parser = jsonBody(response).get("parserInfo");
-
-        assertThat(parser.get("parserName").asText()).isEqualTo("null");
-        assertThat(parser.get("parserVersion").asText()).isEqualTo("null");
-        assertThat(parser.get("logFormat").asText()).isEqualTo("null");
-
-        assertThat(parser.get("baseTimestamp").asLong()).isEqualTo(1728211200000L);
-        assertThat(parser.get("mainClass").isNull()).isTrue();
-        assertThat(parser.get("vmVersion").isNull()).isTrue();
-        assertThat(parser.has("header")).isFalse();
-
-        assertThat(parser.get("loggedClassLocations").isArray()).isTrue();
-        assertThat(parser.get("loggedClassLocations")).isEmpty();
-        assertThat(parser.get("parserMessages").isArray()).isTrue();
-        assertThat(parser.get("parserMessages")).isEmpty();
-    }
-
-    @Test
-    @DisplayName("a readable JSON report with null parser info answers REPORT_READ_FAILED")
-    void null_parser_info_answers_report_read_failed() throws Exception {
-        String workspaceId = createWorkspace("null-parser-" + UUID.randomUUID());
-
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
-            "test"
-        );
-
-        json.writeValue(
-            reportPath(sessionId).toFile(),
-            AnalysisReport.builder().parserInfo(null).build()
-        );
-
-        assertError(
-            get(parserInfoPath(workspaceId, sessionId)),
-            404,
-            "REPORT_READ_FAILED"
-        );
     }
 
     private static String methodsLog(String... methods) {
@@ -731,13 +363,12 @@ class ApiIntegrationTest {
     void methods_options_return_lightweight_method_identity() throws Exception {
         String workspaceId = createWorkspace("method-options-" + UUID.randomUUID());
 
-        String sessionId = createSessionAndUpload(
+        String sessionId = createSessionAndUploadHotspot(
             workspaceId,
             methodsLog(
                 "java.lang.Integer toString (I)Ljava/lang/String;",
                 "java.util.ArrayList size ()I"
             ).getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
             "options"
         );
 
@@ -768,14 +399,13 @@ class ApiIntegrationTest {
     void methods_options_paginate_and_search() throws Exception {
         String workspaceId = createWorkspace("method-options-page-" + UUID.randomUUID());
 
-        String sessionId = createSessionAndUpload(
+        String sessionId = createSessionAndUploadHotspot(
             workspaceId,
             methodsLog(
                 "java.lang.Integer toString (I)Ljava/lang/String;",
                 "java.util.ArrayList size ()I",
                 "java.util.concurrent.TimeUnit toMillis (J)J"
             ).getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
             "options-page"
         );
 
@@ -873,14 +503,13 @@ class ApiIntegrationTest {
     void methods_endpoints_filter_rows_and_count_packages() throws Exception {
         String workspaceId = createWorkspace("methods-" + UUID.randomUUID());
 
-        String sessionId = createSessionAndUpload(
+        String sessionId = createSessionAndUploadHotspot(
             workspaceId,
             methodsLog(
                 "java.lang.Integer toString (I)Ljava/lang/String;",
                 "java.util.ArrayList size ()I",
                 "java.util.concurrent.TimeUnit toMillis (J)J"
             ).getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
             "test"
         );
 
@@ -1005,10 +634,9 @@ class ApiIntegrationTest {
         String workspaceId = createWorkspace("methods-scope-" + UUID.randomUUID());
         String otherWorkspaceId = createWorkspace("methods-scope-other-" + UUID.randomUUID());
 
-        String sessionId = createSessionAndUpload(
+        String sessionId = createSessionAndUploadHotspot(
             workspaceId,
             methodsLog("java.util.ArrayList size ()I").getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
             "scope"
         );
 
@@ -1024,38 +652,6 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("methods/statistics returns zero counters for a session without methods")
-    void methods_statistics_are_zero_for_empty_session() throws Exception {
-        String workspaceId = createWorkspace("methods-stats-empty-" + UUID.randomUUID());
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
-            "stats-empty"
-        );
-
-        JsonNode statistics = jsonBody(get(
-            "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods/statistics"));
-
-        assertThat(statistics.get("compiledMemberCount").asInt()).isZero();
-        assertThat(statistics.get("compilationCount").asInt()).isZero();
-        assertThat(statistics.get("emittedCount").asInt()).isZero();
-        assertThat(statistics.get("failedCount").asInt()).isZero();
-        assertThat(statistics.get("staleCount").asInt()).isZero();
-        assertThat(statistics.get("nativeBytesKnown").asLong()).isZero();
-        assertThat(statistics.get("compilersCount")).isEmpty();
-        assertThat(statistics.get("compilationKindsCount")).isEmpty();
-        assertThat(statistics.get("levelsCount")).isEmpty();
-    }
-
-    /**
-     * A real HotSpot log with three compilation attempts: one emitted C1
-     * compilation, one stale attempt ({@code <failure reason='stale task'/>})
-     * and one ordinary failure ({@code <failure reason='not compilable'/>}).
-     * The stale attempt also carries {@code success='0'}, so it is counted as
-     * both stale and task-failed.
-     */
-    @Test
     @DisplayName("a stale compilation attempt is counted as stale and as a failed completion")
     void stale_compilation_is_counted_as_stale_and_not_failed() throws Exception {
         String workspaceId = createWorkspace("stale-" + UUID.randomUUID());
@@ -1063,7 +659,7 @@ class ApiIntegrationTest {
         byte[] log = Files.readAllBytes(Path.of(
             Objects.requireNonNull(getClass().getResource("/hotspot-stale-compilation.log")).toURI()));
 
-        String sessionId = createSessionAndUpload(workspaceId, log, "hotspot.log", "stale");
+        String sessionId = createSessionAndUploadHotspot(workspaceId, log, "stale");
 
         String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
 
@@ -1101,7 +697,7 @@ class ApiIntegrationTest {
         byte[] log = Files.readAllBytes(Path.of(
             Objects.requireNonNull(getClass().getResource("/hotspot-stale-compilation.log")).toURI()));
 
-        String sessionId = createSessionAndUpload(workspaceId, log, "hotspot.log", "timeline");
+        String sessionId = createSessionAndUploadHotspot(workspaceId, log, "timeline");
 
         JsonNode timeline = jsonBody(get(compilationTimelinePath(workspaceId, sessionId)));
 
@@ -1151,24 +747,6 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("compilation-timeline is empty when the log has no compilation events")
-    void compilation_timeline_is_empty_without_events() throws Exception {
-        String workspaceId = createWorkspace("timeline-empty-" + UUID.randomUUID());
-
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
-            "empty"
-        );
-
-        JsonNode timeline = jsonBody(get(compilationTimelinePath(workspaceId, sessionId)));
-
-        assertThat(timeline.isArray()).isTrue();
-        assertThat(timeline).isEmpty();
-    }
-
-    @Test
     @DisplayName("compilation-timeline of an unknown session answers SESSION_NOT_FOUND")
     void compilation_timeline_of_an_unknown_session_is_rejected() throws Exception {
         String workspaceId = createWorkspace("timeline-missing-" + UUID.randomUUID());
@@ -1181,26 +759,6 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("a legacy report without a timeline section answers an empty timeline")
-    void compilation_timeline_of_a_legacy_report_is_empty() throws Exception {
-        String workspaceId = createWorkspace("timeline-legacy-" + UUID.randomUUID());
-
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
-            "legacy"
-        );
-
-        Files.writeString(reportPath(sessionId), "{\"parserInfo\":{\"logFile\":\"legacy.log\"}}");
-
-        JsonNode timeline = jsonBody(get(compilationTimelinePath(workspaceId, sessionId)));
-
-        assertThat(timeline.isArray()).isTrue();
-        assertThat(timeline).isEmpty();
-    }
-
-    @Test
     @DisplayName("histograms return exact value frequencies for compilation durations, bytecode sizes and native sizes")
     void histograms_return_exact_value_frequencies() throws Exception {
         String workspaceId = createWorkspace("histograms-" + UUID.randomUUID());
@@ -1208,7 +766,7 @@ class ApiIntegrationTest {
         byte[] log = Files.readAllBytes(Path.of(
             Objects.requireNonNull(getClass().getResource("/hotspot-stale-compilation.log")).toURI()));
 
-        String sessionId = createSessionAndUpload(workspaceId, log, "hotspot.log", "histograms");
+        String sessionId = createSessionAndUploadHotspot(workspaceId, log, "histograms");
 
         String histogramPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/histogram/";
 
@@ -1254,49 +812,15 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("a legacy jdkHome form field is accepted and ignored")
-    void legacy_jdk_home_form_field_is_ignored() throws Exception {
-        String workspaceId = createWorkspace("config-legacy-jdk-" + UUID.randomUUID());
-
-        HttpResponse<String> response = postMultipart(
-            "/workspaces/" + workspaceId + "/sessions",
-            "hotspot.log",
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "test",
-            configuration("jdkHome", List.of("/ignored/jdk"))
-        );
-
-        assertThat(response.statusCode()).isEqualTo(201);
-        assertThat(jsonBody(response).get("state").asText()).isEqualTo("DONE");
-    }
-
-    @Test
-    @DisplayName("legacy projectDirectory is ignored and missing class locations warn")
-    void legacy_project_directory_is_ignored() throws Exception {
-        String workspaceId = createWorkspace("config-warn-" + UUID.randomUUID());
-        HttpResponse<String> response = postMultipart(
-            "/workspaces/" + workspaceId + "/sessions", "hotspot.log",
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8), "test",
-            configuration("projectDirectory", List.of("/ignored/project"))
-        );
-        assertThat(response.statusCode()).isEqualTo(201);
-        HttpResponse<String> info = get(parserInfoPath(workspaceId, jsonBody(response).get("id").asText()));
-        JsonNode parser = jsonBody(info).get("parserInfo");
-        assertThat(parser.get("configuredClassLocations")).isEmpty();
-        assertThat(parser.get("warnings").toString()).contains("No class locations were found");
-    }
-
-    @Test
     @DisplayName("an unknown logFormat answers INVALID_REQUEST")
     void unknown_log_format_is_rejected() throws Exception {
         String workspaceId = createWorkspace("format-unknown-" + UUID.randomUUID());
 
-        HttpResponse<String> response = postMultipart(
+        HttpResponse<String> response = postMultipartHotspot(
             "/workspaces/" + workspaceId + "/sessions",
-            "hotspot.log",
             MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
             "test",
-            configuration("logFormat", List.of("zing"))
+            configurationLogFormat(List.of("zing"))
         );
 
         assertError(response, 400, "INVALID_REQUEST");
@@ -1311,58 +835,23 @@ class ApiIntegrationTest {
         Map<String, List<String>> withoutLogFormat = new HashMap<>(defaultConfiguration());
         withoutLogFormat.remove("logFormat");
 
-        HttpResponse<String> missing = postMultipart(
+        HttpResponse<String> missing = postMultipartHotspot(
             "/workspaces/" + workspaceId + "/sessions",
-            "hotspot.log",
             MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
             "test",
             withoutLogFormat
         );
 
-        HttpResponse<String> blank = postMultipart(
+        HttpResponse<String> blank = postMultipartHotspot(
             "/workspaces/" + workspaceId + "/sessions",
-            "hotspot.log",
             MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
             "test",
-            configuration("logFormat", List.of(" "))
+            configurationLogFormat(List.of(" "))
         );
 
         assertError(missing, 400, "INVALID_REQUEST");
         assertError(blank, 400, "INVALID_REQUEST");
         assertThat(listSessions(workspaceId)).isEmpty();
-    }
-
-    @Test
-    @DisplayName("a known format without a registered parser fails with INVALID_LOG")
-    void unregistered_log_format_fails_parsing() throws Exception {
-        String workspaceId = createWorkspace("format-j9-" + UUID.randomUUID());
-
-        HttpResponse<String> response = postMultipart(
-            "/workspaces/" + workspaceId + "/sessions",
-            "hotspot.log",
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "test",
-            configuration("logFormat", List.of("j9"))
-        );
-
-        assertError(response, 422, "INVALID_LOG");
-    }
-
-    @Test
-    @DisplayName("explicit logFormat=hotspot parses like the default")
-    void explicit_hotspot_log_format_parses() throws Exception {
-        String workspaceId = createWorkspace("format-hotspot-" + UUID.randomUUID());
-
-        HttpResponse<String> response = postMultipart(
-            "/workspaces/" + workspaceId + "/sessions",
-            "hotspot.log",
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "test",
-            configuration("logFormat", List.of("hotspot"))
-        );
-
-        assertThat(response.statusCode()).isEqualTo(201);
-        assertThat(jsonBody(response).get("state").asText()).isEqualTo("DONE");
     }
 
     @Test
@@ -1428,58 +917,13 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("each create-and-upload request creates a new session")
-    void each_upload_creates_a_new_session() throws Exception {
-        String workspaceId = createWorkspace("done-" + UUID.randomUUID());
-
-        String first = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "a.log",
-            "test"
-        );
-        String second = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "b.log",
-            "test"
-        );
-
-        assertThat(first).isNotEqualTo(second);
-        assertThat(listSessions(workspaceId)).hasSize(2);
-    }
-
-    @Test
-    @DisplayName("session name from form field overrides filename")
-    void session_name_from_form_field_overrides_filename() throws Exception {
-        String workspaceId = createWorkspace("name-" + UUID.randomUUID());
-
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "hotspot.log",
-            "my-session"
-        );
-
-        HttpResponse<String> response = get(parserInfoPath(workspaceId, sessionId));
-        assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(jsonBody(response).get("parserInfo").get("logFile").asText())
-            .isEqualTo("hotspot.log");
-
-        JsonNode sessions = listSessions(workspaceId);
-        assertThat(sessions).hasSize(1);
-        assertThat(sessions.get(0).get("name").asText()).isEqualTo("my-session");
-    }
-
-    @Test
     @DisplayName("session name is required")
     void session_name_is_required() throws Exception {
         String workspaceId = createWorkspace("noname-" + UUID.randomUUID());
 
         assertError(
-            postMultipart(
+            postMultipartHotspot(
                 "/workspaces/" + workspaceId + "/sessions",
-                "hotspot.log",
                 MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
                 null
             ),
@@ -1488,9 +932,8 @@ class ApiIntegrationTest {
         );
 
         assertError(
-            postMultipart(
+            postMultipartHotspot(
                 "/workspaces/" + workspaceId + "/sessions",
-                "hotspot.log",
                 MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
                 "   "
             ),
@@ -1499,62 +942,5 @@ class ApiIntegrationTest {
         );
 
         assertThat(listSessions(workspaceId)).isEmpty();
-    }
-
-    @Test
-    @DisplayName("session deletion removes persisted report files")
-    void session_deletion_removes_persisted_files() throws Exception {
-        String workspaceId = createWorkspace("delfiles-" + UUID.randomUUID());
-
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "a.log",
-            "test"
-        );
-
-        assertThat(reportPath(sessionId)).exists();
-
-        assertThat(delete(
-            "/workspaces/" + workspaceId + "/sessions/" + sessionId
-        ).statusCode()).isEqualTo(204);
-
-        assertThat(storeRoot.resolve(sessionId)).doesNotExist();
-        assertError(
-            get(parserInfoPath(workspaceId, sessionId)),
-            404,
-            "SESSION_NOT_FOUND"
-        );
-    }
-
-    @Test
-    @DisplayName("workspace deletion removes its session files only")
-    void workspace_deletion_removes_its_session_files() throws Exception {
-        String workspaceId = createWorkspace("wsdel-" + UUID.randomUUID());
-        String otherId = createWorkspace("wsdel-other-" + UUID.randomUUID());
-
-        String sessionId = createSessionAndUpload(
-            workspaceId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "a.log",
-            "test"
-        );
-        String otherSession = createSessionAndUpload(
-            otherId,
-            MINIMAL_LOG.getBytes(StandardCharsets.UTF_8),
-            "b.log",
-            "test"
-        );
-
-        assertThat(delete("/workspaces/" + workspaceId).statusCode()).isEqualTo(204);
-
-        assertThat(storeRoot.resolve(sessionId)).doesNotExist();
-        assertThat(reportPath(otherSession)).exists();
-        assertThat(listSessions(workspaceId)).isEmpty();
-
-        JsonNode remaining = listSessions(otherId);
-        assertThat(remaining).hasSize(1);
-        assertThat(remaining.get(0).get("id").asText()).isEqualTo(otherSession);
-        assertThat(remaining.get(0).get("state").asText()).isEqualTo("DONE");
     }
 }

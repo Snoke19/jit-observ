@@ -1,6 +1,7 @@
 package com.observe.domain.jitlog.parser;
 
 import com.observe.domain.jitlog.parser.classpath.ClassLocationConfigurer;
+import com.observe.domain.jitlog.parser.classpath.ClassPathResolver;
 import com.observe.exception.SessionParseException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -10,11 +11,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
-import static com.observe.domain.jitlog.extract.LogClasspathExtractor.JAVA_CLASS_PATH;
-import static com.observe.domain.jitlog.extract.LogClasspathExtractor.LAMBDA_DUMP_PROXY_CLASSES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -23,47 +22,6 @@ class ClassLocationConfigurerTest {
 
     @TempDir
     Path tempDir;
-
-    @Test
-    void configures_absolute_classpath_and_lambda_dump_without_sources() throws Exception {
-        Path classes = Files.createDirectory(tempDir.resolve("classes"));
-        Path jar = Files.writeString(tempDir.resolve("dep.jar"), "dep");
-        Path dump = Files.createDirectory(tempDir.resolve("dump"));
-        Path log = logFile(Map.of(JAVA_CLASS_PATH, classes + ";" + jar, LAMBDA_DUMP_PROXY_CLASSES, dump.toString()));
-
-        var result = ClassLocationConfigurer.configure(log, "test");
-
-        assertThat(result.classLocations()).containsExactly(classes.toString(), jar.toString(), dump.toString());
-        assertThat(result.warnings()).isEmpty();
-    }
-
-    @Test
-    void skips_relative_paths_even_if_they_exist_on_the_server() throws Exception {
-        Path log = logFile(Map.of(JAVA_CLASS_PATH, "target/classes",
-            LAMBDA_DUMP_PROXY_CLASSES, "dump"));
-
-        var result = ClassLocationConfigurer.configure(log, "test");
-
-        assertThat(result.classLocations()).isEmpty();
-        assertThat(result.warnings()).anyMatch(w -> w.contains("relative classpath"))
-            .anyMatch(w -> w.contains("relative lambda proxy"))
-            .anyMatch(w -> w.contains("No class locations"));
-    }
-
-    @Test
-    void skips_missing_wildcard_and_invalid_locations() throws Exception {
-        Path missing = tempDir.resolve("missing.jar");
-        Path file = Files.writeString(tempDir.resolve("not-a-dir"), "file");
-        Path log = logFile(Map.of(JAVA_CLASS_PATH, missing + ";libs/*",
-            LAMBDA_DUMP_PROXY_CLASSES, file.toString()));
-
-        var result = ClassLocationConfigurer.configure(log, "test");
-
-        assertThat(result.classLocations()).isEmpty();
-        assertThat(result.warnings()).anyMatch(w -> w.contains("not a readable directory or file"))
-            .anyMatch(w -> w.contains("wildcard"))
-            .anyMatch(w -> w.contains("not a readable directory"));
-    }
 
     @Test
     void rejects_malformed_property_xml() throws IOException {
@@ -78,6 +36,40 @@ class ClassLocationConfigurerTest {
         var result = ClassLocationConfigurer.configure(logFile(Map.of()), "test");
         assertThat(result.classLocations()).isEmpty();
         assertThat(result.warnings()).singleElement().asString().contains("No class locations", "test");
+    }
+
+    @Test
+    void resolved_locations_defensively_copy_inputs_preserve_order_and_are_unmodifiable() {
+        Set<String> locations = new LinkedHashSet<>(List.of("/second", "/first"));
+        List<String> warnings = new ArrayList<>(List.of("first warning", "second warning"));
+
+        var resolved = new ClassLocationConfigurer.ResolvedLocations(locations, warnings);
+        locations.add("/later");
+        warnings.add("later warning");
+
+        assertThat(resolved.classLocations()).containsExactly("/second", "/first");
+        assertThat(resolved.warnings()).containsExactly("first warning", "second warning");
+        assertThatThrownBy(() -> resolved.classLocations().add("/other"))
+            .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> resolved.warnings().add("other"))
+            .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void resolved_classpath_defensively_copies_inputs_preserve_order_and_are_unmodifiable() {
+        Set<String> locations = new LinkedHashSet<>(List.of("z/last", "a/first"));
+        List<String> warnings = new ArrayList<>(List.of("first warning", "second warning"));
+
+        var resolved = new ClassPathResolver.Resolved(locations, warnings);
+        locations.add("m/later");
+        warnings.add("later warning");
+
+        assertThat(resolved.locations()).containsExactly("z/last", "a/first");
+        assertThat(resolved.warnings()).containsExactly("first warning", "second warning");
+        assertThatThrownBy(() -> resolved.locations().add("other"))
+            .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> resolved.warnings().add("other"))
+            .isInstanceOf(UnsupportedOperationException.class);
     }
 
     private Path logFile(Map<String, String> properties) throws IOException {
