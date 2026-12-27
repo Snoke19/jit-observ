@@ -93,7 +93,10 @@ public class CompiledMethodService {
                                                                   PageRequest page) {
         requireSession(workspaceId, sessionId);
 
-        List<MethodOptionDto> options = compiledMethodRepository.findMethodOptions(sessionId, search, page);
+        List<MethodOptionDto> options = compiledMethodRepository.findMethodOptions(sessionId, search, page).stream()
+            .map(this::mapMethodOption)
+            .toList();
+
         long total = compiledMethodRepository.countMethodOptions(sessionId, search);
         return PagedResponse.of(options, total, page);
     }
@@ -116,5 +119,15 @@ public class CompiledMethodService {
         }
 
         return counts;
+    }
+
+    private MethodOptionDto mapMethodOption(CompiledMethodInfo info) {
+        return MethodOptionDto.builder()
+            .methodId(info.getMethodId().toString())
+            .methodName(info.getMemberName())
+            .signature(info.getClassSignature())
+            .returnTypeName(info.getReturnTypeName())
+            .paramTypeNames(info.getParamTypeNames())
+            .build();
     }
 }

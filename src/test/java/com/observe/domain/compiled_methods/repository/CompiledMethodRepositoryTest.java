@@ -3,7 +3,6 @@ package com.observe.domain.compiled_methods.repository;
 import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.Compiler;
-import com.observe.domain.session.dto.methods.MethodOptionDto;
 import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
@@ -18,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -410,14 +410,14 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             CompiledMethodInfo b = aCompiledMethodInfo("com.observe.Beta", "walk");
             saveAll(List.of(a, b));
 
-            List<MethodOptionDto> page =
+            List<CompiledMethodInfo> page =
                 compiledMethodRepository.findMethodOptions(sessionId.toString(), null, PageRequest.of(1, 0));
 
             assertThat(page).hasSize(1);
-            MethodOptionDto option = page.get(0);
-            assertThat(option.getMethodId()).isEqualTo(a.getMethodId().toString());
-            assertThat(option.getMethodName()).isEqualTo("run");
-            assertThat(option.getSignature()).isEqualTo("com.observe.Alpha");
+            CompiledMethodInfo option = page.get(0);
+            assertThat(option.getMethodId()).isEqualTo(a.getMethodId());
+            assertThat(option.getMemberName()).isEqualTo("run");
+            assertThat(option.getClassSignature()).isEqualTo("com.observe.Alpha");
             assertThat(option.getReturnTypeName()).isEqualTo("int");
             assertThat(option.getParamTypeNames()).containsExactly("int", "java.lang.String");
         }
@@ -429,12 +429,12 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             CompiledMethodInfo c = aCompiledMethodInfo("com.observe.Beta", "run");
             saveAll(List.of(c, a, b));
 
-            List<MethodOptionDto> page =
+            List<CompiledMethodInfo> page =
                 compiledMethodRepository.findMethodOptions(sessionId.toString(), null, PageRequest.of(1, 1));
 
             assertThat(page)
-                .extracting(MethodOptionDto::getMethodId)
-                .containsExactly(a.getMethodId().toString());
+                .extracting(CompiledMethodInfo::getMethodId)
+                .containsExactly(a.getMethodId());
         }
 
         @Test
@@ -453,15 +453,15 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             CompiledMethodInfo c = aCompiledMethodInfo("com.observe.Beta", "run");
             saveAll(List.of(c, b, a));
 
-            List<String> expected = List.of(a, b).stream()
+            List<String> expected = Stream.of(a, b)
                 .sorted(Comparator.comparing(method -> method.getMethodId().toString()))
                 .map(method -> method.getMethodId().toString())
                 .toList();
 
             assertThat(compiledMethodRepository.findMethodOptions(
                 sessionId.toString(), null, PageRequest.of(10, 0)))
-                .extracting(MethodOptionDto::getMethodId)
-                .containsExactly(expected.get(0), expected.get(1), c.getMethodId().toString());
+                .extracting(CompiledMethodInfo::getMethodId)
+                .containsExactly(UUID.fromString(expected.get(0)), UUID.fromString(expected.get(1)), c.getMethodId());
         }
 
         @Test
@@ -485,12 +485,12 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
 
             assertThat(compiledMethodRepository.findMethodOptions(
                 sessionId.toString(), "CALC", PageRequest.of(10, 0)))
-                .extracting(MethodOptionDto::getMethodId)
-                .containsExactly(matching.getMethodId().toString());
+                .extracting(CompiledMethodInfo::getMethodId)
+                .containsExactly(matching.getMethodId());
             assertThat(compiledMethodRepository.findMethodOptions(
                 sessionId.toString(), "DOthing", PageRequest.of(10, 0)))
-                .extracting(MethodOptionDto::getMethodId)
-                .containsExactly(other.getMethodId().toString());
+                .extracting(CompiledMethodInfo::getMethodId)
+                .containsExactly(other.getMethodId());
         }
 
         @Test
@@ -509,8 +509,8 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
 
             assertThat(compiledMethodRepository.findMethodOptions(
                 sessionId.toString(), "ob_erve", PageRequest.of(10, 0)))
-                .extracting(MethodOptionDto::getMethodId)
-                .containsExactly(literalMatch.getMethodId().toString());
+                .extracting(CompiledMethodInfo::getMethodId)
+                .containsExactly(literalMatch.getMethodId());
             assertThat(compiledMethodRepository.findMethodOptions(
                 sessionId.toString(), "%", PageRequest.of(10, 0))).isEmpty();
         }
