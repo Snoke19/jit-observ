@@ -1,6 +1,5 @@
 package com.observe.domain.session.serialization;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.domain.compiled_methods.model.CompilationKind;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.compiled_methods.model.Level;
@@ -40,11 +39,6 @@ class JsonReportSerializerTest {
         info.setBaseTimestamp(1728211200000L);
         info.setParseCompleted(true);
         info.setModelClassesCount(2);
-        info.setHasParseError(true);
-        info.setHiddenClassWarningNeeded(true);
-        info.setHiddenClassWarning("hidden classes were filtered out");
-        info.getLoggedClassLocations().add("/app/app.jar");
-        info.getLoggedClassLocations().add("/app/lib/dep.jar");
         info.getWarnings().add(
             "No class locations were configured. JDK classes may still resolve, "
                 + "but application classes may be missing unless available to the analyzer through another classpath."
@@ -58,18 +52,6 @@ class JsonReportSerializerTest {
         info.setCompilationLines(7);
         info.setAssemblyLines(11);
         return info;
-    }
-
-    @Test
-    void merges_warning_lists_from_older_reports() throws IOException {
-        ObjectMapper mapper = new ObjectMapper();
-        ParserInfo info = mapper.readValue("""
-            {"configurationWarnings":["missing classpath"],"parserWarnings":["missing class"]}
-            """, ParserInfo.class);
-
-        assertThat(info.getWarnings()).containsExactly("missing classpath", "missing class");
-        assertThat(mapper.valueToTree(info).has("configurationWarnings")).isFalse();
-        assertThat(mapper.valueToTree(info).has("parserWarnings")).isFalse();
     }
 
     private static byte[] serializedBytes(AnalysisReport report) throws IOException {
@@ -153,28 +135,6 @@ class JsonReportSerializerTest {
             assertThat(restored.getParserInfo().getCompilationLines()).isEqualTo(7);
             assertThat(restored.getParserInfo().getAssemblyLines()).isEqualTo(11);
         }
-
-        @Test
-        void test_parser_errors_and_log_messages_are_preserved() throws IOException {
-            AnalysisReport restored = roundTrip(AnalysisReport.builder().parserInfo(completeParserInfo()).build());
-
-            ParserInfo info = restored.getParserInfo();
-
-            assertThat(info.getParseErrors()).containsExactly(
-                "tag error: unrecognized <task> attribute",
-                "truncation: unexpected end of file"
-            );
-
-            assertThat(info.getWarnings()).containsExactly(
-                "No class locations were configured. JDK classes may still resolve, "
-                    + "but application classes may be missing unless available to the analyzer through another classpath.",
-                "No compiler thread set");
-            assertThat(info.getParserMessages()).containsExactly("Adding configured classpath: file:/app/target/classes/");
-            assertThat(info.getLoggedClassLocations()).containsExactly("/app/app.jar", "/app/lib/dep.jar");
-
-            assertThat(info.isHasParseError()).isTrue();
-            assertThat(info.getTotalClassifiedLines()).isEqualTo(3 + 5 + 7 + 11);
-        }
     }
 
     @Nested
@@ -196,7 +156,7 @@ class JsonReportSerializerTest {
 
             assertThat(info.getModelClassesCount()).isZero();
             assertThat(info.getParseErrors()).isEmpty();
-            assertThat(info.getLoggedClassLocations()).isEmpty();
+            assertThat(info.getLoggedClassLocationsCount()).isEqualTo(0);
             assertThat(info.getWarnings()).isEmpty();
             assertThat(info.getWarnings()).isEmpty();
             assertThat(info.getParserMessages()).isEmpty();
@@ -213,14 +173,12 @@ class JsonReportSerializerTest {
             info.setLogFile(null);
             info.setMainClass(null);
             info.setVmVersion(null);
-            info.setHiddenClassWarning(null);
 
             ParserInfo restored = roundTrip(AnalysisReport.builder().parserInfo(info).build()).getParserInfo();
 
             assertThat(restored.getLogFile()).isNull();
             assertThat(restored.getMainClass()).isNull();
             assertThat(restored.getVmVersion()).isNull();
-            assertThat(restored.getHiddenClassWarning()).isNull();
         }
 
         @Test

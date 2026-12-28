@@ -10,11 +10,7 @@ import {cn} from "cn";
 
 export function DiagnosticsSection({info, parseErrorItems}: ParserInfoErrorItemsProps) {
     const errorCount = parseErrorItems.length;
-    const warnings = [...info.warnings];
-    if (info.hiddenClassWarningNeeded) {
-        const hiddenWarning = info.hiddenClassWarning || 'Hidden/dynamic class files could not be located.';
-        if (!warnings.includes(hiddenWarning)) warnings.push(hiddenWarning);
-    }
+    const warnings = info.warnings;
     const warningCount = warnings.length;
     const hasDiagnostics = errorCount > 0 || warningCount > 0 || info.parserMessages.length > 0;
 

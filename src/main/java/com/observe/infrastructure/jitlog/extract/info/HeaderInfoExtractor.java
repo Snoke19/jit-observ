@@ -9,9 +9,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
 
-/**
- * Extracts JVM header information (VM version, classpath fallback) into {@link ParserInfo}.
- */
 final class HeaderInfoExtractor {
 
     private final Path logFile;
@@ -40,10 +37,6 @@ final class HeaderInfoExtractor {
 
     void extract(ParserInfo info) {
         JvmLogHeaderReader.JvmLogHeader jvmLogHeader = readJvmLogHeader(info);
-
-        if (info.getLoggedClassLocations().isEmpty() && jvmLogHeader != null && jvmLogHeader.vmArguments() != null) {
-            info.getLoggedClassLocations().addAll(jvmLogHeader.vmArguments().properties().classPathEntries());
-        }
 
         if (info.getVmVersion() == null && jvmLogHeader != null && jvmLogHeader.vmVersion() != null) {
             String vmVersion = formatVmVersion(jvmLogHeader.vmVersion());

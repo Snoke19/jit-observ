@@ -21,13 +21,13 @@ public class ParserInfoExtractor {
         ParserInfo info = new ParserInfo();
 
         new MetadataExtractor(context.parser(), context.session()).extract(info);
-        new LoggedClasspathExtractor(context.parser()).extract(info);
         new LineCountExtractor(context.parser()).extract(info);
         new HeaderInfoExtractor(context.logFile(), context.session()).extract(info);
 
         info.setModelClassesCount(ModelClassCounter.count(context.parser().getModel().getPackageManager()));
+        info.setLoggedClassLocationsCount(context.classpath().classLocations().size());
 
-        new DiagnosticsExtractor(context.classpath(), context.diagnostics()).extract(info);
+        new DiagnosticsExtractor(context.classpath(), context.diagnostics(), context.parser()).extract(info);
 
         return info;
     }

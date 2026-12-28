@@ -266,7 +266,8 @@ class ClassLocationConfigurerTest {
 
         assertThat(result.classLocations()).containsExactly(classesDir.toString());
         assertThat(result.warnings()).singleElement().asString()
-            .contains("not a readable directory", missingDump);
+            .contains("not a readable directory", ".../missing-dump")
+            .doesNotContain(missingDump);
     }
 
     @Test

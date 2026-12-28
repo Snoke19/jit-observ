@@ -15,27 +15,24 @@ final class MetadataExtractor {
     static final String PARSER_NAME = "JITWatch";
     static final String PARSER_VERSION = "1.7.0";
 
-    private final ILogParser parser;
+    private final ILogParser logParser;
     private final IReadOnlyJITDataModel model;
     private final SessionMetadata session;
 
-    MetadataExtractor(ILogParser parser, SessionMetadata session) {
-        this.parser = Objects.requireNonNull(parser, "parser");
-        this.model = Objects.requireNonNull(parser.getModel(), "parser model");
+    MetadataExtractor(ILogParser logParser, SessionMetadata session) {
+        this.logParser = Objects.requireNonNull(logParser, "parser");
+        this.model = Objects.requireNonNull(logParser.getModel(), "parser model");
         this.session = Objects.requireNonNull(session, "session");
     }
 
     void extract(ParserInfo info) {
         info.setLogFile(session.logDisplayName());
-        info.setMainClass(parser.getVMCommand());
-        info.setHasParseError(parser.hasParseError());
+        info.setMainClass(logParser.getVMCommand());
         info.setJdkMajorVersion(model.getJDKMajorVersion());
         info.setBaseTimestamp(model.getBaseTimestamp());
         info.setParseCompleted(model.getEndOfLogTag() != null);
         info.setParserName(PARSER_NAME);
         info.setParserVersion(PARSER_VERSION);
         info.setLogFormat(session.format().displayName());
-        info.setHiddenClassWarningNeeded(parser.isHiddenClassWarningNeeded());
-        info.setHiddenClassWarning(parser.getHiddenClassWarningMessage());
     }
 }

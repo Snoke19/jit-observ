@@ -1,6 +1,5 @@
 package com.observe.domain.jitlog.extract.info;
 
-import com.fasterxml.jackson.annotation.JsonSetter;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -14,8 +13,6 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ParserInfo {
-
-    private final List<String> parseErrors = new ArrayList<>();
 
     private String logFile;
 
@@ -43,29 +40,13 @@ public class ParserInfo {
 
     private int assemblyLines;
 
-    private List<String> loggedClassLocations = new ArrayList<>();
-
-    private List<String> warnings = new ArrayList<>();
-
-    @JsonSetter("configurationWarnings")
-    private void readLegacyConfigurationWarnings(List<String> values) {
-        if (values != null) warnings.addAll(values);
-    }
-
-    @JsonSetter("parserWarnings")
-    private void readLegacyParserWarnings(List<String> values) {
-        if (values != null) warnings.addAll(values);
-    }
-
     private int modelClassesCount;
 
-    private boolean hasParseError;
+    private final List<String> parseErrors = new ArrayList<>();
+    private int loggedClassLocationsCount;
+    private List<String> warnings = new ArrayList<>();
 
     private List<String> parserMessages = new ArrayList<>();
-
-    private boolean hiddenClassWarningNeeded;
-
-    private String hiddenClassWarning;
 
     public int getTotalClassifiedLines() {
         return headerLines + classLoaderLines + compilationLines + assemblyLines;

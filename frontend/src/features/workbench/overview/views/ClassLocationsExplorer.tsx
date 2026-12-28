@@ -147,7 +147,7 @@ export function ClassLocationsExplorer({title, locations, applicationPackage}: C
                     <ScrollArea className="rounded-b-lg bg-muted/60 **:data-[slot=scroll-area-viewport]:max-h-80">
                         <ul className="flex flex-col gap-0.5 p-1.5 pt-0.5 font-mono text-xs text-muted-foreground">
                             {filteredLocations.map(location => {
-                                const {name, folder} = parseClassLocationPath(location);
+                                const name = parseClassLocationPath(location);
                                 const kind = getClassLocationKind(location, applicationPackage);
                                 return (
                                     <li key={location}
@@ -157,9 +157,6 @@ export function ClassLocationsExplorer({title, locations, applicationPackage}: C
                                                 <span className="block font-medium break-all text-foreground">
                                                     {name || location}
                                                 </span>
-                                                {folder && (
-                                                    <span className="block break-all text-foreground/70">{folder}</span>
-                                                )}
                                             </span>
                                             <TintedBadge className={kindBadgeStyles[kind]}>{kind}</TintedBadge>
                                         </span>
@@ -232,11 +229,9 @@ function getClassLocationKind(location: string, applicationPackage: string | nul
     return CLASS_LOCATION_KIND.OTHER;
 }
 
-function parseClassLocationPath(location: string): { name: string; folder: string | null } {
+function parseClassLocationPath(location: string): string {
     const trimmed = location.replace(/[\\/]+$/, '');
     const separatorIndex = Math.max(trimmed.lastIndexOf('\\'), trimmed.lastIndexOf('/'));
-    return {
-        name: separatorIndex >= 0 ? trimmed.slice(separatorIndex + 1) : trimmed,
-        folder: separatorIndex > 0 ? trimmed.slice(0, separatorIndex) : null,
-    };
+
+    return separatorIndex >= 0 ? trimmed.slice(separatorIndex + 1) : trimmed;
 }

@@ -58,7 +58,8 @@ class LambdaDumpResolverTest {
 
         assertThat(result).isEmpty();
         assertThat(warnings).singleElement().asString()
-            .contains("not a readable directory", missing);
+            .contains("not a readable directory", ".../does-not-exist")
+            .doesNotContain(missing);
     }
 
     @Test

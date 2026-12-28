@@ -558,8 +558,6 @@ paths:
                       warnings: [ ]
                       modelClassesCount: 1
                       hasParseError: false
-                      hiddenClassWarningNeeded: false
-                      hiddenClassWarning: ''
                       parseErrors: [ ]
                       parserMessages:
                         - 'Adding configured classpath: file:/app/target/classes/'
@@ -588,12 +586,6 @@ paths:
                       loggedClassLocations: [ ]
                       modelClassesCount: 1
                       hasParseError: false
-                      hiddenClassWarningNeeded: true
-                      hiddenClassWarning: >-
-                        Lambda proxy classes (JDK 21, hidden-class backed) could
-                        not be located; rerun with
-                        -Djdk.invoke.LambdaMetafactory.dumpProxyClassFiles and
-                        make the dump directory available to the analyzer.
                       parseErrors: [ ]
                       warnings:
                         - 'Hidden/dynamic class files could not be located; see parse log for details.'
@@ -627,8 +619,6 @@ paths:
                       warnings: [ ]
                       modelClassesCount: 0
                       hasParseError: false
-                      hiddenClassWarningNeeded: false
-                      hiddenClassWarning: ''
                       parseErrors: [ 'old: parse error' ]
                       parserMessages: [ ]
         '400':
@@ -1708,7 +1698,7 @@ components:
           jdkMajorVersion, baseTimestamp, parseCompleted, headerLines,
           classLoaderLines, compilationLines, assemblyLines,
           totalClassifiedLines, loggedClassLocations, warnings, modelClassesCount,
-          hasParseError, hiddenClassWarningNeeded, hiddenClassWarning,
+          hasParseError,
           parseErrors, parserMessages ]
       properties:
         logFile:
@@ -1835,7 +1825,7 @@ components:
           description: >
             Non-fatal application and JITWatch warnings, including classpath
             resolution and hidden-class warnings. A nonempty list contributes
-            to WARN status. Older reports' warning lists are merged on read.
+            to WARN status.
         modelClassesCount:
           type: integer
           description: >
@@ -1847,11 +1837,6 @@ components:
         hasParseError:
           type: boolean
           description: JITWatch parse-error flag. New uploads fail when it is set.
-        hiddenClassWarningNeeded: { type: boolean }
-        hiddenClassWarning:
-          type: string
-          nullable: true
-          description: Warning text when hiddenClassWarningNeeded; null when JITWatch does not expose the message.
         parseErrors:
           type: array
           items: { type: string }

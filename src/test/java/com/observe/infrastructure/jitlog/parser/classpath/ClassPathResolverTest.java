@@ -54,7 +54,8 @@ class ClassPathResolverTest {
         assertThat(result.locations()).isEmpty();
         assertThat(result.warnings()).hasSize(2);
         assertThat(result.warnings()).anySatisfy(warning ->
-            assertThat(warning).contains("Skipped wildcard classpath entry", wildcardEntry));
+            assertThat(warning).contains("Skipped wildcard classpath entry", ".../*")
+                .doesNotContain(wildcardEntry));
     }
 
     @Test
@@ -88,7 +89,8 @@ class ClassPathResolverTest {
         assertThat(result.locations()).isEmpty();
         assertThat(result.warnings()).hasSize(2);
         assertThat(result.warnings()).anySatisfy(warning ->
-            assertThat(warning).contains("not a readable directory or file", missing));
+            assertThat(warning).contains("not a readable directory or file", ".../does-not-exist.jar")
+                .doesNotContain(missing));
     }
 
     @Test

@@ -20,12 +20,9 @@ function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
         compilationLines: 10,
         assemblyLines: 40,
         totalClassifiedLines: 55,
-        loggedClassLocations: ['/app/classes', 'lib/app.jar'],
+        loggedClassLocationsCount: 1,
         warnings: [],
         modelClassesCount: 2,
-        hasParseError: false,
-        hiddenClassWarningNeeded: false,
-        hiddenClassWarning: null,
         parseErrors: [],
         parserMessages: [],
         ...overrides,
@@ -73,38 +70,6 @@ describe('SessionOverviewView parser report', () => {
         expect(
             screen.getByText(/Parser info becomes available/),
         ).toBeTruthy();
-    });
-
-    describe('parser health (parseCompleted x hasParseError)', () => {
-        const cases: Array<[boolean, boolean, string, string]> = [
-            [true, false, 'Parsing completed without reported errors', 'bg-success/10'],
-            [true, true, 'Parsing completed with errors', 'bg-destructive/10'],
-            [false, false, 'Parsing incomplete; no errors reported', 'bg-warning/10'],
-            [false, true, 'Parsing incomplete with errors', 'bg-destructive/10'],
-        ];
-
-        for (const [parseCompleted, hasParseError, message, toneClass] of cases) {
-            it(`renders "${message}" for parseCompleted=${parseCompleted}, hasParseError=${hasParseError}`, () => {
-                renderReport({parseCompleted, hasParseError});
-
-                const title = screen.getByText(message);
-                const banner = title.closest('.rounded-lg');
-
-                expect(banner).not.toBeNull();
-                expect(banner?.className).toContain(toneClass);
-            });
-        }
-
-        it('shows the incomplete-log explanation inside the health banner', () => {
-            renderReport({
-                parseCompleted: false,
-                hasParseError: false,
-            });
-
-            expect(screen.getByText('Parsing incomplete; no errors reported'),).toBeTruthy();
-            expect(screen.getByText(/No completion marker was found in the log/),).toBeTruthy();
-            expect(screen.queryByText('Parsing completed without reported errors'),).toBeNull();
-        });
     });
 
     it('formats the base timestamp without exposing raw milliseconds', () => {
@@ -158,7 +123,6 @@ describe('SessionOverviewView parser report', () => {
 
     it('renders contextual notes for empty class and location lists', () => {
         renderReport({
-            loggedClassLocations: [],
             warnings: [],
             parserMessages: [],
         });
@@ -184,7 +148,6 @@ describe('SessionOverviewView parser report', () => {
 
     it('keeps configuration warnings visible when the parser reports errors', () => {
         renderReport({
-            hasParseError: true,
             parseErrors: ['Unexpected end of file'],
             warnings: [
                 'JDK sources requested, but no readable src.zip was found.',
@@ -217,59 +180,10 @@ describe('SessionOverviewView parser report', () => {
 
     it('surfaces the hidden-class warning without treating it as a parse error', () => {
         renderReport({
-            hiddenClassWarningNeeded: true,
-            hiddenClassWarning: 'Hidden class com.example.Hidden cannot be resolved.',
+            warnings: ['Hidden class com.example.Hidden cannot be resolved.'],
         });
 
         expect(screen.getByText('Hidden class com.example.Hidden cannot be resolved.')).toBeTruthy();
         expect(screen.getByText('Parsing completed without reported errors'),).toBeTruthy();
-    });
-
-
-    it('wraps long paths instead of clipping them', () => {
-        const longPath = String.raw`C:\Users\some\deeply\nested\application\directory\target\classes`;
-        renderReport({
-            loggedClassLocations: [longPath],
-        });
-
-        const parent = screen.getByText(
-            String.raw`C:\Users\some\deeply\nested\application\directory\target`,
-        );
-
-        expect(parent.className).toContain('break-all');
-    });
-
-
-    it('classifies JAR, ZIP, Maven JAR and other locations', () => {
-        renderReport({
-            loggedClassLocations: [
-                'application.jar',
-                'application.ZIP',
-                'application.zip',
-                String.raw`C:\libs\library.jar`,
-                String.raw`C:\libs\library.zip`,
-                String.raw`C:\Users\developer\.m2\repository\com\example\library\1.0\library-1.0.jar`,
-                String.raw`C:\project\classes`,
-            ],
-        });
-
-        const rows: Array<[string, string]> = [
-            ['application.jar', 'JAR'],
-            ['application.ZIP', 'ZIP'],
-            ['application.zip', 'ZIP'],
-            ['library.jar', 'JAR'],
-            ['library.zip', 'ZIP'],
-            ['library-1.0.jar', 'Maven JAR'],
-            ['classes', 'Other'],
-        ];
-
-        for (const [name, kind] of rows) {
-            const rowText = screen.getByText(name).closest('li')?.textContent ?? '';
-
-            expect(rowText, `${name} should be classified as ${kind}`).toContain(kind);
-        }
-
-        expect(screen.getByRole('button', {name: /ZIP/})).toBeTruthy();
-        expect(screen.getByRole('button', {name: /Other/})).toBeTruthy();
     });
 });

@@ -24,7 +24,6 @@ public final class SerializedParseExecutor {
     public static ParsedSession run(String sessionId, JitLogFormat format, Path logFile, String logDisplayName) throws SessionParseException {
 
         ClassLocations locations = ClassLocationConfigurer.configure(logFile, logDisplayName);
-
         JitWatchEventCollector collected = new JitWatchEventCollector();
         ILogParser parser = JitWatchParserFactory.create(format, collected);
         parser.getConfig().setClassLocations(new ArrayList<>(locations.classLocations()));
@@ -42,22 +41,17 @@ public final class SerializedParseExecutor {
         } catch (WrappedIOException e) {
             throw new SessionParseException(STORAGE_ERROR, "Could not read the log file while parsing " + logDisplayName, e.getCause());
         } catch (UnsupportedClassVersionError e) {
-            throw new SessionParseException(PARSE_FAILURE, "A class file referenced by " + logDisplayName + " was compiled for a newer Java version than this server runs", e);
+            throw new SessionParseException(PARSE_FAILURE, "A class file referenced by " + logDisplayName +
+                " was compiled for a newer Java version than this server runs", e);
         } catch (RuntimeException e) {
             throw new SessionParseException(PARSE_FAILURE, "JITWatch could not parse " + logDisplayName, e);
-        }
-
-        JitWatchEventSnapshot events = collected.snapshot();
-        if (parser.hasParseError() || !events.parseErrors().isEmpty()) {
-            String detail = events.parseErrors().isEmpty() ? "JITWatch reported a parse error" : events.parseErrors().get(0);
-            throw new SessionParseException(PARSE_FAILURE, "Invalid JIT log (" + logDisplayName + "): " + detail);
         }
 
         return new ParsedSession(
             sessionId,
             logDisplayName,
             format,
-            new ParsedSession.ParseResults(parser, logFile, events, locations)
+            new ParsedSession.ParseResults(parser, logFile, collected.snapshot(), locations)
         );
     }
 

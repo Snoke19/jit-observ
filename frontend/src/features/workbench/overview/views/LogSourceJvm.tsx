@@ -11,7 +11,7 @@ export function LogSourceJvm({info}: ParserInfoProps) {
             <div className="grid items-start gap-3 lg:grid-cols-2">
                 <FactGroup icon={FileText} title="Log source">
                     <FactRow label="Log file" value={info.logFile ?? '—'}/>
-                    <FactRow label="Log format" value={info.logFormat}/>
+                    <FactRow label="Log format" value={info.logFormat ?? '—'}/>
                     <FactRow label="Base timestamp" value={formatBaseTimestamp(info.baseTimestamp)}/>
                     <FactRow label="Log completed"
                              value={info.parseCompleted ? 'Complete' : 'Completion marker absent'}/>
@@ -22,7 +22,8 @@ export function LogSourceJvm({info}: ParserInfoProps) {
                              value={info.jdkMajorVersion > 0 ? String(info.jdkMajorVersion) : '—'}/>
                     <FactRow label="JVM version" value={info.vmVersion ?? '—'}/>
                     <FactRow label="Main class" value={info.mainClass ?? '—'}/>
-                    <FactRow label="Parser" value={`${info.parserName} ${info.parserVersion}`}/>
+                    <FactRow label="Parser"
+                             value={[info.parserName, info.parserVersion].filter(Boolean).join(' ') || '—'}/>
                 </FactGroup>
             </div>
         </ReportSection>
