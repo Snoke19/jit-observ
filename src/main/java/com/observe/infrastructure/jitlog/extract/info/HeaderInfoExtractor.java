@@ -41,12 +41,8 @@ final class HeaderInfoExtractor {
     void extract(ParserInfo info) {
         JvmLogHeaderReader.JvmLogHeader jvmLogHeader = readJvmLogHeader(info);
 
-        if (info.getLoggedClassLocations().isEmpty()
-            && jvmLogHeader != null
-            && jvmLogHeader.vmArguments() != null) {
-            info.getLoggedClassLocations().addAll(
-                jvmLogHeader.vmArguments().properties().classPathEntries()
-            );
+        if (info.getLoggedClassLocations().isEmpty() && jvmLogHeader != null && jvmLogHeader.vmArguments() != null) {
+            info.getLoggedClassLocations().addAll(jvmLogHeader.vmArguments().properties().classPathEntries());
         }
 
         if (info.getVmVersion() == null && jvmLogHeader != null && jvmLogHeader.vmVersion() != null) {

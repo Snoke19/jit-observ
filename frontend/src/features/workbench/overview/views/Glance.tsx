@@ -36,7 +36,7 @@ export function Glance({info, parseErrorItems}: ParserInfoErrorItemsProps) {
                     icon={Boxes}
                     label="Model classes"
                     value={formatNumber(info.modelClassesCount)}
-                    detail={`${formatNumber(info.loggedClassLocations.length)} logged class locations`}
+                    detail={`${formatNumber(info.loggedClassLocations.length)} class path`}
                 />
             </div>
             <LineDistribution info={info} total={totalClassifiedLines}/>
