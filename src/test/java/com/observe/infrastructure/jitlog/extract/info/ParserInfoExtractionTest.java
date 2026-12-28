@@ -46,7 +46,7 @@ class ParserInfoExtractionTest {
         27.0.1.0.3+1-2
         </release>
         <info>
-        OpenJDK 64-Bit Server VM (27.0.1.0.3+1-2) for windows-amd64 JRE (27.0.1.0.3+1-2), built on 2026-10-24T00:09:05Z
+        OpenJDK 64-Bit Server VM (17.0.21.1+2-LTS) for windows-amd64 JRE (17.0.21.1+2-LTS), built on Nov 16 2026 12:38:17 by &quot;Administrator&quot; with MS VC++ 17.14 (VS2022)
         </info>
         </vm_version>
         """;
@@ -96,7 +96,7 @@ class ParserInfoExtractionTest {
         JitWatchEventSnapshot snapshot = collected.snapshot();
         return new ParserInfoExtractor(
             new ParserInfoExtractor.ParserInfoContext(
-                tempDir,
+                logFile,
                 parser,
                 new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT),
                 new ClasspathInfo(configuredLocations.classLocations(), configuredLocations.warnings()),
@@ -190,7 +190,7 @@ class ParserInfoExtractionTest {
         void test_jvm_and_parser_environment_metadata() throws SessionParseException {
             ParserInfo info = parse();
 
-            assertThat(info.getJdkMajorVersion()).isEqualTo(27);
+            assertThat(info.getVmVersion()).isEqualTo("OpenJDK 64-Bit Server VM (27.0.1.0.3+1-2)");
             assertThat(info.getBaseTimestamp()).isEqualTo(1791305269617L);
             assertThat(info.getParserName()).isEqualTo("JITWatch");
             assertThat(info.getParserVersion()).isEqualTo("1.7.0");

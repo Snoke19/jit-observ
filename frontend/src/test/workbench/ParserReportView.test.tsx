@@ -12,7 +12,6 @@ function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
         parserName: 'JITWatch',
         parserVersion: '1.7.0',
         logFormat: 'HotSpot LogCompilation',
-        jdkMajorVersion: 21,
         baseTimestamp: 1_736_000_000_000,
         parseCompleted: true,
         headerLines: 3,
@@ -53,10 +52,8 @@ describe('SessionOverviewView parser report', () => {
         expect(screen.getByText('At a glance')).toBeTruthy();
         expect(screen.getByText('Diagnostics')).toBeTruthy();
         expect(screen.getByText('Log source and JVM')).toBeTruthy();
-        expect(screen.getByText('Classes and locations')).toBeTruthy();
 
         expect(screen.getByText('55')).toBeTruthy();
-        expect(screen.getByText('Logged class locations (2)')).toBeTruthy();
         expect(screen.getByText('JITWatch 1.7.0')).toBeTruthy();
     });
 
@@ -99,35 +96,28 @@ describe('SessionOverviewView parser report', () => {
         expect(screen.getByText('-', {exact: true})).toBeTruthy();
     });
 
-    it('renders a dash for an unknown JDK major version', () => {
-        renderReport({
-            jdkMajorVersion: 0,
-            logFile: null,
-            mainClass: null,
-            vmVersion: null,
-        });
+    it('renders the JVM version and a dash when it is absent', () => {
+        renderReport({vmVersion: null});
 
         const rowText = () =>
-            screen.getByText('JDK major version').closest('div')?.textContent ?? '';
+            screen.getByText('JVM version').closest('div')?.textContent ?? '';
 
         expect(rowText()).toContain('—');
-        expect(rowText()).not.toContain('0');
 
         cleanup();
 
-        renderReport({jdkMajorVersion: 21});
+        renderReport();
 
-        expect(rowText()).toContain('21');
+        expect(rowText()).toContain('17.0.20.1+10-LTS');
         expect(rowText()).not.toContain('—');
     });
 
-    it('renders contextual notes for empty class and location lists', () => {
+    it('renders a note when no diagnostics were reported', () => {
         renderReport({
             warnings: [],
             parserMessages: [],
         });
 
-        expect(screen.getByText('No class locations were parsed from the log.')).toBeTruthy();
         expect(screen.getByText(/No diagnostics were reported/)).toBeTruthy();
     });
 

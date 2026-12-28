@@ -55,10 +55,9 @@ public final class JitLogAnalyzer {
 
     private static void logResult(String sessionId, String logDisplayName, Session.Status status,
                                   ParserInfo info, ParsedSession parsedSession) {
-        log.info("Session parsed: id={}, name={}, status={}, warning={}, jdk={}, " +
+        log.info("Session parsed: id={}, name={}, status={}, warning={}, " +
                 "lines=[header={}, classLoader={}, compilation={}, assembly={}], configuredClasses={}",
-            sessionId, logDisplayName, status, info.getWarnings(), info.getJdkMajorVersion(),
-            info.getHeaderLines(), info.getClassLoaderLines(), info.getCompilationLines(), info.getAssemblyLines(),
-            parsedSession.results().locations().classLocations().size());
+            sessionId, logDisplayName, status, info.getWarnings(), info.getHeaderLines(), info.getClassLoaderLines(),
+            info.getCompilationLines(), info.getAssemblyLines(), parsedSession.results().locations().classLocations().size());
     }
 }

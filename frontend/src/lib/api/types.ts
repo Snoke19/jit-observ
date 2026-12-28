@@ -79,7 +79,6 @@ export const ParserInfoSchema = z.object({
     parserName: text.nullable(),
     parserVersion: text.nullable(),
     logFormat: text.nullable(),
-    jdkMajorVersion: num,
     baseTimestamp: num,
     headerLines: num,
     classLoaderLines: num,

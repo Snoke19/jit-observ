@@ -7,9 +7,6 @@ import com.observe.domain.jitlog.extract.info.ParserInfo;
 
 import java.util.Objects;
 
-/**
- * Extracts basic session and parser metadata into {@link ParserInfo}.
- */
 final class MetadataExtractor {
 
     static final String PARSER_NAME = "JITWatch";
@@ -28,7 +25,6 @@ final class MetadataExtractor {
     void extract(ParserInfo info) {
         info.setLogFile(session.logDisplayName());
         info.setMainClass(logParser.getVMCommand());
-        info.setJdkMajorVersion(model.getJDKMajorVersion());
         info.setBaseTimestamp(model.getBaseTimestamp());
         info.setParseCompleted(model.getEndOfLogTag() != null);
         info.setParserName(PARSER_NAME);

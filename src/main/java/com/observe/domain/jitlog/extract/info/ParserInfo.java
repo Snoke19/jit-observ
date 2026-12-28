@@ -26,8 +26,6 @@ public class ParserInfo {
 
     private String logFormat;
 
-    private int jdkMajorVersion;
-
     private long baseTimestamp;
 
     private boolean parseCompleted;
@@ -42,8 +40,10 @@ public class ParserInfo {
 
     private int modelClassesCount;
 
-    private final List<String> parseErrors = new ArrayList<>();
     private int loggedClassLocationsCount;
+
+    private final List<String> parseErrors = new ArrayList<>();
+
     private List<String> warnings = new ArrayList<>();
 
     private List<String> parserMessages = new ArrayList<>();

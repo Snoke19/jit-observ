@@ -209,7 +209,6 @@ function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
         parserName: 'JITWatch',
         parserVersion: '1.7.0',
         logFormat: 'HotSpot LogCompilation',
-        jdkMajorVersion: 21,
         baseTimestamp: 1_700_000_000_000,
         parseCompleted: true,
         headerLines: 3,
@@ -217,7 +216,7 @@ function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
         compilationLines: 10,
         assemblyLines: 40,
         totalClassifiedLines: 55,
-        loggedClassLocations: ['/app/classes'],
+        loggedClassLocationsCount: 1,
         warnings: [],
         modelClassesCount: 1,
         parseErrors: [],
@@ -1300,10 +1299,7 @@ describe('routes', () => {
                         mainClass: 'com.observe.demo.Test',
                         vmVersion: '17.0.20.1+10-LTS',
                         baseTimestamp: 1_791_305_269_617,
-                        loggedClassLocations: [
-                            String.raw`C:\observe\target\classes`,
-                            String.raw`C:\observe\lib\demo.jar`,
-                        ],
+                        loggedClassLocationsCount: 2,
                         compilationLines: 48_845,
                         assemblyLines: 126_152,
                     }),
@@ -1315,7 +1311,6 @@ describe('routes', () => {
         renderRoute('/workspaces/ws-1/sessions/sess-1');
 
         expect(await screen.findByText('Main class')).not.toBeNull();
-        expect(screen.getByText('demo.jar')).not.toBeNull();
         expect(screen.getByText('HotSpot LogCompilation')).not.toBeNull();
         expect(screen.getByText('17.0.20.1+10-LTS')).not.toBeNull();
         expect(screen.getByText('JITWatch 1.7.0')).not.toBeNull();

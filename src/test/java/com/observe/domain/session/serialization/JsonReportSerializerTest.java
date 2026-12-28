@@ -35,7 +35,6 @@ class JsonReportSerializerTest {
         info.setParserName("JITWatch");
         info.setParserVersion("1.7.0");
         info.setLogFormat("HotSpot LogCompilation");
-        info.setJdkMajorVersion(17);
         info.setBaseTimestamp(1728211200000L);
         info.setParseCompleted(true);
         info.setModelClassesCount(2);
@@ -128,7 +127,7 @@ class JsonReportSerializerTest {
         void test_timestamp_and_version_scalars_are_exact() throws IOException {
             AnalysisReport restored = roundTrip(AnalysisReport.builder().parserInfo(completeParserInfo()).build());
 
-            assertThat(restored.getParserInfo().getJdkMajorVersion()).isEqualTo(17);
+            assertThat(restored.getParserInfo().getVmVersion()).isEqualTo("17.0.2+8");
             assertThat(restored.getParserInfo().getBaseTimestamp()).isEqualTo(1728211200000L);
             assertThat(restored.getParserInfo().getHeaderLines()).isEqualTo(3);
             assertThat(restored.getParserInfo().getClassLoaderLines()).isEqualTo(5);

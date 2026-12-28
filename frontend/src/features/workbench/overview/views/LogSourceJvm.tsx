@@ -18,8 +18,6 @@ export function LogSourceJvm({info}: ParserInfoProps) {
                 </FactGroup>
 
                 <FactGroup icon={Cpu} title="Runtime">
-                    <FactRow label="JDK major version"
-                             value={info.jdkMajorVersion > 0 ? String(info.jdkMajorVersion) : '—'}/>
                     <FactRow label="JVM version" value={info.vmVersion ?? '—'}/>
                     <FactRow label="Main class" value={info.mainClass ?? '—'}/>
                     <FactRow label="Parser"
