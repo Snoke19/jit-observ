@@ -21,10 +21,8 @@ function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
         assemblyLines: 40,
         totalClassifiedLines: 55,
         loggedClassLocations: ['/app/classes', 'lib/app.jar'],
-        configuredClassLocations: ['/data/classes'],
-        configuredSourceLocations: ['/data/sources'],
         warnings: [],
-        modelClasses: ['com.observe.demo.Test', 'java.lang.String'],
+        modelClassesCount: 2,
         hasParseError: false,
         hiddenClassWarningNeeded: false,
         hiddenClassWarning: null,
@@ -61,11 +59,7 @@ describe('SessionOverviewView parser report', () => {
         expect(screen.getByText('Classes and locations')).toBeTruthy();
 
         expect(screen.getByText('55')).toBeTruthy();
-        expect(screen.getByText('Model classes (2)')).toBeTruthy();
         expect(screen.getByText('Logged class locations (2)')).toBeTruthy();
-        expect(screen.getByText('Configured class locations')).toBeTruthy();
-        expect(screen.getByText('/data/classes')).toBeTruthy();
-        expect(screen.queryByText('/data/sources')).toBeNull();
         expect(screen.getByText('JITWatch 1.7.0')).toBeTruthy();
     });
 
@@ -165,19 +159,12 @@ describe('SessionOverviewView parser report', () => {
     it('renders contextual notes for empty class and location lists', () => {
         renderReport({
             loggedClassLocations: [],
-            configuredClassLocations: [],
-            configuredSourceLocations: [],
-            modelClasses: [],
             warnings: [],
             parserMessages: [],
         });
 
-        expect(screen.getByText('No classes were registered in the parser model.')).toBeTruthy();
         expect(screen.getByText('No class locations were parsed from the log.')).toBeTruthy();
-        expect(screen.getByText(/No class locations were configured for this parse/)).toBeTruthy();
-        expect(screen.queryByText('Configured source locations')).toBeNull();
         expect(screen.getByText(/No diagnostics were reported/)).toBeTruthy();
-        expect(screen.queryByText('Configured class locations (')).toBeNull();
     });
 
     it('shows application and parser warnings together', () => {
@@ -239,13 +226,10 @@ describe('SessionOverviewView parser report', () => {
     });
 
 
-    it('wraps long paths and class names instead of clipping them', () => {
+    it('wraps long paths instead of clipping them', () => {
         const longPath = String.raw`C:\Users\some\deeply\nested\application\directory\target\classes`;
-        const longClassName = 'com.example.very.long.package.name.SomeVeryLongClassName';
-
         renderReport({
             loggedClassLocations: [longPath],
-            modelClasses: [longClassName],
         });
 
         const parent = screen.getByText(
@@ -253,29 +237,8 @@ describe('SessionOverviewView parser report', () => {
         );
 
         expect(parent.className).toContain('break-all');
-
-        const classItem = screen.getByText(longClassName);
-
-        expect(classItem.className).toContain('break-all');
     });
 
-
-    it('classifies classes inside and outside the main-class package', () => {
-        renderReport({
-            modelClasses: [
-                'com.observe.demo.Test',
-                'com.observe.demo.Inner',
-                'com.example.service.Helper',
-                'java.lang.String',
-            ],
-        });
-
-        expect(screen.getByRole('button', {name: /Main-class package/}),).toBeTruthy();
-        expect(screen.getAllByText('Main-class package', {selector: 'span'}),).toHaveLength(2);
-        expect(screen.getByText('com.example.service.Helper').closest('li')?.textContent,).toContain('Other');
-        expect(screen.getByText('java.lang.String').closest('li')?.textContent,).toContain('Java platform');
-        expect(screen.queryByText('Application', {selector: 'span'})).toBeNull();
-    });
 
     it('classifies JAR, ZIP, Maven JAR and other locations', () => {
         renderReport({

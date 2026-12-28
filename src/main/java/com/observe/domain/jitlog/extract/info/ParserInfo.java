@@ -45,10 +45,6 @@ public class ParserInfo {
 
     private List<String> loggedClassLocations = new ArrayList<>();
 
-    private List<String> configuredClassLocations = new ArrayList<>();
-
-    private List<String> configuredSourceLocations = new ArrayList<>();
-
     private List<String> warnings = new ArrayList<>();
 
     @JsonSetter("configurationWarnings")
@@ -61,7 +57,7 @@ public class ParserInfo {
         if (values != null) warnings.addAll(values);
     }
 
-    private List<String> modelClasses = new ArrayList<>();
+    private int modelClassesCount;
 
     private boolean hasParseError;
 

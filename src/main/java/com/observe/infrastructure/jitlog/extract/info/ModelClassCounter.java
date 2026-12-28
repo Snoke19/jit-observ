@@ -6,31 +6,31 @@ import com.chrisnewland.jitwatch.model.PackageManager;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-import java.util.Collections;
 import java.util.List;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class ModelClassNames {
+final class ModelClassCounter {
 
-    static void collectModelClasses(List<String> target, PackageManager packageManager) {
-        if (packageManager == null || packageManager.getRootPackages() == null) return;
+    static int count(PackageManager packageManager) {
+        if (packageManager == null || packageManager.getRootPackages() == null) return 0;
 
+        int count = 0;
         for (MetaPackage root : packageManager.getRootPackages()) {
-            collectFromPackage(target, root);
+            count += countFromPackage(root);
         }
-
-        Collections.sort(target);
+        return count;
     }
 
-    private static void collectFromPackage(List<String> target, MetaPackage metaPackage) {
-        if (metaPackage == null) return;
+    private static int countFromPackage(MetaPackage metaPackage) {
+        if (metaPackage == null) return 0;
 
+        int count = 0;
         List<MetaClass> classes = metaPackage.getPackageClasses();
 
         if (classes != null) {
             for (MetaClass metaClass : classes) {
                 if (metaClass != null && metaClass.getFullyQualifiedName() != null) {
-                    target.add(metaClass.getFullyQualifiedName());
+                    count++;
                 }
             }
         }
@@ -38,8 +38,9 @@ final class ModelClassNames {
         List<MetaPackage> children = metaPackage.getChildPackages();
         if (children != null) {
             for (MetaPackage child : children) {
-                collectFromPackage(target, child);
+                count += countFromPackage(child);
             }
         }
+        return count;
     }
 }

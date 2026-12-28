@@ -33,7 +33,6 @@ final class DiagnosticsExtractor {
     }
 
     void extract(ParserInfo info) {
-        info.getConfiguredClassLocations().addAll(classpath.classLocations());
         info.getWarnings().addAll(classpath.warnings());
         info.getParseErrors().addAll(diagnostics.parseErrors());
         info.getWarnings().addAll(diagnostics.warnings());

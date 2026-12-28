@@ -24,7 +24,9 @@ public class ParserInfoExtractor {
         new LoggedClasspathExtractor(context.parser()).extract(info);
         new LineCountExtractor(context.parser()).extract(info);
         new HeaderInfoExtractor(context.logFile(), context.session()).extract(info);
-        ModelClassNames.collectModelClasses(info.getModelClasses(), context.parser().getModel().getPackageManager());
+
+        info.setModelClassesCount(ModelClassCounter.count(context.parser().getModel().getPackageManager()));
+
         new DiagnosticsExtractor(context.classpath(), context.diagnostics()).extract(info);
 
         return info;

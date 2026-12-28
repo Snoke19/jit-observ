@@ -218,10 +218,8 @@ function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
         assemblyLines: 40,
         totalClassifiedLines: 55,
         loggedClassLocations: ['/app/classes'],
-        configuredClassLocations: [],
-        configuredSourceLocations: [],
         warnings: [],
-        modelClasses: ['example.Foo'],
+        modelClassesCount: 1,
         hasParseError: false,
         hiddenClassWarningNeeded: false,
         hiddenClassWarning: null,
@@ -1295,27 +1293,7 @@ describe('routes', () => {
         expect(parserRequests).toBe(2);
     });
 
-    it('caps long parser lists and reports the full count', async () => {
-        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-            const url = String(input);
-            if (url.endsWith('/parser-info')) {
-                return Promise.resolve(jsonResponse(seedSessionParseInfo({
-                    parserInfo: seedParserInfo({
-                        modelClasses: Array.from({length: 150}, (_, index) => `Class${index}`),
-                    }),
-                })));
-            }
-            return defaultFetch(input, init);
-        });
-
-        renderRoute('/workspaces/ws-1/sessions/sess-1');
-
-        const heading = await screen.findByRole('heading', {name: 'Model classes (150)'});
-        expect(screen.queryByText(/Show \d+ more/)).toBeNull();
-        expect(heading.parentElement?.querySelectorAll('li')).toHaveLength(150);
-    });
-
-    it('summarizes application classes and JVM details from parser info', async () => {
+    it('summarizes JVM details from parser info', async () => {
         fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
             const url = String(input);
             if (url.endsWith('/parser-info')) {
@@ -1325,11 +1303,6 @@ describe('routes', () => {
                         mainClass: 'com.observe.demo.Test',
                         vmVersion: '17.0.20.1+10-LTS',
                         baseTimestamp: 1_791_305_269_617,
-                        modelClasses: [
-                            'com.observe.demo.Test',
-                            'java.lang.String',
-                            'jdk.internal.misc.Unsafe',
-                        ],
                         loggedClassLocations: [
                             String.raw`C:\observe\target\classes`,
                             String.raw`C:\observe\lib\demo.jar`,
@@ -1344,8 +1317,7 @@ describe('routes', () => {
 
         renderRoute('/workspaces/ws-1/sessions/sess-1');
 
-        const packageChip = await screen.findByRole('button', {name: /Main-class package/});
-        expect(screen.getByText('Main class')).not.toBeNull();
+        expect(await screen.findByText('Main class')).not.toBeNull();
         expect(screen.getByText('demo.jar')).not.toBeNull();
         expect(screen.getByText('HotSpot LogCompilation')).not.toBeNull();
         expect(screen.getByText('17.0.20.1+10-LTS')).not.toBeNull();
@@ -1355,11 +1327,6 @@ describe('routes', () => {
         expect(screen.getByText('2026-10-06 12:47')).not.toBeNull();
         expect(screen.queryByText(/ms\)/)).toBeNull();
         expect(screen.getByText('Complete')).not.toBeNull();
-
-        fireEvent.click(packageChip);
-
-        expect(screen.queryByText('java.lang.String')).toBeNull();
-        expect(screen.getAllByText('com.observe.demo.Test').length).toBeGreaterThan(0);
     });
 
     it('does not keep a breadcrumb name from another workspace', async () => {

@@ -1,7 +1,5 @@
 package com.observe.infrastructure.jitlog.extract.info;
 
-import com.chrisnewland.jitwatch.model.MetaClass;
-import com.chrisnewland.jitwatch.model.MetaPackage;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.jitlog.analysis.ClasspathInfo;
 import com.observe.domain.jitlog.analysis.ParseDiagnostics;
@@ -29,7 +27,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -215,12 +212,6 @@ class ParserInfoExtractionTest {
         void test_header_is_counted_but_not_retained() throws SessionParseException {
             assertThat(parse().getHeaderLines()).isPositive();
         }
-
-        @Test
-        @DisplayName("a class only named in a [Loaded] line is not registered in the model")
-        void test_classpath_entry_is_not_a_registered_model_class() throws SessionParseException {
-            assertThat(parse().getModelClasses()).doesNotContain("com.example.Foo");
-        }
     }
 
     @Nested
@@ -292,70 +283,6 @@ class ParserInfoExtractionTest {
     }
 
     @Nested
-    @DisplayName("model classes")
-    class ModelClasses {
-
-        @Test
-        @DisplayName("modelClasses are exactly the classes registered in the PackageManager")
-        void test_model_classes_match_the_registered_package_manager_classes() throws Exception {
-            compileProbeClass();
-            writeLog("""
-                <?xml version='1.0' encoding='UTF-8'?>
-                <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
-                """ + VM_VERSION_BLOCK + """
-                <vm_arguments>
-                <properties>
-                java.class.path=__CLASSES__
-                </properties>
-                </vm_arguments>
-                <tty>
-                <task_queued compile_id='1' method='com.observe.probe.ProbeOuter$Nested compiledMethod (I)I' bytes='2' count='100' iicount='100' level='3' stamp='0.1'/>
-                <nmethod compile_id='1' method='com.observe.probe.ProbeOuter$Nested compiledMethod (I)I' compiler='c2' level='4' stamp='0.2' address='0x1000' size='64' entry='0x1000'/>
-                </tty>
-                <hotspot_log_done method_count='2' stamps='0.20'/>
-                </hotspot_log>
-                """.replace("__CLASSES__", tempDir.resolve("target/classes").toString()));
-
-            ParserInfo info = parse();
-
-            assertThat(info.getModelClasses()).contains("com.observe.probe.ProbeOuter$Nested");
-            assertThat(info.getModelClasses()).isSorted();
-            assertThat(info.getModelClasses()).isEqualTo(registeredClassNames());
-        }
-
-        private List<String> registeredClassNames() throws SessionParseException {
-            JitWatchEventCollector collected = new JitWatchEventCollector();
-            ILogParser parser = JitWatchParserFactory.create(JitLogFormat.HOTSPOT, collected);
-            parser.getConfig().setClassLocations(List.of(tempDir.resolve("target/classes").toString()));
-            try {
-                parser.processLogFile(logFile.toFile(), collected);
-            } catch (Exception e) {
-                throw new SessionParseException(SessionParseException.Kind.PARSE_FAILURE, "JITWatch failed to process the log", e);
-            }
-
-            List<String> names = new java.util.ArrayList<>();
-            for (MetaPackage root : parser.getModel().getPackageManager().getRootPackages()) {
-                collect(root, names);
-            }
-            java.util.Collections.sort(names);
-            return names;
-        }
-
-        private void collect(MetaPackage metaPackage, List<String> target) {
-            if (metaPackage.getPackageClasses() != null) {
-                for (MetaClass metaClass : metaPackage.getPackageClasses()) {
-                    target.add(metaClass.getFullyQualifiedName());
-                }
-            }
-            if (metaPackage.getChildPackages() != null) {
-                for (MetaPackage child : metaPackage.getChildPackages()) {
-                    collect(child, target);
-                }
-            }
-        }
-    }
-
-    @Nested
     @DisplayName("configured locations")
     class ConfiguredLocations {
 
@@ -376,20 +303,6 @@ class ParserInfoExtractionTest {
                 + "<tty>\n" + loaded + "</tty>\n"
                 + "<hotspot_log_done method_count='0' stamps='0.10'/>\n"
                 + "</hotspot_log>\n");
-        }
-
-        @Test
-        @DisplayName("log-derived class locations are recorded separately from logged ones")
-        void test_configured_locations_are_recorded_separately_from_logged_ones() throws Exception {
-            Path classes = Files.createDirectories(tempDir.resolve("target/classes"));
-            writeClasspathLog(classes.toString(), true);
-
-            ParserInfo info = parse();
-
-            assertThat(info.getConfiguredClassLocations()).containsExactly(classes.toString());
-            assertThat(info.getLoggedClassLocations()).containsExactly("/C:/app/classes/");
-            assertThat(info.getConfiguredClassLocations())
-                .doesNotContainAnyElementsOf(info.getLoggedClassLocations());
         }
 
         @Test
@@ -483,7 +396,6 @@ class ParserInfoExtractionTest {
             assertThat(result.status()).isEqualTo(Session.Status.OK);
             assertThat(result.report().getParserInfo().isHasParseError()).isFalse();
             assertThat(result.report().getParserInfo().isParseCompleted()).isTrue();
-            assertThat(result.report().getParserInfo().getModelClasses()).isEmpty();
         }
     }
 }

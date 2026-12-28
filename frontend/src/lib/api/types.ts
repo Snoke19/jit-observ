@@ -91,10 +91,8 @@ export const ParserInfoSchema = z.object({
     hasParseError: flag,
     hiddenClassWarningNeeded: flag,
     loggedClassLocations: strings,
-    configuredClassLocations: strings,
-    configuredSourceLocations: strings,
     warnings: strings,
-    modelClasses: strings,
+    modelClassesCount: num,
     parseErrors: strings,
     parserMessages: strings,
 });

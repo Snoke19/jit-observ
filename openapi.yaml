@@ -555,10 +555,8 @@ paths:
                       assemblyLines: 0
                       totalClassifiedLines: 26
                       loggedClassLocations: [ '/C:/app/classes/' ]
-                      configuredClassLocations: [ '/app/target/classes' ]
-                      configuredSourceLocations: [ ]
                       warnings: [ ]
-                      modelClasses: [ 'com.example.Foo' ]
+                      modelClassesCount: 1
                       hasParseError: false
                       hiddenClassWarningNeeded: false
                       hiddenClassWarning: ''
@@ -588,9 +586,7 @@ paths:
                       assemblyLines: 118
                       totalClassifiedLines: 147
                       loggedClassLocations: [ ]
-                      configuredClassLocations: [ '/app/target/classes', '/app/libs/dep.jar' ]
-                      configuredSourceLocations: [ ]
-                      modelClasses: [ 'com.example.Bar' ]
+                      modelClassesCount: 1
                       hasParseError: false
                       hiddenClassWarningNeeded: true
                       hiddenClassWarning: >-
@@ -628,10 +624,8 @@ paths:
                       assemblyLines: 11
                       totalClassifiedLines: 25
                       loggedClassLocations: [ ]
-                      configuredClassLocations: [ ]
-                      configuredSourceLocations: [ ]
                       warnings: [ ]
-                      modelClasses: [ ]
+                      modelClassesCount: 0
                       hasParseError: false
                       hiddenClassWarningNeeded: false
                       hiddenClassWarning: ''
@@ -1713,8 +1707,7 @@ components:
         [ logFile, mainClass, vmVersion, parserName, parserVersion, logFormat,
           jdkMajorVersion, baseTimestamp, parseCompleted, headerLines,
           classLoaderLines, compilationLines, assemblyLines,
-          totalClassifiedLines, loggedClassLocations, configuredClassLocations,
-          configuredSourceLocations, warnings, modelClasses,
+          totalClassifiedLines, loggedClassLocations, warnings, modelClassesCount,
           hasParseError, hiddenClassWarningNeeded, hiddenClassWarning,
           parseErrors, parserMessages ]
       properties:
@@ -1825,8 +1818,7 @@ components:
             (usernames, directory layout), so removing the raw header from the
             API does not remove every filesystem path from the response. The
             values are not verified to exist on the analysis server and never
-            include server-configured locations (see
-            configuredClassLocations). Two sources: (1) locations JITWatch
+            include server-configured locations. Two sources: (1) locations JITWatch
             parsed from the log's [Loaded <class> from <url>] lines
             (URL-decoded; only logs that recorded class loading have these) -
             JITWatch deduplicates these and returns them alphabetically
@@ -1837,25 +1829,6 @@ components:
             first occurrence. Empty when neither source yields entries. Empty
             on reports written by an earlier application version (the field
             did not exist yet).
-        configuredClassLocations:
-          type: array
-          items: { type: string }
-          description: >
-            Server-side class locations the parser was told to resolve
-            application bytecode from, derived from the uploaded log's
-            `java.class.path` and `jdk.internal.lambda.dumpProxyClasses`
-            properties. Absolute entries are normalized; readable directories
-            and files are kept and deduplicated. Relative, missing, unreadable or wildcard entries
-            are skipped with a warning. There is no classLocations request
-            field. Empty when the log has no usable classpath entry; application
-            classes may be unavailable. This is not a parse error. Empty
-            on reports written by an earlier application version.
-        configuredSourceLocations:
-          type: array
-          items: { type: string }
-          description: >
-            Legacy field retained for report compatibility. New analyses do
-            not resolve Java sources and return an empty array.
         warnings:
           type: array
           items: { type: string }
@@ -1863,16 +1836,14 @@ components:
             Non-fatal application and JITWatch warnings, including classpath
             resolution and hidden-class warnings. A nonempty list contributes
             to WARN status. Older reports' warning lists are merged on read.
-        modelClasses:
-          type: array
-          items: { type: string }
+        modelClassesCount:
+          type: integer
           description: >
-            Sorted fully-qualified names of every class JITWatch registered in
-            its model while parsing, including the default package. Registration
-            does not imply bytecode was found for the class. These are class
-            names, not file or JAR locations. A clean parse does not imply
-            application classes were registered: with no configured class
-            locations the model usually contains JDK classes only.
+            Number of classes JITWatch registered in its model while parsing,
+            including the default package. Registration does not imply bytecode
+            was found for the class. A clean parse does not imply application
+            classes were registered: with no configured class locations the
+            model usually contains JDK classes only.
         hasParseError:
           type: boolean
           description: JITWatch parse-error flag. New uploads fail when it is set.

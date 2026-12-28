@@ -39,15 +39,12 @@ class JsonReportSerializerTest {
         info.setJdkMajorVersion(17);
         info.setBaseTimestamp(1728211200000L);
         info.setParseCompleted(true);
-        info.getModelClasses().add("com.example.Foo");
-        info.getModelClasses().add("com.example.Bar");
+        info.setModelClassesCount(2);
         info.setHasParseError(true);
         info.setHiddenClassWarningNeeded(true);
         info.setHiddenClassWarning("hidden classes were filtered out");
         info.getLoggedClassLocations().add("/app/app.jar");
         info.getLoggedClassLocations().add("/app/lib/dep.jar");
-        info.getConfiguredClassLocations().add("target/classes");
-        info.getConfiguredSourceLocations().add("jdk/lib/src.zip");
         info.getWarnings().add(
             "No class locations were configured. JDK classes may still resolve, "
                 + "but application classes may be missing unless available to the analyzer through another classpath."
@@ -174,8 +171,6 @@ class JsonReportSerializerTest {
                 "No compiler thread set");
             assertThat(info.getParserMessages()).containsExactly("Adding configured classpath: file:/app/target/classes/");
             assertThat(info.getLoggedClassLocations()).containsExactly("/app/app.jar", "/app/lib/dep.jar");
-            assertThat(info.getConfiguredClassLocations()).containsExactly("target/classes");
-            assertThat(info.getConfiguredSourceLocations()).containsExactly("jdk/lib/src.zip");
 
             assertThat(info.isHasParseError()).isTrue();
             assertThat(info.getTotalClassifiedLines()).isEqualTo(3 + 5 + 7 + 11);
@@ -199,11 +194,9 @@ class JsonReportSerializerTest {
         void test_empty_collections_stay_empty() throws IOException {
             ParserInfo info = roundTrip(AnalysisReport.builder().parserInfo(new ParserInfo()).build()).getParserInfo();
 
-            assertThat(info.getModelClasses()).isEmpty();
+            assertThat(info.getModelClassesCount()).isZero();
             assertThat(info.getParseErrors()).isEmpty();
             assertThat(info.getLoggedClassLocations()).isEmpty();
-            assertThat(info.getConfiguredClassLocations()).isEmpty();
-            assertThat(info.getConfiguredSourceLocations()).isEmpty();
             assertThat(info.getWarnings()).isEmpty();
             assertThat(info.getWarnings()).isEmpty();
             assertThat(info.getParserMessages()).isEmpty();
@@ -270,12 +263,12 @@ class JsonReportSerializerTest {
         @Test
         void test_nested_collections_and_strings_round_trip() throws IOException {
             ParserInfo info = new ParserInfo();
-            info.getModelClasses().addAll(List.of("com.example.Outer", "com.example.Outer$Inner"));
+            info.setModelClassesCount(2);
             info.getParseErrors().add("path: C:\\Program Files\\app");
 
             ParserInfo restored = roundTrip(AnalysisReport.builder().parserInfo(info).build()).getParserInfo();
 
-            assertThat(restored.getModelClasses()).containsExactly("com.example.Outer", "com.example.Outer$Inner");
+            assertThat(restored.getModelClassesCount()).isEqualTo(2);
             assertThat(restored.getParseErrors()).containsExactly("path: C:\\Program Files\\app");
         }
 
