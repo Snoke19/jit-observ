@@ -3,6 +3,7 @@ package com.observe.shared.persistence.sqlite;
 import com.observe.shared.persistence.PersistenceAccessException;
 import com.observe.shared.persistence.PersistenceConstraintViolationException;
 import com.observe.shared.persistence.PersistenceConstraintViolationException.Type;
+import com.observe.shared.persistence.PersistenceException;
 import org.junit.jupiter.api.Test;
 import org.sqlite.SQLiteErrorCode;
 import org.sqlite.SQLiteException;
@@ -19,10 +20,10 @@ class SqliteExceptionTranslatorTest {
     @Test
     void translates_unique_constraint() {
         SQLiteException ex = new SQLiteException("UNIQUE constraint failed: t.a", SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE);
-        var translated = translator.translate("Failed", ex);
+        PersistenceException translated = translator.translate("Failed", ex);
 
         assertThat(translated).isInstanceOf(PersistenceConstraintViolationException.class);
-        var violation = (PersistenceConstraintViolationException) translated;
+        PersistenceConstraintViolationException violation = (PersistenceConstraintViolationException) translated;
         assertThat(violation.getType()).isEqualTo(Type.UNIQUE);
         assertThat(violation.getCause()).isSameAs(ex);
     }
@@ -30,10 +31,10 @@ class SqliteExceptionTranslatorTest {
     @Test
     void translates_foreign_key_constraint() {
         SQLiteException ex = new SQLiteException("FOREIGN KEY constraint failed", SQLiteErrorCode.SQLITE_CONSTRAINT_FOREIGNKEY);
-        var translated = translator.translate("Failed", ex);
+        PersistenceException translated = translator.translate("Failed", ex);
 
         assertThat(translated).isInstanceOf(PersistenceConstraintViolationException.class);
-        var violation = (PersistenceConstraintViolationException) translated;
+        PersistenceConstraintViolationException violation = (PersistenceConstraintViolationException) translated;
         assertThat(violation.getType()).isEqualTo(Type.FOREIGN_KEY);
         assertThat(violation.getCause()).isSameAs(ex);
     }
@@ -41,10 +42,10 @@ class SqliteExceptionTranslatorTest {
     @Test
     void translates_not_null_constraint() {
         SQLiteException ex = new SQLiteException("NOT NULL constraint failed", SQLiteErrorCode.SQLITE_CONSTRAINT_NOTNULL);
-        var translated = translator.translate("Failed", ex);
+        PersistenceException translated = translator.translate("Failed", ex);
 
         assertThat(translated).isInstanceOf(PersistenceConstraintViolationException.class);
-        var violation = (PersistenceConstraintViolationException) translated;
+        PersistenceConstraintViolationException violation = (PersistenceConstraintViolationException) translated;
         assertThat(violation.getType()).isEqualTo(Type.NOT_NULL);
         assertThat(violation.getCause()).isSameAs(ex);
     }
@@ -52,10 +53,10 @@ class SqliteExceptionTranslatorTest {
     @Test
     void translates_check_constraint() {
         SQLiteException ex = new SQLiteException("CHECK constraint failed", SQLiteErrorCode.SQLITE_CONSTRAINT_CHECK);
-        var translated = translator.translate("Failed", ex);
+        PersistenceException translated = translator.translate("Failed", ex);
 
         assertThat(translated).isInstanceOf(PersistenceConstraintViolationException.class);
-        var violation = (PersistenceConstraintViolationException) translated;
+        PersistenceConstraintViolationException violation = (PersistenceConstraintViolationException) translated;
         assertThat(violation.getType()).isEqualTo(Type.CHECK);
         assertThat(violation.getCause()).isSameAs(ex);
     }
@@ -63,10 +64,10 @@ class SqliteExceptionTranslatorTest {
     @Test
     void translates_unknown_constraint() {
         SQLiteException ex = new SQLiteException("constraint failed", SQLiteErrorCode.SQLITE_CONSTRAINT);
-        var translated = translator.translate("Failed", ex);
+        PersistenceException translated = translator.translate("Failed", ex);
 
         assertThat(translated).isInstanceOf(PersistenceConstraintViolationException.class);
-        var violation = (PersistenceConstraintViolationException) translated;
+        PersistenceConstraintViolationException violation = (PersistenceConstraintViolationException) translated;
         assertThat(violation.getType()).isEqualTo(Type.UNKNOWN);
         assertThat(violation.getCause()).isSameAs(ex);
     }
@@ -79,7 +80,7 @@ class SqliteExceptionTranslatorTest {
             SQLiteErrorCode.SQLITE_CONSTRAINT_ROWID,
             SQLiteErrorCode.SQLITE_CONSTRAINT_COMMITHOOK)) {
             SQLiteException ex = new SQLiteException("constraint failed", code);
-            var translated = translator.translate("Failed", ex);
+            PersistenceException translated = translator.translate("Failed", ex);
 
             assertThat(translated).isInstanceOf(PersistenceConstraintViolationException.class);
             assertThat(((PersistenceConstraintViolationException) translated).getType()).isEqualTo(Type.UNKNOWN);
@@ -89,16 +90,16 @@ class SqliteExceptionTranslatorTest {
     @Test
     void classification_uses_error_code_not_exception_message() {
         SQLiteException ex = new SQLiteException("FOREIGN KEY constraint failed", SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE);
-        var translated = translator.translate("Failed", ex);
+        PersistenceException translated = translator.translate("Failed", ex);
 
-        var violation = (PersistenceConstraintViolationException) translated;
+        PersistenceConstraintViolationException violation = (PersistenceConstraintViolationException) translated;
         assertThat(violation.getType()).isEqualTo(Type.UNIQUE);
     }
 
     @Test
     void non_constraint_code_with_constraint_message_is_access_failure() {
         SQLiteException ex = new SQLiteException("UNIQUE constraint failed: t.a", SQLiteErrorCode.SQLITE_BUSY);
-        var translated = translator.translate("Failed", ex);
+        PersistenceException translated = translator.translate("Failed", ex);
 
         assertThat(translated).isInstanceOf(PersistenceAccessException.class);
         assertThat(translated.getCause()).isSameAs(ex);
@@ -107,7 +108,7 @@ class SqliteExceptionTranslatorTest {
     @Test
     void plain_sql_exception_with_constraint_message_is_access_failure() {
         SQLException ex = new SQLException("UNIQUE constraint failed: t.a");
-        var translated = translator.translate("Failed", ex);
+        PersistenceException translated = translator.translate("Failed", ex);
 
         assertThat(translated).isInstanceOf(PersistenceAccessException.class);
         assertThat(translated.getCause()).isSameAs(ex);
@@ -116,7 +117,7 @@ class SqliteExceptionTranslatorTest {
     @Test
     void translates_non_constraint_sqlite_failure_to_access_exception() {
         SQLiteException ex = new SQLiteException("database locked", SQLiteErrorCode.SQLITE_BUSY);
-        var translated = translator.translate("Failed", ex);
+        PersistenceException translated = translator.translate("Failed", ex);
 
         assertThat(translated).isInstanceOf(PersistenceAccessException.class);
         assertThat(translated.getCause()).isSameAs(ex);
@@ -125,7 +126,7 @@ class SqliteExceptionTranslatorTest {
     @Test
     void translates_standard_sql_exception_to_access_exception() {
         SQLException ex = new SQLException("connection dead");
-        var translated = translator.translate("Failed", ex);
+        PersistenceException translated = translator.translate("Failed", ex);
 
         assertThat(translated).isInstanceOf(PersistenceAccessException.class);
         assertThat(translated.getCause()).isSameAs(ex);

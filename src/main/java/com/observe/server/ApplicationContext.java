@@ -16,6 +16,7 @@ import com.observe.domain.session.serialization.JsonReportSerializer;
 import com.observe.domain.workspace.WorkspaceController;
 import com.observe.domain.workspace.WorkspaceService;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
+import com.observe.infrastructure.jitlog.parser.JitLogAnalyzer;
 import com.observe.shared.StartupReconciliation;
 import com.observe.shared.io.ExclusiveFileLock;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
@@ -70,7 +71,8 @@ public final class ApplicationContext {
                 sessionRepository,
                 workspaceRepository,
                 compiledMethodRepository,
-                transactions
+                transactions,
+                JitLogAnalyzer::parse
             );
 
             WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);

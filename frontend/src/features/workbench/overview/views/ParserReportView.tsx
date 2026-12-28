@@ -13,9 +13,9 @@ export function ParserReportView({info}: { info: ParserInfo }) {
             <Separator/>
             <Glance info={info} parseErrorItems={parseErrorItems}/>
             <Separator/>
-            <DiagnosticsSection info={info} parseErrorItems={parseErrorItems}/>
-            <Separator/>
             <LogSourceJvm info={info}/>
+            <Separator/>
+            <DiagnosticsSection info={info} parseErrorItems={parseErrorItems}/>
             <Separator/>
             <ClassesLocations info={info}/>
         </div>

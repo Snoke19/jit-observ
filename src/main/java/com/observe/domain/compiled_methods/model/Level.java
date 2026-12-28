@@ -25,7 +25,7 @@ public enum Level {
         this.value = value;
     }
 
-    public static Optional<Level> fromValue(int value) {
-        return Optional.ofNullable(BY_VALUE.get(value));
+    public static Optional<Level> fromValue(Integer value) {
+        return value == null ? Optional.empty() : Optional.ofNullable(BY_VALUE.get(value));
     }
 }

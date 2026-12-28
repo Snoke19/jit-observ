@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodJson;
-import com.observe.domain.session.dto.methods.MethodOptionDto;
 import com.observe.shared.pagination.PageRequest;
 import com.observe.shared.persistence.PersistenceException;
 import com.observe.shared.persistence.PersistenceUnexpectedResultException;
@@ -111,7 +110,7 @@ public final class CompiledMethodRepository {
         params.add(String.valueOf(page.offset()));
 
         return jdbcTemplate.queryForList(
-            findBySessionIdSql(tokens.size(), hasSearch, true),
+            findBySessionIdSqlPaged(tokens.size(), hasSearch),
             stringListBinder(params),
             this::map
         );
@@ -132,7 +131,7 @@ public final class CompiledMethodRepository {
         return count == null ? 0L : count;
     }
 
-    public List<MethodOptionDto> findMethodOptions(String sessionId, String search, PageRequest page) {
+    public List<CompiledMethodInfo> findMethodOptions(String sessionId, String search, PageRequest page) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(page, "page");
 
@@ -142,7 +141,7 @@ public final class CompiledMethodRepository {
         params.add(String.valueOf(page.offset()));
 
         return jdbcTemplate.queryForList(
-            findMethodOptionsSql(hasSearch, true),
+            findMethodOptionsSqlPaged(hasSearch),
             stringListBinder(params),
             this::mapMethodOption
         );
@@ -339,11 +338,11 @@ public final class CompiledMethodRepository {
         };
     }
 
-    private MethodOptionDto mapMethodOption(ResultSet rs) throws SQLException {
-        return MethodOptionDto.builder()
-            .methodId(rs.getString("method_id"))
-            .methodName(rs.getString("member_name"))
-            .signature(rs.getString("class_signature"))
+    private CompiledMethodInfo mapMethodOption(ResultSet rs) throws SQLException {
+        return CompiledMethodInfo.builder()
+            .methodId(UUID.fromString(rs.getString("method_id")))
+            .memberName(rs.getString("member_name"))
+            .classSignature(rs.getString("class_signature"))
             .returnTypeName(rs.getString("return_type_name"))
             .paramTypeNames(readParamTypeNames(rs.getString("param_type_names")))
             .build();

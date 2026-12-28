@@ -2,6 +2,7 @@ package com.observe.domain.histogram;
 
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 import static com.observe.shared.RequestValidation.validateId;
@@ -9,6 +10,7 @@ import static com.observe.shared.RequestValidation.validateId;
 @RequiredArgsConstructor
 public class SessionHistogramsController {
 
+    @NonNull
     private final SessionHistogramsService sessionHistogramsService;
 
     public void register(RoutesConfig routes) {

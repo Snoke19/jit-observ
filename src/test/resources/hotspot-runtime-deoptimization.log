@@ -1,0 +1,661 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<hotspot_log version='160 1' process='4520' time_ms='1798079014597'>
+<vm_version>
+<name>
+OpenJDK 64-Bit Server VM
+</name>
+<release>
+17.0.21+11-LTS
+</release>
+<info>
+OpenJDK 64-Bit Server VM (17.0.21+11-LTS) for windows-amd64 JRE (17.0.21+11-LTS), built on Oct 25 2026 02:55:49 by &quot;Administrator&quot; with MS VC++ 17.14 (VS2022)
+</info>
+</vm_version>
+<vm_arguments>
+<args>
+-XX:+UnlockDiagnosticVMOptions -XX:+LogCompilation -XX:LogFile=/tmp/hotspot.log -XX:-TieredCompilation -XX:+PrintCompilation </args>
+<command>
+DeoptProbe
+</command>
+<launcher>
+SUN_STANDARD
+</launcher>
+<properties>
+java.vm.specification.name=Java Virtual Machine Specification
+java.vm.version=17.0.21+11-LTS
+java.vm.name=OpenJDK 64-Bit Server VM
+jdk.debug=release
+sun.boot.library.path=/usr/lib/jvm/jdk-17/bin
+java.library.path=/usr/lib/jvm/jdk-17/bin
+java.home=/usr/lib/jvm/jdk-17
+java.class.path=/tmp/jit-observ-deopt-probe
+jdk.boot.class.path.append=
+java.vm.info=mixed mode, sharing
+java.vm.specification.vendor=Oracle Corporation
+java.vm.specification.version=17
+java.vm.vendor=Amazon.com Inc.
+sun.java.command=DeoptProbe
+sun.java.launcher=SUN_STANDARD
+</properties>
+</vm_arguments>
+<tty>
+<writer thread='25952'/>
+<blob name='MethodHandlesAdapterBlob' size='4224'>
+<sect index='1' size='4224' free='3842'/>
+</blob>
+<writer thread='6528'/>
+<thread_logfile thread='6528' filename='/tmp/hs_c6528_pid4520.log'/>
+<writer thread='25952'/>
+<task_queued compile_id='1' compile_kind='osr' method='java.lang.StringLatin1 hashCode ([B)I' bytes='42' count='776' backedge_count='19456' iicount='776' osr_bci='10' stamp='0.030' comment='tiered' hot_count='19456'/>
+<writer thread='6528'/>
+31    1 %           java.lang.StringLatin1::hashCode @ 10 (42 bytes)
+<writer thread='25952'/>
+<nmethod compile_id='2' compile_kind='c2n' compiler='' entry='0x000001d5f8d5e2a0' size='1000' address='0x000001d5f8d5e110' relocation_offset='352' consts_offset='1000' insts_offset='400' method='java.lang.System arraycopy (Ljava/lang/Object;ILjava/lang/Object;II)V' bytes='0' count='128' iicount='128' stamp='0.031'/>
+31    2     n       java.lang.System::arraycopy (native)   (static)
+<task_queued compile_id='3' method='java.lang.module.ModuleDescriptor name ()Ljava/lang/String;' bytes='5' count='128' iicount='128' stamp='0.031' comment='tiered' hot_count='128'/>
+<task_queued compile_id='4' method='java.lang.module.ModuleReference descriptor ()Ljava/lang/module/ModuleDescriptor;' bytes='5' count='128' iicount='128' stamp='0.032' comment='tiered' hot_count='128'/>
+<nmethod compile_id='5' compile_kind='c2n' compiler='' entry='0x000001d5f8d5c2c0' size='1168' address='0x000001d5f8d5c110' relocation_offset='352' consts_offset='1168' insts_offset='432' method='jdk.internal.misc.Unsafe getReferenceVolatile (Ljava/lang/Object;J)Ljava/lang/Object;' bytes='0' count='128' iicount='128' stamp='0.033'/>
+33    5     n       jdk.internal.misc.Unsafe::getReferenceVolatile (native)   
+<writer thread='6528'/>
+<nmethod compile_id='1' compile_kind='osr' compiler='c2' entry='0x000001d5f8d5bda0' size='1208' address='0x000001d5f8d5bc10' relocation_offset='352' insts_offset='400' stub_offset='944' scopes_data_offset='984' scopes_pcs_offset='1088' dependencies_offset='1184' nul_chk_table_offset='1192' metadata_offset='968' method='java.lang.StringLatin1 hashCode ([B)I' bytes='42' count='1073' backedge_count='26770' iicount='1073' stamp='0.034'/>
+<writer thread='25952'/>
+<nmethod compile_id='6' compile_kind='c2n' compiler='' entry='0x000001d5f8d5b9a0' size='1000' address='0x000001d5f8d5b810' relocation_offset='352' consts_offset='1000' insts_offset='400' method='jdk.internal.misc.Unsafe compareAndSetLong (Ljava/lang/Object;JJJ)Z' bytes='0' count='128' iicount='128' stamp='0.034'/>
+33    6     n       jdk.internal.misc.Unsafe::compareAndSetLong (native)   
+<nmethod compile_id='7' compile_kind='c2n' compiler='' entry='0x000001d5f8d5b520' size='1040' address='0x000001d5f8d5b390' relocation_offset='352' consts_offset='1040' insts_offset='400' method='jdk.internal.misc.Unsafe compareAndSetReference (Ljava/lang/Object;JLjava/lang/Object;Ljava/lang/Object;)Z' bytes='0' count='128' iicount='128' stamp='0.034'/>
+33    7     n       jdk.internal.misc.Unsafe::compareAndSetReference (native)   
+<writer thread='6528'/>
+33    4             java.lang.module.ModuleReference::descriptor (5 bytes)
+<nmethod compile_id='4' compiler='c2' entry='0x000001d5f8d5b000' size='552' address='0x000001d5f8d5ae90' relocation_offset='352' insts_offset='368' stub_offset='464' scopes_data_offset='504' scopes_pcs_offset='512' dependencies_offset='544' metadata_offset='488' method='java.lang.module.ModuleReference descriptor ()Ljava/lang/module/ModuleDescriptor;' bytes='5' count='204' iicount='204' stamp='0.034'/>
+34    3             java.lang.module.ModuleDescriptor::name (5 bytes)
+<writer thread='25952'/>
+<task_queued compile_id='8' method='java.util.KeyValueHolder getKey ()Ljava/lang/Object;' bytes='5' count='128' iicount='128' stamp='0.034' comment='tiered' hot_count='128'/>
+<task_queued compile_id='9' method='java.util.KeyValueHolder getValue ()Ljava/lang/Object;' bytes='5' count='128' iicount='128' stamp='0.034' comment='tiered' hot_count='128'/>
+<writer thread='6528'/>
+<nmethod compile_id='3' compiler='c2' entry='0x000001d5f8d63f80' size='536' address='0x000001d5f8d63e10' relocation_offset='352' insts_offset='368' stub_offset='464' scopes_data_offset='488' scopes_pcs_offset='496' dependencies_offset='528' method='java.lang.module.ModuleDescriptor name ()Ljava/lang/String;' bytes='5' count='191' iicount='191' stamp='0.034'/>
+34    8             java.util.KeyValueHolder::getKey (5 bytes)
+<nmethod compile_id='8' compiler='c2' entry='0x000001d5f8d64280' size='536' address='0x000001d5f8d64110' relocation_offset='352' insts_offset='368' stub_offset='464' scopes_data_offset='488' scopes_pcs_offset='496' dependencies_offset='528' method='java.util.KeyValueHolder getKey ()Ljava/lang/Object;' bytes='5' count='261' iicount='261' stamp='0.034'/>
+<writer thread='25952'/>
+<nmethod compile_id='10' compile_kind='c2n' compiler='' entry='0x000001d5f8d63ba0' size='984' address='0x000001d5f8d63a10' relocation_offset='352' consts_offset='984' insts_offset='400' method='java.lang.Object hashCode ()I' bytes='0' count='128' iicount='128' stamp='0.034'/>
+34   10     n       java.lang.Object::hashCode (native)   
+<writer thread='6528'/>
+34    9             java.util.KeyValueHolder::getValue (5 bytes)
+<nmethod compile_id='9' compiler='c2' entry='0x000001d5f8d61e00' size='536' address='0x000001d5f8d61c90' relocation_offset='352' insts_offset='368' stub_offset='464' scopes_data_offset='488' scopes_pcs_offset='496' dependencies_offset='528' method='java.util.KeyValueHolder getValue ()Ljava/lang/Object;' bytes='5' count='261' iicount='261' stamp='0.035'/>
+<writer thread='25952'/>
+<task_queued compile_id='11' method='java.lang.module.ResolvedModule reference ()Ljava/lang/module/ModuleReference;' bytes='5' count='128' iicount='128' stamp='0.037' comment='tiered' hot_count='128'/>
+<writer thread='6528'/>
+36   11             java.lang.module.ResolvedModule::reference (5 bytes)
+<nmethod compile_id='11' compiler='c2' entry='0x000001d5f8d61b00' size='552' address='0x000001d5f8d61990' relocation_offset='352' insts_offset='368' stub_offset='464' scopes_data_offset='504' scopes_pcs_offset='512' dependencies_offset='544' metadata_offset='488' method='java.lang.module.ResolvedModule reference ()Ljava/lang/module/ModuleReference;' bytes='5' count='130' iicount='130' stamp='0.037'/>
+<writer thread='25952'/>
+<nmethod compile_id='12' compile_kind='c2n' compiler='' entry='0x000001d5f8d61720' size='1008' address='0x000001d5f8d61590' relocation_offset='352' consts_offset='1008' insts_offset='400' method='java.lang.Module addExports0 (Ljava/lang/Module;Ljava/lang/String;Ljava/lang/Module;)V' bytes='0' count='128' iicount='128' stamp='0.037'/>
+37   12     n       java.lang.Module::addExports0 (native)   (static)
+<task_queued compile_id='13' method='java.lang.module.ModuleDescriptor$Exports source ()Ljava/lang/String;' bytes='5' count='128' iicount='128' stamp='0.038' comment='tiered' hot_count='128'/>
+<writer thread='6528'/>
+37   13             java.lang.module.ModuleDescriptor$Exports::source (5 bytes)
+<nmethod compile_id='13' compiler='c2' entry='0x000001d5f8d61400' size='536' address='0x000001d5f8d61290' relocation_offset='352' insts_offset='368' stub_offset='464' scopes_data_offset='488' scopes_pcs_offset='496' dependencies_offset='528' method='java.lang.module.ModuleDescriptor$Exports source ()Ljava/lang/String;' bytes='5' count='196' iicount='196' stamp='0.038'/>
+<writer thread='25952'/>
+<task_queued compile_id='14' method='java.lang.module.ModuleDescriptor isAutomatic ()Z' bytes='5' count='128' iicount='128' stamp='0.038' comment='tiered' hot_count='128'/>
+<writer thread='6528'/>
+38   14             java.lang.module.ModuleDescriptor::isAutomatic (5 bytes)
+<writer thread='25952'/>
+<nmethod compile_id='15' compile_kind='c2n' compiler='' entry='0x000001d5f8d61020' size='984' address='0x000001d5f8d60e90' relocation_offset='352' consts_offset='984' insts_offset='400' method='java.lang.Module addExportsToAll0 (Ljava/lang/Module;Ljava/lang/String;)V' bytes='0' count='128' iicount='128' stamp='0.038'/>
+38   15     n       java.lang.Module::addExportsToAll0 (native)   (static)
+<writer thread='6528'/>
+<nmethod compile_id='14' compiler='c2' entry='0x000001d5f8d60d00' size='536' address='0x000001d5f8d60b90' relocation_offset='352' insts_offset='368' stub_offset='464' scopes_data_offset='488' scopes_pcs_offset='496' dependencies_offset='528' method='java.lang.module.ModuleDescriptor isAutomatic ()Z' bytes='5' count='135' iicount='135' stamp='0.038'/>
+<writer thread='25952'/>
+<task_queued compile_id='16' method='java.lang.module.ResolvedModule configuration ()Ljava/lang/module/Configuration;' bytes='5' count='128' iicount='128' stamp='0.039' comment='tiered' hot_count='128'/>
+<writer thread='6528'/>
+38   16             java.lang.module.ResolvedModule::configuration (5 bytes)
+<writer thread='25952'/>
+<nmethod compile_id='17' compile_kind='c2n' compiler='' entry='0x000001d5f8d607a0' size='984' address='0x000001d5f8d60610' relocation_offset='352' consts_offset='984' insts_offset='400' method='java.lang.Module addReads0 (Ljava/lang/Module;Ljava/lang/Module;)V' bytes='0' count='128' iicount='128' stamp='0.039'/>
+39   17     n       java.lang.Module::addReads0 (native)   (static)
+<task_queued compile_id='18' method='java.lang.module.ModuleDescriptor$Exports targets ()Ljava/util/Set;' bytes='5' count='128' iicount='128' stamp='0.039' comment='tiered' hot_count='128'/>
+<writer thread='6528'/>
+<nmethod compile_id='16' compiler='c2' entry='0x000001d5f8d66100' size='536' address='0x000001d5f8d65f90' relocation_offset='352' insts_offset='368' stub_offset='464' scopes_data_offset='488' scopes_pcs_offset='496' dependencies_offset='528' method='java.lang.module.ResolvedModule configuration ()Ljava/lang/module/Configuration;' bytes='5' count='146' iicount='146' stamp='0.039'/>
+39   18             java.lang.module.ModuleDescriptor$Exports::targets (5 bytes)
+<writer thread='25952'/>
+<task_queued compile_id='19' method='java.util.ImmutableCollections$Set12 isEmpty ()Z' bytes='2' count='128' iicount='128' stamp='0.039' comment='tiered' hot_count='128'/>
+<writer thread='6528'/>
+<nmethod compile_id='18' compiler='c2' entry='0x000001d5f8d66400' size='536' address='0x000001d5f8d66290' relocation_offset='352' insts_offset='368' stub_offset='464' scopes_data_offset='488' scopes_pcs_offset='496' dependencies_offset='528' method='java.lang.module.ModuleDescriptor$Exports targets ()Ljava/util/Set;' bytes='5' count='137' iicount='137' stamp='0.040'/>
+39   19             java.util.ImmutableCollections$Set12::isEmpty (2 bytes)
+<nmethod compile_id='19' compiler='c2' entry='0x000001d5f8d66700' size='536' address='0x000001d5f8d66590' relocation_offset='352' insts_offset='368' stub_offset='464' scopes_data_offset='488' scopes_pcs_offset='496' dependencies_offset='528' method='java.util.ImmutableCollections$Set12 isEmpty ()Z' bytes='2' count='150' iicount='150' stamp='0.040'/>
+<writer thread='25952'/>
+<task_queued compile_id='20' method='java.lang.StringLatin1 hashCode ([B)I' bytes='42' count='1114' backedge_count='27593' iicount='1114' stamp='0.040' comment='tiered' hot_count='1114'/>
+<writer thread='6528'/>
+39   20             java.lang.StringLatin1::hashCode (42 bytes)
+<nmethod compile_id='20' compiler='c2' entry='0x000001d5f8d631a0' size='960' address='0x000001d5f8d63010' relocation_offset='352' insts_offset='400' stub_offset='752' scopes_data_offset='784' scopes_pcs_offset='856' dependencies_offset='936' nul_chk_table_offset='944' metadata_offset='776' method='java.lang.StringLatin1 hashCode ([B)I' bytes='42' count='1140' backedge_count='27802' iicount='1140' stamp='0.042'/>
+<writer thread='25952'/>
+<task_queued compile_id='21' method='DeoptProbe$A f ()I' bytes='2' count='128' iicount='128' stamp='0.073' comment='tiered' hot_count='128'/>
+<writer thread='6528'/>
+72   21             DeoptProbe$A::f (2 bytes)
+<writer thread='25952'/>
+<task_queued compile_id='22' method='DeoptProbe call (LDeoptProbe$A;)I' bytes='5' count='6784' iicount='6784' stamp='0.073' comment='tiered' hot_count='6784'/>
+<writer thread='6528'/>
+<nmethod compile_id='21' compiler='c2' entry='0x000001d5f8d62b80' size='544' address='0x000001d5f8d62a10' relocation_offset='352' insts_offset='368' stub_offset='464' scopes_data_offset='496' scopes_pcs_offset='504' dependencies_offset='536' oops_offset='488' method='DeoptProbe$A f ()I' bytes='2' count='7875' iicount='7883' stamp='0.073'/>
+72   22             DeoptProbe::call (5 bytes)
+<nmethod compile_id='22' compiler='c2' entry='0x000001d5f8d62880' size='592' address='0x000001d5f8d62710' relocation_offset='352' insts_offset='368' stub_offset='464' scopes_data_offset='520' scopes_pcs_offset='536' dependencies_offset='584' oops_offset='488' metadata_offset='496' method='DeoptProbe call (LDeoptProbe$A;)I' bytes='5' count='18843' iicount='18854' stamp='0.073'/>
+<writer thread='25952'/>
+<task_queued compile_id='23' compile_kind='osr' method='DeoptProbe main ([Ljava/lang/String;)V' bytes='71' count='1' backedge_count='20480' iicount='1' osr_bci='12' stamp='0.073' comment='tiered' hot_count='20480'/>
+<writer thread='6528'/>
+73   23 %           DeoptProbe::main @ 12 (71 bytes)
+<nmethod compile_id='23' compile_kind='osr' compiler='c2' entry='0x000001d5f8d62500' size='856' address='0x000001d5f8d62390' relocation_offset='352' insts_offset='368' stub_offset='624' scopes_data_offset='680' scopes_pcs_offset='752' dependencies_offset='832' nul_chk_table_offset='840' oops_offset='648' metadata_offset='656' method='DeoptProbe main ([Ljava/lang/String;)V' bytes='71' count='1' backedge_count='73974' iicount='1' stamp='0.075'/>
+<writer thread='25952'/>
+<task_queued compile_id='24' method='DeoptProbe main ([Ljava/lang/String;)V' bytes='71' count='1' backedge_count='74752' iicount='1' stamp='0.075' comment='tiered' hot_count='1'/>
+<uncommon_trap thread='25952' reason='unstable_if' action='reinterpret' debug_id='0' compile_id='23' compile_kind='osr' compiler='c2' stamp='0.075'>
+<jvms bci='15' method='DeoptProbe main ([Ljava/lang/String;)V' bytes='71' count='1' backedge_count='74752' iicount='1'/>
+</uncommon_trap>
+<make_not_entrant thread='25952' compile_id='23' compile_kind='osr' compiler='c2' stamp='0.075'/>
+74   23 %           DeoptProbe::main @ 12 (71 bytes)   made not entrant
+<writer thread='6528'/>
+74   24             DeoptProbe::main (71 bytes)
+<writer thread='25952'/>
+<dependency_failed type='unique_concrete_method_4' ctxk='DeoptProbe$A' x='DeoptProbe$A f ()I' x2='DeoptProbe$A' x3='DeoptProbe$A f ()I' witness='DeoptProbe$B' stamp='0.075'/>
+<dependency_failed type='unique_concrete_method_4' ctxk='DeoptProbe$A' x='DeoptProbe$A f ()I' x2='DeoptProbe$A' x3='DeoptProbe$A f ()I' witness='DeoptProbe$B' stamp='0.075'/>
+<make_not_entrant thread='25952' compile_id='22' compiler='c2' stamp='0.075'/>
+74   22             DeoptProbe::call (5 bytes)   made not entrant
+<task_queued compile_id='25' method='DeoptProbe call (LDeoptProbe$A;)I' bytes='5' count='18944' iicount='18944' decompiles='1' stamp='0.075' comment='tiered' hot_count='18944'/>
+<task_queued compile_id='26' method='DeoptProbe$B f ()I' bytes='2' count='128' iicount='128' stamp='0.075' comment='tiered' hot_count='128'/>
+<writer thread='25524'/>
+<destroy_vm stamp='0.075'/>
+<tty_done stamp='0.101'/>
+</tty>
+<compilation_log thread='6528'>
+<start_compile_thread name='C2 CompilerThread0' thread='6528' process='4520' stamp='0.029'/>
+<task compile_id='1' compile_kind='osr' method='java.lang.StringLatin1 hashCode ([B)I' bytes='42' count='997' backedge_count='25517' iicount='997' osr_bci='10' stamp='0.031'>
+<type id='1137' name='int'/>
+<klass id='1266' name='[B' flags='1041'/>
+<klass id='1274' name='java.lang.StringLatin1' flags='16'/>
+<method id='1275' holder='1274' name='hashCode' return='1137' arguments='1266' flags='9' bytes='42' iicount='1000'/>
+<parse method='1275' uses='1000.000000' osr_bci='10' stamp='0.031'>
+<uncommon_trap bci='10' reason='constraint' action='reinterpret' debug_id='0'/>
+<uncommon_trap bci='10' reason='predicate' action='maybe_recompile' debug_id='0'/>
+<uncommon_trap bci='10' reason='profile_predicate' action='maybe_recompile' debug_id='0'/>
+<uncommon_trap bci='10' reason='loop_limit_check' action='maybe_recompile' debug_id='0'/>
+<bc code='162' bci='13'/>
+<branch target_bci='40' taken='783' not_taken='21453' cnt='22236.000000' prob='                0.04'/>
+<bc code='51' bci='19'/>
+<uncommon_trap bci='19' reason='null_check' action='maybe_recompile' debug_id='0'/>
+<uncommon_trap bci='19' reason='range_check' action='make_not_entrant' debug_id='0' comment='range_check'/>
+<parse_done stamp='0.031'/>
+</parse>
+<loop_tree>
+<loop idx='193' inner_loop='1' >
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='193' inner_loop='1' >
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='255' >
+<loop idx='427' >
+</loop>
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='308' inner_loop='1' >
+</loop>
+<loop idx='255' >
+<loop idx='427' inner_loop='1' >
+</loop>
+</loop>
+<loop idx='269' inner_loop='1' >
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='308' inner_loop='1' >
+</loop>
+<loop idx='255' >
+<loop idx='529' inner_loop='1' >
+</loop>
+</loop>
+<loop idx='269' inner_loop='1' >
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='308' inner_loop='1' >
+</loop>
+<loop idx='255' >
+<loop idx='529' inner_loop='1' >
+</loop>
+</loop>
+<loop idx='269' inner_loop='1' >
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='308' inner_loop='1' >
+</loop>
+<loop idx='255' >
+<loop idx='529' inner_loop='1' >
+</loop>
+</loop>
+<loop idx='269' inner_loop='1' >
+</loop>
+</loop_tree>
+<regalloc attempts='1' success='1'/>
+<code_cache total_blobs='251' nmethods='3' adapters='197' free_code_cache='49868032'/>
+<task_done success='1' nmsize='568' count='1073' backedge_count='26770' stamp='0.034'/>
+</task>
+<task compile_id='4' method='java.lang.module.ModuleReference descriptor ()Ljava/lang/module/ModuleDescriptor;' bytes='5' count='203' iicount='203' stamp='0.034'>
+<klass id='1274' name='java.lang.module.ModuleReference' flags='1025'/>
+<klass id='1277' name='jdk.internal.module.ModuleReferenceImpl' flags='1'/>
+<dependency type='abstract_with_unique_concrete_subtype' ctxk='1274' x='1277'/>
+<klass id='1275' name='java.lang.module.ModuleDescriptor' flags='1'/>
+<method id='1276' holder='1274' name='descriptor' return='1275' flags='17' bytes='5' iicount='204'/>
+<parse method='1276' uses='204.000000' stamp='0.034'>
+<parse_done stamp='0.034'/>
+</parse>
+<regalloc attempts='0' success='1'/>
+<dependency type='abstract_with_unique_concrete_subtype' ctxk='1274' x='1277'/>
+<code_cache total_blobs='254' nmethods='6' adapters='197' free_code_cache='49864576'/>
+<task_done success='1' nmsize='120' count='204' stamp='0.034'/>
+</task>
+<task compile_id='3' method='java.lang.module.ModuleDescriptor name ()Ljava/lang/String;' bytes='5' count='191' iicount='191' stamp='0.034'>
+<klass id='1145' name='java.lang.String' flags='17'/>
+<klass id='1274' name='java.lang.module.ModuleDescriptor' flags='1'/>
+<method id='1275' holder='1274' name='name' return='1145' flags='1' bytes='5' iicount='191'/>
+<parse method='1275' uses='191.000000' stamp='0.034'>
+<parse_done stamp='0.034'/>
+</parse>
+<regalloc attempts='0' success='1'/>
+<code_cache total_blobs='255' nmethods='7' adapters='197' free_code_cache='49863808'/>
+<task_done success='1' nmsize='120' count='191' stamp='0.034'/>
+</task>
+<task compile_id='8' method='java.util.KeyValueHolder getKey ()Ljava/lang/Object;' bytes='5' count='177' iicount='177' stamp='0.034'>
+<klass id='1144' name='java.lang.Object' flags='1'/>
+<klass id='1274' name='java.util.KeyValueHolder' flags='16'/>
+<method id='1275' holder='1274' name='getKey' return='1144' flags='1' bytes='5' iicount='261'/>
+<parse method='1275' uses='261.000000' stamp='0.034'>
+<parse_done stamp='0.034'/>
+</parse>
+<regalloc attempts='0' success='1'/>
+<code_cache total_blobs='256' nmethods='8' adapters='197' free_code_cache='49863040'/>
+<task_done success='1' nmsize='120' count='261' stamp='0.034'/>
+</task>
+<task compile_id='9' method='java.util.KeyValueHolder getValue ()Ljava/lang/Object;' bytes='5' count='198' iicount='198' stamp='0.034'>
+<klass id='1144' name='java.lang.Object' flags='1'/>
+<klass id='1274' name='java.util.KeyValueHolder' flags='16'/>
+<method id='1275' holder='1274' name='getValue' return='1144' flags='1' bytes='5' iicount='261'/>
+<parse method='1275' uses='261.000000' stamp='0.035'>
+<parse_done stamp='0.035'/>
+</parse>
+<regalloc attempts='0' success='1'/>
+<code_cache total_blobs='258' nmethods='10' adapters='197' free_code_cache='49861248'/>
+<task_done success='1' nmsize='120' count='261' stamp='0.035'/>
+</task>
+<task compile_id='11' method='java.lang.module.ResolvedModule reference ()Ljava/lang/module/ModuleReference;' bytes='5' count='129' iicount='129' stamp='0.037'>
+<klass id='1275' name='java.lang.module.ModuleReference' flags='1025'/>
+<klass id='1277' name='jdk.internal.module.ModuleReferenceImpl' flags='1'/>
+<dependency type='abstract_with_unique_concrete_subtype' ctxk='1275' x='1277'/>
+<klass id='1274' name='java.lang.module.ResolvedModule' flags='17'/>
+<method id='1276' holder='1274' name='reference' return='1275' flags='1' bytes='5' iicount='130'/>
+<parse method='1276' uses='130.000000' stamp='0.037'>
+<bc code='180' bci='1'/>
+<dependency type='abstract_with_unique_concrete_subtype' ctxk='1275' x='1277'/>
+<parse_done stamp='0.037'/>
+</parse>
+<regalloc attempts='0' success='1'/>
+<dependency type='abstract_with_unique_concrete_subtype' ctxk='1275' x='1277'/>
+<code_cache total_blobs='259' nmethods='11' adapters='197' free_code_cache='49860480'/>
+<task_done success='1' nmsize='120' count='130' stamp='0.037'/>
+</task>
+<task compile_id='13' method='java.lang.module.ModuleDescriptor$Exports source ()Ljava/lang/String;' bytes='5' count='131' iicount='131' stamp='0.038'>
+<klass id='1145' name='java.lang.String' flags='17'/>
+<klass id='1274' name='java.lang.module.ModuleDescriptor$Exports' flags='25'/>
+<method id='1275' holder='1274' name='source' return='1145' flags='1' bytes='5' iicount='139'/>
+<parse method='1275' uses='139.000000' stamp='0.038'>
+<parse_done stamp='0.038'/>
+</parse>
+<regalloc attempts='0' success='1'/>
+<code_cache total_blobs='261' nmethods='13' adapters='197' free_code_cache='49858688'/>
+<task_done success='1' nmsize='120' count='196' stamp='0.038'/>
+</task>
+<task compile_id='14' method='java.lang.module.ModuleDescriptor isAutomatic ()Z' bytes='5' count='129' iicount='129' stamp='0.038'>
+<type id='1131' name='boolean'/>
+<klass id='1274' name='java.lang.module.ModuleDescriptor' flags='1'/>
+<method id='1275' holder='1274' name='isAutomatic' return='1131' flags='1' bytes='5' iicount='129'/>
+<parse method='1275' uses='129.000000' stamp='0.038'>
+<parse_done stamp='0.038'/>
+</parse>
+<regalloc attempts='0' success='1'/>
+<code_cache total_blobs='263' nmethods='15' adapters='197' free_code_cache='49856896'/>
+<task_done success='1' nmsize='120' count='137' stamp='0.038'/>
+</task>
+<task compile_id='16' method='java.lang.module.ResolvedModule configuration ()Ljava/lang/module/Configuration;' bytes='5' count='128' iicount='128' stamp='0.039'>
+<klass id='1275' name='java.lang.module.Configuration' flags='17'/>
+<klass id='1274' name='java.lang.module.ResolvedModule' flags='17'/>
+<method id='1276' holder='1274' name='configuration' return='1275' flags='1' bytes='5' iicount='128'/>
+<parse method='1276' uses='128.000000' stamp='0.039'>
+<parse_done stamp='0.039'/>
+</parse>
+<regalloc attempts='0' success='1'/>
+<code_cache total_blobs='265' nmethods='17' adapters='197' free_code_cache='49854720'/>
+<task_done success='1' nmsize='120' count='146' stamp='0.039'/>
+</task>
+<task compile_id='18' method='java.lang.module.ModuleDescriptor$Exports targets ()Ljava/util/Set;' bytes='5' count='137' iicount='137' stamp='0.039'>
+<klass id='1275' name='java.util.Set' flags='1537'/>
+<klass id='1274' name='java.lang.module.ModuleDescriptor$Exports' flags='25'/>
+<method id='1276' holder='1274' name='targets' return='1275' flags='1' bytes='5' iicount='137'/>
+<parse method='1276' uses='137.000000' stamp='0.039'>
+<parse_done stamp='0.039'/>
+</parse>
+<regalloc attempts='0' success='1'/>
+<code_cache total_blobs='266' nmethods='18' adapters='197' free_code_cache='49853952'/>
+<task_done success='1' nmsize='120' count='137' stamp='0.040'/>
+</task>
+<task compile_id='19' method='java.util.ImmutableCollections$Set12 isEmpty ()Z' bytes='2' count='145' iicount='145' stamp='0.040'>
+<type id='1131' name='boolean'/>
+<klass id='1274' name='java.util.ImmutableCollections$Set12' flags='24'/>
+<method id='1275' holder='1274' name='isEmpty' return='1131' flags='1' bytes='2' iicount='145'/>
+<parse method='1275' uses='145.000000' stamp='0.040'>
+<parse_done stamp='0.040'/>
+</parse>
+<regalloc attempts='0' success='1'/>
+<code_cache total_blobs='267' nmethods='19' adapters='197' free_code_cache='49853184'/>
+<task_done success='1' nmsize='120' count='150' stamp='0.040'/>
+</task>
+<task compile_id='20' method='java.lang.StringLatin1 hashCode ([B)I' bytes='42' count='1114' backedge_count='27617' iicount='1114' stamp='0.040'>
+<type id='1137' name='int'/>
+<klass id='1266' name='[B' flags='1041'/>
+<klass id='1274' name='java.lang.StringLatin1' flags='16'/>
+<method id='1275' holder='1274' name='hashCode' return='1137' arguments='1266' flags='9' bytes='42' iicount='1114'/>
+<parse method='1275' uses='1114.000000' stamp='0.040'>
+<bc code='190' bci='5'/>
+<uncommon_trap bci='5' reason='null_check' action='maybe_recompile' debug_id='0'/>
+<bc code='162' bci='13'/>
+<branch target_bci='40' taken='897' not_taken='23521' cnt='24418.000000' prob='                0.04'/>
+<uncommon_trap bci='13' reason='predicate' action='maybe_recompile' debug_id='0'/>
+<uncommon_trap bci='13' reason='profile_predicate' action='maybe_recompile' debug_id='0'/>
+<uncommon_trap bci='13' reason='loop_limit_check' action='maybe_recompile' debug_id='0'/>
+<bc code='51' bci='19'/>
+<uncommon_trap bci='19' reason='range_check' action='make_not_entrant' debug_id='0' comment='range_check'/>
+<bc code='162' bci='13'/>
+<branch target_bci='40' taken='897' not_taken='23521' cnt='23521.000000' prob='                0.04'/>
+<parse_done stamp='0.040'/>
+</parse>
+<loop_tree>
+<loop idx='165' >
+<loop idx='166' >
+</loop>
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='165' >
+<loop idx='367' inner_loop='1' >
+</loop>
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='245' inner_loop='1' >
+</loop>
+<loop idx='165' >
+<loop idx='435' inner_loop='1' >
+</loop>
+</loop>
+<loop idx='217' inner_loop='1' >
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='245' inner_loop='1' >
+</loop>
+<loop idx='165' >
+<loop idx='435' inner_loop='1' >
+</loop>
+</loop>
+<loop idx='217' inner_loop='1' >
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='245' inner_loop='1' >
+</loop>
+<loop idx='165' >
+<loop idx='435' inner_loop='1' >
+</loop>
+</loop>
+<loop idx='217' inner_loop='1' >
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='245' inner_loop='1' >
+</loop>
+<loop idx='165' >
+<loop idx='435' inner_loop='1' >
+</loop>
+</loop>
+<loop idx='217' inner_loop='1' >
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='245' inner_loop='1' >
+</loop>
+<loop idx='165' >
+<loop idx='435' inner_loop='1' >
+</loop>
+</loop>
+<loop idx='217' inner_loop='1' >
+</loop>
+</loop_tree>
+<regalloc attempts='2' success='1'/>
+<code_cache total_blobs='270' nmethods='20' adapters='199' free_code_cache='49850368'/>
+<task_done success='1' nmsize='376' count='1140' backedge_count='27802' stamp='0.042'/>
+</task>
+<task compile_id='21' method='DeoptProbe$A f ()I' bytes='2' count='451' iicount='458' stamp='0.073'>
+<type id='1137' name='int'/>
+<klass id='1274' name='DeoptProbe$A' flags='8'/>
+<method id='1275' holder='1274' name='f' return='1137' flags='0' bytes='2' iicount='2837'/>
+<parse method='1275' uses='2837.000000' stamp='0.073'>
+<parse_done stamp='0.073'/>
+</parse>
+<regalloc attempts='0' success='1'/>
+<code_cache total_blobs='272' nmethods='21' adapters='200' free_code_cache='49848832'/>
+<task_done success='1' nmsize='120' count='7954' stamp='0.073'/>
+</task>
+<task compile_id='22' method='DeoptProbe call (LDeoptProbe$A;)I' bytes='5' count='9101' iicount='9108' stamp='0.073'>
+<type id='1137' name='int'/>
+<klass id='1275' name='DeoptProbe$A' flags='8'/>
+<klass id='1274' name='DeoptProbe' flags='1'/>
+<method id='1276' holder='1274' name='call' return='1137' arguments='1275' flags='8' bytes='5' iicount='10343'/>
+<parse method='1276' uses='10343.000000' stamp='0.073'>
+<bc code='182' bci='1'/>
+<method id='1278' holder='1275' name='f' return='1137' flags='0' bytes='2' compile_id='21' compiler='c2' iicount='7954'/>
+<dependency type='unique_concrete_method_4' ctxk='1275' x='1278' x2='1275' x3='1278'/>
+<call method='1278' count='8913' prof_factor='1.000000' inline='1'/>
+<inline_success reason='inline (hot)'/>
+<predicted_call bci='1' exact='0' klass='1275'/>
+<uncommon_trap bci='1' reason='null_check' action='maybe_recompile' debug_id='0'/>
+<parse method='1278' uses='10308.000000' stamp='0.073'>
+<parse_done stamp='0.073'/>
+</parse>
+<parse_done stamp='0.073'/>
+</parse>
+<regalloc attempts='0' success='1'/>
+<dependency type='unique_concrete_method_4' ctxk='1275' x='1278' x2='1275' x3='1278'/>
+<code_cache total_blobs='273' nmethods='22' adapters='200' free_code_cache='49848064'/>
+<task_done success='1' nmsize='120' count='18931' inlined_bytes='2' stamp='0.073'/>
+</task>
+<task compile_id='23' compile_kind='osr' method='DeoptProbe main ([Ljava/lang/String;)V' bytes='71' count='1' backedge_count='21421' iicount='1' osr_bci='12' stamp='0.073'>
+<type id='1139' name='void'/>
+<klass id='1275' name='[Ljava.lang.String;' flags='1041'/>
+<klass id='1274' name='DeoptProbe' flags='1'/>
+<method id='1276' holder='1274' name='main' return='1139' arguments='1275' flags='9' bytes='71' iicount='1'/>
+<klass id='1280' name='DeoptProbe$B' flags='8'/>
+<uncommon_trap method='1276' bci='31' reason='unloaded' action='reinterpret' index='21' debug_id='0' klass='1280'/>
+<parse method='1276' uses='1.000000' osr_bci='12' stamp='0.073'>
+<uncommon_trap method='1276' bci='31' reason='unloaded' action='reinterpret' index='21' debug_id='0' klass='1280'/>
+<uncommon_trap bci='12' reason='constraint' action='reinterpret' debug_id='0'/>
+<uncommon_trap bci='12' reason='predicate' action='maybe_recompile' debug_id='0'/>
+<uncommon_trap bci='12' reason='profile_predicate' action='maybe_recompile' debug_id='0'/>
+<uncommon_trap bci='12' reason='loop_limit_check' action='maybe_recompile' debug_id='0'/>
+<bc code='162' bci='15'/>
+<branch target_bci='31' taken='0' not_taken='18854' cnt='18854.000000' prob='never'/>
+<uncommon_trap bci='15' reason='unstable_if' action='reinterpret' debug_id='0' comment='taken never'/>
+<bc code='184' bci='20'/>
+<type id='1137' name='int'/>
+<klass id='1278' name='DeoptProbe$A' flags='8'/>
+<method id='1281' holder='1274' name='call' return='1137' arguments='1278' flags='8' bytes='5' compile_id='22' compiler='c2' iicount='18931'/>
+<call method='1281' count='18854' prof_factor='1.000000' inline='1'/>
+<inline_success reason='inline (hot)'/>
+<parse method='1281' uses='18854.000000' stamp='0.074'>
+<bc code='182' bci='1'/>
+<method id='1282' holder='1278' name='f' return='1137' flags='0' bytes='2' compile_id='21' compiler='c2' iicount='7954'/>
+<dependency type='unique_concrete_method_4' ctxk='1278' x='1282' x2='1278' x3='1282'/>
+<call method='1282' count='17268' prof_factor='0.995933' inline='1'/>
+<inline_success reason='inline (hot)'/>
+<predicted_call bci='1' exact='0' klass='1278'/>
+<uncommon_trap bci='1' reason='null_check' action='maybe_recompile' debug_id='0'/>
+<parse method='1282' uses='18855.000000' stamp='0.074'>
+<parse_done stamp='0.074'/>
+</parse>
+<parse_done stamp='0.074'/>
+</parse>
+<parse_done stamp='0.074'/>
+</parse>
+<loop_tree>
+<loop idx='191' inner_loop='1' >
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='191' inner_loop='1' >
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='234' >
+<loop idx='303' >
+</loop>
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='271' inner_loop='1' >
+</loop>
+<loop idx='234' >
+<loop idx='303' inner_loop='1' >
+</loop>
+</loop>
+<loop idx='245' inner_loop='1' >
+</loop>
+</loop_tree>
+<loop_tree>
+<loop idx='271' inner_loop='1' >
+</loop>
+<loop idx='234' >
+<loop idx='303' inner_loop='1' >
+</loop>
+</loop>
+<loop idx='245' inner_loop='1' >
+</loop>
+</loop_tree>
+<regalloc attempts='0' success='1'/>
+<dependency type='unique_concrete_method_4' ctxk='1278' x='1282' x2='1278' x3='1282'/>
+<code_cache total_blobs='274' nmethods='23' adapters='200' free_code_cache='49847168'/>
+<task_done success='1' nmsize='280' count='1' backedge_count='74752' inlined_bytes='7' stamp='0.075'/>
+</task>
+<fragment>
+<![CDATA[
+<task compile_id='24' method='DeoptProbe main ([Ljava/lang/String;)V' bytes='71' count='1' backedge_count='74752' iicount='1' decompiles='1' unstable_if_traps='1' stamp='0.075'>
+<type id='1139' name='void'/>
+<klass id='1275' name='[Ljava.lang.String;' flags='1041'/>
+<klass id='1274' name='DeoptProbe' flags='1'/>
+<method id='1276' holder='1274' name='main' return='1139' arguments='1275' flags='9' bytes='71' iicount='1'/>
+<klass id='1283' name='java.lang.System' unloaded='1'/>
+<uncommon_trap method='1276' bci='63' reason='unloaded' action='reinterpret' index='25' debug_id='0' klass='1283'/>
+<parse method='1276' uses='1.000000' stamp='0.075'>
+<observe trap='unstable_if' count='1' total='1'/>
+<bc code='183' bci='4'/>
+<klass id='1278' name='DeoptProbe$A' flags='8'/>
+<method id='1279' holder='1278' name='&lt;init&gt;' return='1139' flags='0' bytes='5' iicount='2'/>
+<call method='1279' count='0' prof_factor='1.000000' inline='1'/>
+<inline_success reason='inline (hot)'/>
+<parse method='1279' uses='0.000000' stamp='0.075'>
+<bc code='183' bci='1'/>
+<klass id='1144' name='java.lang.Object' flags='1'/>
+<method id='1285' holder='1144' name='&lt;init&gt;' return='1139' flags='1' bytes='1' iicount='6634'/>
+<call method='1285' count='-1' prof_factor='1.000000' inline='1'/>
+<inline_success reason='inline (hot)'/>
+<parse method='1285' uses='-1.000000' stamp='0.075'>
+<parse_done stamp='0.075'/>
+</parse>
+<parse_done stamp='0.075'/>
+</parse>
+<bc code='162' bci='15'/>
+<branch target_bci='31' taken='1' not_taken='69632' cnt='69633.000000' prob='                0.00'/>
+<uncommon_trap bci='15' reason='predicate' action='maybe_recompile' debug_id='0'/>
+<uncommon_trap bci='15' reason='profile_predicate' action='maybe_recompile' debug_id='0'/>
+<uncommon_trap bci='15' reason='loop_limit_check' action='maybe_recompile' debug_id='0'/>
+<bc code='184' bci='20'/>
+<type id='1137' name='int'/>
+<method id='1284' holder='1274' name='call' return='1137' arguments='1278' flags='8' bytes='5' iicount='19931'/>
+<call method='1284' count='69632' prof_factor='1.000000' inline='1'/>
+<inline_success reason='inline (hot)'/>
+<parse method='1284' uses='69632.000000' stamp='0.075'>
+<bc code='182' bci='1'/>
+<method id='1288' holder='1278' name='f' return='1137' flags='0' bytes='2' compile_id='21' compiler='c2' iicount='7954'/>
+<call method='1288' count='18268' prof_factor='1.000000' inline='1'/>
+<inline_success reason='inline (hot)'/>
+<predicted_call bci='1' exact='0' klass='1278'/>
+<parse method='1288' uses='19932.000000' stamp='0.075'>
+<parse_done stamp='0.075'/>
+</parse>
+<parse_done stamp='0.075'/>
+</parse>
+<bc code='162' bci='15'/>
+<branch target_bci='31' taken='1' not_taken='69632' cnt='69632.000000' prob='                0.00'/>
+<bc code='183' bci='35'/>
+<klass id='1280' name='DeoptProbe$B' flags='8'/>
+<method id='1281' holder='1280' name='&lt;init&gt;' return='1139' flags='0' bytes='5' iicount='1'/>
+<call method='1281' count='1' prof_factor='1.000000' inline='1'/>
+<inline_success reason='inline (hot)'/>
+<parse method='1281' uses='1.000000' stamp='0.075'>
+<bc code='183' bci='1'/>
+<call method='1279' count='-1' prof_factor='1.000000' inline='1'/>
+<inline_success reason='inline (hot)'/>
+<parse method='1279' uses='-1.000000' stamp='0.075'>
+<bc code='183' bci='1'/>
+<call method='1285' count='-1' prof_factor='1.000000' inline='1'/>
+<inline_success reason='inline (hot)'/>
+<parse method='1285' uses='-1.000000' stamp='0.075'>
+<parse_done stamp='0.075'/>
+</parse>
+<parse_done stamp='0.075'/>
+</parse>
+<parse_done stamp='0.075'/>
+</parse>
+<bc code='162' bci='47'/>
+<branch target_bci='63' taken='0' not_taken='35'/>
+<uncommon_trap bci='47' reason='predicate' action='maybe_recompile' debug_id='0'/>
+<uncommon_trap bci='47' reason='profile_predicate' action='maybe_recompile' debug_id='0'/>
+<uncommon_trap bci='47' reason='loop_limit_check' action='maybe_recompile' debug_id='0'/>
+<bc code='184' bci='52'/>
+<call method='1284' count='35' prof_factor='1.000000' inline='1'/>
+<inline_success reason='inline (hot)'/>
+<parse method='1284' uses='35.000000' stamp='0.075'>
+<bc code='182' bci='1'/>
+<method id='1292' holder='1280' name='f' return='1137' flags='0' bytes='2' iicount='1000'/>
+<dependency type='unique_concrete_method_4' ctxk='1280' x='1292' x2='1278' x3='1288'/>
+<call method='1292' count='18268' prof_factor='0.001756' inline='1'/>
+<inline_success reason='inline (hot)'/>
+<predicted_call bci='1' exact='0' klass='1280'/>
+<parse method='1292' uses='35.000000' stamp='0.075'>
+<parse_done stamp='0.075'/>
+</parse>
+<parse_done stamp='0.075'/>
+</parse>
+<bc code='162' bci='47'/>
+<branch target_bci='63' taken='0' not_taken='35'/>
+<bc code='178' bci='63'/>
+<uncommon_trap bci='63' reason='unloaded' action='reinterpret' index='25' debug_id='0'/>
+<parse_done stamp='0.075'/>
+</parse>
+<loop_tree>
+<loop idx='411' >
+<loop idx='412' >
+</loop>
+</loop>
+<loop idx='426' >
+<loop idx='427' >
+</loop>
+</loop>
+</loop_tree>
+]]>
+</fragment>
+</compilation_log>
+<hotspot_log_done stamp='0.109'/>
+</hotspot_log>

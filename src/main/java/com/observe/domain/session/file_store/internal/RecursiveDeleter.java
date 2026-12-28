@@ -1,5 +1,7 @@
 package com.observe.domain.session.file_store.internal;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -9,17 +11,11 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.stream.Stream;
 
-/**
- * Recursive directory deletion with an explicit failure policy:
- * STRICT propagates the first failure; BEST_EFFORT logs and continues.
- */
 @Slf4j
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RecursiveDeleter {
 
     public enum Mode {STRICT, BEST_EFFORT}
-
-    private RecursiveDeleter() {
-    }
 
     public static void delete(Path dir, Mode mode) throws IOException {
         if (dir == null || !Files.exists(dir)) return;

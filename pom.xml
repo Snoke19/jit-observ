@@ -18,14 +18,15 @@
         <liquibase.version>5.0.4</liquibase.version>
         <sqlite-jdbc.version>3.46.1.0</sqlite-jdbc.version>
         <javalin.version>7.3.0</javalin.version>
-        <jackson-databind.version>2.22.4</jackson-databind.version>
-        <jackson-datatype-jsr310.version>2.22.4</jackson-datatype-jsr310.version>
+        <jackson-databind.version>2.23.1</jackson-databind.version>
+        <jackson-datatype-jsr310.version>2.23.1</jackson-datatype-jsr310.version>
+        <jackson-dataformat-xml.version>3.3.1</jackson-dataformat-xml.version>
         <jitwatch.version>1.7.0</jitwatch.version>
         <mapstruct.version>1.6.3</mapstruct.version>
 
         <!-- Testing -->
         <junit.version>5.13.4</junit.version>
-        <mockito.version>5.24.0</mockito.version>
+        <mockito.version>5.25.0</mockito.version>
         <mockito-junit-jupiter.version>5.24.0</mockito-junit-jupiter.version>
         <assertj.version>3.27.7</assertj.version>
 
@@ -70,6 +71,11 @@
             <groupId>com.fasterxml.jackson.datatype</groupId>
             <artifactId>jackson-datatype-jsr310</artifactId>
             <version>${jackson-datatype-jsr310.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>tools.jackson.dataformat</groupId>
+            <artifactId>jackson-dataformat-xml</artifactId>
+            <version>${jackson-dataformat-xml.version}</version>
         </dependency>
 
         <!-- Testing -->

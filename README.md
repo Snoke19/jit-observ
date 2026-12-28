@@ -276,7 +276,7 @@ mvn -q compile dependency:copy-dependencies -DoutputDirectory=target/deps
 Start the API server:
 
 ```bash
-java -cp "target/classes;target/deps/*;lib/*" com.observe.ApiServer
+java --add-exports jdk.jdeps/com.sun.tools.javap=ALL-UNNAMED -cp "target/classes;target/deps/*;lib/*" com.observe.ApiServer
 ```
 
 The server starts at:
@@ -288,7 +288,7 @@ http://localhost:8080
 Optional positional arguments:
 
 ```bash
-java -cp "target/classes;target/deps/*;lib/*" com.observe.ApiServer [port] [host]
+java --add-exports jdk.jdeps/com.sun.tools.javap=ALL-UNNAMED -cp "target/classes;target/deps/*;lib/*" com.observe.ApiServer [port] [host]
 ```
 
 Defaults:
@@ -298,6 +298,10 @@ Defaults:
 
 **Important:** The `lib/*` classpath entry is required because JITWatch is currently declared as a local Maven `system`
 -scope dependency.
+
+The `--add-exports jdk.jdeps/com.sun.tools.javap=ALL-UNNAMED` flag lets JITWatch disassemble classes in-process on a
+full JDK; without it on a JDK, the server spawns an external `javap` process per class and parsing is slow (a JRE has
+neither `jdk.jdeps` nor `javap`, so bytecode lookup fails there). On Linux use `:` instead of `;` in the classpath.
 
 ### 3. Start the frontend
 
@@ -335,17 +339,14 @@ The session creation endpoint requires:
 
 | Field              | Description                                                                     |
 |--------------------|---------------------------------------------------------------------------------|
-| `jitLogFormat`     | Log format key. The current build registers the HotSpot parser.                 |
-| `projectDirectory` | Existing, readable project base directory used for class and source resolution. |
-| `jdkHome`          | JDK installation used for source resolution.                                    |
+| `logFormat`        | Log format key. The current build registers the HotSpot parser.                 |
 
 Supported format keys include `hotspot`, `j9`, and `graal`, but only the HotSpot parser is currently registered in this
 build.
 
-Relative paths are resolved against the server working directory, or against the project directory for `jdkHome`.
-
-A readable JDK `src.zip` is added to source locations when available. Missing or unreadable JDK directories produce a
-configuration warning rather than automatically failing parsing.
+Class locations come from `java.class.path` and `jdk.internal.lambda.dumpProxyClasses` in the uploaded log.
+Only absolute paths readable by the server are used. Relative or unavailable entries produce warnings.
+Java sources are not required.
 
 ---
 

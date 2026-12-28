@@ -1,7 +1,7 @@
 import {ReportSection} from "@/features/workbench/overview/components/ReportSection.tsx";
 import {StatItem} from "@/features/workbench/overview/components/StatItem.tsx";
 import {formatNumber} from "@/lib/format.ts";
-import {CheckCircle2, TriangleAlert} from "lucide-react";
+import {CheckCircle2} from "lucide-react";
 import type {ParserInfoErrorItemsProps} from "@/features/workbench/overview/components/types.ts";
 import {useFilter} from "@/hooks/useFilter";
 import {SearchInput} from "@/features/workbench/overview/components/SearchInput.tsx";
@@ -10,42 +10,30 @@ import {cn} from "cn";
 
 export function DiagnosticsSection({info, parseErrorItems}: ParserInfoErrorItemsProps) {
     const errorCount = parseErrorItems.length;
-    const configWarningCount = info.configurationWarnings.length;
-    const parserWarningCount = info.parserWarnings.length;
-    const hasHiddenClassWarning = info.hiddenClassWarningNeeded || Boolean(info.hiddenClassWarning);
-    const hasDiagnostics = errorCount > 0 || configWarningCount > 0 || parserWarningCount > 0 ||
-        hasHiddenClassWarning || info.parserMessages.length > 0;
+    const warnings = [...info.warnings];
+    if (info.hiddenClassWarningNeeded) {
+        const hiddenWarning = info.hiddenClassWarning || 'Hidden/dynamic class files could not be located.';
+        if (!warnings.includes(hiddenWarning)) warnings.push(hiddenWarning);
+    }
+    const warningCount = warnings.length;
+    const hasDiagnostics = errorCount > 0 || warningCount > 0 || info.parserMessages.length > 0;
 
     return (
         <ReportSection title="Diagnostics"
-                       description="Configuration limitations, parser warnings and parse errors are kept separate so their origins stay distinguishable.">
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                       description="Application and parser warnings are collected together. Parse errors are reported separately.">
+            <div className="grid gap-2 sm:grid-cols-3">
                 <StatItem label="Parse errors" value={formatNumber(errorCount)}/>
-                <StatItem label="Configuration warnings" value={formatNumber(configWarningCount)}/>
-                <StatItem label="Parser warnings" value={formatNumber(parserWarningCount)}/>
+                <StatItem label="Warnings" value={formatNumber(warningCount)}/>
                 <StatItem label="Parser messages" value={formatNumber(info.parserMessages.length)}/>
             </div>
-
-            {hasHiddenClassWarning && (
-                <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs leading-relaxed text-warning">
-                    <TriangleAlert size={16} className="mt-0.5 shrink-0"/>
-                    <span>
-                        Warning: {info.hiddenClassWarning || 'A hidden-class warning was reported for this log.'}
-                    </span>
-                </p>
-            )}
 
             {hasDiagnostics ? (
                 <div className="flex flex-col gap-4">
                     {errorCount > 0 && (
                         <DiagnosticsList label="Parse errors" items={parseErrorItems} tone="error"/>
                     )}
-                    {configWarningCount > 0 && (
-                        <DiagnosticsList label="Configuration warnings" items={info.configurationWarnings}
-                                         tone="warning"/>
-                    )}
-                    {parserWarningCount > 0 && (
-                        <DiagnosticsList label="Parser warnings" items={info.parserWarnings} tone="warning"/>
+                    {warningCount > 0 && (
+                        <DiagnosticsList label="Warnings" items={warnings} tone="warning"/>
                     )}
                     {info.parserMessages.length > 0 && (
                         <DiagnosticsList label="Parser messages" items={info.parserMessages}/>

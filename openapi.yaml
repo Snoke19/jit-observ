@@ -17,10 +17,10 @@ info:
     is stored verbatim (not trimmed); upload `log` filenames longer than 255
     characters or containing control characters are rejected. Violations
     answer 400 INVALID_REQUEST.
-    Parsing configuration is supplied per upload as three required multipart
-    form fields (`logFormat`, `projectDirectory`, `jdkHome`); class and source
-    locations are derived server-side from those two directories and are not
-    request fields.
+    Parsing configuration is supplied per upload as the required multipart
+    field `logFormat`; class locations
+    are derived server-side from the uploaded log's `java.class.path`,
+    `jdk.internal.lambda.dumpProxyClasses` properties and are not request fields.
     Malformed path ids answer 400 INVALID_REQUEST before any lookup. An
     unknown but well-formed workspace id still answers 200 with an empty list
     and a null workspaceName on the session list endpoint.
@@ -308,22 +308,16 @@ paths:
         server-generated UUID, the current time as createdAt, and the required
         `name`; parsing, report persistence and the state transition all
         complete inside the request.
-        The request must be `multipart/form-data` with five required form
-        fields: the `log` file part, the `name` text part, and the parsing
-        configuration fields `logFormat`, `projectDirectory`, `jdkHome`.
+        The request must be `multipart/form-data` with three required form
+        fields: the `log` file part, the `name` text part and `logFormat`.
         A missing or blank required field, a missing `log` part, a malformed
         multipart body, a `log` filename longer than 255 characters or
         containing control characters, or an unknown `logFormat` key answers
         400 INVALID_REQUEST; a blank log filename is accepted.
-        Configuration values are validated before parsing starts: a
-        supplied `projectDirectory` value that does not resolve to an
-        existing, readable directory fails the parse with 422 INVALID_LOG,
-        while a supplied `jdkHome` value that does not resolve to a readable
-        directory or source archive only records a configuration warning and
-        parsing continues without JDK sources.
-        Class and source locations are not request fields: the server derives
-        them from `projectDirectory` and `jdkHome` (see the field descriptions
-        below), so the same project directory always yields the same locations.
+        Class locations are not request fields: the server reads
+        `java.class.path` and `jdk.internal.lambda.dumpProxyClasses` from the uploaded log's properties
+        block. Relative, missing, unreadable or wildcard classpath entries
+        produce warnings; parsing continues. Invalid property XML fails parsing.
         The total multipart request is limited to 100 MiB including headers and
         boundaries; each individual file is also limited to 100 MiB, and parts
         up to 10 MiB stay in memory (larger parts spill to the temp cache).
@@ -334,21 +328,20 @@ paths:
         first (400/413), then workspace existence (404 WORKSPACE_NOT_FOUND).
         On success the session is created, the report is persisted, the session
         becomes DONE with `done=true`, and the full session is returned with 201.
-        `status` is OK for a clean parse, WARN when the parser or configuration
-        reported warnings, and ERROR when the parser reported recoverable errors;
-        a DONE/ERROR session still has a usable report and is not an error response.
-        A parse failure answers 422 INVALID_LOG. A staging or report-write
-        storage failure answers 500 STORAGE_ERROR. In either case, the session
-        is marked FAILED with status ERROR and remains retryable when the state
-        update succeeds. An unexpected runtime failure also marks the session
-        FAILED and cleans up its files; the body is then 500 INTERNAL_ERROR.
+        `status` is OK for a clean parse or WARN when the application or
+        JITWatch collected warnings. A parser error stops parsing and answers
+        422 INVALID_LOG. A staging or report-write storage failure answers
+        500 STORAGE_ERROR. Failed sessions are marked FAILED with status ERROR
+        when the state update succeeds. Retry by submitting a new request.
+        An unexpected runtime failure also marks the session FAILED and cleans
+        up its files; the body is then 500 INTERNAL_ERROR.
       requestBody:
         required: true
         content:
           multipart/form-data:
             schema:
               type: object
-              required: [ name, log, logFormat, projectDirectory, jdkHome ]
+              required: [ name, log, logFormat ]
               properties:
                 name:
                   type: string
@@ -382,54 +375,20 @@ paths:
                     the known keys listed; a known key without a registered
                     parser (j9, graal) fails the parse with 422 INVALID_LOG. The
                     selected format is reported back in ParserInfo.logFormat.
-                projectDirectory:
-                  type: string
-                  minLength: 1
-                  pattern: '\S'
-                  description: >
-                    Required. Existing, readable project base directory;
-                    relative values resolve against the server's working
-                    directory. A missing or blank form value fails with 400
-                    INVALID_REQUEST. A supplied value that does not resolve to
-                    an existing, readable directory fails the parse with 422
-                    INVALID_LOG. Class locations are discovered here:
-                    `<projectDirectory>/target/classes`, plus
-                    `DUMP_LAMBDA_PROXY_CLASS_FILES` and `DUMP_CLASS_FILES` when
-                    they are readable directories. Source locations are
-                    discovered at `<projectDirectory>/src/main/java`. When no
-                    class location is found, parsing continues and the report
-                    records a configuration warning (session status WARN).
-                jdkHome:
-                  type: string
-                  minLength: 1
-                  pattern: '\S'
-                  description: >
-                    Required. JDK installation used for JDK source resolution;
-                    relative values resolve against the project directory. A
-                    readable `lib/src.zip`, `src.zip`, `jre/src.zip` or
-                    `jre/lib/src.zip` under the home is added to the source
-                    locations (when the directory is named `jre`, the parent's
-                    `src.zip` locations are also checked). A missing or blank
-                    form value fails with 400 INVALID_REQUEST. A supplied value
-                    that does not resolve to a readable directory or source
-                    archive does not fail the parse: it records a configuration
-                    warning and JDK sources are simply unavailable.
             examples:
               minimal:
-                summary: The five required parts
+                summary: The three required parts
                 description: >
-                  `name` and `log` parts plus the required configuration fields
-                  logFormat=hotspot, projectDirectory=/path/to/project and
-                  jdkHome=/path/to/jdk. Class and source locations come from the
-                  project directory; no other configuration fields exist, and
-                  any additional form fields are ignored.
+                  `name` and `log` parts plus logFormat=hotspot.
+                  Class locations come from the uploaded log's
+                  properties; no other configuration fields exist, and any
+                  additional form fields (including legacy `jdkHome`) are
+                  ignored.
               withConfiguration:
                 summary: Same fields with explicit values
                 description: >
-                  logFormat=hotspot, projectDirectory=/path/to/project,
-                  jdkHome=/path/to/jdk. Parsing configuration has no other
-                  fields: class/source locations and artifact dumps are
-                  discovered under projectDirectory and jdkHome.
+                  logFormat=hotspot. Class locations are derived from the
+                  uploaded log; relative paths are skipped with a warning.
       responses:
         '201':
           description: Session created and log parsed; returns the finished session
@@ -468,16 +427,6 @@ paths:
                     createdAt: '2026-10-06T10:01:00Z'
                     reportSize: 12345
                     done: true
-                withParserErrors:
-                  value:
-                    id: 22222222-2222-2222-2222-222222222222
-                    name: hotspot.log
-                    workspaceId: 11111111-1111-1111-1111-111111111111
-                    state: DONE
-                    status: ERROR
-                    createdAt: '2026-10-06T10:01:00Z'
-                    reportSize: 12345
-                    done: true
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -494,11 +443,10 @@ paths:
         '422':
           description: >
             The log could not be parsed (code INVALID_LOG). Causes: the log
-            itself is unparseable; a `projectDirectory` that is not an existing,
-            readable directory; or a known but unregistered `logFormat` (j9,
+            itself is unparseable; or a known but unregistered `logFormat` (j9,
             graal - this build registers a parser for HotSpot only). The
-            session is marked FAILED and remains retryable when the state
-            update succeeds.
+            session is marked FAILED when the state update succeeds. Retry
+            by submitting a new create-and-upload request.
           content:
             application/json:
               schema:
@@ -607,15 +555,12 @@ paths:
                       assemblyLines: 0
                       totalClassifiedLines: 26
                       loggedClassLocations: [ '/C:/app/classes/' ]
-                      configuredClassLocations: [ '/app/target/classes' ]
-                      configuredSourceLocations: [ ]
-                      configurationWarnings: [ ]
-                      modelClasses: [ 'com.example.Foo' ]
+                      warnings: [ ]
+                      modelClassesCount: 1
                       hasParseError: false
                       hiddenClassWarningNeeded: false
                       hiddenClassWarning: ''
                       parseErrors: [ ]
-                      parserWarnings: [ ]
                       parserMessages:
                         - 'Adding configured classpath: file:/app/target/classes/'
                 withDiagnostics:
@@ -641,10 +586,7 @@ paths:
                       assemblyLines: 118
                       totalClassifiedLines: 147
                       loggedClassLocations: [ ]
-                      configuredClassLocations: [ 'target/classes', 'libs/dep.jar' ]
-                      configuredSourceLocations: [ '/usr/lib/jvm/jdk/src.zip' ]
-                      configurationWarnings: [ ]
-                      modelClasses: [ 'com.example.Bar' ]
+                      modelClassesCount: 1
                       hasParseError: false
                       hiddenClassWarningNeeded: true
                       hiddenClassWarning: >-
@@ -653,7 +595,7 @@ paths:
                         -Djdk.invoke.LambdaMetafactory.dumpProxyClassFiles and
                         make the dump directory available to the analyzer.
                       parseErrors: [ ]
-                      parserWarnings:
+                      warnings:
                         - 'Hidden/dynamic class files could not be located; see parse log for details.'
                         - 'Missing Compiler attribute <nmethod compile_id=''7'' compile_kind=''cnt'' .../>'
                       parserMessages:
@@ -682,15 +624,12 @@ paths:
                       assemblyLines: 11
                       totalClassifiedLines: 25
                       loggedClassLocations: [ ]
-                      configuredClassLocations: [ ]
-                      configuredSourceLocations: [ ]
-                      configurationWarnings: [ ]
-                      modelClasses: [ ]
+                      warnings: [ ]
+                      modelClassesCount: 0
                       hasParseError: false
                       hiddenClassWarningNeeded: false
                       hiddenClassWarning: ''
                       parseErrors: [ 'old: parse error' ]
-                      parserWarnings: [ ]
                       parserMessages: [ ]
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -1654,8 +1593,8 @@ components:
             - $ref: '#/components/schemas/SessionStatus'
           description: >-
             Always present in this response, which is returned after parsing.
-            OK/WARN after a clean parse or warnings; ERROR means the parser
-            reported recoverable errors, while the report remains available.
+            OK for a clean parse or WARN when warnings were collected.
+            Parse errors fail the upload.
         createdAt:
           type: string
           format: date-time
@@ -1685,9 +1624,8 @@ components:
           nullable: true
           description: >-
             Null while PENDING or RUNNING, or on legacy rows without a stored
-            status. OK/WARN/ERROR after parse. ERROR is also possible with state
-            DONE when the parser reported recoverable errors (the report is
-            still available), and is always the status when state is FAILED.
+            status. DONE sessions are OK or WARN. FAILED sessions have
+            status ERROR.
     SessionState:
       type: string
       enum: [ PENDING, RUNNING, DONE, FAILED ]
@@ -1720,14 +1658,12 @@ components:
         Frozen contract — mirrors Session.Status exactly; separate parser-result
         semantics alongside SessionState. Null while PENDING or RUNNING; legacy
         rows may also have no stored status.
-        OK: parsed cleanly. WARN: parsed with warnings, or configuration
-        reported warnings while parsing. ERROR: the parser reported recoverable
-        errors (state DONE, report still available) or the upload/parse failed
-        (state FAILED, always ERROR).
+        OK: parsed cleanly. WARN: parsed with application or JITWatch warnings.
+        ERROR: the upload or parse failed (state FAILED).
       x-enum-descriptions:
         OK: Parsed cleanly.
         WARN: Parsed with warnings.
-        ERROR: Parser reported recoverable errors (DONE), or parse/upload failed (FAILED).
+        ERROR: Parse or upload failed (FAILED).
     SessionParseInfo:
       type: object
       description: >
@@ -1749,9 +1685,8 @@ components:
             - $ref: '#/components/schemas/SessionStatus'
           nullable: true
           description: >-
-            Usually OK/WARN/ERROR after parse; may be null for legacy session
-            rows that predate status persistence. ERROR on a DONE session means
-            the parser reported recoverable errors; the report remains available.
+            OK or WARN after a successful parse. May be null for legacy
+            session rows that predate status persistence.
         sessionName:
           type: string
           nullable: true
@@ -1761,7 +1696,7 @@ components:
     ParserInfo:
       type: object
       description: >
-        Mirrors com.observe.domain.analysis.model.ParserInfo (all fields always
+        Mirrors com.observe.domain.jitlog.extract.info.ParserInfo (all fields always
         present; strings/lists as below). General information about the parsed
         log: log metadata, JVM metadata, classpath overview, parsing
         diagnostics, log statistics and parser environment. Carries no
@@ -1772,10 +1707,9 @@ components:
         [ logFile, mainClass, vmVersion, parserName, parserVersion, logFormat,
           jdkMajorVersion, baseTimestamp, parseCompleted, headerLines,
           classLoaderLines, compilationLines, assemblyLines,
-          totalClassifiedLines, loggedClassLocations, configuredClassLocations,
-          configuredSourceLocations, configurationWarnings, modelClasses,
+          totalClassifiedLines, loggedClassLocations, warnings, modelClassesCount,
           hasParseError, hiddenClassWarningNeeded, hiddenClassWarning,
-          parseErrors, parserWarnings, parserMessages ]
+          parseErrors, parserMessages ]
       properties:
         logFile:
           type: string
@@ -1884,8 +1818,7 @@ components:
             (usernames, directory layout), so removing the raw header from the
             API does not remove every filesystem path from the response. The
             values are not verified to exist on the analysis server and never
-            include server-configured locations (see
-            configuredClassLocations). Two sources: (1) locations JITWatch
+            include server-configured locations. Two sources: (1) locations JITWatch
             parsed from the log's [Loaded <class> from <url>] lines
             (URL-decoded; only logs that recorded class loading have these) -
             JITWatch deduplicates these and returns them alphabetically
@@ -1896,62 +1829,24 @@ components:
             first occurrence. Empty when neither source yields entries. Empty
             on reports written by an earlier application version (the field
             did not exist yet).
-        configuredClassLocations:
+        warnings:
           type: array
           items: { type: string }
           description: >
-            Server-side class locations the parser was told to resolve
-            application bytecode from, derived from the request's
-            projectDirectory field: `<projectDirectory>/target/classes`, plus
-            `<projectDirectory>/DUMP_LAMBDA_PROXY_CLASS_FILES` and
-            `<projectDirectory>/DUMP_CLASS_FILES` when they exist as readable
-            directories. Already resolved and deduplicated; there is no
-            classLocations request field. Empty when none of these directories
-            exist - which usually means application classes could not be
-            resolved (the session carries a configuration warning), not a parse
-            error. Empty on reports written by an earlier application version.
-        configuredSourceLocations:
-          type: array
-          items: { type: string }
+            Non-fatal application and JITWatch warnings, including classpath
+            resolution and hidden-class warnings. A nonempty list contributes
+            to WARN status. Older reports' warning lists are merged on read.
+        modelClassesCount:
+          type: integer
           description: >
-            Server-side source locations the parser was given for source
-            viewing, derived from the request's projectDirectory and jdkHome
-            fields: `<projectDirectory>/src/main/java` when it is a readable
-            directory, plus the first readable JDK src.zip found under jdkHome
-            (`lib/src.zip`, `src.zip`, `jre/src.zip`, `jre/lib/src.zip`).
-            Empty when neither source yields an entry - source viewing is
-            simply unavailable, which is not a parse failure. A jdkHome that is
-            not a valid or readable directory, or one without a readable
-            src.zip, does not fail the parse: it records a warning on
-            configurationWarnings. Empty on reports written by an earlier
-            application version.
-        configurationWarnings:
-          type: array
-          items: { type: string }
-          description: >
-            Warnings generated while resolving the parser configuration for
-            this parse, e.g. 'No class locations were configured...' or 'JDK
-            sources requested, but no readable src.zip was found...'. These
-            describe the analysis configuration, not the parse, and are kept
-            separate from the JITWatch diagnostics (parserWarnings,
-            parseErrors) so the two origins stay distinguishable. The session
-            A configuration warning contributes to WARN status, but a WARN
-            status can also come from parser diagnostics without an entry here.
-            Empty when the configuration resolved without warnings, and
-            on reports written by an earlier application version.
-        modelClasses:
-          type: array
-          items: { type: string }
-          description: >
-            Sorted fully-qualified names of every class JITWatch registered in
-            its model while parsing, including the default package. Registration
-            does not imply bytecode was found for the class. These are class
-            names, not file or JAR locations. A clean parse does not imply
-            application classes were registered: with no configured class
-            locations the model usually contains JDK classes only.
+            Number of classes JITWatch registered in its model while parsing,
+            including the default package. Registration does not imply bytecode
+            was found for the class. A clean parse does not imply application
+            classes were registered: with no configured class locations the
+            model usually contains JDK classes only.
         hasParseError:
           type: boolean
-          description: True when the log did not parse cleanly; expect parseErrors entries.
+          description: JITWatch parse-error flag. New uploads fail when it is set.
         hiddenClassWarningNeeded: { type: boolean }
         hiddenClassWarning:
           type: string
@@ -1961,21 +1856,8 @@ components:
           type: array
           items: { type: string }
           description: >
-            Parse errors (severity ERROR): one "title: body" string reported
-            through the ILogParseErrorListener. In JITWatch 1.7.0 this fires at
-            most once and only when hasParseError is true. Empty when clean.
-        parserWarnings:
-          type: array
-          items: { type: string }
-          description: >
-            Non-fatal parser diagnostics (severity WARNING) collected through
-            the ILogListener error channel while the parser continued parsing:
-            unresolvable members, ClassNotFoundException /
-            NoClassDefFoundError during model building, unexpected/missing
-            Compiler attributes, the hidden-class notice. Stored verbatim, no
-            prefix. These are resolution/analysis limitations, not parse
-            errors. Empty when none; empty on reports written by an earlier
-            application version.
+            Parse errors reported by JITWatch. New uploads fail on a parse
+            error; this field may contain errors in older stored reports.
         parserMessages:
           type: array
           items: { type: string }

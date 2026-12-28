@@ -1,6 +1,6 @@
 package com.observe.domain.codecache;
 
-import com.observe.domain.analysis.report.codecache.CodeCacheEventInfo;
+import com.observe.domain.jitlog.extract.cache.CodeCacheEventInfo;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionNotFoundException;

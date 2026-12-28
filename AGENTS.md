@@ -64,40 +64,33 @@ npx vite build
 
 ## Environment and config gotchas
 
-- Parser configuration is **per upload**, sent as three **required** multipart
-  form fields on `POST /workspaces/{workspaceId}/sessions` (there is no global
+- Parser configuration is **per upload**, sent as one **required** multipart
+  form field on `POST /workspaces/{workspaceId}/sessions` (there is no global
   properties file; `application.properties` was removed).
-  `SessionController.parseConfiguration(ctx)` builds the domain
-  `ParseConfiguration`, which `SessionService` passes through to
-  `JitLogAnalysis`/`ParserConfigurer`. A missing or blank field fails
+  `SessionController.parseLogFormat(ctx)` parses the `JitLogFormat`, which
+  `SessionService` passes through to `JitLogAnalyzer`. A missing or blank field fails
   the request as `400 INVALID_REQUEST`; there are no other configuration
-  fields, and unknown form fields are ignored:
-  - `jitLogFormat` — required, keys matched case-insensitively (hotspot, j9,
+  fields, and unknown form fields (including legacy `jdkHome` and
+  `projectDirectory`) are ignored:
+  - `logFormat` — required, keys matched case-insensitively (hotspot, j9,
     graal); there is no default. An unknown key fails the request as
     `400 INVALID_REQUEST` with the known keys listed; a known key without a
     registered parser (j9, graal) fails the parse as `422 INVALID_LOG` (this
     build registers the HotSpot parser only).
-  - `projectDirectory` — required, existing readable base directory; relative
-    values resolve against the server's working directory. A value that is
-    not a readable directory (or is an invalid path) fails the parse as
-    `422 INVALID_LOG`. Class locations are derived from it:
-    `<projectDirectory>/target/classes`, plus
-    `<projectDirectory>/DUMP_LAMBDA_PROXY_CLASS_FILES` and
-    `<projectDirectory>/DUMP_CLASS_FILES` when they exist as readable
-    directories. Source locations: `<projectDirectory>/src/main/java`.
-  - `jdkHome` — required; relative values resolve against the project
-    directory. The first readable `lib/src.zip`, `src.zip`, `jre/src.zip` or
-    `jre/lib/src.zip` under it (also the parent's `src.zip` locations when
-    the directory is named `jre`) is added to the source locations. A
-    missing, unreadable or malformed jdkHome never fails the parse: it
-    records a configuration warning and JDK sources are simply unavailable.
-    Configuration problems never fail the parse: they are recorded per session
-    on `ParserInfo.configurationWarnings` (kept separate from the JITWatch
-    diagnostics) and drive the session's WARN status. Current warnings: no
-    class locations found under the project directory, or a jdkHome without a
-    readable src.zip.
+    Class locations come from the uploaded log's `<properties>`
+    block, read best-effort by `ClassLocationConfigurer`/`LogClasspathExtractor`:
+    - `java.class.path` — entries split on `;` or `:` (detected from the value);
+      relative entries are skipped; readable absolute directories
+      and files are kept, deduplicated and normalized. Missing, unreadable or
+      wildcard entries are skipped with a warning.
+    - `jdk.internal.lambda.dumpProxyClasses` is used when it is an absolute,
+      readable directory. Java source locations are not configured.
+      Missing classpath entries or no usable classpath entries are recorded per session on
+      `ParserInfo.warnings` together with JITWatch warnings and drive the
+      session's WARN status. Invalid XML while reading properties and JITWatch
+      parse errors fail the upload.
 - JITWatch 1.7 keeps parser state in static fields, so
-  `JitLogAnalysis.parse` is `synchronized`: parsing is serialized
+  `JitLogAnalyzer.parse` is `synchronized`: parsing is serialized
   process-wide. Do not parallelize upload parsing.
 - Only one process may use a database/report-root pair. `ApplicationContext`
   takes exclusive OS locks on `<database>.lock` and `<report-root>/.jit-observ.lock`
@@ -148,7 +141,7 @@ npx vite build
 - `com.observe.exception` = domain failures; `shared/web` = HTTP mapping;
 - Tests: `ApiIntegrationTest` boots a real server on an ephemeral port with a
   temp DB/store and drives it over HTTP, including a real `target/classes`
-  project layout. `ParserConfigurerTest` pins the class/source
+  project layout. `ClassLocationConfigurerTest` pins the class/source
   location-derivation rules — don't replace them with mocks.
 
 ## Documentation

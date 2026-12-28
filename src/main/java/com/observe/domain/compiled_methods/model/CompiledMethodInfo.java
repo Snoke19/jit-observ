@@ -42,7 +42,7 @@ public class CompiledMethodInfo {
 
     @JsonIgnore
     public List<CompilationEntry> getCompilationEntries() {
-        return Collections.unmodifiableList(new ArrayList<>(CompiledMethodJson.readCompilations(compilations)));
+        return Collections.unmodifiableList(CompiledMethodJson.readCompilations(compilations));
     }
 
     public boolean isEmitted() {

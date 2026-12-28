@@ -1,7 +1,6 @@
 package com.observe.domain.session;
 
 import com.observe.domain.jitlog.parser.JitLogFormat;
-import com.observe.domain.jitlog.parser.ParseConfiguration;
 import com.observe.domain.session.dto.SessionResponse;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
@@ -25,23 +24,15 @@ public final class SessionController {
         routes.delete("/api/workspaces/{workspaceId}/sessions/{sessionId}", this::deleteById);
     }
 
-    static ParseConfiguration parseConfiguration(Context ctx) {
-        return new ParseConfiguration(
-            JitLogFormat.parse(ctx.formParam("logFormat")),
-            ctx.formParam("projectDirectory"),
-            ctx.formParam("jdkHome")
-        );
-    }
-
     private void createAndUpload(Context ctx) {
         String workspaceId = validateId(ctx.pathParam("workspaceId"));
         UploadedFile uploaded = validatedFile(ctx.uploadedFile("log"));
         String sessionName = validateSessionName(ctx.formParam("name"));
         String filename = validateFilename(uploaded.filename());
-        ParseConfiguration configuration = parseConfiguration(ctx);
+        JitLogFormat format = parseLogFormat(ctx);
 
         SessionResponse result = uploaded.contentAndClose(fileInput ->
-            sessionService.createAndUpload(workspaceId, sessionName, fileInput, filename, configuration));
+            sessionService.createAndUpload(workspaceId, sessionName, fileInput, filename, format));
 
         ctx.status(201).json(result);
     }
@@ -72,5 +63,13 @@ public final class SessionController {
 
         sessionService.delete(sessionId, workspaceId);
         ctx.status(204);
+    }
+
+    private JitLogFormat parseLogFormat(Context ctx) {
+        JitLogFormat format = JitLogFormat.parse(ctx.formParam("logFormat"));
+        if (format == null) {
+            throw new IllegalArgumentException("logFormat is required");
+        }
+        return format;
     }
 }
