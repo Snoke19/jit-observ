@@ -1,9 +1,10 @@
 package com.observe.domain.compiled_methods.repository;
 
-final class CompiledMethodSQL {
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
-    private CompiledMethodSQL() {
-    }
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+final class CompiledMethodSQL {
 
     static final String INSERT = """
         INSERT INTO compiled_methods (
@@ -75,16 +76,14 @@ final class CompiledMethodSQL {
         WHERE session_id = ?
         """;
 
-    static String findBySessionIdSql(int packageTokenCount, boolean hasSearch, boolean paged) {
+    static String findBySessionIdSqlPaged(int packageTokenCount, boolean hasSearch) {
         StringBuilder sql = new StringBuilder("SELECT ")
             .append(COLUMNS)
             .append(" FROM compiled_methods WHERE session_id = ?");
         appendFilters(sql, packageTokenCount, hasSearch);
         sql.append(" ORDER BY class_signature, member_name, method_id");
 
-        if (paged) {
-            sql.append(" LIMIT ? OFFSET ?");
-        }
+        sql.append(" LIMIT ? OFFSET ?");
 
         return sql.toString();
     }
@@ -117,17 +116,13 @@ final class CompiledMethodSQL {
         param_type_names
         """;
 
-    static String findMethodOptionsSql(boolean hasSearch, boolean paged) {
+    static String findMethodOptionsSqlPaged(boolean hasSearch) {
         StringBuilder sql = new StringBuilder("SELECT ")
             .append(METHOD_OPTION_COLUMNS)
             .append(" FROM compiled_methods WHERE session_id = ?");
         appendFilters(sql, 0, hasSearch);
         sql.append(" ORDER BY class_signature, member_name, method_id");
-
-        if (paged) {
-            sql.append(" LIMIT ? OFFSET ?");
-        }
-
+        sql.append(" LIMIT ? OFFSET ?");
         return sql.toString();
     }
 

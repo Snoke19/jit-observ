@@ -110,7 +110,7 @@ public final class CompiledMethodRepository {
         params.add(String.valueOf(page.offset()));
 
         return jdbcTemplate.queryForList(
-            findBySessionIdSql(tokens.size(), hasSearch, true),
+            findBySessionIdSqlPaged(tokens.size(), hasSearch),
             stringListBinder(params),
             this::map
         );
@@ -141,7 +141,7 @@ public final class CompiledMethodRepository {
         params.add(String.valueOf(page.offset()));
 
         return jdbcTemplate.queryForList(
-            findMethodOptionsSql(hasSearch, true),
+            findMethodOptionsSqlPaged(hasSearch),
             stringListBinder(params),
             this::mapMethodOption
         );

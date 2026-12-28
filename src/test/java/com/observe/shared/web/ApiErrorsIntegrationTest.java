@@ -22,6 +22,7 @@ import java.sql.SQLException;
 import java.util.NoSuchElementException;
 import java.util.concurrent.CompletionException;
 
+import static com.observe.shared.persistence.PersistenceConstraintViolationException.Type.UNIQUE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ApiErrorsIntegrationTest {
@@ -54,13 +55,13 @@ class ApiErrorsIntegrationTest {
             case "workspace-conflict" -> throw new WorkspaceConflictException("workspace conflict");
             case "session" -> throw new SessionNotFoundException("session-id");
             case "method" -> throw new MethodNotFoundException("method-id");
-            case "invalid-log" -> throw new InvalidLogFileException(
-                "session-id", "ParserFactory parser detail at C:\\private\\logs\\upload.log");
+            case "invalid-log" ->
+                throw new InvalidLogFileException("session-id", "ParserFactory parser detail at C:\\private\\logs\\upload.log");
             case "storage" -> throw new StorageFailedException("session-id");
             case "persistence-access" ->
                 throw new PersistenceAccessException("query failed", new SQLException("database unavailable"));
             case "persistence-constraint" ->
-                throw new PersistenceConstraintViolationException("conflict", PersistenceConstraintViolationException.Type.UNIQUE, new SQLException("unique"));
+                throw new PersistenceConstraintViolationException("conflict", UNIQUE, new SQLException("unique"));
             case "transaction" -> throw new TransactionException("transaction failed");
             case "invalid-request" -> throw new IllegalArgumentException("bad request");
             case "upload" -> throw new UploadFileException("Missing 'log' file part");
@@ -68,10 +69,14 @@ class ApiErrorsIntegrationTest {
             case "report-read" -> throw new SerializeReadException("Report could not be read", new IOException());
             case "multipart" -> throw new ServletException(
                 new HttpException.RuntimeException(400, "bad multipart",
-                    new CompletionException(new IllegalArgumentException("invalid boundary"))));
+                    new CompletionException(
+                        new IllegalArgumentException("invalid boundary")))
+            );
             case "multipart-size" -> throw new ServletException(
                 new HttpException.RuntimeException(400, "bad multipart",
-                    new CompletionException(new IllegalStateException("max length exceeded: 104857600"))));
+                    new CompletionException(
+                        new IllegalStateException("max length exceeded: 104857600")))
+            );
             case "generic" -> throw new Exception("internal error");
             case "no-such-element" -> throw new NoSuchElementException("unrelated lookup");
             default -> throw new IllegalArgumentException("unknown test exception");

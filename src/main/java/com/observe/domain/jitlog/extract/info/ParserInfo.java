@@ -9,9 +9,6 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Report metadata. Field names are part of the persisted JSON contract.
- */
 @Data
 @Builder
 @NoArgsConstructor
@@ -22,7 +19,6 @@ public class ParserInfo {
 
     private String logFile;
 
-    /** Launcher target only. JVM arguments may contain secrets and are excluded. */
     private String mainClass;
 
     private String vmVersion;
@@ -37,7 +33,6 @@ public class ParserInfo {
 
     private long baseTimestamp;
 
-    /** Presence of the end marker, independent of parse errors. */
     private boolean parseCompleted;
 
     private int headerLines;
@@ -48,10 +43,8 @@ public class ParserInfo {
 
     private int assemblyLines;
 
-    /** Locations recorded by the producing JVM. */
     private List<String> loggedClassLocations = new ArrayList<>();
 
-    /** Locations available to the analysis server. */
     private List<String> configuredClassLocations = new ArrayList<>();
 
     private List<String> configuredSourceLocations = new ArrayList<>();

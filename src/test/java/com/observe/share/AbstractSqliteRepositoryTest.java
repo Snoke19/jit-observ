@@ -27,20 +27,18 @@ public class AbstractSqliteRepositoryTest {
         SqliteDataSource dataSource = new SqliteDataSource(tempDir.resolve("test.db"));
 
         try (Connection connection = dataSource.openConnection()) {
-            executeSqlScript(connection, "/db/schema.sql");
+            executeSqlScriptSchemaSql(connection);
         }
 
         transactionManager = new SqliteTransactionManager(dataSource);
         jdbcTemplate = new JdbcTemplate(transactionManager);
     }
 
-    private void executeSqlScript(Connection connection, String resourcePath) throws IOException, SQLException {
+    private void executeSqlScriptSchemaSql(Connection connection) throws IOException, SQLException {
 
-        try (InputStream input = getClass().getResourceAsStream(resourcePath)) {
+        try (InputStream input = getClass().getResourceAsStream("/db/schema.sql")) {
             if (input == null) {
-                throw new IllegalStateException(
-                    "SQL script not found: " + resourcePath
-                );
+                throw new IllegalStateException("SQL script not found: /db/schema.sql");
             }
 
             String sql = new String(input.readAllBytes(), StandardCharsets.UTF_8);

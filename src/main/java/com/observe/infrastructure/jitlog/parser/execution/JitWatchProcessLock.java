@@ -1,5 +1,8 @@
 package com.observe.infrastructure.jitlog.parser.execution;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -21,12 +24,10 @@ import java.util.function.Supplier;
  * <p>Ordinary extraction, DTO mapping, report serialization and filesystem
  * scanning must stay outside this lock.</p>
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class JitWatchProcessLock {
 
     private static final Object LOCK = new Object();
-
-    private JitWatchProcessLock() {
-    }
 
     public static void run(Runnable operation) {
         Objects.requireNonNull(operation, "operation");

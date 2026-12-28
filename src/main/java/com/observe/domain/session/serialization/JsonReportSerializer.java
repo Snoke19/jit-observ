@@ -1,4 +1,3 @@
-
 package com.observe.domain.session.serialization;
 
 import com.fasterxml.jackson.core.JsonGenerator;

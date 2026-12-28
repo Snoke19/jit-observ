@@ -62,9 +62,7 @@ class JitWatchProcessLockTest {
         ExecutorService executor = Executors.newFixedThreadPool(2);
 
         try {
-            Future<ParsedSession> parsing = executor.submit(
-                () -> runMockedParse(log, parseEntered, releaseParse)
-            );
+            Future<ParsedSession> parsing = executor.submit(() -> runMockedParse(log, parseEntered, releaseParse));
 
             await(parseEntered);
 
@@ -96,14 +94,10 @@ class JitWatchProcessLockTest {
         ExecutorService executor = Executors.newFixedThreadPool(2);
 
         try {
-            Future<ParsedSession> first = executor.submit(
-                () -> runMockedParse(log, firstEntered, releaseFirst)
-            );
+            Future<ParsedSession> first = executor.submit(() -> runMockedParse(log, firstEntered, releaseFirst));
             await(firstEntered);
 
-            Future<ParsedSession> second = executor.submit(
-                () -> runMockedParse(log, secondEntered, null)
-            );
+            Future<ParsedSession> second = executor.submit(() -> runMockedParse(log, secondEntered, null));
 
             assertThat(secondEntered.await(200, TimeUnit.MILLISECONDS))
                 .as("the second parse must wait for the first processLogFile to finish")
@@ -122,7 +116,7 @@ class JitWatchProcessLockTest {
 
     @Test
     void bytecode_fetch_holds_the_shared_lock() throws Exception {
-        Path classes = classFile("com.example.Foo");
+        Path classes = classFileFoo();
         ClassBytecodeResolver resolver = new ClassBytecodeResolver(List.of(classes.toString()));
         IMetaMember member = mock(IMetaMember.class);
         CountDownLatch fetchEntered = new CountDownLatch(1);
@@ -158,7 +152,7 @@ class JitWatchProcessLockTest {
 
     @Test
     void two_bytecode_fetches_are_serialized() throws Exception {
-        Path classes = classFile("com.example.Foo");
+        Path classes = classFileFoo();
         Files.createDirectories(classes.resolve("com/example"));
         Files.writeString(classes.resolve("com/example/Bar.class"), "");
         ClassBytecodeResolver firstResolver = new ClassBytecodeResolver(List.of(classes.toString()));
@@ -274,9 +268,9 @@ class JitWatchProcessLockTest {
         return log;
     }
 
-    private Path classFile(String className) throws IOException {
+    private Path classFileFoo() throws IOException {
         Path classes = Files.createDirectory(tempDir.resolve("classes"));
-        Path classFile = classes.resolve(className.replace('.', '/') + ".class");
+        Path classFile = classes.resolve("com.example.Foo".replace('.', '/') + ".class");
         Files.createDirectories(classFile.getParent());
         Files.writeString(classFile, "");
         return classes;

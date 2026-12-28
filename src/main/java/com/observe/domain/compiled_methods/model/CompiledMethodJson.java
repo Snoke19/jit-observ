@@ -7,11 +7,14 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class CompiledMethodJson {
 
     private static final TypeReference<List<CompilationEntry>> COMPILATIONS = new TypeReference<>() {
@@ -21,9 +24,6 @@ public final class CompiledMethodJson {
         .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
         .enable(DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
         .build();
-
-    private CompiledMethodJson() {
-    }
 
     public static String writeCompilations(List<CompilationEntry> entries) {
         try {

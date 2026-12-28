@@ -12,11 +12,11 @@ public final class JitWatchEventSnapshot {
     private final List<JITEvent> jitEvents;
     private final Map<JITEvent, Stage> stages;
 
-    JitWatchEventSnapshot(List<String> parseErrors,
-                          List<String> warnings,
-                          List<String> messages,
-                          List<JITEvent> jitEvents,
-                          Map<JITEvent, Stage> stages) {
+    public JitWatchEventSnapshot(List<String> parseErrors,
+                                 List<String> warnings,
+                                 List<String> messages,
+                                 List<JITEvent> jitEvents,
+                                 Map<JITEvent, Stage> stages) {
         this.parseErrors = immutableCopy(parseErrors);
         this.warnings = immutableCopy(warnings);
         this.messages = immutableCopy(messages);

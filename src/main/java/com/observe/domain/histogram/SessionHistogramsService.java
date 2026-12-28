@@ -5,6 +5,7 @@ import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionNotFoundException;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 import java.util.List;
@@ -16,7 +17,10 @@ public class SessionHistogramsService {
 
     private static final String ATTR_BYTES = "bytes";
 
+    @NonNull
     private final SessionService sessionService;
+
+    @NonNull
     private final CompiledMethodRepository compiledMethodRepository;
 
     public List<HistogramPoint> findCompilationTimesHistogram(String workspaceId, String sessionId) {
