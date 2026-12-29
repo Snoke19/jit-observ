@@ -1,9 +1,6 @@
 package com.observe.infrastructure.jitlog.extract.compilation_timeline;
 
-import com.chrisnewland.jitwatch.model.Compilation;
-import com.chrisnewland.jitwatch.model.EventType;
 import com.chrisnewland.jitwatch.model.JITEvent;
-import com.chrisnewland.jitwatch.model.Tag;
 import com.observe.domain.compiled_methods.model.CompilationKind;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.model.Compiler;
@@ -12,76 +9,25 @@ import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelin
 import com.observe.infrastructure.jitlog.extract.TagNumbers;
 import com.observe.infrastructure.jitlog.extract.TagStamps;
 import com.observe.infrastructure.jitlog.extract.TagStrings;
+import com.observe.infrastructure.jitlog.extract.TimelineEventTypes;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
+@RequiredArgsConstructor
 public final class CompilationTimelineExtractor {
 
+    @NonNull
     private final JitWatchEventSnapshot events;
+
     private final CompiledMethodsInfo methods;
-
-    public CompilationTimelineExtractor(JitWatchEventSnapshot events, CompiledMethodsInfo methods) {
-        this.events = Objects.requireNonNull(events, "events");
-        this.methods = methods;
-    }
-
-    private static CompilationTimelineEvent fromStage(CompilationTimelineEvent.Type type,
-                                                      JitWatchEventSnapshot.Stage stage,
-                                                      double timestamp,
-                                                      CompilationTimelineEvent.MethodRef method) {
-        Map<String, String> attributes = stage.attributes();
-        return CompilationTimelineEvent.builder()
-            .type(type)
-            .timestampMillis(timestamp)
-            .compileId(TagStrings.stringAttribute(attributes, ATTR_COMPILE_ID))
-            .method(method)
-            .compiler(Compiler.classify(TagStrings.stringAttribute(attributes, ATTR_COMPILER)))
-            .compilationKind(CompilationKind.from(TagStrings.stringAttribute(attributes, ATTR_COMPILE_KIND)))
-            .level(explicitLevel(attributes))
-            .build();
-    }
-
-    private static double timestampMillis(CompilationTimelineEvent.Type type, JITEvent event, Compilation compilation) {
-        Double stamped = TagStamps.stampMillis(CompilationIndex.ownStageTag(type, compilation));
-
-        return stamped == null ? event.getStamp() : stamped;
-    }
-
-    private static CompilationTimelineEvent toTimelineEvent(CompilationTimelineEvent.Type type,
-                                                            Compilation compilation,
-                                                            double timestampMillis,
-                                                            CompilationTimelineEvent.MethodRef method) {
-        Tag stage = CompilationIndex.ownStageTag(type, compilation);
-
-        return CompilationTimelineEvent.builder()
-            .type(type)
-            .timestampMillis(timestampMillis)
-            .compileId(compilation == null ? null : compilation.getCompileID())
-            .method(method)
-            .compiler(Compiler.classify(TagStrings.string(stage, ATTR_COMPILER)))
-            .compilationKind(CompilationKind.from(TagStrings.string(stage, ATTR_COMPILE_KIND)))
-            .level(explicitLevel(stage == null ? null : stage.getAttributes()))
-            .build();
-    }
-
-    private static CompilationTimelineEvent.Type timelineType(EventType eventType) {
-        if (eventType == null) return null;
-
-        return switch (eventType) {
-            case QUEUE -> CompilationTimelineEvent.Type.QUEUE;
-            case NMETHOD_C1,
-                 NMETHOD_C2,
-                 NMETHOD_C2N,
-                 NMETHOD_J9,
-                 NMETHOD_ZING,
-                 NMETHOD_FALCON,
-                 NMETHOD_JVMCI -> CompilationTimelineEvent.Type.NMETHOD;
-            case TASK -> null;
-        };
-    }
 
     private static Level explicitLevel(Map<String, String> attributes) {
         return Level.fromValue(TagNumbers.intAttribute(attributes, ATTR_LEVEL)).orElse(null);
@@ -92,55 +38,23 @@ public final class CompilationTimelineExtractor {
         if (jitEvents == null || jitEvents.isEmpty()) return List.of();
 
         List<PendingEvent> pending = collectPending(jitEvents);
-        pending.sort(Comparator.comparingDouble(PendingEvent::timestampMillis).thenComparingInt(PendingEvent::originalIndex));
+        pending.sort(Comparator.comparingDouble(PendingEvent::timestampMillis)
+            .thenComparingInt(PendingEvent::originalIndex));
 
         return mapEvents(pending);
     }
 
-    private static CompilationTimelineEvent toTimelineEvent(PendingEvent event, CompilationTimelineEvent.MethodRef method) {
-        if (event.stage() != null) {
-            return fromStage(event.type(), event.stage(), event.timestampMillis(), method);
-        }
-        return toTimelineEvent(event.type(), event.compilation(), event.timestampMillis(), method);
-    }
-
     private List<PendingEvent> collectPending(List<JITEvent> jitEvents) {
-        CompilationIndex compilations = new CompilationIndex();
-
-        indexFallbackEvents(jitEvents, compilations);
         List<PendingEvent> pending = new ArrayList<>(jitEvents.size());
 
         for (int i = 0; i < jitEvents.size(); i++) {
-            PendingEvent event = pendingEvent(i, jitEvents.get(i), compilations);
-            if (event != null) pending.add(event);
+            PendingEvent event = pendingEvent(i, jitEvents.get(i));
+            if (event != null) {
+                pending.add(event);
+            }
         }
 
         return pending;
-    }
-
-    private void indexFallbackEvents(List<JITEvent> jitEvents, CompilationIndex compilations) {
-        for (JITEvent event : jitEvents) {
-            if (event == null) continue;
-            CompilationTimelineEvent.Type type = timelineType(event.getEventType());
-
-            if (type == null || events.stageFor(event) != null) continue;
-            compilations.recordEvent(event.getEventMember(), event.getStamp(), type);
-        }
-    }
-
-    private PendingEvent pendingEvent(int index, JITEvent event, CompilationIndex compilations) {
-        if (event == null) return null;
-
-        CompilationTimelineEvent.Type type = timelineType(event.getEventType());
-        if (type == null) return null;
-
-        JitWatchEventSnapshot.Stage stage = events.stageFor(event);
-        Compilation compilation = stage == null ? compilations.claim(event.getEventMember(), event.getStamp(), type) : null;
-        double timestamp = stage != null && stage.timestampMillis() != null
-            ? stage.timestampMillis()
-            : timestampMillis(type, event, compilation);
-
-        return new PendingEvent(index, event, type, compilation, stage, timestamp);
     }
 
     private List<CompilationTimelineEvent> mapEvents(List<PendingEvent> pending) {
@@ -155,13 +69,43 @@ public final class CompilationTimelineExtractor {
         return List.copyOf(result);
     }
 
-    private record PendingEvent(
-        int originalIndex,
-        JITEvent event,
-        CompilationTimelineEvent.Type type,
-        Compilation compilation,
-        JitWatchEventSnapshot.Stage stage,
-        double timestampMillis
-    ) {
+    private PendingEvent pendingEvent(int index, JITEvent event) {
+        if (event == null) {
+            return null;
+        }
+
+        CompilationTimelineEvent.Type type = TimelineEventTypes.from(event.getEventType());
+        if (type == null) {
+            return null;
+        }
+
+        JitWatchEventSnapshot.CapturedTag capturedTag = events.capturedTagFor(event);
+        Map<String, String> attributes = capturedTag == null ? Map.of() : capturedTag.attributes();
+
+        Double stamped = TagStamps.stampMillis(attributes);
+        double timestamp = stamped != null ? stamped : (double) event.getStamp();
+
+        return new PendingEvent(index, event, type, timestamp, attributes);
+    }
+
+    private CompilationTimelineEvent toTimelineEvent(PendingEvent event, CompilationTimelineEvent.MethodRef method) {
+        Map<String, String> attributes = event.attributes();
+
+        return CompilationTimelineEvent.builder()
+            .type(event.type())
+            .timestampMillis(event.timestampMillis())
+            .compileId(TagStrings.stringAttribute(attributes, ATTR_COMPILE_ID))
+            .method(method)
+            .compiler(Compiler.classify(TagStrings.stringAttribute(attributes, ATTR_COMPILER)))
+            .compilationKind(CompilationKind.from(TagStrings.stringAttribute(attributes, ATTR_COMPILE_KIND)))
+            .level(explicitLevel(attributes))
+            .build();
+    }
+
+    private record PendingEvent(int originalIndex,
+                                JITEvent event,
+                                CompilationTimelineEvent.Type type,
+                                double timestampMillis,
+                                Map<String, String> attributes) {
     }
 }

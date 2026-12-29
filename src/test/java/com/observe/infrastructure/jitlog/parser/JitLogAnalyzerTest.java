@@ -6,6 +6,8 @@ import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.exception.SessionParseException;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventCollector;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -13,6 +15,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 import static com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent.Type.QUEUE;
@@ -24,8 +27,21 @@ class JitLogAnalyzerTest {
     @TempDir
     private Path directory;
 
+    private Locale previousLocale;
+
+    @BeforeEach
+    void useStableDecimalLocale() {
+        previousLocale = Locale.getDefault();
+        Locale.setDefault(Locale.US);
+    }
+
+    @AfterEach
+    void restoreDecimalLocale() {
+        Locale.setDefault(previousLocale);
+    }
+
     @Test
-    void preserves_stage_identity_and_precision_when_events_share_a_millisecond() throws Exception {
+    void preserves_exact_tag_metadata_when_events_share_a_millisecond() throws Exception {
         String fixture;
 
         try (InputStream input = Objects.requireNonNull(getClass().getResourceAsStream("/hotspot-stale-compilation.log"))) {

@@ -153,4 +153,13 @@ class ClassPathResolverTest {
 
         assertThat(result.locations()).containsExactly(second.toString(), first.toString());
     }
+
+    @Test
+    void windows_absolute_entries_are_not_reported_as_relative() {
+        ClassPathResolver.Resolved result = ClassPathResolver.resolve(Set.of("C:\\definitely-missing-9f3b2a\\classes"), "test");
+
+        assertThat(result.locations()).isEmpty();
+        assertThat(result.warnings()).anySatisfy(warning -> assertThat(warning).contains("not a readable directory or file"));
+        assertThat(result.warnings()).noneSatisfy(warning -> assertThat(warning).contains("Skipped relative classpath entry"));
+    }
 }

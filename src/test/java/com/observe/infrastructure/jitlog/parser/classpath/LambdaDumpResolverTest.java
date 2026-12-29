@@ -94,4 +94,16 @@ class LambdaDumpResolverTest {
         assertThat(warnings).hasSize(2);
         assertThat(warnings.get(0)).isEqualTo("earlier warning");
     }
+
+    @Test
+    void windows_absolute_dump_paths_are_not_reported_as_relative() {
+        List<String> warnings = new ArrayList<>();
+
+        Optional<String> result = LambdaDumpResolver.resolve("C:\\definitely-missing-9f3b2a\\dump", warnings);
+
+        assertThat(result).isEmpty();
+        assertThat(warnings).singleElement().asString()
+            .contains("not a readable directory")
+            .doesNotContain("Skipped relative");
+    }
 }

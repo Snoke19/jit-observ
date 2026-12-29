@@ -39,29 +39,31 @@ public final class ClassPathResolver {
             return Optional.empty();
         }
 
+        if (entry.indexOf('\0') >= 0) {
+            warnings.add("Skipped invalid classpath entry from the JVM log: " + SANITIZER.sanitize(entry));
+            return Optional.empty();
+        }
+
+        if (!JitLogPaths.isAbsolute(entry)) {
+            warnings.add("Skipped relative classpath entry from the JVM log: " + SANITIZER.sanitize(entry));
+            return Optional.empty();
+        }
+
         try {
-            return resolve(Path.of(entry), entry, warnings);
+            Path resolved = Path.of(entry).normalize();
+            if (JitLogPaths.isFileOrDirectory(resolved)) {
+                return Optional.of(resolved);
+            }
         } catch (InvalidPathException e) {
             warnings.add("Skipped invalid classpath entry from the JVM log: " + SANITIZER.sanitize(entry));
             return Optional.empty();
         }
-    }
 
-    private static Optional<Path> resolve(Path path, String rawEntry, List<String> warnings) {
-        if (!path.isAbsolute()) {
-            warnings.add("Skipped relative classpath entry from the JVM log: " + SANITIZER.sanitize(rawEntry));
-            return Optional.empty();
-        }
-
-        Path resolved = path.normalize();
-        if (JitLogPaths.isFileOrDirectory(resolved)) return Optional.of(resolved);
-
-        warnings.add("Skipped classpath entry from the JVM log that is not a readable directory or file: " + SANITIZER.sanitize(rawEntry));
+        warnings.add("Skipped classpath entry from the JVM log that is not a readable directory or file: " + SANITIZER.sanitize(entry));
         return Optional.empty();
     }
 
     public record Resolved(Set<String> locations, List<String> warnings) {
-
         public Resolved {
             locations = Collections.unmodifiableSet(new LinkedHashSet<>(Objects.requireNonNull(locations, "locations")));
             warnings = List.copyOf(Objects.requireNonNull(warnings, "warnings"));

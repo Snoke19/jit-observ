@@ -1,6 +1,7 @@
 package com.observe.infrastructure.jitlog.extract.compilation_timeline;
 
 import com.chrisnewland.jitwatch.model.IMetaMember;
+import com.chrisnewland.jitwatch.model.MetaClass;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
@@ -18,28 +19,41 @@ final class MethodReferenceResolver {
             for (CompiledMethodInfo method : methods.getMethods()) {
                 if (method == null) continue;
 
-                String[] parameterTypes = method.getParamTypeNames();
-                MethodKey key = new MethodKey(
-                    method.getClassSignature(),
-                    method.getMemberName(),
-                    method.getReturnTypeName(),
-                    copyOf(parameterTypes)
-                );
-
-                index.putIfAbsent(key, CompilationTimelineEvent.MethodRef.builder()
-                    .methodId(method.getMethodId())
-                    .methodName(method.getMemberName())
-                    .signature(method.getClassSignature())
-                    .returnTypeName(method.getReturnTypeName())
-                    .paramTypeNames(method.getParamTypeNames())
-                    .build());
+                index.putIfAbsent(keyOf(method), toMethodRef(method));
             }
         }
         this.refsBySignature = index;
     }
 
-    private static List<String> copyOf(String[] parameterTypes) {
-        return parameterTypes == null ? List.of() : List.of(parameterTypes);
+    private static MethodKey keyOf(CompiledMethodInfo method) {
+        return new MethodKey(
+            method.getClassSignature(),
+            method.getMemberName(),
+            method.getReturnTypeName(),
+            copyOf(method.getParamTypeNames())
+        );
+    }
+
+    private static MethodKey keyOf(IMetaMember member) {
+        MetaClass metaClass = member.getMetaClass();
+        String className = metaClass == null ? null : metaClass.getFullyQualifiedName();
+
+        return new MethodKey(
+            className,
+            member.getMemberName(),
+            member.getReturnTypeName(),
+            copyOf(member.getParamTypeNames())
+        );
+    }
+
+    private static CompilationTimelineEvent.MethodRef toMethodRef(CompiledMethodInfo method) {
+        return CompilationTimelineEvent.MethodRef.builder()
+            .methodId(method.getMethodId())
+            .methodName(method.getMemberName())
+            .signature(method.getClassSignature())
+            .returnTypeName(method.getReturnTypeName())
+            .paramTypeNames(method.getParamTypeNames())
+            .build();
     }
 
     CompilationTimelineEvent.MethodRef resolve(IMetaMember member) {
@@ -48,29 +62,18 @@ final class MethodReferenceResolver {
         return refsByMember.computeIfAbsent(member, this::lookup).orElse(null);
     }
 
+    private static List<String> copyOf(String[] parameterTypes) {
+        return parameterTypes == null ? List.of() : List.of(parameterTypes);
+    }
+
     private Optional<CompilationTimelineEvent.MethodRef> lookup(IMetaMember member) {
         try {
-            String className = member.getMetaClass() == null ? null : member.getMetaClass().getFullyQualifiedName();
-            String[] parameterTypes = member.getParamTypeNames();
-
-            MethodKey key = new MethodKey(
-                className,
-                member.getMemberName(),
-                member.getReturnTypeName(),
-                copyOf(parameterTypes)
-            );
-
-            return Optional.ofNullable(refsBySignature.get(key));
+            return Optional.ofNullable(refsBySignature.get(keyOf(member)));
         } catch (RuntimeException unresolvedMember) {
             return Optional.empty();
         }
     }
 
-    private record MethodKey(
-        String className,
-        String memberName,
-        String returnType,
-        List<String> parameterTypes
-    ) {
+    private record MethodKey(String className, String memberName, String returnType, List<String> parameterTypes) {
     }
 }

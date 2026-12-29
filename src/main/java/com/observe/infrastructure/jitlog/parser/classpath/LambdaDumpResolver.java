@@ -18,22 +18,24 @@ public final class LambdaDumpResolver {
         new ClasspathLocationSanitizer(ClasspathLocationRule.standardRules());
 
     public static Optional<String> resolve(String rawPath, List<String> warnings) {
-        Path path;
-        try {
-            path = Path.of(rawPath);
-        } catch (InvalidPathException e) {
+        if (rawPath.indexOf('\0') >= 0) {
             warnings.add("Skipped invalid lambda proxy dump directory from the JVM log: " + SANITIZER.sanitize(rawPath));
             return Optional.empty();
         }
 
-        if (!path.isAbsolute()) {
+        if (!JitLogPaths.isAbsolute(rawPath)) {
             warnings.add("Skipped relative lambda proxy dump directory from the JVM log: " + SANITIZER.sanitize(rawPath));
             return Optional.empty();
         }
 
-        Path resolved = path.normalize();
-        if (JitLogPaths.isDirectory(resolved)) {
-            return Optional.of(resolved.toString());
+        try {
+            Path resolved = Path.of(rawPath).normalize();
+            if (JitLogPaths.isDirectory(resolved)) {
+                return Optional.of(resolved.toString());
+            }
+        } catch (InvalidPathException e) {
+            warnings.add("Skipped invalid lambda proxy dump directory from the JVM log: " + SANITIZER.sanitize(rawPath));
+            return Optional.empty();
         }
 
         warnings.add("Skipped lambda proxy dump directory from the JVM log that is not a readable directory: " + SANITIZER.sanitize(rawPath));

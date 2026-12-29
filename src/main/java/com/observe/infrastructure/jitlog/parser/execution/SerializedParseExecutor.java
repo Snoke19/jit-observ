@@ -28,7 +28,8 @@ public final class SerializedParseExecutor {
         ILogParser parser = JitWatchParserFactory.create(format, collected);
         parser.getConfig().setClassLocations(new ArrayList<>(locations.classLocations()));
 
-        log.info("Session analysis configuration: id={}, format={}, classes={}", sessionId, format.displayName(), locations.classLocations());
+        log.info("Session analysis configuration: id={}, format={}, classLocationCount={}",
+            sessionId, format.displayName(), locations.classLocations().size());
 
         try {
             JitWatchProcessLock.run(() -> {

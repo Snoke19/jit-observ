@@ -50,18 +50,83 @@ class TagValuesTest {
     }
 
     @Test
-    void converts_seconds_to_millis_preserving_fractional_precision() {
-        // 10.123456 seconds → ~10123.456 milliseconds (double precision)
+    void stamp_completed_takes_precedence_when_both_attributes_present() {
+        Tag tag = new Tag("nmethod", "stamp='1.000' stamp_completed='2.500'", true);
+        assertThat(TagStamps.stampMillis(tag)).isEqualTo(2500.0);
+    }
+
+    @Test
+    void only_stamp_is_used_when_stamp_completed_absent() {
+        Tag tag = new Tag("task_queued", "stamp='0.750'", true);
+        assertThat(TagStamps.stampMillis(tag)).isEqualTo(750.0);
+    }
+
+    @Test
+    void malformed_stamp_completed_does_not_fall_back_to_stamp() {
+        Tag tag = new Tag("nmethod", "stamp='1.000' stamp_completed='not-a-number'", true);
+        assertThat(TagStamps.stampMillis(tag)).isNull();
+    }
+
+    @Test
+    void malformed_stamp_completed_with_valid_stamp_returns_null() {
+        Tag tag = new Tag("nmethod", "stamp='5.000' stamp_completed=''", true);
+        assertThat(TagStamps.stampMillis(tag)).isNull();
+    }
+
+    @Test
+    void missing_both_attributes_returns_null() {
+        Tag tag = new Tag("task", "compile_id='7'", true);
+        assertThat(TagStamps.stampMillis(tag)).isNull();
+    }
+
+    @Test
+    void malformed_numeric_value_returns_null() {
+        assertThat(TagStamps.stampMillis(tagWith("stamp", "xyz"))).isNull();
+        assertThat(TagStamps.stampMillis(tagWith("stamp", "abc.def"))).isNull();
+    }
+
+    @Test
+    void partially_parseable_value_is_rejected() {
+        assertThat(TagStamps.stampMillis(tagWith("stamp", "1.25invalid"))).isNull();
+        assertThat(TagStamps.stampMillis(tagWith("stamp", "1.25abc"))).isNull();
+        assertThat(TagStamps.stampMillis(tagWith("stamp", "10.5ms"))).isNull();
+    }
+
+    @Test
+    void fractional_milliseconds_are_preserved() {
+        assertThat(TagStamps.stampMillis(tagWith("stamp", "0.000125"))).isEqualTo(0.125);
+        assertThat(TagStamps.stampMillis(tagWith("stamp", "1.000500")))
+            .isCloseTo(1000.5, org.assertj.core.data.Offset.offset(0.001));
         assertThat(TagStamps.stampMillis(tagWith("stamp", "10.123456")))
             .isCloseTo(10123.456, org.assertj.core.data.Offset.offset(0.001));
     }
 
     @Test
+    void negative_timestamp_returns_null() {
+        assertThat(TagStamps.stampMillis(tagWith("stamp", "-1.0"))).isNull();
+    }
+
+    @Test
+    void non_finite_timestamp_returns_null() {
+        assertThat(TagStamps.stampMillis(tagWith("stamp", "NaN"))).isNull();
+        assertThat(TagStamps.stampMillis(tagWith("stamp", "Infinity"))).isNull();
+    }
+
+    @Test
     void returns_null_for_missing_or_unparseable_stamps() {
-        assertThat(TagStamps.stampMillis(null)).isNull();
+        assertThat(TagStamps.stampMillis((Tag) null)).isNull();
         assertThat(TagStamps.stampMillis(new Tag("task", "", true))).isNull();
         assertThat(TagStamps.stampMillis(tagWith("stamp", ""))).isNull();
         assertThat(TagStamps.stampMillis(tagWith("stamp", "xyz"))).isNull();
+    }
+
+    @Test
+    void map_based_stampMillis_follows_same_semantics() {
+        assertThat(TagStamps.stampMillis(Map.of("stamp", "1.0", "stamp_completed", "2.0"))).isEqualTo(2000.0);
+        assertThat(TagStamps.stampMillis(Map.of("stamp", "1.0", "stamp_completed", "bad"))).isNull();
+        assertThat(TagStamps.stampMillis(Map.of("stamp", "0.500"))).isEqualTo(500.0);
+        assertThat(TagStamps.stampMillis(Map.of("compile_id", "7"))).isNull();
+        assertThat(TagStamps.stampMillis((Map<String, String>) null)).isNull();
     }
 
     @Test

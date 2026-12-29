@@ -2366,13 +2366,12 @@ components:
           type: string
           nullable: true
           description: >
-            HotSpot compile_id of the compilation attempt this event belongs
-            to, taken from the compilation entity the event was matched to;
-            the compiled-methods entry for the same attempt carries the same
-            value. The QUEUE and NMETHOD events of one attempt carry the same
-            value; distinct attempts of one method carry distinct values. Null
-            when the event matched no compilation or that compilation carries
-            no compile_id.
+            HotSpot compile_id read directly from the event's own captured
+            lifecycle tag: `task_queued` for QUEUE events, `nmethod` for
+            NMETHOD events. QUEUE and NMETHOD events do not necessarily share
+            the same compile_id, as each is taken independently from its own
+            tag. Null when the captured tag is unavailable or does not contain
+            a compile_id attribute.
         method:
           allOf:
             - $ref: '#/components/schemas/CompilationTimelineMethod'

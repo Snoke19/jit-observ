@@ -4,6 +4,7 @@ import com.chrisnewland.jitwatch.core.IJITListener;
 import com.chrisnewland.jitwatch.model.IMetaMember;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.parser.hotspot.HotSpotLogParser;
+import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -19,13 +20,13 @@ public final class CapturingHotSpotLogParser extends HotSpotLogParser {
     @Override
     protected void setTagTaskQueued(Tag tag, IMetaMember member) {
         super.setTagTaskQueued(tag, member);
-        if (collector != null) collector.captureStage(tag);
+        if (collector != null) collector.captureTag(tag, CompilationTimelineEvent.Type.QUEUE, member);
     }
 
     @Override
     protected void setTagNMethod(Tag tag, IMetaMember member) {
         super.setTagNMethod(tag, member);
-        if (collector != null) collector.captureStage(tag);
+        if (collector != null) collector.captureTag(tag, CompilationTimelineEvent.Type.NMETHOD, member);
     }
 
     @Override

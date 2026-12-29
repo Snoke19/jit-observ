@@ -37,6 +37,7 @@ class ApiIntegrationTest {
         """;
 
     private static ApiServer server;
+    private static Locale previousLocale;
     private static HttpClient http;
     private static ObjectMapper json;
     private static String base;
@@ -61,6 +62,17 @@ class ApiIntegrationTest {
         if (server != null) {
             server.stop();
         }
+    }
+
+    @BeforeAll
+    static void useStableDecimalLocale() {
+        previousLocale = Locale.getDefault();
+        Locale.setDefault(Locale.US);
+    }
+
+    @AfterAll
+    static void restoreDecimalLocale() {
+        Locale.setDefault(previousLocale);
     }
 
     private static HttpResponse<String> send(HttpRequest request) throws Exception {

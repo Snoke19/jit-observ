@@ -1,58 +1,50 @@
 package com.observe.infrastructure.jitlog.parser.execution;
 
 import com.chrisnewland.jitwatch.model.JITEvent;
+import com.chrisnewland.jitwatch.model.Tag;
 
 import java.util.*;
 
-public final class JitWatchEventSnapshot {
-
-    private final List<String> parseErrors;
-    private final List<String> warnings;
-    private final List<String> messages;
-    private final List<JITEvent> jitEvents;
-    private final Map<JITEvent, Stage> stages;
+public record JitWatchEventSnapshot(List<String> parseErrors,
+                                    List<String> warnings,
+                                    List<String> messages,
+                                    List<JITEvent> jitEvents,
+                                    Map<JITEvent, CapturedTag> capturedTags) {
 
     public JitWatchEventSnapshot(List<String> parseErrors,
                                  List<String> warnings,
                                  List<String> messages,
                                  List<JITEvent> jitEvents,
-                                 Map<JITEvent, Stage> stages) {
+                                 Map<JITEvent, CapturedTag> capturedTags) {
         this.parseErrors = immutableCopy(parseErrors);
         this.warnings = immutableCopy(warnings);
         this.messages = immutableCopy(messages);
         this.jitEvents = immutableCopy(jitEvents);
-        this.stages = new IdentityHashMap<>(stages);
+        this.capturedTags = Collections.unmodifiableMap(new IdentityHashMap<>(capturedTags));
     }
 
     private static <T> List<T> immutableCopy(List<T> source) {
         return List.copyOf(source);
     }
 
-    public List<String> parseErrors() {
-        return parseErrors;
+    public CapturedTag capturedTagFor(JITEvent event) {
+        return capturedTags.get(event);
     }
 
-    public List<String> warnings() {
-        return warnings;
-    }
+    public record CapturedTag(Map<String, String> attributes) {
 
-    public List<String> messages() {
-        return messages;
-    }
+        public CapturedTag {
+            attributes = immutableAttributes(attributes);
+        }
 
-    public List<JITEvent> jitEvents() {
-        return jitEvents;
-    }
+        public static CapturedTag from(Tag tag) {
+            Objects.requireNonNull(tag, "tag");
+            return new CapturedTag(tag.getAttributes());
+        }
 
-    public Stage stageFor(JITEvent event) {
-        return stages.get(event);
-    }
-
-    public record Stage(Double timestampMillis, Map<String, String> attributes) {
-        public Stage {
-            attributes = attributes == null
-                ? Map.of()
-                : Collections.unmodifiableMap(new LinkedHashMap<>(attributes));
+        private static Map<String, String> immutableAttributes(Map<String, String> attributes) {
+            if (attributes == null || attributes.isEmpty()) return Map.of();
+            return Collections.unmodifiableMap(new LinkedHashMap<>(attributes));
         }
     }
 }
