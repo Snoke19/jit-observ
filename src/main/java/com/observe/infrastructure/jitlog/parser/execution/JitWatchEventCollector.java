@@ -5,8 +5,8 @@ import com.chrisnewland.jitwatch.model.IMetaMember;
 import com.chrisnewland.jitwatch.model.JITEvent;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.parser.ILogParseErrorListener;
-import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import com.observe.infrastructure.jitlog.extract.TimelineEventTypes;
+import com.observe.infrastructure.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 
 import java.util.*;
 

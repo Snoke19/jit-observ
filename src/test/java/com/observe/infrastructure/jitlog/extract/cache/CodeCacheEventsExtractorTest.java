@@ -2,7 +2,6 @@ package com.observe.infrastructure.jitlog.extract.cache;
 
 import com.chrisnewland.jitwatch.model.CodeCacheEvent;
 import com.chrisnewland.jitwatch.model.CodeCacheEvent.CodeCacheEventType;
-import com.observe.domain.jitlog.extract.cache.CodeCacheEventInfo;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

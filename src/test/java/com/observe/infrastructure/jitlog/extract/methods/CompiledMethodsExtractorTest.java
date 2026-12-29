@@ -1,16 +1,24 @@
 package com.observe.infrastructure.jitlog.extract.methods;
 
+import com.chrisnewland.jitwatch.loader.BytecodeLoader;
 import com.chrisnewland.jitwatch.model.*;
+import com.chrisnewland.jitwatch.model.bytecode.BytecodeInstruction;
+import com.chrisnewland.jitwatch.model.bytecode.ClassBC;
+import com.chrisnewland.jitwatch.model.bytecode.MemberBytecode;
 import com.observe.domain.compiled_methods.mapper.MethodInfoMapper;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 class CompiledMethodsExtractorTest {
 
@@ -53,7 +61,7 @@ class CompiledMethodsExtractorTest {
     }
 
     private static CompiledMethodsInfo extract(JITDataModel model) {
-        return new CompiledMethodsExtractor(model, List.of()).extract();
+        return CompiledMethodsExtractor.extract(model, List.of());
     }
 
     @Test
@@ -1097,6 +1105,130 @@ class CompiledMethodsExtractorTest {
             .containsEntry("action", "maybe_recompile")
             .containsEntry("comment", "test comment")
             .containsEntry("stamp", "0.106");
+    }
+
+    @Test
+    void handles_null_package_manager_and_null_class_locations() {
+        IReadOnlyJITDataModel nullPackageManager = mock(IReadOnlyJITDataModel.class);
+        when(nullPackageManager.getPackageManager()).thenReturn(null);
+
+        assertThat(CompiledMethodsExtractor.extract(nullPackageManager, null).getMethods()).isEmpty();
+    }
+
+    @Test
+    void skips_null_packages_null_classes_null_members_and_null_lists() {
+        Compilation compilation = new Compilation(null, 0);
+        compilation.setTagTaskQueued(tag("task_queued", "compile_id='1' stamp='0.1'"));
+
+        IMetaMember validMember = mock(IMetaMember.class);
+        when(validMember.getMemberName()).thenReturn("ok");
+        when(validMember.getCompilations()).thenReturn(List.of(compilation));
+
+        IMetaMember nullCompilationsMember = mock(IMetaMember.class);
+        when(nullCompilationsMember.getCompilations()).thenReturn(null);
+
+        MetaClass validClass = mock(MetaClass.class);
+        when(validClass.getMetaMembers()).thenReturn(Arrays.asList(null, nullCompilationsMember, validMember));
+
+        MetaClass nullMembersClass = mock(MetaClass.class);
+        when(nullMembersClass.getMetaMembers()).thenReturn(null);
+
+        MetaPackage nullListsPackage = mock(MetaPackage.class);
+        when(nullListsPackage.getPackageClasses()).thenReturn(null);
+        when(nullListsPackage.getChildPackages()).thenReturn(null);
+
+        MetaPackage root = mock(MetaPackage.class);
+        when(root.getPackageClasses()).thenReturn(Arrays.asList(null, nullMembersClass, validClass));
+        when(root.getChildPackages()).thenReturn(Arrays.asList(null, nullListsPackage));
+
+        PackageManager manager = mock(PackageManager.class);
+        when(manager.getRootPackages()).thenReturn(Arrays.asList(null, root));
+
+        IReadOnlyJITDataModel model = mock(IReadOnlyJITDataModel.class);
+        when(model.getPackageManager()).thenReturn(manager);
+
+        CompiledMethodsInfo info = CompiledMethodsExtractor.extract(model, null);
+
+        assertThat(info.getMethods()).hasSize(1);
+        assertThat(info.getMethods().get(0).getMemberName()).isEqualTo("ok");
+        assertThat(info.getMethods().get(0).getClassSignature()).isNull();
+
+        PackageManager nullRootsManager = mock(PackageManager.class);
+        when(nullRootsManager.getRootPackages()).thenReturn(null);
+        when(model.getPackageManager()).thenReturn(nullRootsManager);
+
+        assertThat(CompiledMethodsExtractor.extract(model, List.of()).getMethods()).isEmpty();
+    }
+
+    @Test
+    void handles_null_and_throwing_declaring_class_when_resolving_class_signature() {
+        Compilation compilation = new Compilation(null, 0);
+        compilation.setTagTaskQueued(tag("task_queued", "compile_id='1' stamp='0.1'"));
+
+        IMetaMember nullMetaClass = mock(IMetaMember.class);
+        when(nullMetaClass.getMemberName()).thenReturn("noClass");
+        when(nullMetaClass.getMetaClass()).thenReturn(null);
+        when(nullMetaClass.getCompilations()).thenReturn(List.of(compilation));
+
+        IMetaMember throwingMetaClass = mock(IMetaMember.class);
+        when(throwingMetaClass.getMemberName()).thenReturn("broken");
+        when(throwingMetaClass.getMetaClass()).thenThrow(new RuntimeException("metadata only"));
+        when(throwingMetaClass.getCompilations()).thenReturn(List.of(compilation));
+
+        MetaClass holder = mock(MetaClass.class);
+        when(holder.getMetaMembers()).thenReturn(List.of(nullMetaClass, throwingMetaClass));
+
+        MetaPackage root = mock(MetaPackage.class);
+        when(root.getPackageClasses()).thenReturn(List.of(holder));
+        when(root.getChildPackages()).thenReturn(List.of());
+
+        PackageManager manager = mock(PackageManager.class);
+        when(manager.getRootPackages()).thenReturn(List.of(root));
+
+        IReadOnlyJITDataModel model = mock(IReadOnlyJITDataModel.class);
+        when(model.getPackageManager()).thenReturn(manager);
+
+        CompiledMethodsInfo info = CompiledMethodsExtractor.extract(model, List.of("/classes"));
+
+        assertThat(info.getMethods()).hasSize(2);
+        assertThat(info.getMethods()).allSatisfy(method -> {
+            assertThat(method.getClassSignature()).isNull();
+            assertThat(method.getBytecodeInstructionCount()).isNull();
+        });
+    }
+
+    @Test
+    void resolves_member_bytecode_and_handles_null_or_failing_loader() {
+        JITDataModel model = new JITDataModel();
+        IMetaMember loop = member(model, Probe.class);
+        store(loop, tag("task_queued", "compile_id='200' stamp='0.1'"), null, null, null);
+
+        MemberBytecode memberBytecode = mock(MemberBytecode.class);
+        when(memberBytecode.getInstructions()).thenReturn(List.of(mock(BytecodeInstruction.class)));
+        when(memberBytecode.size()).thenReturn(5);
+
+        ClassBC classBytecode = mock(ClassBC.class);
+        when(classBytecode.getMemberBytecode(loop)).thenReturn(memberBytecode);
+
+        try (MockedStatic<BytecodeLoader> loader = mockStatic(BytecodeLoader.class)) {
+            loader.when(() -> BytecodeLoader.fetchBytecodeForClass(anyList(), anyString(), anyBoolean()))
+                .thenReturn(classBytecode);
+            CompiledMethodInfo resolved = CompiledMethodsExtractor.extract(model, List.of("/classes")).getMethods().get(0);
+            assertThat(resolved.getBytecodeInstructionCount()).isEqualTo(1);
+            assertThat(resolved.getBytecodeSizeBytes()).isEqualTo(5);
+
+            loader.when(() -> BytecodeLoader.fetchBytecodeForClass(anyList(), anyString(), anyBoolean()))
+                .thenReturn(null);
+            CompiledMethodInfo missing = CompiledMethodsExtractor.extract(model, List.of("/classes")).getMethods().get(0);
+            assertThat(missing.getBytecodeInstructionCount()).isNull();
+            assertThat(missing.getBytecodeSizeBytes()).isNull();
+
+            loader.when(() -> BytecodeLoader.fetchBytecodeForClass(anyList(), anyString(), anyBoolean()))
+                .thenThrow(new RuntimeException("boom"));
+            CompiledMethodInfo failed = CompiledMethodsExtractor.extract(model, List.of("/classes")).getMethods().get(0);
+            assertThat(failed.getBytecodeInstructionCount()).isNull();
+            assertThat(failed.getBytecodeSizeBytes()).isNull();
+        }
     }
 
     static class Probe {

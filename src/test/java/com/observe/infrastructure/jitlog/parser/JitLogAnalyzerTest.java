@@ -1,9 +1,9 @@
 package com.observe.infrastructure.jitlog.parser;
 
-import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import com.observe.domain.jitlog.parser.JitLogAnalysis;
 import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.exception.SessionParseException;
+import com.observe.infrastructure.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventCollector;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 import org.junit.jupiter.api.AfterEach;
@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-import static com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent.Type.QUEUE;
+import static com.observe.infrastructure.jitlog.extract.compilation_timeline.CompilationTimelineEvent.Type.QUEUE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

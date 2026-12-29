@@ -1,4 +1,4 @@
-package com.observe.infrastructure.jitlog.extract.methods;
+package com.observe.infrastructure.jitlog.extract.methods.records;
 
 import com.chrisnewland.jitwatch.model.bytecode.LineTable;
 import com.chrisnewland.jitwatch.model.bytecode.MemberBytecode;

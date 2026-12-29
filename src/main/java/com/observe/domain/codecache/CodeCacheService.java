@@ -1,9 +1,9 @@
 package com.observe.domain.codecache;
 
-import com.observe.domain.jitlog.extract.cache.CodeCacheEventInfo;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionNotFoundException;
+import com.observe.infrastructure.jitlog.extract.cache.CodeCacheEventInfo;
 import lombok.RequiredArgsConstructor;
 
 import java.util.List;

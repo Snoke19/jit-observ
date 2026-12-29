@@ -1,12 +1,12 @@
 package com.observe.infrastructure.jitlog.extract;
 
 import com.chrisnewland.jitwatch.model.EventType;
-import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
+import com.observe.infrastructure.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TimelineEventTypes {
-
-    private TimelineEventTypes() {
-    }
 
     public static CompilationTimelineEvent.Type from(EventType eventType) {
         if (eventType == null) return null;

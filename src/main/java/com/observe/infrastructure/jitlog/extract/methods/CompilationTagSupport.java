@@ -31,9 +31,7 @@ final class CompilationTagSupport {
     }
 
     static String failureReason(Tag tag) {
-        if (tag == null || tag.getChildren() == null) {
-            return null;
-        }
+        if (tag == null || tag.getChildren() == null) return null;
 
         for (Tag child : tag.getChildren()) {
             if (child == null || !TAG_FAILURE.equals(child.getName())) continue;

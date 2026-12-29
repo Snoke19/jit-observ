@@ -24,7 +24,7 @@ public final class ClassLocationConfigurer {
         LogProperties properties = readLogProperties(logFile, logDisplayName);
         ClassPathResolver.Resolved classPath = ClassPathResolver.resolve(properties.javaClassPathEntries(), logDisplayName);
 
-        Set<String> classLocations = new HashSet<>(classPath.locations());
+        Set<String> classLocations = new LinkedHashSet<>(classPath.locations());
         List<String> warnings = new ArrayList<>(classPath.warnings());
         if (properties.lambdaProxyDumpDirectory().isPresent()) {
             Optional<String> resolved = LambdaDumpResolver.resolve(properties.lambdaProxyDumpDirectory().get(), warnings);

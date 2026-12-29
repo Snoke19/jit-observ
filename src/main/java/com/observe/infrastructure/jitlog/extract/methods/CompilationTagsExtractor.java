@@ -49,9 +49,11 @@ public final class CompilationTagsExtractor {
         List<CompilationTagInfo> result = new ArrayList<>();
         for (Tag child : children(parent)) {
             if (child == null) continue;
+
             if (!path.add(child)) {
                 throw new IllegalArgumentException("Cyclic compilation tag tree at '" + child.getName() + "'");
             }
+
             result.add(toInfo(child, path));
             path.remove(child);
         }
@@ -93,8 +95,6 @@ public final class CompilationTagsExtractor {
     }
 
     private static List<Tag> children(Tag tag) {
-        if (tag == null) return List.of();
-
         List<Tag> children = tag.getChildren();
         return children == null ? List.of() : children;
     }
