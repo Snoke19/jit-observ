@@ -1,4 +1,4 @@
-package com.observe.domain.jitlog.analysis;
+package com.observe.infrastructure.jitlog.extract.info.records;
 
 import com.observe.domain.jitlog.parser.JitLogFormat;
 

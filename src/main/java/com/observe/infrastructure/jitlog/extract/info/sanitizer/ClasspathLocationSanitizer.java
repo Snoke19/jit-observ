@@ -1,4 +1,7 @@
-package com.observe.infrastructure.jitlog.extract.info;
+package com.observe.infrastructure.jitlog.extract.info.sanitizer;
+
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -7,14 +10,13 @@ import java.util.Deque;
 import java.util.List;
 import java.util.regex.Pattern;
 
+@RequiredArgsConstructor
 public final class ClasspathLocationSanitizer {
 
     private static final Pattern DRIVE = Pattern.compile("^[A-Za-z]:");
-    private final List<ClasspathLocationRule> rules;
 
-    public ClasspathLocationSanitizer(List<ClasspathLocationRule> rules) {
-        this.rules = List.copyOf(rules);
-    }
+    @NonNull
+    private final List<ClasspathLocationRule> rules;
 
     private static String normalize(String path, boolean rooted) {
         Deque<String> segments = new ArrayDeque<>();

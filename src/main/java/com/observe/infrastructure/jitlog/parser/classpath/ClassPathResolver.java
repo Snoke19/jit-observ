@@ -1,7 +1,7 @@
 package com.observe.infrastructure.jitlog.parser.classpath;
 
-import com.observe.infrastructure.jitlog.extract.info.ClasspathLocationRule;
-import com.observe.infrastructure.jitlog.extract.info.ClasspathLocationSanitizer;
+import com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationRule;
+import com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationSanitizer;
 import com.observe.infrastructure.jitlog.parser.JitLogPaths;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;

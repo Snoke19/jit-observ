@@ -4,9 +4,6 @@ import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.model.IReadOnlyJITDataModel;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
-import com.observe.domain.jitlog.analysis.ClasspathInfo;
-import com.observe.domain.jitlog.analysis.ParseDiagnostics;
-import com.observe.domain.jitlog.analysis.SessionMetadata;
 import com.observe.domain.jitlog.extract.cache.CodeCacheEventInfo;
 import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
@@ -14,6 +11,10 @@ import com.observe.domain.jitlog.parser.AnalysisReport;
 import com.observe.infrastructure.jitlog.extract.cache.CodeCacheEventsExtractor;
 import com.observe.infrastructure.jitlog.extract.compilation_timeline.CompilationTimelineExtractor;
 import com.observe.infrastructure.jitlog.extract.info.ParserInfoExtractor;
+import com.observe.infrastructure.jitlog.extract.info.records.ClasspathInfo;
+import com.observe.infrastructure.jitlog.extract.info.records.ParseDiagnostics;
+import com.observe.infrastructure.jitlog.extract.info.records.ParserInfoContext;
+import com.observe.infrastructure.jitlog.extract.info.records.SessionMetadata;
 import com.observe.infrastructure.jitlog.extract.methods.CompiledMethodsExtractor;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 import lombok.AccessLevel;
@@ -43,7 +44,7 @@ public final class AnalysisReportFactory {
         classpathWarnings.addAll(methodsExtractor.warnings());
 
         ParserInfo parserInfo = new ParserInfoExtractor(
-            new ParserInfoExtractor.ParserInfoContext(
+            new ParserInfoContext(
                 parsedSession.results().logFile(),
                 parser,
                 new SessionMetadata(parsedSession.logDisplayName(), parsedSession.format()),

@@ -1,5 +1,6 @@
 package com.observe.domain.jitlog.analysis;
 
+import com.observe.infrastructure.jitlog.extract.info.records.ParseDiagnostics;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

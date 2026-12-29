@@ -1,13 +1,14 @@
 package com.observe.infrastructure.jitlog.extract.info;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.jitlog.analysis.ClasspathInfo;
-import com.observe.domain.jitlog.analysis.ParseDiagnostics;
-import com.observe.domain.jitlog.analysis.SessionMetadata;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
+import com.observe.infrastructure.jitlog.extract.info.records.ClasspathInfo;
+import com.observe.infrastructure.jitlog.extract.info.records.ParseDiagnostics;
+import com.observe.infrastructure.jitlog.extract.info.records.ParserInfoContext;
+import com.observe.infrastructure.jitlog.extract.info.records.SessionMetadata;
 import com.observe.infrastructure.jitlog.parser.JitLogAnalyzer;
 import com.observe.infrastructure.jitlog.parser.classpath.ClassLocationConfigurer;
 import com.observe.infrastructure.jitlog.parser.classpath.ClassLocations;
@@ -95,7 +96,7 @@ class ParserInfoExtractionTest {
 
         JitWatchEventSnapshot snapshot = collected.snapshot();
         return new ParserInfoExtractor(
-            new ParserInfoExtractor.ParserInfoContext(
+            new ParserInfoContext(
                 logFile,
                 parser,
                 new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT),

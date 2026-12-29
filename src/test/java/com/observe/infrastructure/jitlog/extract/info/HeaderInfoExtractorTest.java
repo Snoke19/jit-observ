@@ -1,8 +1,8 @@
 package com.observe.infrastructure.jitlog.extract.info;
 
-import com.observe.domain.jitlog.analysis.SessionMetadata;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.infrastructure.jitlog.extract.info.records.SessionMetadata;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

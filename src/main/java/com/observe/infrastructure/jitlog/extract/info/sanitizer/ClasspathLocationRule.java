@@ -1,4 +1,4 @@
-package com.observe.infrastructure.jitlog.extract.info;
+package com.observe.infrastructure.jitlog.extract.info.sanitizer;
 
 import java.util.List;
 import java.util.Objects;
@@ -35,7 +35,7 @@ public record ClasspathLocationRule(Pattern pattern, String prefix) {
         return List.of(maven(), gradle(), build());
     }
 
-    String apply(String path) {
+    public String apply(String path) {
         Matcher matcher = pattern.matcher(path);
 
         if (!matcher.find()) {

@@ -1,5 +1,6 @@
 package com.observe.infrastructure.jitlog.extract.info;
 
+import com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationRule;
 import org.junit.jupiter.api.Test;
 
 import java.util.regex.Pattern;

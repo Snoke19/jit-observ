@@ -3,18 +3,11 @@ package com.observe.infrastructure.jitlog.extract.info;
 import com.chrisnewland.jitwatch.model.MetaClass;
 import com.chrisnewland.jitwatch.model.MetaPackage;
 import com.chrisnewland.jitwatch.model.PackageManager;
-import com.observe.domain.jitlog.extract.info.ParserInfo;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 import java.util.List;
 
-/**
- * Counts the classes JITWatch registered in its model while parsing the log.
- * Walks the package tree recursively and counts every class with a fully
- * qualified name; the result is stored in {@link ParserInfo} as
- * {@code modelClassesCount}.
- */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ModelClassCounter {
 

@@ -4,20 +4,16 @@ import com.chrisnewland.jitwatch.model.NumberedLine;
 import com.chrisnewland.jitwatch.model.SplitLog;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.jitlog.extract.info.ParserInfo;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 
 import java.util.List;
-import java.util.Objects;
 
-/**
- * Extracts line counts from the parsed log into {@link ParserInfo}.
- */
+@RequiredArgsConstructor
 final class LineCountExtractor {
 
+    @NonNull
     private final ILogParser parser;
-
-    LineCountExtractor(ILogParser parser) {
-        this.parser = Objects.requireNonNull(parser, "parser");
-    }
 
     private static int size(List<?> list) {
         return list == null ? 0 : list.size();
