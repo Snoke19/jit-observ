@@ -1,7 +1,6 @@
 package com.observe.domain.session;
 
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
-import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.parser.AnalysisReport;
 import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.domain.session.file_store.FileSlot;
@@ -14,6 +13,7 @@ import com.observe.domain.workspace.WorkspaceService;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.exception.*;
+import com.observe.infrastructure.jitlog.extract.info.records.ParserInfo;
 import com.observe.infrastructure.jitlog.parser.JitLogAnalyzer;
 import com.observe.shared.persistence.PersistenceException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;

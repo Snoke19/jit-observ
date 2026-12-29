@@ -1,4 +1,4 @@
-package com.observe.domain.jitlog.extract.info;
+package com.observe.infrastructure.jitlog.extract.info.records;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

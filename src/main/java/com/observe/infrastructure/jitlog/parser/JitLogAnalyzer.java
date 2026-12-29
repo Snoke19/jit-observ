@@ -1,10 +1,10 @@
 package com.observe.infrastructure.jitlog.parser;
 
-import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.parser.JitLogAnalysis;
 import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
+import com.observe.infrastructure.jitlog.extract.info.records.ParserInfo;
 import com.observe.infrastructure.jitlog.parser.execution.SerializedParseExecutor;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;

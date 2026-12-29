@@ -1,8 +1,8 @@
 package com.observe.domain.session.file_store;
 
-import com.observe.domain.jitlog.extract.info.ParserInfo;
 import com.observe.domain.jitlog.parser.AnalysisReport;
 import com.observe.domain.session.serialization.JsonReportSerializer;
+import com.observe.infrastructure.jitlog.extract.info.records.ParserInfo;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
