@@ -16,7 +16,7 @@ public class ParserInfoExtractor {
     public ParserInfo extract() {
         ParserInfo info = new ParserInfo();
 
-        new MetadataExtractor(context.parser(), context.session(), context.parser().getModel()).extract(info);
+        new MetadataExtractor(context.parser(), context.session(), context.parser().getModel(), context.parseCompleted()).extract(info);
         new LineCountExtractor(context.parser()).extract(info);
         new HeaderInfoExtractor(context.logFile(), context.session()).extract(info);
 

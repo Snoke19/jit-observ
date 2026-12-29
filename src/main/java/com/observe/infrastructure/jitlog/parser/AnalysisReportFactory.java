@@ -47,6 +47,7 @@ public final class AnalysisReportFactory {
             new ParserInfoContext(
                 parsedSession.results().logFile(),
                 parser,
+                parsedSession.parseCompleted(),
                 new SessionMetadata(parsedSession.logDisplayName(), parsedSession.format()),
                 new ClasspathInfo(parsedSession.results().locations().classLocations(), classpathWarnings),
                 new ParseDiagnostics(events.parseErrors(), events.warnings(), events.messages())

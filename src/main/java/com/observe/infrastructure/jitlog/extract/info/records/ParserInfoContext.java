@@ -7,6 +7,7 @@ import java.util.Objects;
 
 public record ParserInfoContext(Path logFile,
                                 ILogParser parser,
+                                boolean parseCompleted,
                                 SessionMetadata session,
                                 ClasspathInfo classpath,
                                 ParseDiagnostics diagnostics) {

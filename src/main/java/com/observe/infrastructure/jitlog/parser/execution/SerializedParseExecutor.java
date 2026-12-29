@@ -50,6 +50,7 @@ public final class SerializedParseExecutor {
 
         return new ParsedSession(
             sessionId,
+            collected.isParseCompleted(),
             logDisplayName,
             format,
             new ParsedSession.ParseResults(parser, logFile, collected.snapshot(), locations)

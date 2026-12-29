@@ -99,6 +99,7 @@ class ParserInfoExtractionTest {
             new ParserInfoContext(
                 logFile,
                 parser,
+                collected.isParseCompleted(),
                 new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT),
                 new ClasspathInfo(configuredLocations.classLocations(), configuredLocations.warnings()),
                 new ParseDiagnostics(snapshot.parseErrors(), snapshot.warnings(), snapshot.messages())

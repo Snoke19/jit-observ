@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 public record ParsedSession(String sessionId,
+                            boolean parseCompleted,
                             String logDisplayName,
                             JitLogFormat format,
                             ParseResults results) {

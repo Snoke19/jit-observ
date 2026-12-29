@@ -1,7 +1,5 @@
-package com.observe.infrastructure.jitlog.extract.info;
+package com.observe.infrastructure.jitlog.extract.info.sanitizer;
 
-import com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationRule;
-import com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationSanitizer;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

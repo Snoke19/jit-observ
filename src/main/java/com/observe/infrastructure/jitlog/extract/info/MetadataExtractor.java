@@ -22,11 +22,13 @@ final class MetadataExtractor {
     @NonNull
     private final IReadOnlyJITDataModel model;
 
+    private final boolean parseCompleted;
+
     void extract(ParserInfo info) {
         info.setLogFile(session.logDisplayName());
         info.setMainClass(logParser.getVMCommand());
         info.setBaseTimestamp(model.getBaseTimestamp());
-        info.setParseCompleted(model.getEndOfLogTag() != null);
+        info.setParseCompleted(parseCompleted);
         info.setParserName(PARSER_NAME);
         info.setParserVersion(PARSER_VERSION);
         info.setLogFormat(session.format().displayName());
