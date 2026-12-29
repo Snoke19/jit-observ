@@ -15,10 +15,6 @@ final class LineCountExtractor {
     @NonNull
     private final ILogParser parser;
 
-    private static int size(List<?> list) {
-        return list == null ? 0 : list.size();
-    }
-
     void extract(ParserInfo info) {
         SplitLog splitLog = parser.getSplitLog();
         List<NumberedLine> headerLines = splitLog == null || splitLog.getHeaderLines() == null
@@ -28,5 +24,9 @@ final class LineCountExtractor {
         info.setClassLoaderLines(size(splitLog == null ? null : splitLog.getClassLoaderLines()));
         info.setCompilationLines(size(splitLog == null ? null : splitLog.getCompilationLines()));
         info.setAssemblyLines(size(splitLog == null ? null : splitLog.getAssemblyLines()));
+    }
+
+    private static int size(List<?> list) {
+        return list == null ? 0 : list.size();
     }
 }

@@ -30,33 +30,69 @@ class HeaderInfoExtractorTest {
     }
 
     @Test
+    void test_empty_log() throws Exception {
+        ParserInfo info = extract("");
+
+        assertThat(info.getVmVersion()).isNull();
+        assertThat(info.getVmVersionInfo()).isNull();
+    }
+
+    @Test
+    void test_with_no_tags() throws Exception {
+        ParserInfo info = extract("""
+            <vm_version>
+            </vm_version>
+            """);
+
+        assertThat(info.getVmVersion()).isNull();
+        assertThat(info.getVmVersionInfo()).isNull();
+    }
+
+    @Test
+    void test_with_empty_tags() throws Exception {
+        ParserInfo info = extract("""
+            <vm_version>
+                <name></name>
+                <release></release>
+                <info></info>
+            </vm_version>
+            """);
+
+        assertThat(info.getVmVersion()).isNull();
+        assertThat(info.getVmVersionInfo()).isNull();
+    }
+
+    @Test
     void name_and_release_together_use_combined_format() throws Exception {
         ParserInfo info = extract("""
             <vm_version>
-            <name>OpenJDK 64-Bit Server VM</name>
-            <release>17.0.21</release>
+                <name>OpenJDK 64-Bit Server VM</name>
+                <release>17.0.21</release>
+                <info></info>
             </vm_version>
             """);
 
         assertThat(info.getVmVersion()).isEqualTo("OpenJDK 64-Bit Server VM (17.0.21)");
+        assertThat(info.getVmVersionInfo()).isNull();
     }
 
     @Test
     void only_name_is_used_when_release_is_missing() throws Exception {
         ParserInfo info = extract("""
             <vm_version>
-            <name>OpenJDK 64-Bit Server VM</name>
+                <name>OpenJDK 64-Bit Server VM</name>
             </vm_version>
             """);
 
         assertThat(info.getVmVersion()).isEqualTo("OpenJDK 64-Bit Server VM");
+        assertThat(info.getVmVersionInfo()).isNull();
     }
 
     @Test
     void only_release_is_used_when_name_is_missing() throws Exception {
         ParserInfo info = extract("""
             <vm_version>
-            <release>17.0.21</release>
+                <release>17.0.21</release>
             </vm_version>
             """);
 
@@ -67,23 +103,12 @@ class HeaderInfoExtractorTest {
     void neither_name_nor_release_leaves_vm_version_null() throws Exception {
         ParserInfo info = extract("""
             <vm_version>
-            <info>OpenJDK 64-Bit Server VM for windows-amd64 JRE</info>
+                <info>OpenJDK 64-Bit Server VM for windows-amd64 JRE</info>
             </vm_version>
             """);
 
         assertThat(info.getVmVersion()).isNull();
-    }
-
-    @Test
-    void blank_name_and_release_are_treated_as_missing() throws Exception {
-        ParserInfo info = extract("""
-            <vm_version>
-            <name></name>
-            <release>   </release>
-            </vm_version>
-            """);
-
-        assertThat(info.getVmVersion()).isNull();
+        assertThat(info.getVmVersionInfo()).isEqualTo("OpenJDK 64-Bit Server VM for windows-amd64 JRE");
     }
 
     @Test
@@ -92,8 +117,8 @@ class HeaderInfoExtractorTest {
             <?xml version='1.0' encoding='UTF-8'?>
             <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
             <vm_version>
-            <name>OpenJDK 64-Bit Server VM</name>
-            <release>17.0.21</release>
+                <name>OpenJDK 64-Bit Server VM</name>
+                <release>17.0.21</release>
             </vm_version>
             </hotspot_log>
             """);
@@ -103,5 +128,43 @@ class HeaderInfoExtractorTest {
         new HeaderInfoExtractor(logFile, new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT)).extract(info);
 
         assertThat(info.getVmVersion()).isEqualTo("already set");
+    }
+
+    @Test
+    void existing_vm_version_info_is_preserved() throws Exception {
+        Path logFile = Files.writeString(tempDir.resolve("hotspot.log"), """
+            <?xml version='1.0' encoding='UTF-8'?>
+            <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+            <vm_version>
+                <name>OpenJDK 64-Bit Server VM</name>
+                <release>17.0.21</release>
+                <info>OpenJDK 64-Bit Server VM for windows-amd64 JRE</info>
+            </vm_version>
+            </hotspot_log>
+            """);
+
+        ParserInfo info = new ParserInfo();
+        info.setVmVersion("already set");
+        info.setVmVersionInfo("already set info");
+        new HeaderInfoExtractor(logFile, new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT)).extract(info);
+
+        assertThat(info.getVmVersion()).isEqualTo("already set");
+        assertThat(info.getVmVersionInfo()).isEqualTo("already set info");
+    }
+
+    @Test
+    void existing_vm_version_info_is_preserved1() {
+        ParserInfo info = new ParserInfo();
+        info.setVmVersion("already set");
+        info.setVmVersionInfo("already set info");
+        new HeaderInfoExtractor(Path.of("te"), new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT)).extract(info);
+
+        assertThat(info.getVmVersion()).isEqualTo("already set");
+        assertThat(info.getVmVersionInfo()).isEqualTo("already set info");
+        assertThat(info.getWarnings())
+            .hasSize(1)
+            .first()
+            .asString()
+            .containsIgnoringCase("Could not read JVM log header (hotspot.log): te");
     }
 }

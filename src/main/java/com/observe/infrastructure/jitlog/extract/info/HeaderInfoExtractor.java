@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import javax.xml.stream.XMLStreamException;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Optional;
 
 @RequiredArgsConstructor
 final class HeaderInfoExtractor {
@@ -20,12 +21,19 @@ final class HeaderInfoExtractor {
     private final SessionMetadata session;
 
     void extract(ParserInfo info) {
-        JvmLogHeaderReader.JvmLogHeader jvmLogHeader = readJvmLogHeader(info);
+        Optional<JvmLogHeaderReader.JvmLogHeader> jvmLogHeaderOptional = readJvmLogHeader(info);
 
-        if (info.getVmVersion() == null && jvmLogHeader != null && jvmLogHeader.vmVersion() != null) {
+        if (jvmLogHeaderOptional.isPresent()) {
+            JvmLogHeaderReader.JvmLogHeader jvmLogHeader = jvmLogHeaderOptional.get();
+
             String vmVersion = formatVmVersion(jvmLogHeader.vmVersion());
-            if (vmVersion != null) {
+            if (info.getVmVersion() == null && vmVersion != null) {
                 info.setVmVersion(vmVersion);
+            }
+
+            String vmVersionInfo = trimmedOrNull(jvmLogHeader.vmVersion().info());
+            if (info.getVmVersionInfo() == null && vmVersionInfo != null) {
+                info.setVmVersionInfo(vmVersionInfo);
             }
         }
     }
@@ -46,12 +54,13 @@ final class HeaderInfoExtractor {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private JvmLogHeaderReader.JvmLogHeader readJvmLogHeader(ParserInfo info) {
+    private Optional<JvmLogHeaderReader.JvmLogHeader> readJvmLogHeader(ParserInfo info) {
         try {
-            return JvmLogHeaderReader.readHeader(logFile).orElse(null);
+            return JvmLogHeaderReader.readHeader(logFile);
         } catch (IOException | XMLStreamException e) {
             info.getWarnings().add("Could not read JVM log header (" + session.logDisplayName() + "): " + e.getMessage());
-            return null;
         }
+
+        return Optional.empty();
     }
 }

@@ -19,6 +19,7 @@ public class ParserInfo {
     private String mainClass;
 
     private String vmVersion;
+    private String vmVersionInfo;
 
     private String parserName;
 
