@@ -1,4 +1,4 @@
-package com.observe.infrastructure.jitlog.jit_props;
+package com.observe.infrastructure.jitlog.extract.props;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -36,8 +36,7 @@ final class JvmClassPathEntries {
         int start = 0;
         int i = 0;
         while (i <= value.length() - separator.length()) {
-            if (value.startsWith(separator, i)
-                && !(":".equals(separator) && isWindowsDriveColon(value, i))) {
+            if (value.startsWith(separator, i) && !(":".equals(separator) && isWindowsDriveColon(value, i))) {
                 addEntry(value.substring(start, i), entries);
                 i += separator.length();
                 start = i;

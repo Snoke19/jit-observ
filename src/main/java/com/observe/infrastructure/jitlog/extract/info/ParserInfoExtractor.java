@@ -5,7 +5,7 @@ import com.observe.infrastructure.jitlog.extract.info.records.ParserInfo;
 import com.observe.infrastructure.jitlog.extract.info.records.ParserInfoContext;
 import com.observe.infrastructure.jitlog.extract.info.records.SessionMetadata;
 import com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationSanitizer;
-import com.observe.infrastructure.jitlog.jit_props.JvmLogHeaderReader;
+import com.observe.infrastructure.jitlog.extract.props.JvmLogHeaderReader;
 
 import javax.xml.stream.XMLStreamException;
 import java.io.IOException;

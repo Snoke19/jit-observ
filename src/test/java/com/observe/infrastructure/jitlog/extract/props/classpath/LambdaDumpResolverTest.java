@@ -1,6 +1,9 @@
-package com.observe.infrastructure.jitlog.jit_props.classpath;
+package com.observe.infrastructure.jitlog.extract.props.classpath;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -105,5 +108,19 @@ class LambdaDumpResolverTest {
         assertThat(warnings).singleElement().asString()
             .contains("not a readable directory")
             .doesNotContain("Skipped relative");
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    @DisplayName("Windows: invalid path characters trigger the InvalidPathException catch")
+    void windows_invalid_path_characters_trigger_catch() {
+        String invalid = "C:\\bad<char\\dump";
+        List<String> warnings = new ArrayList<>();
+
+        Optional<String> result = LambdaDumpResolver.resolve(invalid, warnings);
+
+        assertThat(result).isEmpty();
+        assertThat(warnings).singleElement().asString()
+            .contains("Skipped invalid lambda proxy dump directory");
     }
 }

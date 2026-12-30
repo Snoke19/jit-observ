@@ -1,4 +1,4 @@
-package com.observe.infrastructure.jitlog.jit_props;
+package com.observe.infrastructure.jitlog.extract.props;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -22,9 +22,11 @@ public record VmProperties(Map<String, String> raw) {
 
         for (String line : rawText.split("\\R")) {
             String trimmed = line.trim();
+
             if (trimmed.isEmpty()) {
                 continue;
             }
+
             int separatorIndex = trimmed.indexOf('=');
             if (separatorIndex > 0) {
                 result.putIfAbsent(trimmed.substring(0, separatorIndex).trim(), trimmed.substring(separatorIndex + 1).trim());

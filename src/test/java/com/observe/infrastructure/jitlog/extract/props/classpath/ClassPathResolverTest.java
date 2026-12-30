@@ -1,13 +1,17 @@
-package com.observe.infrastructure.jitlog.jit_props.classpath;
+package com.observe.infrastructure.jitlog.extract.props.classpath;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.util.LinkedHashSet;
-import java.util.Set;
+import java.util.*;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -161,5 +165,32 @@ class ClassPathResolverTest {
         assertThat(result.locations()).isEmpty();
         assertThat(result.warnings()).anySatisfy(warning -> assertThat(warning).contains("not a readable directory or file"));
         assertThat(result.warnings()).noneSatisfy(warning -> assertThat(warning).contains("Skipped relative classpath entry"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    @DisplayName("Windows: path with invalid characters triggers the InvalidPathException catch")
+    void windows_invalid_path_characters_trigger_catch() {
+        String invalid = "C:\\bad<char\\lib.jar";
+
+        ClassPathResolver.Resolved result = ClassPathResolver.resolve(Set.of(invalid), "test");
+
+        assertThat(result.locations()).isEmpty();
+        assertThat(result.warnings()).hasSize(2);
+        assertThat(result.warnings()).anySatisfy(warning ->
+            assertThat(warning).contains("Skipped invalid classpath entry"));
+    }
+
+    @Test
+    void invalid_path_throws_from_pathOf_factory() {
+        List<String> warnings = new ArrayList<>();
+        Function<String, Path> throwing = s -> {
+            throw new InvalidPathException(s, "synthetic");
+        };
+
+        Optional<Path> result = ClassPathResolver.resolveEntry("C:\\valid\\lib.jar", warnings, throwing);
+
+        assertThat(result).isEmpty();
+        assertThat(warnings).anySatisfy(w -> assertThat(w).contains("Skipped invalid classpath entry"));
     }
 }

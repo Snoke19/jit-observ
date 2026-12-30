@@ -1,4 +1,4 @@
-package com.observe.infrastructure.jitlog.jit_props;
+package com.observe.infrastructure.jitlog.extract.props;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
