@@ -1,23 +1,17 @@
 package com.observe.infrastructure.jitlog.extract.info;
 
 import com.chrisnewland.jitwatch.model.SplitLog;
-import com.observe.infrastructure.jitlog.extract.info.records.ParserInfo;
+import com.observe.domain.jitlog.parser.ParserInfo;
 import com.observe.infrastructure.jitlog.extract.info.records.ParserInfoContext;
-import com.observe.infrastructure.jitlog.extract.info.records.SessionMetadata;
 import com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationSanitizer;
 import com.observe.infrastructure.jitlog.extract.props.JvmLogHeaderReader;
 
-import javax.xml.stream.XMLStreamException;
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
-import static com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationRule.standardRules;
-
 public final class ParserInfoExtractor {
 
-    private static final ClasspathLocationSanitizer DIAGNOSTIC_SANITIZER = new ClasspathLocationSanitizer(standardRules());
+    private static final ClasspathLocationSanitizer DIAGNOSTIC_SANITIZER = ClasspathLocationSanitizer.STANDARD;
 
     private static final String ARCHIVE_PREFIX = "Could not read bytecode archive ";
     private static final List<String> PATH_PREFIXES = List.of(
@@ -46,12 +40,14 @@ public final class ParserInfoExtractor {
             info.setAssemblyLines(splitLog.getAssemblyLines().size());
         }
 
-        Optional<JvmLogHeaderReader.JvmLogHeader> jvmLogHeaderOptional = readJvmLogHeader(info, context.logFile(), context.session());
+        Optional<JvmLogHeaderReader.JvmLogHeader> jvmLogHeaderOptional = context.jvmLogHeader();
         if (jvmLogHeaderOptional.isPresent()) {
             JvmLogHeaderReader.JvmLogHeader jvmLogHeader = jvmLogHeaderOptional.get();
 
-            formatVmVersion(jvmLogHeader.vmVersion()).ifPresent(info::setVmVersion);
-            trimmedNonBlank(jvmLogHeader.vmVersion().info()).ifPresent(info::setVmVersionInfo);
+            if (jvmLogHeader.vmVersion() != null) {
+                formatVmVersion(jvmLogHeader.vmVersion()).ifPresent(info::setVmVersion);
+                trimmedNonBlank(jvmLogHeader.vmVersion().info()).ifPresent(info::setVmVersionInfo);
+            }
         }
 
         info.setModelClassesCount(ModelClassCounter.count(context.parser().getModel().getPackageManager()));
@@ -117,13 +113,4 @@ public final class ParserInfoExtractor {
         return prefix + sanitized + entry.substring(separator).replace(archive, sanitized);
     }
 
-    private static Optional<JvmLogHeaderReader.JvmLogHeader> readJvmLogHeader(ParserInfo info, Path logFile, SessionMetadata session) {
-        try {
-            return JvmLogHeaderReader.readHeader(logFile);
-        } catch (IOException | XMLStreamException e) {
-            info.getWarnings().add("Could not read JVM log header (" + session.logDisplayName() + "): " + e.getMessage());
-        }
-
-        return Optional.empty();
-    }
 }

@@ -42,7 +42,7 @@ public final class CompilationEntryExtractor {
         if (nmethod == null) return null;
 
         return CompilationEntry.NmethodInfo.builder()
-            .attributes(CompilationTagSupport.copyOf(nmethod.getAttributes()))
+            .attributes(CompilationTagSupport.unmodifiableCopy(nmethod.getAttributes()))
             .stampMillis(TagStamps.stampMillis(nmethod))
             .compiler(CompilationTagSupport.compiler(nmethod))
             .level(CompilationTagSupport.level(nmethod))
@@ -55,7 +55,7 @@ public final class CompilationEntryExtractor {
         if (taskDone == null) return null;
 
         return CompilationEntry.TaskDoneInfo.builder()
-            .attributes(CompilationTagSupport.copyOf(taskDone.getAttributes()))
+            .attributes(CompilationTagSupport.unmodifiableCopy(taskDone.getAttributes()))
             .stampMillis(TagStamps.stampMillis(taskDone))
             .success(TagStrings.bool(taskDone, ATTR_SUCCESS))
             .nativeSize(TagNumbers.longValue(taskDone, ATTR_NMSIZE))
@@ -67,7 +67,7 @@ public final class CompilationEntryExtractor {
         if (task == null) return null;
 
         return CompilationEntry.TaskInfo.builder()
-            .attributes(CompilationTagSupport.copyOf(task.getAttributes()))
+            .attributes(CompilationTagSupport.unmodifiableCopy(task.getAttributes()))
             .stampMillis(TagStamps.stampMillis(task))
             .compiler(CompilationTagSupport.compiler(task))
             .level(CompilationTagSupport.level(task))
@@ -83,7 +83,7 @@ public final class CompilationEntryExtractor {
         if (taskQueued == null) return null;
 
         return CompilationEntry.QueuedInfo.builder()
-            .attributes(CompilationTagSupport.copyOf(taskQueued.getAttributes()))
+            .attributes(CompilationTagSupport.unmodifiableCopy(taskQueued.getAttributes()))
             .stampMillis(TagStamps.stampMillis(taskQueued))
             .compiler(CompilationTagSupport.compiler(taskQueued))
             .level(CompilationTagSupport.level(taskQueued))

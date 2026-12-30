@@ -5,8 +5,8 @@ import com.chrisnewland.jitwatch.model.IMetaMember;
 import com.chrisnewland.jitwatch.model.JITEvent;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.parser.ILogParseErrorListener;
+import com.observe.domain.jitlog.parser.CompilationTimelineEvent;
 import com.observe.infrastructure.jitlog.extract.TimelineEventTypes;
-import com.observe.infrastructure.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 
 import java.util.*;
 
@@ -53,11 +53,11 @@ public final class JitWatchEventCollector implements IJITListener, ILogParseErro
 
     public synchronized JitWatchEventSnapshot snapshot() {
         return new JitWatchEventSnapshot(
-            List.copyOf(parseErrors),
-            List.copyOf(warnings),
-            List.copyOf(messages),
-            List.copyOf(jitEvents),
-            new IdentityHashMap<>(capturedTags)
+            parseErrors,
+            warnings,
+            messages,
+            jitEvents,
+            capturedTags
         );
     }
 

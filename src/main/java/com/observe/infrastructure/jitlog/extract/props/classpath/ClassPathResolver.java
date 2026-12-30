@@ -1,12 +1,10 @@
 package com.observe.infrastructure.jitlog.extract.props.classpath;
 
-import com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationRule;
 import com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationSanitizer;
 import com.observe.infrastructure.jitlog.parser.JitLogPaths;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.function.Function;
@@ -14,8 +12,7 @@ import java.util.function.Function;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ClassPathResolver {
 
-    private static final ClasspathLocationSanitizer SANITIZER =
-        new ClasspathLocationSanitizer(ClasspathLocationRule.standardRules());
+    private static final ClasspathLocationSanitizer SANITIZER = ClasspathLocationSanitizer.STANDARD;
 
     public static Resolved resolve(Set<String> javaClassPathEntries, String logDisplayName) {
         List<String> warnings = new ArrayList<>();
@@ -40,29 +37,14 @@ public final class ClassPathResolver {
             return Optional.empty();
         }
 
-        if (entry.indexOf('\0') >= 0) {
-            warnings.add("Skipped invalid classpath entry from the JVM log: " + SANITIZER.sanitize(entry));
-            return Optional.empty();
-        }
-
-        if (!JitLogPaths.isAbsolute(entry)) {
-            warnings.add("Skipped relative classpath entry from the JVM log: " + SANITIZER.sanitize(entry));
-            return Optional.empty();
-        }
-
-        try {
-            Path resolved = pathOf.apply(entry).normalize();
-
-            if (JitLogPaths.isFileOrDirectory(resolved)) {
-                return Optional.of(resolved);
-            }
-        } catch (InvalidPathException e) {
-            warnings.add("Skipped invalid classpath entry from the JVM log: " + SANITIZER.sanitize(entry));
-            return Optional.empty();
-        }
-
-        warnings.add("Skipped classpath entry from the JVM log that is not a readable directory or file: " + SANITIZER.sanitize(entry));
-        return Optional.empty();
+        return PathEntryValidator.validate(
+            entry,
+            warnings,
+            "classpath entry",
+            "directory or file",
+            JitLogPaths::isFileOrDirectory,
+            pathOf
+        );
     }
 
     private static Optional<Path> resolveEntry(String entry, List<String> warnings) {

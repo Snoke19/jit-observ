@@ -18,10 +18,15 @@ import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
 public final class ClassLocationConfigurer {
 
     public static ClassLocations configure(Path logFile, String logDisplayName) throws SessionParseException {
+        return configureWithHeader(logFile, logDisplayName).locations();
+    }
+
+    public static Configured configureWithHeader(Path logFile, String logDisplayName) throws SessionParseException {
         Objects.requireNonNull(logFile, "logFile");
         Objects.requireNonNull(logDisplayName, "logDisplayName");
 
-        LogProperties properties = readLogProperties(logFile, logDisplayName);
+        Optional<JvmLogHeaderReader.JvmLogHeader> jvmLogHeader = readLogHeader(logFile, logDisplayName);
+        LogProperties properties = readLogProperties(jvmLogHeader.orElse(null));
         ClassPathResolver.Resolved classPath = ClassPathResolver.resolve(properties.javaClassPathEntries(), logDisplayName);
 
         Set<String> classLocations = new LinkedHashSet<>(classPath.locations());
@@ -31,22 +36,12 @@ public final class ClassLocationConfigurer {
             resolved.ifPresent(classLocations::add);
         }
 
-        return new ClassLocations(classLocations, warnings);
+        return new Configured(new ClassLocations(classLocations, warnings), jvmLogHeader);
     }
 
-    private static LogProperties readLogProperties(Path logFile, String logDisplayName) throws SessionParseException {
+    private static Optional<JvmLogHeaderReader.JvmLogHeader> readLogHeader(Path logFile, String logDisplayName) throws SessionParseException {
         try {
-            VmProperties vmProperties = JvmLogHeaderReader.readHeader(logFile)
-                .map(JvmLogHeaderReader.JvmLogHeader::vmArguments)
-                .map(JvmLogHeaderReader.VmArguments::properties)
-                .orElse(null);
-
-            Set<String> classPathEntries = vmProperties == null ? Set.of() : vmProperties.classPathEntries();
-            Optional<String> lambdaProxyDumpDirectory = vmProperties == null
-                ? Optional.empty()
-                : Optional.ofNullable(vmProperties.jdkInternalLambdaDumpProxyClasses());
-
-            return new LogProperties(classPathEntries, lambdaProxyDumpDirectory);
+            return JvmLogHeaderReader.readHeader(logFile);
         } catch (IOException e) {
             throw new SessionParseException(STORAGE_ERROR, "Could not read JVM log properties (" + logDisplayName + ")", e);
         } catch (XMLStreamException e) {
@@ -54,6 +49,26 @@ public final class ClassLocationConfigurer {
         }
     }
 
+    private static LogProperties readLogProperties(JvmLogHeaderReader.JvmLogHeader jvmLogHeader) {
+        JvmLogHeaderReader.VmArguments vmArguments = jvmLogHeader == null ? null : jvmLogHeader.vmArguments();
+        VmProperties vmProperties = vmArguments == null ? null : vmArguments.properties();
+
+        Set<String> classPathEntries = vmProperties == null ? Set.of() : vmProperties.classPathEntries();
+        Optional<String> lambdaProxyDumpDirectory = vmProperties == null
+            ? Optional.empty()
+            : Optional.ofNullable(vmProperties.jdkInternalLambdaDumpProxyClasses());
+
+        return new LogProperties(classPathEntries, lambdaProxyDumpDirectory);
+    }
+
     private record LogProperties(Set<String> javaClassPathEntries, Optional<String> lambdaProxyDumpDirectory) {
+    }
+
+    public record Configured(ClassLocations locations, Optional<JvmLogHeaderReader.JvmLogHeader> jvmLogHeader) {
+
+        public Configured {
+            Objects.requireNonNull(locations, "locations");
+            Objects.requireNonNull(jvmLogHeader, "jvmLogHeader");
+        }
     }
 }

@@ -1,8 +1,5 @@
 package com.observe.domain.jitlog.parser;
 
-import com.observe.infrastructure.jitlog.extract.cache.CodeCacheEventInfo;
-import com.observe.infrastructure.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
-import com.observe.infrastructure.jitlog.extract.info.records.ParserInfo;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

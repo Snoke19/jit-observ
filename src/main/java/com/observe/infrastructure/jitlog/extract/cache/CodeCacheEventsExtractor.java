@@ -2,6 +2,7 @@ package com.observe.infrastructure.jitlog.extract.cache;
 
 import com.chrisnewland.jitwatch.model.CodeCacheEvent;
 import com.chrisnewland.jitwatch.model.CodeCacheEvent.CodeCacheEventType;
+import com.observe.domain.jitlog.parser.CodeCacheEventInfo;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 

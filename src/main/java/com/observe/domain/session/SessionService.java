@@ -3,9 +3,7 @@ package com.observe.domain.session;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
-import com.observe.domain.jitlog.parser.AnalysisReport;
-import com.observe.domain.jitlog.parser.JitLogAnalysis;
-import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.parser.*;
 import com.observe.domain.session.dto.SessionListResponse;
 import com.observe.domain.session.dto.SessionParseInfo;
 import com.observe.domain.session.dto.SessionResponse;
@@ -16,8 +14,6 @@ import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.exception.*;
-import com.observe.infrastructure.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
-import com.observe.infrastructure.jitlog.extract.info.records.ParserInfo;
 import com.observe.shared.persistence.PersistenceConstraintViolationException;
 import com.observe.shared.transaction.TransactionManager;
 import lombok.extern.slf4j.Slf4j;
@@ -122,7 +118,7 @@ public class SessionService {
         Session session = findByIdAndWorkspaceId(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
-        ParserInfo parserInfo = findAnalysisReport(session, sessionId).getParserInfo();
+        ParserInfo parserInfo = findAnalysisReport(session).getParserInfo();
         if (parserInfo == null) {
             throw new ReportFileNotFoundException(sessionId);
         }
@@ -133,7 +129,7 @@ public class SessionService {
         Session session = findByIdAndWorkspaceId(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
-        List<CompilationTimelineEvent> timeline = findAnalysisReport(session, sessionId).getCompilationTimeline();
+        List<CompilationTimelineEvent> timeline = findAnalysisReport(session).getCompilationTimeline();
         return timeline == null ? List.of() : timeline;
     }
 
@@ -145,21 +141,16 @@ public class SessionService {
         return sessionRepository.findByIdAndWorkspaceId(id, workspace);
     }
 
-    /**
-     * Identity fields of every compiled method, in the report's order, for
-     * clients that only need to list and identify methods.
-     */
-    public AnalysisReport findAnalysisReport(Session session, String sessionId) {
-        String id = session.getId().toString();
+    public AnalysisReport findAnalysisReport(Session session) {
+        String sessionId = session.getId().toString();
         if (!session.isDone()) {
-            throw new ReportFileNotFoundException(id);
+            throw new ReportFileNotFoundException(sessionId);
         }
 
         try {
-            return sessionReportStore.read(id)
-                .orElseThrow(() -> new ReportFileNotFoundException(sessionId));
+            return sessionReportStore.read(sessionId).orElseThrow(() -> new ReportFileNotFoundException(sessionId));
         } catch (IOException exception) {
-            log.error("Failed to load report: sessionId={}", id, exception);
+            log.error("Failed to load report: sessionId={}", sessionId, exception);
             throw new SerializeReadException("Report could not be read", exception);
         }
     }
@@ -219,11 +210,15 @@ public class SessionService {
 
     private SessionResponse saveReportAndUpdateSession(Session session, String name, JitLogAnalysis.Result analysisResult) {
         String sessionId = session.getId().toString();
+        Session.Status status = analysisResult.report().getParserInfo().getWarnings().isEmpty()
+            ? Session.Status.OK
+            : Session.Status.WARN;
+
         long reportFileSize = writeReportFile(session, analysisResult.report());
         Session updatedSession = session.copy(
             name,
             Session.State.DONE,
-            analysisResult.status(),
+            status,
             reportFileSize
         );
 

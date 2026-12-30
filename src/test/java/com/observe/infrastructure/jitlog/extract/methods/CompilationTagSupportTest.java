@@ -23,7 +23,7 @@ public class CompilationTagSupportTest {
 
     @Test
     void compiler_classifies_known_tiers_and_returns_null_otherwise() {
-        assertNull(CompilationTagSupport.compiler(null));
+        assertNull(CompilationTagSupport.compiler((Tag) null));
         assertNull(CompilationTagSupport.compiler(tagWithAttributes(Map.of())));
         assertNull(CompilationTagSupport.compiler(tagWithAttributes(Map.of(ATTR_COMPILER, "jvmci"))));
         assertEquals(Compiler.C1, CompilationTagSupport.compiler(tagWithAttributes(Map.of(ATTR_COMPILER, "c1"))));
@@ -32,7 +32,7 @@ public class CompilationTagSupportTest {
 
     @Test
     void kind_maps_known_and_unknown_values_and_returns_null_when_missing() {
-        assertNull(CompilationTagSupport.kind(null));
+        assertNull(CompilationTagSupport.kind((Tag) null));
         assertNull(CompilationTagSupport.kind(tagWithAttributes(Map.of())));
         assertEquals(CompilationKind.OSR, CompilationTagSupport.kind(tagWithAttributes(Map.of(ATTR_COMPILE_KIND, "osr"))));
         assertEquals(CompilationKind.UNKNOWN, CompilationTagSupport.kind(tagWithAttributes(Map.of(ATTR_COMPILE_KIND, "nonsense"))));
@@ -40,7 +40,7 @@ public class CompilationTagSupportTest {
 
     @Test
     void level_parses_valid_levels_and_returns_null_otherwise() {
-        assertNull(CompilationTagSupport.level(null));
+        assertNull(CompilationTagSupport.level((Tag) null));
         assertNull(CompilationTagSupport.level(tagWithAttributes(Map.of())));
         assertNull(CompilationTagSupport.level(tagWithAttributes(Map.of(ATTR_LEVEL, "abc"))));
         assertNull(CompilationTagSupport.level(tagWithAttributes(Map.of(ATTR_LEVEL, "9"))));
@@ -145,8 +145,28 @@ public class CompilationTagSupportTest {
     }
 
     @Test
-    void copyOf_whenAttributesIsNull_shouldReturnEmptyMap() {
-        Map<String, String> result = CompilationTagSupport.copyOf(null);
+    void map_overloads_match_tag_behavior_for_null_empty_missing_and_unparseable_values() {
+        assertNull(CompilationTagSupport.compiler((Map<String, String>) null));
+        assertNull(CompilationTagSupport.compiler(Map.of()));
+        assertEquals(Compiler.C2, CompilationTagSupport.compiler(Map.of(ATTR_COMPILER, "c2")));
+        assertNull(CompilationTagSupport.kind((Map<String, String>) null));
+        assertNull(CompilationTagSupport.kind(Map.of()));
+        assertEquals(CompilationKind.OSR, CompilationTagSupport.kind(Map.of(ATTR_COMPILE_KIND, "osr")));
+        assertNull(CompilationTagSupport.level((Map<String, String>) null));
+        assertNull(CompilationTagSupport.level(Map.of()));
+        assertNull(CompilationTagSupport.level(Map.of(ATTR_LEVEL, "abc")));
+        assertEquals(Level.LEVEL_4, CompilationTagSupport.level(Map.of(ATTR_LEVEL, "4")));
+    }
+
+    @Test
+    void unmodifiableCopy_returnsMapOfForNullAndEmpty() {
+        assertEquals(Map.of(), CompilationTagSupport.unmodifiableCopy(null));
+        assertEquals(Map.of(), CompilationTagSupport.unmodifiableCopy(Map.of()));
+    }
+
+    @Test
+    void unmodifiableCopy_whenAttributesIsNull_shouldReturnEmptyMap() {
+        Map<String, String> result = CompilationTagSupport.unmodifiableCopy(null);
 
         assertNotNull(result);
         assertTrue(result.isEmpty());
@@ -154,12 +174,12 @@ public class CompilationTagSupportTest {
     }
 
     @Test
-    void copyOf_whenAttributesIsNotNull_shouldReturnUnmodifiableCopy() {
+    void unmodifiableCopy_whenAttributesIsNotNull_shouldReturnUnmodifiableCopy() {
         Map<String, String> original = new LinkedHashMap<>();
         original.put("key1", "value1");
         original.put("key2", "value2");
 
-        Map<String, String> result = CompilationTagSupport.copyOf(original);
+        Map<String, String> result = CompilationTagSupport.unmodifiableCopy(original);
 
         assertEquals("value1", result.get("key1"));
         assertEquals("value2", result.get("key2"));

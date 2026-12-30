@@ -5,12 +5,15 @@ import com.chrisnewland.jitwatch.model.IReadOnlyJITDataModel;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.jitlog.parser.AnalysisReport;
-import com.observe.infrastructure.jitlog.extract.cache.CodeCacheEventInfo;
+import com.observe.domain.jitlog.parser.CodeCacheEventInfo;
+import com.observe.domain.jitlog.parser.CompilationTimelineEvent;
+import com.observe.domain.jitlog.parser.ParserInfo;
 import com.observe.infrastructure.jitlog.extract.cache.CodeCacheEventsExtractor;
-import com.observe.infrastructure.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import com.observe.infrastructure.jitlog.extract.compilation_timeline.CompilationTimelineExtractor;
 import com.observe.infrastructure.jitlog.extract.info.ParserInfoExtractor;
-import com.observe.infrastructure.jitlog.extract.info.records.*;
+import com.observe.infrastructure.jitlog.extract.info.records.ParseDiagnostics;
+import com.observe.infrastructure.jitlog.extract.info.records.ParserInfoContext;
+import com.observe.infrastructure.jitlog.extract.info.records.SessionMetadata;
 import com.observe.infrastructure.jitlog.extract.methods.CompiledMethodsExtractor;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 import lombok.AccessLevel;
@@ -38,8 +41,9 @@ public final class AnalysisReportFactory {
             parser,
             parsedSession.parseCompleted(),
             createSessionMetadata(parsedSession),
-            createClasspathInfo(parsedSession),
-            createParseDiagnostics(events)
+            parsedSession.results().locations(),
+            createParseDiagnostics(events),
+            parsedSession.results().jvmLogHeader()
         );
         ParserInfo parserInfo = ParserInfoExtractor.extract(context);
 
@@ -57,10 +61,6 @@ public final class AnalysisReportFactory {
 
     private static ParseDiagnostics createParseDiagnostics(JitWatchEventSnapshot events) {
         return new ParseDiagnostics(events.parseErrors(), events.warnings(), events.messages());
-    }
-
-    private static ClasspathInfo createClasspathInfo(ParsedSession parsedSession) {
-        return new ClasspathInfo(parsedSession.results().locations().classLocations(), parsedSession.results().locations().warnings());
     }
 
     private static SessionMetadata createSessionMetadata(ParsedSession parsedSession) {

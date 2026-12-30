@@ -4,9 +4,6 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.json.JsonMapper;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -20,32 +17,21 @@ public final class CompiledMethodJson {
     private static final TypeReference<List<CompilationEntry>> COMPILATIONS = new TypeReference<>() {
     };
 
-    private static final ObjectMapper MAPPER = JsonMapper.builder()
-        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-        .enable(DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
-        .build();
-
     public static String writeCompilations(List<CompilationEntry> entries) {
         try {
-            return MAPPER.writeValueAsString(entries == null ? List.of() : entries);
+            return CompiledMethodsJackson.writeJson(entries == null ? List.of() : entries);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Failed to serialize compiled method compilations", e);
         }
     }
 
-    /**
-     * Last emitted compilation in a serialized entries array: scans the array
-     * token-by-token without deserializing the entries and only deserializes
-     * candidates from the end until one carries an nmethod. Returns null when
-     * no entry has an nmethod.
-     */
     public static CompilationEntry readLastEmittedCompilation(String json) {
         if (json == null || json.isBlank()) {
             return null;
         }
 
         List<Long> entryOffsets = new ArrayList<>();
-        try (JsonParser parser = MAPPER.createParser(json)) {
+        try (JsonParser parser = CompiledMethodsJackson.createParser(json)) {
             if (parser.nextToken() != JsonToken.START_ARRAY) {
                 return null;
             }
@@ -74,7 +60,7 @@ public final class CompiledMethodJson {
 
     private static CompilationEntry readEntryAt(String json, long offset) {
         try {
-            return MAPPER.readValue(json.substring((int) offset), CompilationEntry.class);
+            return CompiledMethodsJackson.readJsonCompilationEntry(json.substring((int) offset));
         } catch (IOException e) {
             throw new IllegalStateException("Failed to deserialize compiled method compilations", e);
         }
@@ -85,7 +71,7 @@ public final class CompiledMethodJson {
             return List.of();
         }
         try {
-            List<CompilationEntry> entries = MAPPER.readValue(json, COMPILATIONS);
+            List<CompilationEntry> entries = CompiledMethodsJackson.readJson(json, COMPILATIONS);
             return entries == null ? List.of() : entries;
         } catch (IOException e) {
             throw new IllegalStateException("Failed to deserialize compiled method compilations", e);

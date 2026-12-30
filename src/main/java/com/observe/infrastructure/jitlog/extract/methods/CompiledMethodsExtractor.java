@@ -8,6 +8,7 @@ import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodJson;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
+import com.observe.infrastructure.jitlog.extract.PackageTraversal;
 import com.observe.infrastructure.jitlog.extract.methods.records.BytecodeMetrics;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchProcessLock;
 import lombok.AccessLevel;
@@ -15,7 +16,6 @@ import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -34,9 +34,12 @@ public final class CompiledMethodsExtractor {
         CompiledMethodsInfo info = new CompiledMethodsInfo();
         PackageManager packageManager = model.getPackageManager();
 
-        if (packageManager != null) {
-            for (MetaPackage root : orEmpty(packageManager.getRootPackages())) {
-                collect(root, classLocations).forEach(info::addMethod);
+        for (MetaClass metaClass : PackageTraversal.classes(packageManager)) {
+            for (IMetaMember member : orEmpty(metaClass.getMetaMembers())) {
+                CompiledMethodInfo method = toMethod(member, classLocations);
+                if (method != null) {
+                    info.addMethod(method);
+                }
             }
         }
 
@@ -45,29 +48,6 @@ public final class CompiledMethodsExtractor {
             .thenComparing(method -> Objects.toString(method.getMemberName(), "")));
 
         return info;
-    }
-
-    private static List<CompiledMethodInfo> collect(MetaPackage metaPackage, List<String> classLocations) {
-        if (metaPackage == null) return List.of();
-
-        List<CompiledMethodInfo> result = new ArrayList<>();
-
-        for (MetaClass metaClass : orEmpty(metaPackage.getPackageClasses())) {
-            if (metaClass == null) continue;
-
-            for (IMetaMember member : orEmpty(metaClass.getMetaMembers())) {
-                CompiledMethodInfo method = toMethod(member, classLocations);
-                if (method != null) {
-                    result.add(method);
-                }
-            }
-        }
-
-        for (MetaPackage child : orEmpty(metaPackage.getChildPackages())) {
-            result.addAll(collect(child, classLocations));
-        }
-
-        return result;
     }
 
     private static CompiledMethodInfo toMethod(IMetaMember member, List<String> classLocations) {

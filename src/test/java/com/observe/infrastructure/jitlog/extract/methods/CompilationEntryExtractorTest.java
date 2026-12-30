@@ -218,7 +218,7 @@ public class CompilationEntryExtractorTest {
     }
 
     @Test
-    void copyOf_whenAttributesContainsNullValues_shouldHandleConsistently() {
+    void unmodifiableCopy_whenAttributesContainsNullValues_shouldHandleConsistently() {
         Map<String, String> attrs = new HashMap<>();
         attrs.put("key", null);
 

@@ -8,9 +8,13 @@ import com.observe.exception.SessionNotFoundException;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 @RequiredArgsConstructor
 public class SessionHistogramsService {
@@ -24,67 +28,48 @@ public class SessionHistogramsService {
     private final CompiledMethodRepository compiledMethodRepository;
 
     public List<HistogramPoint> findCompilationTimesHistogram(String workspaceId, String sessionId) {
-        Session session = sessionService.findByIdAndWorkspaceId(sessionId, workspaceId)
-            .orElseThrow(() -> new SessionNotFoundException(sessionId));
-
-        Map<Long, Long> countByDurationMillis = new TreeMap<>();
-
-        compiledMethodRepository.forEachCompilationEntry(session.getId(), entry -> {
-            if (entry == null || isC2n(entry)) {
-                return;
-            }
-
-            Long durationMillis = compilationDurationMillis(entry);
-            if (durationMillis != null) {
-                countByDurationMillis.merge(durationMillis, 1L, Long::sum);
-            }
-        });
-
-        return Histogram.aggregate(countByDurationMillis).stream()
-            .map(bin -> new HistogramPoint(bin.value(), bin.count()))
-            .toList();
+        return buildHistogram(workspaceId, sessionId,
+            compiledMethodRepository::forEachCompilationEntry,
+            this::compilationDurationMillis);
     }
 
     public List<HistogramPoint> findBytecodeSizesHistogram(String workspaceId, String sessionId) {
-        Session session = sessionService.findByIdAndWorkspaceId(sessionId, workspaceId)
-            .orElseThrow(() -> new SessionNotFoundException(sessionId));
-
-        Map<Long, Long> countByBytecodeSize = new TreeMap<>();
-
-        compiledMethodRepository.forEachLastEmittedCompilation(session.getId(), entry -> {
-            Long bytecodeSize = bytecodeSizeBytes(entry);
-            if (bytecodeSize != null) {
-                countByBytecodeSize.merge(bytecodeSize, 1L, Long::sum);
-            }
-        });
-
-        return Histogram.aggregate(countByBytecodeSize).stream()
-            .map(bin -> new HistogramPoint(bin.value(), bin.count()))
-            .toList();
+        return buildHistogram(workspaceId, sessionId,
+            compiledMethodRepository::forEachLastEmittedCompilation,
+            this::bytecodeSizeBytes);
     }
 
     public List<HistogramPoint> findNativeSizesHistogram(String workspaceId, String sessionId) {
+        return buildHistogram(workspaceId, sessionId,
+            compiledMethodRepository::forEachCompilationEntry,
+            this::nativeSizeBytes);
+    }
+
+    private List<HistogramPoint> buildHistogram(String workspaceId,
+                                                String sessionId,
+                                                BiConsumer<UUID, Consumer<CompilationEntry>> iter,
+                                                Function<CompilationEntry, Long> extractor) {
         Session session = sessionService.findByIdAndWorkspaceId(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
-        Map<Long, Long> countByNativeSize = new TreeMap<>();
+        Map<Long, Long> countByValue = new HashMap<>();
 
-        compiledMethodRepository.forEachCompilationEntry(session.getId(), entry -> {
-            Long nativeSize = nativeSizeBytes(entry);
-            if (nativeSize != null) {
-                countByNativeSize.merge(nativeSize, 1L, Long::sum);
+        iter.accept(session.getId(), entry -> {
+            if (entry == null) return;
+
+            Long value = extractor.apply(entry);
+            if (value != null) {
+                countByValue.merge(value, 1L, Long::sum);
             }
         });
 
-        return Histogram.aggregate(countByNativeSize).stream()
+        return Histogram.aggregate(countByValue).stream()
             .map(bin -> new HistogramPoint(bin.value(), bin.count()))
             .toList();
     }
 
     private Long nativeSizeBytes(CompilationEntry entry) {
-        if (entry == null || entry.getTaskDone() == null) {
-            return null;
-        }
+        if (entry == null || entry.getTaskDone() == null) return null;
 
         Long nativeSize = entry.getTaskDone().getNativeSize();
 
@@ -92,9 +77,8 @@ public class SessionHistogramsService {
     }
 
     private Long compilationDurationMillis(CompilationEntry entry) {
-        if (entry.getTask() == null || entry.getNmethod() == null) {
-            return null;
-        }
+        if (entry == null || isC2n(entry)) return null;
+        if (entry.getTask() == null || entry.getNmethod() == null) return null;
 
         Double startMillisValue = entry.getTask().getStampMillis();
         Double endMillisValue = entry.getNmethod().getStampMillis();

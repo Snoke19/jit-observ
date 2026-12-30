@@ -1,9 +1,9 @@
 package com.observe.domain.codecache;
 
+import com.observe.domain.jitlog.parser.CodeCacheEventInfo;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionNotFoundException;
-import com.observe.infrastructure.jitlog.extract.cache.CodeCacheEventInfo;
 import lombok.RequiredArgsConstructor;
 
 import java.util.List;
@@ -17,7 +17,7 @@ public class CodeCacheService {
         Session session = sessionService.findByIdAndWorkspaceId(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
-        List<CodeCacheEventInfo> events = sessionService.findAnalysisReport(session, sessionId).getCodeCacheEvents();
+        List<CodeCacheEventInfo> events = sessionService.findAnalysisReport(session).getCodeCacheEvents();
 
         return events == null ? List.of() : events;
     }

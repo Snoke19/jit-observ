@@ -2,7 +2,9 @@ package com.observe.domain.session;
 
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.jitlog.parser.AnalysisReport;
+import com.observe.domain.jitlog.parser.JitLogAnalysis;
 import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.parser.ParserInfo;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
@@ -13,7 +15,6 @@ import com.observe.domain.workspace.WorkspaceService;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.exception.*;
-import com.observe.infrastructure.jitlog.extract.info.records.ParserInfo;
 import com.observe.infrastructure.jitlog.parser.JitLogAnalyzer;
 import com.observe.shared.persistence.PersistenceException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
@@ -37,6 +38,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -172,6 +174,29 @@ class SessionServiceOwnershipTest {
         assertThatThrownBy(() -> service.createAndUpload(
             workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT)
         ).isInstanceOf(PersistenceException.class);
+    }
+
+    @Test
+    @DisplayName("session status is OK without parser warnings and WARN with warnings")
+    void test_session_status_is_derived_from_parser_warnings() {
+        AnalysisReport clean = AnalysisReport.builder()
+            .parserInfo(ParserInfo.builder().warnings(List.of()).build())
+            .build();
+        AnalysisReport warned = AnalysisReport.builder()
+            .parserInfo(ParserInfo.builder().warnings(List.of("warning")).build())
+            .build();
+
+        try (MockedStatic<JitLogAnalyzer> analysis = mockStatic(JitLogAnalyzer.class)) {
+            analysis.when(() -> JitLogAnalyzer.parse(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
+                .thenReturn(new JitLogAnalysis.Result(clean, null), new JitLogAnalysis.Result(warned, null));
+
+            assertThat(service.createAndUpload(
+                workspaceA, "clean", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT).status())
+                .isEqualTo("OK");
+            assertThat(service.createAndUpload(
+                workspaceA, "warned", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT).status())
+                .isEqualTo("WARN");
+        }
     }
 
     @Test

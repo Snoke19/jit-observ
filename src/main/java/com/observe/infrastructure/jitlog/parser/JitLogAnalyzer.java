@@ -2,9 +2,9 @@ package com.observe.infrastructure.jitlog.parser;
 
 import com.observe.domain.jitlog.parser.JitLogAnalysis;
 import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.parser.ParserInfo;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
-import com.observe.infrastructure.jitlog.extract.info.records.ParserInfo;
 import com.observe.infrastructure.jitlog.parser.execution.SerializedParseExecutor;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -27,10 +27,9 @@ public final class JitLogAnalyzer {
         ParsedSession parsedSession = SerializedParseExecutor.run(sessionId, format, input, logDisplayName);
         AnalysisReportFactory.Built built = AnalysisReportFactory.build(parsedSession);
 
-        Session.Status status = computeStatus(built.report().getParserInfo());
-        logResult(sessionId, logDisplayName, status, built.report().getParserInfo(), parsedSession);
+        logResult(sessionId, logDisplayName, built.report().getParserInfo(), parsedSession);
 
-        return new JitLogAnalysis.Result(status, built.report(), built.compiledMethods());
+        return new JitLogAnalysis.Result(built.report(), built.compiledMethods());
     }
 
     private static void validateInputs(String sessionId, String logDisplayName, Path logFile, JitLogFormat format) {
@@ -49,12 +48,9 @@ public final class JitLogAnalyzer {
         return input;
     }
 
-    private static Session.Status computeStatus(ParserInfo info) {
-        return info.getWarnings().isEmpty() ? Session.Status.OK : Session.Status.WARN;
-    }
-
-    private static void logResult(String sessionId, String logDisplayName, Session.Status status,
+    private static void logResult(String sessionId, String logDisplayName,
                                   ParserInfo info, ParsedSession parsedSession) {
+        Session.Status status = info.getWarnings().isEmpty() ? Session.Status.OK : Session.Status.WARN;
         log.info("Session parsed: id={}, name={}, status={}, warning={}, " +
                 "lines=[header={}, classLoader={}, compilation={}, assembly={}], configuredClasses={}",
             sessionId, logDisplayName, status, info.getWarnings(), info.getHeaderLines(), info.getClassLoaderLines(),

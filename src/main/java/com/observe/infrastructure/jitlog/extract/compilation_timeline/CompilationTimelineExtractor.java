@@ -1,14 +1,12 @@
 package com.observe.infrastructure.jitlog.extract.compilation_timeline;
 
 import com.chrisnewland.jitwatch.model.JITEvent;
-import com.observe.domain.compiled_methods.model.CompilationKind;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
-import com.observe.domain.compiled_methods.model.Compiler;
-import com.observe.domain.compiled_methods.model.Level;
-import com.observe.infrastructure.jitlog.extract.TagNumbers;
+import com.observe.domain.jitlog.parser.CompilationTimelineEvent;
 import com.observe.infrastructure.jitlog.extract.TagStamps;
 import com.observe.infrastructure.jitlog.extract.TagStrings;
 import com.observe.infrastructure.jitlog.extract.TimelineEventTypes;
+import com.observe.infrastructure.jitlog.extract.methods.CompilationTagSupport;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -18,14 +16,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
+import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_COMPILE_ID;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class CompilationTimelineExtractor {
-
-    private static Level explicitLevel(Map<String, String> attributes) {
-        return Level.fromValue(TagNumbers.intAttribute(attributes, ATTR_LEVEL)).orElse(null);
-    }
 
     public static List<CompilationTimelineEvent> extract(JitWatchEventSnapshot events, CompiledMethodsInfo methods) {
         List<JITEvent> jitEvents = events.jitEvents();
@@ -90,9 +84,9 @@ public final class CompilationTimelineExtractor {
             .timestampMillis(event.timestampMillis())
             .compileId(TagStrings.stringAttribute(attributes, ATTR_COMPILE_ID))
             .method(method)
-            .compiler(Compiler.classify(TagStrings.stringAttribute(attributes, ATTR_COMPILER)))
-            .compilationKind(CompilationKind.from(TagStrings.stringAttribute(attributes, ATTR_COMPILE_KIND)))
-            .level(explicitLevel(attributes))
+            .compiler(CompilationTagSupport.compiler(attributes))
+            .compilationKind(CompilationTagSupport.kind(attributes))
+            .level(CompilationTagSupport.level(attributes))
             .build();
     }
 

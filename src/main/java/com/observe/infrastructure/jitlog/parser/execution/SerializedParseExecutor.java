@@ -23,7 +23,8 @@ public final class SerializedParseExecutor {
 
     public static ParsedSession run(String sessionId, JitLogFormat format, Path logFile, String logDisplayName) throws SessionParseException {
 
-        ClassLocations locations = ClassLocationConfigurer.configure(logFile, logDisplayName);
+        ClassLocationConfigurer.Configured configured = ClassLocationConfigurer.configureWithHeader(logFile, logDisplayName);
+        ClassLocations locations = configured.locations();
         JitWatchEventCollector collected = new JitWatchEventCollector();
         ILogParser parser = JitWatchParserFactory.create(format, collected);
         parser.getConfig().setClassLocations(new ArrayList<>(locations.classLocations()));
@@ -53,7 +54,7 @@ public final class SerializedParseExecutor {
             collected.isParseCompleted(),
             logDisplayName,
             format,
-            new ParsedSession.ParseResults(parser, logFile, collected.snapshot(), locations)
+            new ParsedSession.ParseResults(parser, logFile, collected.snapshot(), locations, configured.jvmLogHeader())
         );
     }
 

@@ -5,8 +5,8 @@ import com.chrisnewland.jitwatch.model.IMetaMember;
 import com.chrisnewland.jitwatch.model.JITEvent;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.parser.ILogParser;
+import com.observe.domain.jitlog.parser.CompilationTimelineEvent;
 import com.observe.domain.jitlog.parser.JitLogFormat;
-import com.observe.infrastructure.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
