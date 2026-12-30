@@ -1,7 +1,7 @@
 package com.observe.infrastructure.jitlog.parser.execution;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.JitLogFormat;
 import com.observe.exception.SessionParseException;
 import com.observe.infrastructure.jitlog.extract.props.classpath.ClassLocationConfigurer;
 import com.observe.infrastructure.jitlog.extract.props.classpath.ClassLocations;

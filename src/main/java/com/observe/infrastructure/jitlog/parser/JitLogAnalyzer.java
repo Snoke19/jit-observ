@@ -1,8 +1,8 @@
 package com.observe.infrastructure.jitlog.parser;
 
-import com.observe.domain.jitlog.parser.JitLogAnalysis;
-import com.observe.domain.jitlog.parser.JitLogFormat;
-import com.observe.domain.jitlog.parser.ParserInfo;
+import com.observe.domain.jitlog.JitLogAnalysis;
+import com.observe.domain.jitlog.JitLogFormat;
+import com.observe.domain.jitlog.ParserInfo;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import com.observe.infrastructure.jitlog.parser.execution.SerializedParseExecutor;

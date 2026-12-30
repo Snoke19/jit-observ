@@ -1,4 +1,4 @@
-package com.observe.domain.jitlog.parser;
+package com.observe.domain.jitlog;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

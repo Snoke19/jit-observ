@@ -1,4 +1,4 @@
-package com.observe.domain.jitlog.parser;
+package com.observe.domain.jitlog;
 
 import java.util.Arrays;
 import java.util.stream.Collectors;

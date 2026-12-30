@@ -1,7 +1,7 @@
 package com.observe.infrastructure.jitlog.extract.info;
 
 import com.chrisnewland.jitwatch.model.SplitLog;
-import com.observe.domain.jitlog.parser.ParserInfo;
+import com.observe.domain.jitlog.ParserInfo;
 import com.observe.infrastructure.jitlog.extract.info.records.ParserInfoContext;
 import com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationSanitizer;
 import com.observe.infrastructure.jitlog.extract.props.JvmLogHeaderReader;

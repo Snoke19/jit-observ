@@ -2,7 +2,7 @@ package com.observe.infrastructure.jitlog.extract.compilation_timeline;
 
 import com.chrisnewland.jitwatch.model.JITEvent;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
-import com.observe.domain.jitlog.parser.CompilationTimelineEvent;
+import com.observe.domain.jitlog.CompilationTimelineEvent;
 import com.observe.infrastructure.jitlog.extract.TagStamps;
 import com.observe.infrastructure.jitlog.extract.TagStrings;
 import com.observe.infrastructure.jitlog.extract.TimelineEventTypes;

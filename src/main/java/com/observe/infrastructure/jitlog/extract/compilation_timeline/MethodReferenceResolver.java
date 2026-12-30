@@ -4,7 +4,7 @@ import com.chrisnewland.jitwatch.model.IMetaMember;
 import com.chrisnewland.jitwatch.model.MetaClass;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
-import com.observe.domain.jitlog.parser.CompilationTimelineEvent;
+import com.observe.domain.jitlog.CompilationTimelineEvent;
 
 import java.util.*;
 

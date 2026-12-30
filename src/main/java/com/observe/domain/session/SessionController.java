@@ -1,6 +1,6 @@
 package com.observe.domain.session;
 
-import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.JitLogFormat;
 import com.observe.domain.session.dto.SessionResponse;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;

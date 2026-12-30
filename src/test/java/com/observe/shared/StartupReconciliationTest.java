@@ -1,7 +1,7 @@
 package com.observe.shared;
 
-import com.observe.domain.jitlog.parser.AnalysisReport;
-import com.observe.domain.jitlog.parser.ParserInfo;
+import com.observe.domain.jitlog.AnalysisReport;
+import com.observe.domain.jitlog.ParserInfo;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;

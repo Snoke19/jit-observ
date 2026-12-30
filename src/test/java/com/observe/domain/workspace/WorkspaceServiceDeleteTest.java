@@ -1,7 +1,7 @@
 package com.observe.domain.workspace;
 
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
-import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.JitLogFormat;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.file_store.SessionFileStore;

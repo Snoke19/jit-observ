@@ -1,4 +1,4 @@
-package com.observe.domain.jitlog.parser;
+package com.observe.domain.jitlog;
 
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.exception.SessionParseException;

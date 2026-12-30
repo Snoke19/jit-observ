@@ -1,7 +1,7 @@
 package com.observe.infrastructure.jitlog.extract;
 
 import com.chrisnewland.jitwatch.model.EventType;
-import com.observe.domain.jitlog.parser.CompilationTimelineEvent;
+import com.observe.domain.jitlog.CompilationTimelineEvent;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 

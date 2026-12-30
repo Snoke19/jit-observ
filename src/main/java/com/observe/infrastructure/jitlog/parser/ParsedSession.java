@@ -1,7 +1,7 @@
 package com.observe.infrastructure.jitlog.parser;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.JitLogFormat;
 import com.observe.infrastructure.jitlog.extract.props.JvmLogHeaderReader;
 import com.observe.infrastructure.jitlog.extract.props.classpath.ClassLocations;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
