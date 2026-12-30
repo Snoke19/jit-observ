@@ -9,7 +9,7 @@ import java.util.List;
 @NoArgsConstructor
 @ToString(callSuper = true)
 @EqualsAndHashCode(callSuper = true)
-public class MethodInfoDto extends AbstractMethodDto {
+public class MethodBytecodeDto extends AbstractMethodDto {
 
     private String modifiers;
     private boolean constructor;

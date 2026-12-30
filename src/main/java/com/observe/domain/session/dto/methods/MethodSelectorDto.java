@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class MethodOptionDto {
+public class MethodSelectorDto {
 
     private String methodId;
     private String methodName;

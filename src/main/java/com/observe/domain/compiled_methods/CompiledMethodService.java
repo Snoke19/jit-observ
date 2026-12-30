@@ -5,10 +5,10 @@ import com.observe.domain.compiled_methods.mapper.MethodsGeneralMapper;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
+import com.observe.domain.session.dto.methods.CompiledMethodsDto;
 import com.observe.domain.session.dto.methods.CompiledMethodsStatisticsDto;
-import com.observe.domain.session.dto.methods.MethodInfoDto;
-import com.observe.domain.session.dto.methods.MethodOptionDto;
-import com.observe.domain.session.dto.methods.MethodsGeneralDto;
+import com.observe.domain.session.dto.methods.MethodBytecodeDto;
+import com.observe.domain.session.dto.methods.MethodSelectorDto;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.exception.MethodNotFoundException;
 import com.observe.exception.SessionNotFoundException;
@@ -34,7 +34,7 @@ public class CompiledMethodService {
         }
     }
 
-    public MethodInfoDto getMethodById(String workspaceId, String sessionId, UUID methodId) {
+    public MethodBytecodeDto getMethodById(String workspaceId, String sessionId, UUID methodId) {
         requireSession(workspaceId, sessionId);
         return compiledMethodRepository.findById(UUID.fromString(sessionId), methodId)
             .map(MethodInfoMapper.INSTANCE::toDto)
@@ -50,18 +50,18 @@ public class CompiledMethodService {
             .toList();
     }
 
-    public PagedResponse<MethodsGeneralDto> findReportMethods(String workspaceId,
-                                                              String sessionId,
-                                                              String packageFilter,
-                                                              String search,
-                                                              PageRequest page) {
+    public PagedResponse<CompiledMethodsDto> findReportMethods(String workspaceId,
+                                                               String sessionId,
+                                                               String packageFilter,
+                                                               String search,
+                                                               PageRequest page) {
         requireSession(workspaceId, sessionId);
         List<String> packageTokens = parseCommaSeparatedTokens(packageFilter);
 
         List<CompiledMethodInfo> matched = compiledMethodRepository.findMethods(sessionId, packageTokens, search, page);
         long total = compiledMethodRepository.countMethods(sessionId, packageTokens, search);
 
-        MethodsGeneralDto methods = MethodsGeneralMapper.INSTANCE.toDto(CompiledMethodsInfo.of(matched));
+        CompiledMethodsDto methods = MethodsGeneralMapper.INSTANCE.toDto(CompiledMethodsInfo.of(matched));
         return PagedResponse.of(methods, total, page);
     }
 
@@ -71,13 +71,13 @@ public class CompiledMethodService {
         return MethodsGeneralMapper.INSTANCE.toStatisticsDto(CompiledMethodsInfo.of(methods));
     }
 
-    public PagedResponse<List<MethodOptionDto>> findMethodOptions(String workspaceId,
-                                                                  String sessionId,
-                                                                  String search,
-                                                                  PageRequest page) {
+    public PagedResponse<List<MethodSelectorDto>> findMethodOptions(String workspaceId,
+                                                                    String sessionId,
+                                                                    String search,
+                                                                    PageRequest page) {
         requireSession(workspaceId, sessionId);
 
-        List<MethodOptionDto> options = compiledMethodRepository.findMethodOptions(sessionId, search, page).stream()
+        List<MethodSelectorDto> options = compiledMethodRepository.findMethodOptions(sessionId, search, page).stream()
             .map(this::mapMethodOption)
             .toList();
 
@@ -115,8 +115,8 @@ public class CompiledMethodService {
         return counts;
     }
 
-    private MethodOptionDto mapMethodOption(CompiledMethodInfo info) {
-        return MethodOptionDto.builder()
+    private MethodSelectorDto mapMethodOption(CompiledMethodInfo info) {
+        return MethodSelectorDto.builder()
             .methodId(info.getMethodId().toString())
             .methodName(info.getMemberName())
             .signature(info.getClassSignature())

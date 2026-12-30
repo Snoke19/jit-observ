@@ -20,5 +20,5 @@ public final class AnalysisReport {
     private List<CompilationTimelineEvent> compilationTimeline = new ArrayList<>();
 
     @Builder.Default
-    private List<CodeCacheEventInfo> codeCacheEvents = new ArrayList<>();
+    private List<CodeCacheEvent> codeCacheEvents = new ArrayList<>();
 }

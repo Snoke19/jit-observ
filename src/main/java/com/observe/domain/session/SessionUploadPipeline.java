@@ -4,11 +4,10 @@ import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.jitlog.AnalysisReport;
-import com.observe.domain.jitlog.JitLogAnalysis;
 import com.observe.domain.jitlog.JitLogFormat;
+import com.observe.domain.jitlog.JitLogParser;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.model.Session;
-import com.observe.domain.session.report.SessionReportStore;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.exception.InvalidLogFileException;
 import com.observe.exception.SessionNotFoundException;
@@ -29,7 +28,7 @@ import java.util.UUID;
 
 @Slf4j
 @RequiredArgsConstructor
-public class SessionUploadProcessor {
+public class SessionUploadPipeline {
 
     @NonNull
     private final SessionReportStore sessionReportStore;
@@ -44,23 +43,23 @@ public class SessionUploadProcessor {
     private final TransactionManager transactionManager;
 
     @NonNull
-    private final JitLogAnalysis jitLogAnalysis;
+    private final JitLogParser jitLogParser;
 
     public static Path temporaryUploadDirectory() {
         return Path.of(System.getProperty("java.io.tmpdir"), "jit-observ-uploads");
     }
 
-    public SessionResponse process(Session session, InputStream logStream, String originalFilename, JitLogFormat format) {
+    public SessionResponse processUpload(Session session, InputStream logStream, String originalFilename, JitLogFormat format) {
         String sessionId = session.getId().toString();
         Path stagedLogFile = null;
 
         try {
-            stagedLogFile = stageLog(session, logStream);
-            JitLogAnalysis.Result result = jitLogAnalysis.parse(sessionId, originalFilename, stagedLogFile, format);
+            stagedLogFile = stageUploadedLogFile(session, logStream);
+            JitLogParser.Result result = jitLogParser.parse(sessionId, originalFilename, stagedLogFile, format);
 
             return completeUpload(session, result);
         } catch (SessionParseException e) {
-            throw fail(session, classifyParseFailure(sessionId, e));
+            throw failSession(session, classifyParseFailure(sessionId, e));
         } catch (StorageFailedException e) {
             throw e;
         } catch (SessionNotFoundException e) {
@@ -69,13 +68,13 @@ public class SessionUploadProcessor {
         } catch (RuntimeException e) {
             log.error("Unexpected unpredicted exception during upload: sessionId={}, type={}, message={}",
                 sessionId, e.getClass().getName(), e.getMessage(), e);
-            throw fail(session, e);
+            throw failSession(session, e);
         } finally {
             deleteTemporaryFile(stagedLogFile);
         }
     }
 
-    private Path stageLog(Session session, InputStream logStream) {
+    private Path stageUploadedLogFile(Session session, InputStream logStream) {
         String sessionId = session.getId().toString();
         Path dir = temporaryUploadDirectory();
         Path staged = null;
@@ -89,11 +88,11 @@ public class SessionUploadProcessor {
         } catch (IOException e) {
             deleteTemporaryFile(staged);
             log.error("Failed to stage upload [STORAGE_ERROR]: sessionId={}", sessionId, e);
-            throw fail(session, new StorageFailedException(sessionId, e));
+            throw failSession(session, new StorageFailedException(sessionId, e));
         }
     }
 
-    private SessionResponse completeUpload(Session session, JitLogAnalysis.Result result) {
+    private SessionResponse completeUpload(Session session, JitLogParser.Result result) {
         String sessionId = session.getId().toString();
         long reportSize = writeReport(session, result.report());
 
@@ -119,7 +118,7 @@ public class SessionUploadProcessor {
             return sessionReportStore.write(sessionId, report);
         } catch (IOException e) {
             log.error("Failed to serialise report [STORAGE_ERROR]: sessionId={}", sessionId, e);
-            throw fail(session, new StorageFailedException(sessionId, e));
+            throw failSession(session, new StorageFailedException(sessionId, e));
         }
     }
 
@@ -140,9 +139,9 @@ public class SessionUploadProcessor {
         };
     }
 
-    private RuntimeException fail(Session session, RuntimeException cause) {
+    private RuntimeException failSession(Session session, RuntimeException cause) {
         deleteSessionFiles(session.getId().toString());
-        markFailed(session, cause);
+        markSessionFailed(session, cause);
         return cause;
     }
 
@@ -158,7 +157,7 @@ public class SessionUploadProcessor {
         compiledMethodRepository.saveAll(id, methods);
     }
 
-    private void markFailed(Session session, Throwable primaryFailure) {
+    private void markSessionFailed(Session session, Throwable primaryFailure) {
         try {
             if (sessionRepository.update(session.failed()).isEmpty()) {
                 log.warn("Session disappeared before it could be marked FAILED: sessionId={}", session.getId());

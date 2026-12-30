@@ -2,13 +2,12 @@ package com.observe.domain.session;
 
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.jitlog.AnalysisReport;
-import com.observe.domain.jitlog.JitLogAnalysis;
 import com.observe.domain.jitlog.JitLogFormat;
+import com.observe.domain.jitlog.JitLogParser;
 import com.observe.domain.jitlog.ParserInfo;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
-import com.observe.domain.session.report.SessionReportStore;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
 import com.observe.domain.workspace.WorkspaceService;
@@ -131,7 +130,7 @@ class SessionServiceOwnershipTest {
 
         CompiledMethodRepository compiledMethods = new CompiledMethodRepository(jdbc, transactions);
         SessionReportStore reportStore = new SessionReportStore(store, serializer);
-        SessionUploadProcessor uploadProcessor = new SessionUploadProcessor(
+        SessionUploadPipeline uploadProcessor = new SessionUploadPipeline(
             reportStore, sessions, compiledMethods, transactions, JitLogAnalyzer::parse
         );
 
@@ -186,7 +185,7 @@ class SessionServiceOwnershipTest {
 
         try (MockedStatic<JitLogAnalyzer> analysis = mockStatic(JitLogAnalyzer.class)) {
             analysis.when(() -> JitLogAnalyzer.parse(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
-                .thenReturn(new JitLogAnalysis.Result(clean, null), new JitLogAnalysis.Result(warned, null));
+                .thenReturn(new JitLogParser.Result(clean, null), new JitLogParser.Result(warned, null));
 
             assertThat(service.createAndUpload(
                 workspaceA, "clean", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT).status())
@@ -265,7 +264,7 @@ class SessionServiceOwnershipTest {
 
     @Test
     void failedStagingRemovesTemporaryInput() throws IOException {
-        Path uploads = SessionUploadProcessor.temporaryUploadDirectory();
+        Path uploads = SessionUploadPipeline.temporaryUploadDirectory();
         Files.createDirectories(uploads);
         Set<Path> before;
 
@@ -307,7 +306,7 @@ class SessionServiceOwnershipTest {
             .workspaceId(workspaceA)
             .build()).orElseThrow();
 
-        assertThatThrownBy(() -> service.findReportParserInfo(workspaceB, done.getId().toString()))
+        assertThatThrownBy(() -> service.findSessionParseInfo(workspaceB, done.getId().toString()))
             .isInstanceOf(SessionNotFoundException.class)
             .hasMessageContaining(done.getId().toString());
 
@@ -330,7 +329,7 @@ class SessionServiceOwnershipTest {
                 .state(state)
                 .build()).orElseThrow();
 
-            assertThatThrownBy(() -> service.findReportParserInfo(workspaceA, current.getId().toString()))
+            assertThatThrownBy(() -> service.findSessionParseInfo(workspaceA, current.getId().toString()))
                 .isInstanceOf(ReportFileNotFoundException.class)
                 .hasMessageContaining(current.getId().toString());
         }

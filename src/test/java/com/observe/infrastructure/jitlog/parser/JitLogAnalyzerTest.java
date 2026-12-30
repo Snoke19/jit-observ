@@ -1,8 +1,8 @@
 package com.observe.infrastructure.jitlog.parser;
 
 import com.observe.domain.jitlog.CompilationTimelineEvent;
-import com.observe.domain.jitlog.JitLogAnalysis;
 import com.observe.domain.jitlog.JitLogFormat;
+import com.observe.domain.jitlog.JitLogParser;
 import com.observe.exception.SessionParseException;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventCollector;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
@@ -52,7 +52,7 @@ class JitLogAnalyzerTest {
         Files.writeString(log, fixture.replace("stamp='0.100'", "stamp='0.1001'")
             .replace("stamp='0.120'", "stamp='0.1009'"));
 
-        JitLogAnalysis.Result result = JitLogAnalyzer.parse("test", "log.xml", log, JitLogFormat.HOTSPOT);
+        JitLogParser.Result result = JitLogAnalyzer.parse("test", "log.xml", log, JitLogFormat.HOTSPOT);
 
         List<CompilationTimelineEvent> queues = result.report().getCompilationTimeline().stream()
             .filter(event -> event.getType() == QUEUE).toList();

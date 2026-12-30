@@ -1,4 +1,4 @@
-package com.observe.domain.session.report;
+package com.observe.domain.session;
 
 import com.observe.domain.jitlog.AnalysisReport;
 import com.observe.domain.session.file_store.FileSlot;

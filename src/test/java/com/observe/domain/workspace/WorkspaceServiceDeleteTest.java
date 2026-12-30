@@ -2,12 +2,12 @@ package com.observe.domain.workspace;
 
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.jitlog.JitLogFormat;
+import com.observe.domain.session.SessionReportStore;
 import com.observe.domain.session.SessionService;
-import com.observe.domain.session.SessionUploadProcessor;
+import com.observe.domain.session.SessionUploadPipeline;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
-import com.observe.domain.session.report.SessionReportStore;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.JsonReportSerializer;
 import com.observe.domain.workspace.dto.WorkspaceResponse;
@@ -197,7 +197,7 @@ class WorkspaceServiceDeleteTest {
         SessionFileStore realStore = SessionFileStore.atPath(tempDir.resolve("race-store"));
         SessionReportStore reportStore = new SessionReportStore(realStore, new JsonReportSerializer());
 
-        SessionUploadProcessor uploadProcessor = new SessionUploadProcessor(
+        SessionUploadPipeline uploadProcessor = new SessionUploadPipeline(
             reportStore, sessions, new CompiledMethodRepository(jdbc, transactions), transactions, JitLogAnalyzer::parse
         );
         SessionService sessionService = new SessionService(reportStore, sessions, workspaces, uploadProcessor);

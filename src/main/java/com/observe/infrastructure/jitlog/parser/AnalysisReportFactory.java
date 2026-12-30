@@ -5,7 +5,7 @@ import com.chrisnewland.jitwatch.model.IReadOnlyJITDataModel;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.jitlog.AnalysisReport;
-import com.observe.domain.jitlog.CodeCacheEventInfo;
+import com.observe.domain.jitlog.CodeCacheEvent;
 import com.observe.domain.jitlog.CompilationTimelineEvent;
 import com.observe.domain.jitlog.ParserInfo;
 import com.observe.infrastructure.jitlog.extract.cache.CodeCacheEventsExtractor;
@@ -48,7 +48,7 @@ public final class AnalysisReportFactory {
         ParserInfo parserInfo = ParserInfoExtractor.extract(context);
 
         List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(events, methods);
-        List<CodeCacheEventInfo> codeCacheEvents = CodeCacheEventsExtractor.extract(model.getCodeCacheEvents());
+        List<CodeCacheEvent> codeCacheEvents = CodeCacheEventsExtractor.extract(model.getCodeCacheEvents());
 
         AnalysisReport report = AnalysisReport.builder()
             .parserInfo(parserInfo)

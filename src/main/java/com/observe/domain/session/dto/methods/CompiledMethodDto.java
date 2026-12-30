@@ -12,7 +12,7 @@ import java.util.List;
 @NoArgsConstructor
 @ToString(callSuper = true)
 @EqualsAndHashCode(callSuper = true)
-public class MethodDto extends AbstractMethodDto {
+public class CompiledMethodDto extends AbstractMethodDto {
 
     private String compileId;
 

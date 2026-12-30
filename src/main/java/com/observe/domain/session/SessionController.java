@@ -47,7 +47,7 @@ public final class SessionController {
         String workspaceId = validateId(ctx.pathParam("workspaceId"));
         String sessionId = validateId(ctx.pathParam("sessionId"));
 
-        ctx.json(sessionService.findReportParserInfo(workspaceId, sessionId));
+        ctx.json(sessionService.findSessionParseInfo(workspaceId, sessionId));
     }
 
     private void getCompilationTimeline(Context ctx) {

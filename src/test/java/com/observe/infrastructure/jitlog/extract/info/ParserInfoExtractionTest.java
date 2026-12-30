@@ -4,8 +4,8 @@ import com.chrisnewland.jitwatch.model.JITDataModel;
 import com.chrisnewland.jitwatch.model.NumberedLine;
 import com.chrisnewland.jitwatch.model.SplitLog;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.jitlog.JitLogAnalysis;
 import com.observe.domain.jitlog.JitLogFormat;
+import com.observe.domain.jitlog.JitLogParser;
 import com.observe.domain.jitlog.ParserInfo;
 import com.observe.exception.SessionParseException;
 import com.observe.infrastructure.jitlog.extract.info.records.ParseDiagnostics;
@@ -315,7 +315,7 @@ class ParserInfoExtractionTest {
                 </hotspot_log>
                 """.replace("__CLASSES__", tempDir.resolve("target/classes").toString()));
 
-            JitLogAnalysis.Result result = JitLogAnalyzer.parse("id", "name", logFile,
+            JitLogParser.Result result = JitLogAnalyzer.parse("id", "name", logFile,
                 JitLogFormat.HOTSPOT);
 
             assertThat(result.report().getParserInfo().getWarnings()).isEmpty();

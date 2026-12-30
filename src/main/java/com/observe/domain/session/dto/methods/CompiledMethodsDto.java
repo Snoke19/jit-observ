@@ -8,8 +8,8 @@ import java.util.List;
 
 @Data
 @Builder
-public class MethodsGeneralDto {
+public class CompiledMethodsDto {
 
     @Builder.Default
-    private final List<MethodDto> methods = new ArrayList<>();
+    private final List<CompiledMethodDto> methods = new ArrayList<>();
 }

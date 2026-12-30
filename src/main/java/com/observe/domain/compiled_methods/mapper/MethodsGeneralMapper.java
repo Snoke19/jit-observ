@@ -3,9 +3,9 @@ package com.observe.domain.compiled_methods.mapper;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.model.CompilerCompilationCount;
+import com.observe.domain.session.dto.methods.CompiledMethodDto;
+import com.observe.domain.session.dto.methods.CompiledMethodsDto;
 import com.observe.domain.session.dto.methods.CompiledMethodsStatisticsDto;
-import com.observe.domain.session.dto.methods.MethodDto;
-import com.observe.domain.session.dto.methods.MethodsGeneralDto;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
@@ -18,7 +18,7 @@ public interface MethodsGeneralMapper extends UuidMapping {
 
     MethodsGeneralMapper INSTANCE = Mappers.getMapper(MethodsGeneralMapper.class);
 
-    MethodsGeneralDto toDto(CompiledMethodsInfo source);
+    CompiledMethodsDto toDto(CompiledMethodsInfo source);
 
     @Mapping(target = "compilersCount", source = "compilers")
     @Mapping(target = "compilationKindsCount", source = "compilationKinds")
@@ -37,9 +37,9 @@ public interface MethodsGeneralMapper extends UuidMapping {
     @Mapping(target = "queuedMillis", source = "lastQueuedMillis")
     @Mapping(target = "compileStartMillis", source = "lastCompileStartMillis")
     @Mapping(target = "methodEmitMillis", source = "lastCompileEmitMillis")
-    MethodDto toMethod(CompiledMethodInfo method);
+    CompiledMethodDto toMethod(CompiledMethodInfo method);
 
-    List<MethodDto> toMethods(List<CompiledMethodInfo> methods);
+    List<CompiledMethodDto> toMethods(List<CompiledMethodInfo> methods);
 
-    MethodDto.CompilerCompilationCount toCompilerCompilationCountDto(CompilerCompilationCount source);
+    CompiledMethodDto.CompilerCompilationCount toCompilerCompilationCountDto(CompilerCompilationCount source);
 }

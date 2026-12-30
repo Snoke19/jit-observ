@@ -1,6 +1,6 @@
 package com.observe.domain.jitlog;
 
-public record CodeCacheEventInfo(Type type, double timestampMillis, long freeCodeCacheBytes) {
+public record CodeCacheEvent(Type type, double timestampMillis, long freeCodeCacheBytes) {
 
     public enum Type {
         COMPILATION,

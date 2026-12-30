@@ -1,7 +1,7 @@
 package com.observe.infrastructure.jitlog.parser;
 
-import com.observe.domain.jitlog.JitLogAnalysis;
 import com.observe.domain.jitlog.JitLogFormat;
+import com.observe.domain.jitlog.JitLogParser;
 import com.observe.domain.jitlog.ParserInfo;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
@@ -19,7 +19,7 @@ import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class JitLogAnalyzer {
 
-    public static JitLogAnalysis.Result parse(String sessionId, String logDisplayName, Path logFile, JitLogFormat format) throws SessionParseException {
+    public static JitLogParser.Result parse(String sessionId, String logDisplayName, Path logFile, JitLogFormat format) throws SessionParseException {
         validateInputs(sessionId, logDisplayName, logFile, format);
 
         Path input = resolveInputPath(logFile, logDisplayName);
@@ -29,7 +29,7 @@ public final class JitLogAnalyzer {
 
         logResult(sessionId, logDisplayName, built.report().getParserInfo(), parsedSession);
 
-        return new JitLogAnalysis.Result(built.report(), built.compiledMethods());
+        return new JitLogParser.Result(built.report(), built.compiledMethods());
     }
 
     private static void validateInputs(String sessionId, String logDisplayName, Path logFile, JitLogFormat format) {

@@ -5,11 +5,10 @@ import com.observe.domain.jitlog.CompilationTimelineEvent;
 import com.observe.domain.jitlog.JitLogFormat;
 import com.observe.domain.jitlog.ParserInfo;
 import com.observe.domain.session.dto.SessionListResponse;
-import com.observe.domain.session.dto.SessionParseInfo;
+import com.observe.domain.session.dto.SessionParseInfoResponse;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.dto.SessionSummaryResponse;
 import com.observe.domain.session.model.Session;
-import com.observe.domain.session.report.SessionReportStore;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
@@ -41,7 +40,7 @@ public class SessionService {
     private final WorkspaceRepository workspaceRepository;
 
     @NonNull
-    private final SessionUploadProcessor uploadProcessor;
+    private final SessionUploadPipeline uploadProcessor;
 
     public SessionResponse createAndUpload(String workspaceId,
                                            String sessionName,
@@ -72,7 +71,7 @@ public class SessionService {
             throw exception;
         }
 
-        return uploadProcessor.process(session, logStream, fileName, format);
+        return uploadProcessor.processUpload(session, logStream, fileName, format);
     }
 
     public void delete(String sessionId, String workspaceId) {
@@ -107,22 +106,22 @@ public class SessionService {
         return new SessionListResponse(sessionSummaries, workspaceName);
     }
 
-    public SessionParseInfo findReportParserInfo(String workspaceId, String sessionId) {
+    public SessionParseInfoResponse findSessionParseInfo(String workspaceId, String sessionId) {
         Session session = findByIdAndWorkspaceId(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
-        ParserInfo parserInfo = findAnalysisReport(session).getParserInfo();
+        ParserInfo parserInfo = loadAnalysisReport(session).getParserInfo();
         if (parserInfo == null) {
             throw new ReportFileNotFoundException(sessionId);
         }
-        return new SessionParseInfo(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
+        return new SessionParseInfoResponse(session.getId().toString(), session.getState(), session.getStatus(), session.getName(), parserInfo);
     }
 
     public List<CompilationTimelineEvent> findCompilationTimeline(String workspaceId, String sessionId) {
         Session session = findByIdAndWorkspaceId(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
-        List<CompilationTimelineEvent> timeline = findAnalysisReport(session).getCompilationTimeline();
+        List<CompilationTimelineEvent> timeline = loadAnalysisReport(session).getCompilationTimeline();
         return timeline == null ? List.of() : timeline;
     }
 
@@ -134,7 +133,7 @@ public class SessionService {
         return sessionRepository.findByIdAndWorkspaceId(id, workspace);
     }
 
-    public AnalysisReport findAnalysisReport(Session session) {
+    public AnalysisReport loadAnalysisReport(Session session) {
         String sessionId = session.getId().toString();
         if (!session.isDone()) {
             throw new ReportFileNotFoundException(sessionId);

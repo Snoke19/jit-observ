@@ -4,7 +4,7 @@ import com.observe.domain.compiled_methods.model.CompilationKind;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.compiled_methods.model.Level;
 import com.observe.domain.jitlog.AnalysisReport;
-import com.observe.domain.jitlog.CodeCacheEventInfo;
+import com.observe.domain.jitlog.CodeCacheEvent;
 import com.observe.domain.jitlog.CompilationTimelineEvent;
 import com.observe.domain.jitlog.ParserInfo;
 import org.junit.jupiter.api.DisplayName;
@@ -100,7 +100,7 @@ class JsonReportSerializerTest {
             AnalysisReport original = AnalysisReport.builder()
                 .parserInfo(completeParserInfo())
                 .codeCacheEvents(List.of(
-                    new CodeCacheEventInfo(CodeCacheEventInfo.Type.COMPILATION, 12.5, 4096L)
+                    new CodeCacheEvent(CodeCacheEvent.Type.COMPILATION, 12.5, 4096L)
                 ))
                 .build();
 

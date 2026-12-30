@@ -6,9 +6,9 @@ import com.observe.domain.compiled_methods.model.CompilationEntry.QueuedInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.TaskDoneInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.TaskInfo;
 import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.session.dto.methods.CompiledMethodDto;
+import com.observe.domain.session.dto.methods.CompiledMethodsDto;
 import com.observe.domain.session.dto.methods.CompiledMethodsStatisticsDto;
-import com.observe.domain.session.dto.methods.MethodDto;
-import com.observe.domain.session.dto.methods.MethodsGeneralDto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -40,7 +40,7 @@ class MethodsGeneralMapperTest {
                 .memberName("bar")
                 .build();
 
-            MethodDto dto = mapper.toMethod(method);
+            CompiledMethodDto dto = mapper.toMethod(method);
 
             assertThat(dto.getMethodId()).isEqualTo(method.getMethodId().toString());
             assertThat(UUID.fromString(dto.getMethodId())).isEqualTo(method.getMethodId());
@@ -53,7 +53,7 @@ class MethodsGeneralMapperTest {
                 .classSignature("Lcom/example/Foo;")
                 .build();
 
-            MethodDto dto = mapper.toMethod(method);
+            CompiledMethodDto dto = mapper.toMethod(method);
 
             assertThat(dto.getMethodName()).isEqualTo("bar");
             assertThat(dto.getSignature()).isEqualTo("Lcom/example/Foo;");
@@ -65,7 +65,7 @@ class MethodsGeneralMapperTest {
                 .returnTypeName("java/lang/String")
                 .build();
 
-            MethodDto dto = mapper.toMethod(method);
+            CompiledMethodDto dto = mapper.toMethod(method);
 
             assertThat(dto.getReturnTypeName()).isEqualTo(SimpleTypeNames.simple("java/lang/String"));
         }
@@ -77,7 +77,7 @@ class MethodsGeneralMapperTest {
                 .paramTypeNames(paramTypeNames)
                 .build();
 
-            MethodDto dto = mapper.toMethod(method);
+            CompiledMethodDto dto = mapper.toMethod(method);
 
             assertThat(dto.getParamTypeNames()).containsExactly(SimpleTypeNames.simpleAll(paramTypeNames));
         }
@@ -88,7 +88,7 @@ class MethodsGeneralMapperTest {
                 .paramTypeNames(new String[0])
                 .build();
 
-            MethodDto dto = mapper.toMethod(method);
+            CompiledMethodDto dto = mapper.toMethod(method);
 
             assertThat(dto.getParamTypeNames()).isNotNull();
             assertThat(dto.getParamTypeNames()).isEmpty();
@@ -100,7 +100,7 @@ class MethodsGeneralMapperTest {
                 .memberName("bar")
                 .build();
 
-            MethodDto dto = mapper.toMethod(method);
+            CompiledMethodDto dto = mapper.toMethod(method);
 
             assertThat(dto.getReturnTypeName()).isEqualTo(SimpleTypeNames.simple(null));
             assertThat(dto.getParamTypeNames()).isEqualTo(SimpleTypeNames.simpleAll(null));
@@ -112,7 +112,7 @@ class MethodsGeneralMapperTest {
                 .memberName("bar")
                 .build();
 
-            MethodDto dto = mapper.toMethod(method);
+            CompiledMethodDto dto = mapper.toMethod(method);
 
             assertThat(dto.getCompileId()).isNull();
             assertThat(dto.getLastCompiler()).isNull();
@@ -137,7 +137,7 @@ class MethodsGeneralMapperTest {
                 .queued(QueuedInfo.builder().stampMillis(1.2).build())
                 .build());
 
-            MethodDto dto = mapper.toMethod(method);
+            CompiledMethodDto dto = mapper.toMethod(method);
 
             assertThat(dto.getCompileId()).isEqualTo("1");
             assertThat(dto.getQueuedMillis()).isEqualTo(1.2);
@@ -156,7 +156,7 @@ class MethodsGeneralMapperTest {
                 .nmethod(NmethodInfo.builder().compiler(compiler).build())
                 .build());
 
-            MethodDto dto = mapper.toMethod(method);
+            CompiledMethodDto dto = mapper.toMethod(method);
 
             assertThat(dto.getLastCompiler()).isEqualTo(compiler);
         }
@@ -169,7 +169,7 @@ class MethodsGeneralMapperTest {
                 .nmethod(NmethodInfo.builder().level(level).build())
                 .build());
 
-            MethodDto dto = mapper.toMethod(method);
+            CompiledMethodDto dto = mapper.toMethod(method);
 
             assertThat(dto.getLastLevel()).isEqualTo(level);
         }
@@ -182,7 +182,7 @@ class MethodsGeneralMapperTest {
                 .nmethod(NmethodInfo.builder().compilationKind(kind).build())
                 .build());
 
-            MethodDto dto = mapper.toMethod(method);
+            CompiledMethodDto dto = mapper.toMethod(method);
 
             assertThat(dto.getLastCompilationKind()).isEqualTo(kind);
         }
@@ -213,7 +213,7 @@ class MethodsGeneralMapperTest {
                         .build())
                     .build());
 
-                MethodDto dto = mapper.toMethod(method);
+                CompiledMethodDto dto = mapper.toMethod(method);
 
                 assertThat(dto.getCompileId()).isEqualTo("42");
                 assertThat(dto.getLastCompiler()).isEqualTo(Compiler.C2);
@@ -237,7 +237,7 @@ class MethodsGeneralMapperTest {
                     .nmethod(NmethodInfo.builder().level(Level.LEVEL_3).build())
                     .build());
 
-                MethodDto dto = mapper.toMethod(method);
+                CompiledMethodDto dto = mapper.toMethod(method);
 
                 assertThat(dto.getLastLevel()).isEqualTo(Level.LEVEL_3);
             }
@@ -260,7 +260,7 @@ class MethodsGeneralMapperTest {
                     .nmethod(NmethodInfo.builder().stampMillis(5.0).level(Level.LEVEL_4).build())
                     .build());
 
-                MethodDto dto = mapper.toMethod(method);
+                CompiledMethodDto dto = mapper.toMethod(method);
 
                 assertThat(dto.getCompileId()).isEqualTo("2");
                 assertThat(dto.getLastLevel()).isEqualTo(Level.LEVEL_4);
@@ -279,7 +279,7 @@ class MethodsGeneralMapperTest {
                     .nmethod(NmethodInfo.builder().stampMillis(12345.678901234).build())
                     .build());
 
-                MethodDto dto = mapper.toMethod(method);
+                CompiledMethodDto dto = mapper.toMethod(method);
 
                 assertThat(dto.getQueuedMillis()).isEqualTo(0.123456789);
                 assertThat(dto.getCompileStartMillis()).isEqualTo(1.000000001);
@@ -299,7 +299,7 @@ class MethodsGeneralMapperTest {
                     .task(TaskInfo.builder().failureReason(S_REASON_STALE_TASK).build())
                     .build());
 
-                MethodDto dto = mapper.toMethod(method);
+                CompiledMethodDto dto = mapper.toMethod(method);
 
                 assertThat(dto.getStale()).isTrue();
             }
@@ -316,7 +316,7 @@ class MethodsGeneralMapperTest {
                     .nmethod(NmethodInfo.builder().build())
                     .build());
 
-                MethodDto dto = mapper.toMethod(method);
+                CompiledMethodDto dto = mapper.toMethod(method);
 
                 assertThat(dto.getStale()).isFalse();
                 assertThat(dto.getCompileId()).isEqualTo("2");
@@ -330,7 +330,7 @@ class MethodsGeneralMapperTest {
                     .task(TaskInfo.builder().failureReason(reason).build())
                     .build());
 
-                MethodDto dto = mapper.toMethod(method);
+                CompiledMethodDto dto = mapper.toMethod(method);
 
                 assertThat(dto.getStale()).isFalse();
             }
@@ -353,7 +353,7 @@ class MethodsGeneralMapperTest {
                     .nmethod(NmethodInfo.builder().build())
                     .build());
 
-                MethodDto dto = mapper.toMethod(method);
+                CompiledMethodDto dto = mapper.toMethod(method);
 
                 assertThat(dto.getTotalCompiles()).isEqualTo(3);
                 assertThat(method.getEmittedCount()).isEqualTo(1);
@@ -376,11 +376,11 @@ class MethodsGeneralMapperTest {
                         .build())
                     .build());
 
-                MethodDto dto = mapper.toMethod(method);
+                CompiledMethodDto dto = mapper.toMethod(method);
 
                 assertThat(dto.getCompilerCounts()).containsExactly(
-                    new MethodDto.CompilerCompilationCount(Compiler.C2, CompilationKind.OSR),
-                    new MethodDto.CompilerCompilationCount(Compiler.C2, CompilationKind.C2N));
+                    new CompiledMethodDto.CompilerCompilationCount(Compiler.C2, CompilationKind.OSR),
+                    new CompiledMethodDto.CompilerCompilationCount(Compiler.C2, CompilationKind.C2N));
             }
 
             @Test
@@ -393,7 +393,7 @@ class MethodsGeneralMapperTest {
                     .nmethod(NmethodInfo.builder().compiler(Compiler.C2).build())
                     .build());
 
-                MethodDto dto = mapper.toMethod(method);
+                CompiledMethodDto dto = mapper.toMethod(method);
 
                 assertThat(dto.getCompilerCounts()).hasSize(2);
                 assertThat(dto.getTotalCompiles()).isEqualTo(2);
@@ -405,7 +405,7 @@ class MethodsGeneralMapperTest {
                 method.addCompilation(null);
                 method.addCompilation(CompilationEntry.builder().compileId("1").build());
 
-                MethodDto dto = mapper.toMethod(method);
+                CompiledMethodDto dto = mapper.toMethod(method);
 
                 assertThat(dto.getTotalCompiles()).isEqualTo(1);
                 assertThat(dto.getCompilerCounts()).hasSize(1);
@@ -425,7 +425,7 @@ class MethodsGeneralMapperTest {
 
         @Test
         void empty_list_maps_to_empty_list() {
-            List<MethodDto> dtos = mapper.toMethods(List.of());
+            List<CompiledMethodDto> dtos = mapper.toMethods(List.of());
 
             assertThat(dtos).isNotNull();
             assertThat(dtos).isEmpty();
@@ -440,7 +440,7 @@ class MethodsGeneralMapperTest {
                 .memberName("bar")
                 .build();
 
-            List<MethodDto> dtos = mapper.toMethods(List.of(first, second));
+            List<CompiledMethodDto> dtos = mapper.toMethods(List.of(first, second));
 
             assertThat(dtos).hasSize(2);
             assertThat(dtos.get(0).getMethodId()).isEqualTo(first.getMethodId().toString());
@@ -455,9 +455,9 @@ class MethodsGeneralMapperTest {
             CompiledMethodInfo second = CompiledMethodInfo.builder().memberName("b").build();
             CompiledMethodInfo third = CompiledMethodInfo.builder().memberName("c").build();
 
-            List<MethodDto> dtos = mapper.toMethods(List.of(first, second, third));
+            List<CompiledMethodDto> dtos = mapper.toMethods(List.of(first, second, third));
 
-            assertThat(dtos).extracting(MethodDto::getMethodName).containsExactly("a", "b", "c");
+            assertThat(dtos).extracting(CompiledMethodDto::getMethodName).containsExactly("a", "b", "c");
         }
 
         @Test
@@ -465,7 +465,7 @@ class MethodsGeneralMapperTest {
             List<CompiledMethodInfo> methods = new ArrayList<>(
                 Arrays.asList(null, CompiledMethodInfo.builder().memberName("bar").build()));
 
-            List<MethodDto> dtos = mapper.toMethods(methods);
+            List<CompiledMethodDto> dtos = mapper.toMethods(methods);
 
             assertThat(dtos).hasSize(2);
             assertThat(dtos.get(0)).isNull();
@@ -478,7 +478,7 @@ class MethodsGeneralMapperTest {
             List<CompiledMethodInfo> methods = new ArrayList<>(
                 List.of(CompiledMethodInfo.builder().build()));
 
-            List<MethodDto> dtos = mapper.toMethods(methods);
+            List<CompiledMethodDto> dtos = mapper.toMethods(methods);
             dtos.clear();
 
             assertThat(dtos).isEmpty();
@@ -500,7 +500,7 @@ class MethodsGeneralMapperTest {
         void empty_source_maps_to_zero_counters_and_empty_collections() {
             CompiledMethodsInfo source = CompiledMethodsInfo.of(List.of());
 
-            MethodsGeneralDto dto = mapper.toDto(source);
+            CompiledMethodsDto dto = mapper.toDto(source);
             CompiledMethodsStatisticsDto statistics = mapper.toStatisticsDto(source);
 
             assertThat(statistics.getCompiledMemberCount()).isZero();
@@ -555,7 +555,7 @@ class MethodsGeneralMapperTest {
 
             CompiledMethodsInfo source = CompiledMethodsInfo.of(List.of(first, second));
 
-            MethodsGeneralDto methods = mapper.toDto(source);
+            CompiledMethodsDto methods = mapper.toDto(source);
             CompiledMethodsStatisticsDto dto = mapper.toStatisticsDto(source);
 
             assertThat(dto.getCompiledMemberCount()).isEqualTo(2);
@@ -600,7 +600,7 @@ class MethodsGeneralMapperTest {
                 .build());
             CompiledMethodsInfo source = CompiledMethodsInfo.of(List.of(idle, active));
 
-            MethodsGeneralDto dto = mapper.toDto(source);
+            CompiledMethodsDto dto = mapper.toDto(source);
             CompiledMethodsStatisticsDto statistics = mapper.toStatisticsDto(source);
 
             assertThat(dto.getMethods()).hasSize(2);
@@ -679,9 +679,9 @@ class MethodsGeneralMapperTest {
             CompiledMethodInfo second = CompiledMethodInfo.builder().memberName("b").build();
             CompiledMethodInfo third = CompiledMethodInfo.builder().memberName("c").build();
 
-            MethodsGeneralDto dto = mapper.toDto(CompiledMethodsInfo.of(List.of(first, second, third)));
+            CompiledMethodsDto dto = mapper.toDto(CompiledMethodsInfo.of(List.of(first, second, third)));
 
-            assertThat(dto.getMethods()).extracting(MethodDto::getMethodName).containsExactly("a", "b", "c");
+            assertThat(dto.getMethods()).extracting(CompiledMethodDto::getMethodName).containsExactly("a", "b", "c");
         }
 
         @Test
@@ -692,16 +692,16 @@ class MethodsGeneralMapperTest {
             CompiledMethodsInfo source = CompiledMethodsInfo.of(List.of(first, second, third));
 
             source.sortMethods(Comparator.comparing(CompiledMethodInfo::getMemberName));
-            MethodsGeneralDto dto = mapper.toDto(source);
+            CompiledMethodsDto dto = mapper.toDto(source);
 
-            assertThat(dto.getMethods()).extracting(MethodDto::getMethodName).containsExactly("a", "b", "c");
+            assertThat(dto.getMethods()).extracting(CompiledMethodDto::getMethodName).containsExactly("a", "b", "c");
         }
 
         @Test
         void null_methods_are_dropped_by_the_factory() {
             CompiledMethodInfo method = CompiledMethodInfo.builder().memberName("bar").build();
 
-            MethodsGeneralDto dto = mapper.toDto(CompiledMethodsInfo.of(Arrays.asList(null, method)));
+            CompiledMethodsDto dto = mapper.toDto(CompiledMethodsInfo.of(Arrays.asList(null, method)));
 
             assertThat(dto.getMethods()).hasSize(1);
             assertThat(dto.getMethods().get(0).getMethodName()).isEqualTo("bar");
@@ -712,7 +712,7 @@ class MethodsGeneralMapperTest {
             CompiledMethodsInfo source = CompiledMethodsInfo.of(
                 List.of(CompiledMethodInfo.builder().build()));
 
-            MethodsGeneralDto dto = mapper.toDto(source);
+            CompiledMethodsDto dto = mapper.toDto(source);
             dto.getMethods().clear();
 
             assertThat(dto.getMethods()).isEmpty();

@@ -90,7 +90,7 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   - The workbench (`features/workbench/overview/SessionWorkbench.tsx`) reads
     its session metadata and parser report from the `session` route loader
     (`features/workbench/overview/sessionLoader.ts`), which fetches only
-    `getParserInfo` — the response is a `SessionParseInfo` wrapping the report
+    `getParserInfo` — the response is a `SessionParseInfoResponse` wrapping the report
     with session metadata (id, name, state, status), so unknown sessions
     surface as `SESSION_NOT_FOUND` in the route error boundary; a
     `REPORT_READ_FAILED` answer becomes the unavailable-report state, not a

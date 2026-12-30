@@ -6,7 +6,7 @@ import com.observe.exception.SessionParseException;
 import java.nio.file.Path;
 
 @FunctionalInterface
-public interface JitLogAnalysis {
+public interface JitLogParser {
     Result parse(String sessionId, String logDisplayName, Path logFile, JitLogFormat format) throws SessionParseException;
 
     record Result(AnalysisReport report, CompiledMethodsInfo compiledMethods) {

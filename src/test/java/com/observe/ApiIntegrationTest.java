@@ -2,7 +2,7 @@ package com.observe;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.observe.domain.session.SessionUploadProcessor;
+import com.observe.domain.session.SessionUploadPipeline;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -877,7 +877,7 @@ class ApiIntegrationTest {
     @DisplayName("oversized multipart requests are rejected without creating a session or leaking uploads")
     void oversized_multipart_is_rejected_without_leaking_uploads() throws Exception {
         String workspaceId = createWorkspace("oversize-" + UUID.randomUUID());
-        Path uploads = SessionUploadProcessor.temporaryUploadDirectory();
+        Path uploads = SessionUploadPipeline.temporaryUploadDirectory();
         Set<Path> before = filesIn(uploads);
 
         Path payload = tempDir.resolve("oversized.bin");
