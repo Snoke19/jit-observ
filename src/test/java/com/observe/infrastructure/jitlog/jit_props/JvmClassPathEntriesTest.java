@@ -1,4 +1,4 @@
-package com.observe.infrastructure.jitlog.extract;
+package com.observe.infrastructure.jitlog.jit_props;
 
 import org.junit.jupiter.api.Test;
 

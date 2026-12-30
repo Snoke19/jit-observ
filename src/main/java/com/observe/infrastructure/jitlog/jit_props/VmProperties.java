@@ -1,4 +1,4 @@
-package com.observe.infrastructure.jitlog.extract;
+package com.observe.infrastructure.jitlog.jit_props;
 
 import java.util.HashMap;
 import java.util.Map;

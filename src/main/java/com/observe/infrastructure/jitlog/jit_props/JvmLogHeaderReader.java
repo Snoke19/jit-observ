@@ -1,4 +1,4 @@
-package com.observe.infrastructure.jitlog.extract;
+package com.observe.infrastructure.jitlog.jit_props;
 
 import com.fasterxml.jackson.annotation.JsonRootName;
 import lombok.AccessLevel;

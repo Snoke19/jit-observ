@@ -46,7 +46,7 @@ class CompilationTimelineExtractorTest {
                 collector.handleJITEvent(event);
             }
         }
-        return new CompilationTimelineExtractor(collector.snapshot(), methods).extract();
+        return CompilationTimelineExtractor.extract(collector.snapshot(), methods);
     }
 
     private static JITEvent event(long stampMillis, EventType type, IMetaMember member) {
@@ -261,22 +261,6 @@ class CompilationTimelineExtractorTest {
         assertThat(timeline.get(0).getMethod()).isNull();
     }
 
-    @Test
-    void method_resolution_is_cached_per_member_instance_across_multiple_calls() {
-        UUID methodId = UUID.randomUUID();
-        IMetaMember member = member();
-        MethodReferenceResolver resolver = new MethodReferenceResolver(defaultMethods(methodId));
-
-        CompilationTimelineEvent.MethodRef first = resolver.resolve(member);
-        CompilationTimelineEvent.MethodRef second = resolver.resolve(member);
-
-        assertThat(first.getMethodId()).isEqualTo(methodId);
-        assertThat(second.getMethodId()).isEqualTo(methodId);
-        verify(member, atMostOnce()).getMetaClass();
-        verify(member, atMostOnce()).getMemberName();
-        verify(member, atMostOnce()).getReturnTypeName();
-        verify(member, atMostOnce()).getParamTypeNames();
-    }
 
     @Test
     void tag_with_unrelated_attributes_still_yields_null_metadata() {
@@ -316,7 +300,7 @@ class CompilationTimelineExtractorTest {
         JitWatchEventSnapshot snapshot = mock(JitWatchEventSnapshot.class);
         when(snapshot.jitEvents()).thenReturn(java.util.Arrays.asList(null, real, null));
 
-        List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(snapshot, null).extract();
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(snapshot, null);
 
         assertThat(timeline).hasSize(1);
         verify(snapshot, never()).capturedTagFor(null);
@@ -328,7 +312,7 @@ class CompilationTimelineExtractorTest {
         JitWatchEventSnapshot snapshot = mock(JitWatchEventSnapshot.class);
         when(snapshot.jitEvents()).thenReturn(java.util.Arrays.asList(null, null, null));
 
-        List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(snapshot, null).extract();
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(snapshot, null);
 
         assertThat(timeline).isEmpty();
         verify(snapshot, never()).capturedTagFor(any());
@@ -363,16 +347,11 @@ class CompilationTimelineExtractorTest {
     }
 
     @Test
-    void constructor_rejects_null_snapshot() {
-        assertThatThrownBy(() -> new CompilationTimelineExtractor(null, null)).isInstanceOf(NullPointerException.class);
-    }
-
-    @Test
     void snapshot_returning_null_jit_events_produces_an_empty_timeline_without_further_lookups() {
         JitWatchEventSnapshot snapshot = mock(JitWatchEventSnapshot.class);
         when(snapshot.jitEvents()).thenReturn(null);
 
-        List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(snapshot, null).extract();
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(snapshot, null);
 
         assertThat(timeline).isEmpty();
         verify(snapshot).jitEvents();
@@ -384,7 +363,7 @@ class CompilationTimelineExtractorTest {
         JitWatchEventSnapshot snapshot = mock(JitWatchEventSnapshot.class);
         when(snapshot.jitEvents()).thenReturn(List.of());
 
-        List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(snapshot, null).extract();
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(snapshot, null);
 
         assertThat(timeline).isEmpty();
         verify(snapshot).jitEvents();
@@ -397,7 +376,7 @@ class CompilationTimelineExtractorTest {
         when(snapshot.jitEvents()).thenReturn(null);
         CompiledMethodsInfo methods = mock(CompiledMethodsInfo.class);
 
-        List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(snapshot, methods).extract();
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(snapshot, methods);
 
         assertThat(timeline).isEmpty();
         verifyNoInteractions(methods);
@@ -408,7 +387,7 @@ class CompilationTimelineExtractorTest {
         JitWatchEventSnapshot snapshot = mock(JitWatchEventSnapshot.class);
         when(snapshot.jitEvents()).thenReturn(List.of());
 
-        List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(snapshot, null).extract();
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(snapshot, null);
 
         assertThatThrownBy(() -> timeline.add(null))
             .isInstanceOf(UnsupportedOperationException.class);

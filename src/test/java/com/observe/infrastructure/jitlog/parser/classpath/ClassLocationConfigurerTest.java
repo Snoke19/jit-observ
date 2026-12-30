@@ -1,6 +1,9 @@
 package com.observe.infrastructure.jitlog.parser.classpath;
 
 import com.observe.exception.SessionParseException;
+import com.observe.infrastructure.jitlog.jit_props.classpath.ClassLocationConfigurer;
+import com.observe.infrastructure.jitlog.jit_props.classpath.ClassLocations;
+import com.observe.infrastructure.jitlog.jit_props.classpath.ClassPathResolver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;

@@ -10,8 +10,8 @@ import com.observe.infrastructure.jitlog.extract.TagStamps;
 import com.observe.infrastructure.jitlog.extract.TagStrings;
 import com.observe.infrastructure.jitlog.extract.TimelineEventTypes;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
-import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -20,34 +20,29 @@ import java.util.Map;
 
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
-@RequiredArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class CompilationTimelineExtractor {
-
-    @NonNull
-    private final JitWatchEventSnapshot events;
-
-    private final CompiledMethodsInfo methods;
 
     private static Level explicitLevel(Map<String, String> attributes) {
         return Level.fromValue(TagNumbers.intAttribute(attributes, ATTR_LEVEL)).orElse(null);
     }
 
-    public List<CompilationTimelineEvent> extract() {
+    public static List<CompilationTimelineEvent> extract(JitWatchEventSnapshot events, CompiledMethodsInfo methods) {
         List<JITEvent> jitEvents = events.jitEvents();
         if (jitEvents == null || jitEvents.isEmpty()) return List.of();
 
-        List<PendingEvent> pending = collectPending(jitEvents);
+        List<PendingEvent> pending = collectPending(jitEvents, events);
         pending.sort(Comparator.comparingDouble(PendingEvent::timestampMillis)
             .thenComparingInt(PendingEvent::originalIndex));
 
-        return mapEvents(pending);
+        return mapEvents(pending, methods);
     }
 
-    private List<PendingEvent> collectPending(List<JITEvent> jitEvents) {
+    private static List<PendingEvent> collectPending(List<JITEvent> jitEvents, JitWatchEventSnapshot events) {
         List<PendingEvent> pending = new ArrayList<>(jitEvents.size());
 
         for (int i = 0; i < jitEvents.size(); i++) {
-            PendingEvent event = pendingEvent(i, jitEvents.get(i));
+            PendingEvent event = pendingEvent(i, events, jitEvents.get(i));
             if (event != null) {
                 pending.add(event);
             }
@@ -56,7 +51,7 @@ public final class CompilationTimelineExtractor {
         return pending;
     }
 
-    private List<CompilationTimelineEvent> mapEvents(List<PendingEvent> pending) {
+    private static List<CompilationTimelineEvent> mapEvents(List<PendingEvent> pending, CompiledMethodsInfo methods) {
         MethodReferenceResolver methodRefs = new MethodReferenceResolver(methods);
         List<CompilationTimelineEvent> result = new ArrayList<>(pending.size());
 
@@ -68,7 +63,7 @@ public final class CompilationTimelineExtractor {
         return List.copyOf(result);
     }
 
-    private PendingEvent pendingEvent(int index, JITEvent event) {
+    private static PendingEvent pendingEvent(int index, JitWatchEventSnapshot events, JITEvent event) {
         if (event == null) {
             return null;
         }
@@ -87,7 +82,7 @@ public final class CompilationTimelineExtractor {
         return new PendingEvent(index, event, type, timestamp, attributes);
     }
 
-    private CompilationTimelineEvent toTimelineEvent(PendingEvent event, CompilationTimelineEvent.MethodRef method) {
+    private static CompilationTimelineEvent toTimelineEvent(PendingEvent event, CompilationTimelineEvent.MethodRef method) {
         Map<String, String> attributes = event.attributes();
 
         return CompilationTimelineEvent.builder()

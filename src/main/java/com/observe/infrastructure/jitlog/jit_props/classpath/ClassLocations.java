@@ -1,4 +1,4 @@
-package com.observe.infrastructure.jitlog.parser.classpath;
+package com.observe.infrastructure.jitlog.jit_props.classpath;
 
 import java.util.*;
 

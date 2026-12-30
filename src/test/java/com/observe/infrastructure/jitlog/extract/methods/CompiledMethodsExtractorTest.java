@@ -46,10 +46,6 @@ class CompiledMethodsExtractorTest {
         return task;
     }
 
-    /**
-     * Stores one compilation on the member from the four optional log tags, in
-     * log order: {@code task_queued}, {@code task}, {@code task_done}, {@code nmethod}.
-     */
     private static void store(IMetaMember member, Tag queued, Task compileTask, Tag taskDone, Tag nMethod) {
         Compilation compilation = new Compilation(member, 0);
         if (queued != null) compilation.setTagTaskQueued(queued);

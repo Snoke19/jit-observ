@@ -2,7 +2,6 @@ package com.observe.infrastructure.jitlog.extract.cache;
 
 import com.chrisnewland.jitwatch.model.CodeCacheEvent;
 import com.chrisnewland.jitwatch.model.CodeCacheEvent.CodeCacheEventType;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 import java.util.Comparator;
@@ -19,22 +18,19 @@ public final class CodeCacheEventsExtractor {
         CodeCacheEventType.CACHE_FULL, CodeCacheEventInfo.Type.CACHE_FULL
     );
 
-    @NonNull
-    private final List<CodeCacheEvent> codeCacheEvents;
-
-    public List<CodeCacheEventInfo> extract() {
+    public static List<CodeCacheEventInfo> extract(List<CodeCacheEvent> codeCacheEvents) {
         if (codeCacheEvents.isEmpty()) return List.of();
 
         return codeCacheEvents.stream()
             .filter(Objects::nonNull)
             .filter(event -> event.getEventType() != null)
             .sorted(Comparator.comparingLong(CodeCacheEvent::getStamp))
-            .map(this::toInfoOrNull)
+            .map(CodeCacheEventsExtractor::toInfoOrNull)
             .filter(Objects::nonNull)
             .toList();
     }
 
-    private CodeCacheEventInfo toInfoOrNull(CodeCacheEvent event) {
+    private static CodeCacheEventInfo toInfoOrNull(CodeCacheEvent event) {
         CodeCacheEventInfo.Type mappedType = TYPE_MAPPING.get(event.getEventType());
         if (mappedType == null) return null;
 

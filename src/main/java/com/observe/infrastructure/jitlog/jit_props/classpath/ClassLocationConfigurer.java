@@ -1,8 +1,8 @@
-package com.observe.infrastructure.jitlog.parser.classpath;
+package com.observe.infrastructure.jitlog.jit_props.classpath;
 
 import com.observe.exception.SessionParseException;
-import com.observe.infrastructure.jitlog.extract.JvmLogHeaderReader;
-import com.observe.infrastructure.jitlog.extract.VmProperties;
+import com.observe.infrastructure.jitlog.jit_props.JvmLogHeaderReader;
+import com.observe.infrastructure.jitlog.jit_props.VmProperties;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 

@@ -54,7 +54,7 @@ class CompilationTimelineJitWatchComparisonTest {
 
         JitWatchEventSnapshot snapshot = collector.snapshot();
         CompiledMethodsInfo compiledMethodsInfo = CompiledMethodsExtractor.extract(parser.getModel(), List.of());
-        List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(snapshot, compiledMethodsInfo).extract();
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(snapshot, compiledMethodsInfo);
 
         List<JITEvent> events = snapshot.jitEvents().stream()
             .filter(event -> TimelineEventTypes.from(event.getEventType()) != null)

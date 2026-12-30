@@ -1,17 +1,16 @@
 package com.observe.infrastructure.jitlog.extract.info;
 
-import com.chrisnewland.jitwatch.model.IReadOnlyJITDataModel;
 import com.chrisnewland.jitwatch.model.SplitLog;
-import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.infrastructure.jitlog.extract.JvmLogHeaderReader;
-import com.observe.infrastructure.jitlog.extract.info.records.*;
+import com.observe.infrastructure.jitlog.extract.info.records.ParserInfo;
+import com.observe.infrastructure.jitlog.extract.info.records.ParserInfoContext;
+import com.observe.infrastructure.jitlog.extract.info.records.SessionMetadata;
 import com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationSanitizer;
+import com.observe.infrastructure.jitlog.jit_props.JvmLogHeaderReader;
 
 import javax.xml.stream.XMLStreamException;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 import static com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationRule.standardRules;
@@ -29,39 +28,17 @@ public class ParserInfoExtractor {
     private static final String PARSER_NAME = "JITWatch";
     private static final String PARSER_VERSION = "1.7.0";
 
-    private final ParserInfoContext context;
-    private final ILogParser logParser;
-    private final SessionMetadata session;
-    private final IReadOnlyJITDataModel model;
-    private final boolean parseCompleted;
-    private final ILogParser parser;
-    private final Path logFile;
-    private final ClasspathInfo classpath;
-    private final ParseDiagnostics diagnostics;
-
-    public ParserInfoExtractor(ParserInfoContext context) {
-        this.context = Objects.requireNonNull(context, "context");
-        this.logParser = context.parser();
-        this.session = context.session();
-        this.model = context.parser().getModel();
-        this.parseCompleted = context.parseCompleted();
-        this.parser = context.parser();
-        this.logFile = context.logFile();
-        this.classpath = context.classpath();
-        this.diagnostics = context.diagnostics();
-    }
-
-    public ParserInfo extract() {
+    public static ParserInfo extract(ParserInfoContext context) {
         ParserInfo info = new ParserInfo();
-        info.setLogFile(session.logDisplayName());
-        info.setMainClass(logParser.getVMCommand());
-        info.setBaseTimestamp(model.getBaseTimestamp());
-        info.setParseCompleted(parseCompleted);
+        info.setLogFile(context.session().logDisplayName());
+        info.setMainClass(context.parser().getVMCommand());
+        info.setBaseTimestamp(context.parser().getModel().getBaseTimestamp());
+        info.setParseCompleted(context.parseCompleted());
         info.setParserName(PARSER_NAME);
         info.setParserVersion(PARSER_VERSION);
-        info.setLogFormat(session.format().displayName());
+        info.setLogFormat(context.session().format().displayName());
 
-        SplitLog splitLog = parser.getSplitLog();
+        SplitLog splitLog = context.parser().getSplitLog();
         if (splitLog != null) {
             info.setHeaderLines(splitLog.getHeaderLines().size());
             info.setClassLoaderLines(splitLog.getClassLoaderLines().size());
@@ -69,7 +46,7 @@ public class ParserInfoExtractor {
             info.setAssemblyLines(splitLog.getAssemblyLines().size());
         }
 
-        Optional<JvmLogHeaderReader.JvmLogHeader> jvmLogHeaderOptional = readJvmLogHeader(info);
+        Optional<JvmLogHeaderReader.JvmLogHeader> jvmLogHeaderOptional = readJvmLogHeader(info, context.logFile(), context.session());
         if (jvmLogHeaderOptional.isPresent()) {
             JvmLogHeaderReader.JvmLogHeader jvmLogHeader = jvmLogHeaderOptional.get();
 
@@ -80,13 +57,13 @@ public class ParserInfoExtractor {
         info.setModelClassesCount(ModelClassCounter.count(context.parser().getModel().getPackageManager()));
         info.setLoggedClassLocationsCount(context.classpath().classLocations().size());
 
-        addDiagnostics(info.getWarnings(), classpath.warnings());
-        addDiagnostics(info.getParseErrors(), diagnostics.parseErrors());
-        addDiagnostics(info.getWarnings(), diagnostics.warnings());
-        addDiagnostics(info.getParserMessages(), diagnostics.messages());
+        addDiagnostics(info.getWarnings(), context.classpath().warnings());
+        addDiagnostics(info.getParseErrors(), context.diagnostics().parseErrors());
+        addDiagnostics(info.getWarnings(), context.diagnostics().warnings());
+        addDiagnostics(info.getParserMessages(), context.diagnostics().messages());
 
-        if (parser.isHiddenClassWarningNeeded()) {
-            String message = parser.getHiddenClassWarningMessage();
+        if (context.parser().isHiddenClassWarningNeeded()) {
+            String message = context.parser().getHiddenClassWarningMessage();
             if (message != null && !message.isBlank()) {
                 info.getWarnings().add(message);
             }
@@ -140,7 +117,7 @@ public class ParserInfoExtractor {
         return prefix + sanitized + entry.substring(separator).replace(archive, sanitized);
     }
 
-    private Optional<JvmLogHeaderReader.JvmLogHeader> readJvmLogHeader(ParserInfo info) {
+    private static Optional<JvmLogHeaderReader.JvmLogHeader> readJvmLogHeader(ParserInfo info, Path logFile, SessionMetadata session) {
         try {
             return JvmLogHeaderReader.readHeader(logFile);
         } catch (IOException | XMLStreamException e) {

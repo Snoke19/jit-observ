@@ -22,7 +22,7 @@ class CodeCacheEventsExtractorTest {
             new CodeCacheEvent(CodeCacheEventType.CACHE_FULL, 3_000L, 0L, 0L)
         );
 
-        assertThat(new CodeCacheEventsExtractor(events).extract()).containsExactly(
+        assertThat(CodeCacheEventsExtractor.extract(events)).containsExactly(
             new CodeCacheEventInfo(CodeCacheEventInfo.Type.COMPILATION, 1_000.0, 8_192L),
             new CodeCacheEventInfo(CodeCacheEventInfo.Type.SWEEPER, 2_000.0, 4_096L),
             new CodeCacheEventInfo(CodeCacheEventInfo.Type.CACHE_FULL, 3_000.0, 0L)
@@ -45,13 +45,13 @@ class CodeCacheEventsExtractorTest {
             new CodeCacheEvent(CodeCacheEventType.SWEEPER, 2_000L, 0L, 3L)
         );
 
-        assertThat(new CodeCacheEventsExtractor(events).extract())
+        assertThat(CodeCacheEventsExtractor.extract(events))
             .containsExactly(new CodeCacheEventInfo(CodeCacheEventInfo.Type.SWEEPER, 2_000.0, 3L));
     }
 
     @Test
     void null_or_empty_input_produces_no_events() {
-        assertThat(new CodeCacheEventsExtractor(List.of()).extract()).isEmpty();
+        assertThat(CodeCacheEventsExtractor.extract(List.of())).isEmpty();
     }
 
     @Test
@@ -60,14 +60,14 @@ class CodeCacheEventsExtractorTest {
             new CodeCacheEvent(null, 500L, 0L, 10L)
         );
 
-        assertThat(new CodeCacheEventsExtractor(events).extract()).isEmpty();
+        assertThat(CodeCacheEventsExtractor.extract(events)).isEmpty();
     }
 
     @Test
     void non_empty_list_of_only_nulls_produces_no_events() {
         List<CodeCacheEvent> events = Arrays.asList(null, null, null);
 
-        assertThat(new CodeCacheEventsExtractor(events).extract()).isEmpty();
+        assertThat(CodeCacheEventsExtractor.extract(events)).isEmpty();
     }
 
     @Test
@@ -78,7 +78,7 @@ class CodeCacheEventsExtractorTest {
 
         List<CodeCacheEvent> events = List.of(first, second, third);
 
-        assertThat(new CodeCacheEventsExtractor(events).extract()).containsExactly(
+        assertThat(CodeCacheEventsExtractor.extract(events)).containsExactly(
             new CodeCacheEventInfo(CodeCacheEventInfo.Type.COMPILATION, 1_000.0, 1L),
             new CodeCacheEventInfo(CodeCacheEventInfo.Type.SWEEPER, 1_000.0, 2L),
             new CodeCacheEventInfo(CodeCacheEventInfo.Type.CACHE_FULL, 1_000.0, 3L)
@@ -93,7 +93,7 @@ class CodeCacheEventsExtractorTest {
             new CodeCacheEvent(CodeCacheEventType.CACHE_FULL, -1L, 0L, 3L)
         );
 
-        assertThat(new CodeCacheEventsExtractor(events).extract()).containsExactly(
+        assertThat(CodeCacheEventsExtractor.extract(events)).containsExactly(
             new CodeCacheEventInfo(CodeCacheEventInfo.Type.COMPILATION, -500.0, 2L),
             new CodeCacheEventInfo(CodeCacheEventInfo.Type.CACHE_FULL, -1.0, 3L),
             new CodeCacheEventInfo(CodeCacheEventInfo.Type.SWEEPER, 0.0, 1L)
@@ -108,7 +108,7 @@ class CodeCacheEventsExtractorTest {
             new CodeCacheEvent(CodeCacheEventType.SWEEPER, largeStamp - 1, 0L, 2L)
         );
 
-        List<CodeCacheEventInfo> result = new CodeCacheEventsExtractor(events).extract();
+        List<CodeCacheEventInfo> result = CodeCacheEventsExtractor.extract(events);
 
         assertThat(result).extracting(CodeCacheEventInfo::type)
             .containsExactly(CodeCacheEventInfo.Type.SWEEPER, CodeCacheEventInfo.Type.COMPILATION);
@@ -120,7 +120,7 @@ class CodeCacheEventsExtractorTest {
         CodeCacheEvent second = new CodeCacheEvent(CodeCacheEventType.COMPILATION, 1_000L, 0L, 2L);
         List<CodeCacheEvent> mutableInput = new ArrayList<>(List.of(first, second));
 
-        new CodeCacheEventsExtractor(mutableInput).extract();
+        CodeCacheEventsExtractor.extract(mutableInput);
 
         assertThat(mutableInput).containsExactly(first, second);
     }
@@ -142,7 +142,7 @@ class CodeCacheEventsExtractorTest {
             new CodeCacheEvent(CodeCacheEventType.SWEEPER, 3_500L, 0L, 20L)
         );
 
-        assertThat(new CodeCacheEventsExtractor(events).extract()).containsExactly(
+        assertThat(CodeCacheEventsExtractor.extract(events)).containsExactly(
             new CodeCacheEventInfo(CodeCacheEventInfo.Type.COMPILATION, 500.0, 10L),
             new CodeCacheEventInfo(CodeCacheEventInfo.Type.SWEEPER, 3_500.0, 20L),
             new CodeCacheEventInfo(CodeCacheEventInfo.Type.CACHE_FULL, 4_000.0, 0L)
@@ -159,6 +159,6 @@ class CodeCacheEventsExtractorTest {
 
         List<CodeCacheEvent> events = List.of(unsupportedEvent);
 
-        assertThat(new CodeCacheEventsExtractor(events).extract()).isEmpty();
+        assertThat(CodeCacheEventsExtractor.extract(events)).isEmpty();
     }
 }

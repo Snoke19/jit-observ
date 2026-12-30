@@ -34,7 +34,7 @@ public final class AnalysisReportFactory {
 
         JitWatchEventSnapshot events = parsedSession.results().events();
 
-        ParserInfo parserInfo = new ParserInfoExtractor(
+        ParserInfo parserInfo = ParserInfoExtractor.extract(
             new ParserInfoContext(
                 parsedSession.results().logFile(),
                 parser,
@@ -43,10 +43,10 @@ public final class AnalysisReportFactory {
                 new ClasspathInfo(parsedSession.results().locations().classLocations(), parsedSession.results().locations().warnings()),
                 new ParseDiagnostics(events.parseErrors(), events.warnings(), events.messages())
             )
-        ).extract();
+        );
 
-        List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(events, methods).extract();
-        List<CodeCacheEventInfo> codeCacheEvents = new CodeCacheEventsExtractor(model.getCodeCacheEvents()).extract();
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(events, methods);
+        List<CodeCacheEventInfo> codeCacheEvents = CodeCacheEventsExtractor.extract(model.getCodeCacheEvents());
 
         AnalysisReport report = AnalysisReport.builder()
             .parserInfo(parserInfo)

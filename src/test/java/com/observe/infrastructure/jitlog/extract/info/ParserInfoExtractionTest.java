@@ -8,9 +8,9 @@ import com.observe.domain.jitlog.parser.JitLogFormat;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
 import com.observe.infrastructure.jitlog.extract.info.records.*;
+import com.observe.infrastructure.jitlog.jit_props.classpath.ClassLocationConfigurer;
+import com.observe.infrastructure.jitlog.jit_props.classpath.ClassLocations;
 import com.observe.infrastructure.jitlog.parser.JitLogAnalyzer;
-import com.observe.infrastructure.jitlog.parser.classpath.ClassLocationConfigurer;
-import com.observe.infrastructure.jitlog.parser.classpath.ClassLocations;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventCollector;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchParserFactory;
@@ -98,7 +98,7 @@ class ParserInfoExtractionTest {
         }
 
         JitWatchEventSnapshot snapshot = collected.snapshot();
-        return new ParserInfoExtractor(
+        return ParserInfoExtractor.extract(
             new ParserInfoContext(
                 logFile,
                 parser,
@@ -107,7 +107,7 @@ class ParserInfoExtractionTest {
                 new ClasspathInfo(configuredLocations.classLocations(), configuredLocations.warnings()),
                 new ParseDiagnostics(snapshot.parseErrors(), snapshot.warnings(), snapshot.messages())
             )
-        ).extract();
+        );
     }
 
     @Nested
@@ -260,9 +260,7 @@ class ParserInfoExtractionTest {
                                       boolean parseCompleted,
                                       ClasspathInfo classpath,
                                       ParseDiagnostics diagnostics) {
-        return new ParserInfoExtractor(
-            new ParserInfoContext(file, parser, parseCompleted, DEFAULT_SESSION, classpath, diagnostics)
-        ).extract();
+        return ParserInfoExtractor.extract(new ParserInfoContext(file, parser, parseCompleted, DEFAULT_SESSION, classpath, diagnostics));
     }
 
     private static ILogParser mockParserWithEmptyModel() {

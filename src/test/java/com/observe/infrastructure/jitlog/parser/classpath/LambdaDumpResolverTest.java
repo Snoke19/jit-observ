@@ -1,5 +1,6 @@
 package com.observe.infrastructure.jitlog.parser.classpath;
 
+import com.observe.infrastructure.jitlog.jit_props.classpath.LambdaDumpResolver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
