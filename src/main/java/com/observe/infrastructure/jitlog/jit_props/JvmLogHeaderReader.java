@@ -22,13 +22,9 @@ public final class JvmLogHeaderReader {
     public static Optional<JvmLogHeader> readHeader(Path logFilePath) throws IOException, XMLStreamException {
         Map<String, String> fragments = JvmHeaderFragments.extractFragments(logFilePath);
 
-        VmVersion vmVersion = fragments.containsKey(VM_VERSION)
-            ? XML_MAPPER.readValue(fragments.get(VM_VERSION), VmVersion.class)
-            : null;
-
-        VmArguments vmArguments = fragments.containsKey(VM_ARGUMENTS)
-            ? toVmArguments(XML_MAPPER.readValue(fragments.get(VM_ARGUMENTS), RawVmArguments.class))
-            : null;
+        VmVersion vmVersion = parseFragment(fragments, VM_VERSION, VmVersion.class);
+        RawVmArguments rawVmArguments = parseFragment(fragments, VM_ARGUMENTS, RawVmArguments.class);
+        VmArguments vmArguments = rawVmArguments == null ? null : toVmArguments(rawVmArguments);
 
         if (vmVersion == null && vmArguments == null) {
             return Optional.empty();
@@ -36,25 +32,26 @@ public final class JvmLogHeaderReader {
         return Optional.of(new JvmLogHeader(vmVersion, vmArguments));
     }
 
+    private static <T> T parseFragment(Map<String, String> fragments, String key, Class<T> type) {
+        String raw = fragments.get(key);
+        return raw == null ? null : XML_MAPPER.readValue(raw, type);
+    }
+
     private static VmArguments toVmArguments(RawVmArguments raw) {
         return new VmArguments(raw.args(), raw.command(), raw.launcher(), VmProperties.fromRawText(raw.properties()));
     }
 
     @JsonRootName(value = VM_VERSION)
-    public record VmVersion(
-        @JacksonXmlProperty(localName = "name") String name,
-        @JacksonXmlProperty(localName = "release") String release,
-        @JacksonXmlProperty(localName = "info") String info
-    ) {
+    public record VmVersion(@JacksonXmlProperty(localName = "name") String name,
+                            @JacksonXmlProperty(localName = "release") String release,
+                            @JacksonXmlProperty(localName = "info") String info) {
     }
 
     @JsonRootName(value = VM_ARGUMENTS)
-    private record RawVmArguments(
-        @JacksonXmlProperty(localName = "args") String args,
-        @JacksonXmlProperty(localName = "command") String command,
-        @JacksonXmlProperty(localName = "launcher") String launcher,
-        @JacksonXmlProperty(localName = "properties") String properties
-    ) {
+    private record RawVmArguments(@JacksonXmlProperty(localName = "args") String args,
+                                  @JacksonXmlProperty(localName = "command") String command,
+                                  @JacksonXmlProperty(localName = "launcher") String launcher,
+                                  @JacksonXmlProperty(localName = "properties") String properties) {
     }
 
     public record VmArguments(String args, String command, String launcher, VmProperties properties) {

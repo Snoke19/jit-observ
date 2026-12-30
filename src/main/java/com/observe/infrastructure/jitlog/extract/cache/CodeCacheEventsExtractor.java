@@ -2,14 +2,15 @@ package com.observe.infrastructure.jitlog.extract.cache;
 
 import com.chrisnewland.jitwatch.model.CodeCacheEvent;
 import com.chrisnewland.jitwatch.model.CodeCacheEvent.CodeCacheEventType;
-import lombok.RequiredArgsConstructor;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-@RequiredArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class CodeCacheEventsExtractor {
 
     private static final Map<CodeCacheEventType, CodeCacheEventInfo.Type> TYPE_MAPPING = Map.of(

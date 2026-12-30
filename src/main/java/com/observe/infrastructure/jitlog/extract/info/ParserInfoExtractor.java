@@ -15,7 +15,7 @@ import java.util.Optional;
 
 import static com.observe.infrastructure.jitlog.extract.info.sanitizer.ClasspathLocationRule.standardRules;
 
-public class ParserInfoExtractor {
+public final class ParserInfoExtractor {
 
     private static final ClasspathLocationSanitizer DIAGNOSTIC_SANITIZER = new ClasspathLocationSanitizer(standardRules());
 
