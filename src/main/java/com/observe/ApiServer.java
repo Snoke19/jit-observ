@@ -3,7 +3,7 @@ package com.observe;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.observe.domain.session.SessionService;
+import com.observe.domain.session.SessionUploadProcessor;
 import com.observe.server.ApplicationContext;
 import com.observe.server.CorsOrigins;
 import com.observe.server.ServerArgs;
@@ -39,7 +39,7 @@ public final class ApiServer {
     }
 
     public ApiServer(Path databasePath, Path storeRoot) throws SQLException, IOException {
-        Files.createDirectories(SessionService.temporaryUploadDirectory());
+        Files.createDirectories(SessionUploadProcessor.temporaryUploadDirectory());
         this.context = new ApplicationContext(databasePath, storeRoot);
         this.app = buildApp(context);
     }
@@ -133,7 +133,7 @@ public final class ApiServer {
 
     private static void configureHttp(JavalinConfig config) {
         config.http.maxRequestSize = MAX_REQUEST_BYTES;
-        config.jetty.multipartConfig.cacheDirectory(SessionService.temporaryUploadDirectory().toString());
+        config.jetty.multipartConfig.cacheDirectory(SessionUploadProcessor.temporaryUploadDirectory().toString());
         config.jetty.multipartConfig.maxFileSize(100, SizeUnit.MB);
         config.jetty.multipartConfig.maxInMemoryFileSize(10, SizeUnit.MB);
         config.jetty.multipartConfig.maxTotalRequestSize(100, SizeUnit.MB);

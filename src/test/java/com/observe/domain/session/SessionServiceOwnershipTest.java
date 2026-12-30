@@ -128,16 +128,14 @@ class SessionServiceOwnershipTest {
         workspaces = new WorkspaceRepository(jdbc);
         store = SessionFileStore.atPath(tempDir.resolve("store"));
         serializer = new RecordingSerializer();
+
         CompiledMethodRepository compiledMethods = new CompiledMethodRepository(jdbc, transactions);
-        service = new SessionService(
-            new SessionReportStore(store, serializer),
-            sessions,
-            workspaces,
-            compiledMethods,
-            transactions,
-            JitLogAnalyzer::parse
+        SessionReportStore reportStore = new SessionReportStore(store, serializer);
+        SessionUploadProcessor uploadProcessor = new SessionUploadProcessor(
+            reportStore, sessions, compiledMethods, transactions, JitLogAnalyzer::parse
         );
 
+        service = new SessionService(reportStore, sessions, workspaces, uploadProcessor);
         workspaceA = saveWorkspace("workspace-a");
         workspaceB = saveWorkspace("workspace-b");
     }
@@ -267,7 +265,7 @@ class SessionServiceOwnershipTest {
 
     @Test
     void failedStagingRemovesTemporaryInput() throws IOException {
-        Path uploads = SessionService.temporaryUploadDirectory();
+        Path uploads = SessionUploadProcessor.temporaryUploadDirectory();
         Files.createDirectories(uploads);
         Set<Path> before;
 

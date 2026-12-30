@@ -45,8 +45,10 @@ public class ParserInfo {
 
     private final List<String> parseErrors = new ArrayList<>();
 
+    @Builder.Default
     private List<String> warnings = new ArrayList<>();
 
+    @Builder.Default
     private List<String> parserMessages = new ArrayList<>();
 
     public int getTotalClassifiedLines() {

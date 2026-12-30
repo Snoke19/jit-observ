@@ -13,9 +13,6 @@ import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * Stores the serialized analysis report for a session on the filesystem.
- */
 public final class SessionReportStore {
 
     private final SessionFileStore files;

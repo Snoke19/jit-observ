@@ -5,10 +5,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/**
- * Identity fields of one compiled method, for selectors that need to list and
- * identify methods without loading the full compiled-methods report.
- */
 @Data
 @Builder
 @NoArgsConstructor

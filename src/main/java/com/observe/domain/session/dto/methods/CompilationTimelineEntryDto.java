@@ -2,10 +2,7 @@ package com.observe.domain.session.dto.methods;
 
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.util.List;
 import java.util.Map;
@@ -26,74 +23,59 @@ public class CompilationTimelineEntryDto {
     private NmethodInfoDto nmethod;
 
     @Data
-    @Builder
+    @SuperBuilder
     @NoArgsConstructor
-    @AllArgsConstructor
-    public static class QueuedInfoDto {
+    public abstract static class TimelineEventInfoDto {
         private Map<String, String> attributes;
         private Double stampMillis;
+
+        @Builder.Default
+        private List<CompilationTagInfo> additionalTags = List.of();
+
+        public List<CompilationTagInfo> getAdditionalTags() {
+            return additionalTags == null ? List.of() : additionalTags;
+        }
+    }
+
+    @Data
+    @SuperBuilder
+    @NoArgsConstructor
+    @ToString(callSuper = true)
+    @EqualsAndHashCode(callSuper = true)
+    public static class QueuedInfoDto extends TimelineEventInfoDto {
         private Level level;
-
-        @Builder.Default
-        private List<CompilationTagInfo> additionalTags = List.of();
-
-        public List<CompilationTagInfo> getAdditionalTags() {
-            return additionalTags == null ? List.of() : additionalTags;
-        }
     }
 
     @Data
-    @Builder
+    @SuperBuilder
     @NoArgsConstructor
-    @AllArgsConstructor
-    public static class TaskInfoDto {
-        private Map<String, String> attributes;
-        private Double stampMillis;
-        private Compiler compiler;
-        private Level level;
-        private CompilationKind compilationKind;
-        private List<UncommonTrapInfo> uncommonTraps;
-
-        @Builder.Default
-        private List<CompilationTagInfo> additionalTags = List.of();
-
-        public List<CompilationTagInfo> getAdditionalTags() {
-            return additionalTags == null ? List.of() : additionalTags;
-        }
-    }
-
-    @Data
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class TaskDoneInfoDto {
-        private Map<String, String> attributes;
-        private Double stampMillis;
-
-        @Builder.Default
-        private List<CompilationTagInfo> additionalTags = List.of();
-
-        public List<CompilationTagInfo> getAdditionalTags() {
-            return additionalTags == null ? List.of() : additionalTags;
-        }
-    }
-
-    @Data
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class NmethodInfoDto {
-        private Map<String, String> attributes;
-        private Double stampMillis;
+    @ToString(callSuper = true)
+    @EqualsAndHashCode(callSuper = true)
+    public static class TaskInfoDto extends TimelineEventInfoDto {
         private Compiler compiler;
         private Level level;
         private CompilationKind compilationKind;
 
         @Builder.Default
-        private List<CompilationTagInfo> additionalTags = List.of();
+        private List<UncommonTrapInfo> uncommonTraps = List.of();
+    }
 
-        public List<CompilationTagInfo> getAdditionalTags() {
-            return additionalTags == null ? List.of() : additionalTags;
-        }
+    @Data
+    @SuperBuilder
+    @NoArgsConstructor
+    @ToString(callSuper = true)
+    @EqualsAndHashCode(callSuper = true)
+    public static class TaskDoneInfoDto extends TimelineEventInfoDto {
+    }
+
+    @Data
+    @SuperBuilder
+    @NoArgsConstructor
+    @ToString(callSuper = true)
+    @EqualsAndHashCode(callSuper = true)
+    public static class NmethodInfoDto extends TimelineEventInfoDto {
+        private Compiler compiler;
+        private Level level;
+        private CompilationKind compilationKind;
     }
 }

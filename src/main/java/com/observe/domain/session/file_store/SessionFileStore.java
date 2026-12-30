@@ -67,7 +67,7 @@ public final class SessionFileStore implements AutoCloseable {
 
         Path dir = paths.sessionDir(sessionId);
         Files.createDirectories(dir);
-        return fileMover.write(paths.slotFile(sessionId, slot), writer::writeTo);
+        return fileMover.write(paths.slotFile(sessionId, slot), writer);
     }
 
     public Optional<Path> find(String sessionId, FileSlot slot) {

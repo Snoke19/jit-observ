@@ -1,9 +1,9 @@
 package com.observe.domain.session;
 
-import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
-import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
-import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
-import com.observe.domain.jitlog.*;
+import com.observe.domain.jitlog.AnalysisReport;
+import com.observe.domain.jitlog.CompilationTimelineEvent;
+import com.observe.domain.jitlog.JitLogFormat;
+import com.observe.domain.jitlog.ParserInfo;
 import com.observe.domain.session.dto.SessionListResponse;
 import com.observe.domain.session.dto.SessionParseInfo;
 import com.observe.domain.session.dto.SessionResponse;
@@ -13,73 +13,66 @@ import com.observe.domain.session.report.SessionReportStore;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
-import com.observe.exception.*;
+import com.observe.exception.ReportFileNotFoundException;
+import com.observe.exception.SerializeReadException;
+import com.observe.exception.SessionNotFoundException;
+import com.observe.exception.WorkspaceMissingException;
 import com.observe.shared.persistence.PersistenceConstraintViolationException;
-import com.observe.shared.transaction.TransactionManager;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.*;
 
 @Slf4j
+@RequiredArgsConstructor
 public class SessionService {
 
+    @NonNull
     private final SessionReportStore sessionReportStore;
+
+    @NonNull
     private final SessionRepository sessionRepository;
+
+    @NonNull
     private final WorkspaceRepository workspaceRepository;
-    private final CompiledMethodRepository compiledMethodRepository;
-    private final TransactionManager transactionManager;
-    private final JitLogAnalysis jitLogAnalysis;
 
-    public SessionService(SessionReportStore sessionReportStore,
-                          SessionRepository sessionRepository,
-                          WorkspaceRepository workspaceRepository,
-                          CompiledMethodRepository compiledMethodRepository,
-                          TransactionManager transactionManager,
-                          JitLogAnalysis jitLogAnalysis) {
-        this.sessionReportStore = Objects.requireNonNull(sessionReportStore, "sessionReportStore");
-        this.sessionRepository = Objects.requireNonNull(sessionRepository, "sessionRepository");
-        this.workspaceRepository = Objects.requireNonNull(workspaceRepository, "workspaceRepository");
-        this.compiledMethodRepository = Objects.requireNonNull(compiledMethodRepository, "compiledMethodRepository");
-        this.transactionManager = Objects.requireNonNull(transactionManager, "transactionManager");
-        this.jitLogAnalysis = Objects.requireNonNull(jitLogAnalysis, "jitLogAnalysis");
-    }
+    @NonNull
+    private final SessionUploadProcessor uploadProcessor;
 
-    public static Path temporaryUploadDirectory() {
-        return Path.of(System.getProperty("java.io.tmpdir"), "jit-observ-uploads");
-    }
-
-    public SessionResponse createAndUpload(String workspaceId, String name, InputStream logStream, String fileName, JitLogFormat format) {
+    public SessionResponse createAndUpload(String workspaceId,
+                                           String sessionName,
+                                           InputStream logStream,
+                                           String fileName,
+                                           JitLogFormat format) {
         Objects.requireNonNull(workspaceId, "workspaceId");
-        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(sessionName, "name");
         Objects.requireNonNull(logStream, "logStream");
         Objects.requireNonNull(format, "format");
-        workspaceId = workspaceId.toLowerCase(Locale.ROOT);
+        String normalizedWorkspaceId = workspaceId.toLowerCase(Locale.ROOT);
 
         Session session = Session.builder()
             .id(UUID.randomUUID())
-            .name(name)
-            .workspaceId(workspaceId)
+            .name(sessionName)
+            .workspaceId(normalizedWorkspaceId)
             .state(Session.State.RUNNING)
             .createdAt(Instant.now())
             .build();
 
         try {
-            sessionRepository.save(session, workspaceId);
+            sessionRepository.save(session, normalizedWorkspaceId);
         } catch (PersistenceConstraintViolationException exception) {
             if (exception.getType() == PersistenceConstraintViolationException.Type.FOREIGN_KEY) {
-                log.debug("Cannot create session — workspace not found: workspaceId={}", workspaceId);
-                throw new WorkspaceMissingException(workspaceId);
+                log.debug("Cannot create session — workspace not found: workspaceId={}", normalizedWorkspaceId);
+                throw new WorkspaceMissingException(normalizedWorkspaceId);
             }
             throw exception;
         }
 
-        return processUpload(session, logStream, fileName, format);
+        return uploadProcessor.process(session, logStream, fileName, format);
     }
 
     public void delete(String sessionId, String workspaceId) {
@@ -152,141 +145,6 @@ public class SessionService {
         } catch (IOException exception) {
             log.error("Failed to load report: sessionId={}", sessionId, exception);
             throw new SerializeReadException("Report could not be read", exception);
-        }
-    }
-
-    private SessionResponse processUpload(Session session, InputStream logStream, String originalFilename, JitLogFormat format) {
-        String sessionId = session.getId().toString();
-        String sessionName = session.getName();
-        Path stagedLogFile = null;
-
-        try {
-            Path temporaryUploadDirectory = temporaryUploadDirectory();
-            Files.createDirectories(temporaryUploadDirectory);
-            stagedLogFile = Files.createTempFile(temporaryUploadDirectory, "upload-", ".log");
-            Files.copy(logStream, stagedLogFile, StandardCopyOption.REPLACE_EXISTING);
-            JitLogAnalysis.Result analysisResult = jitLogAnalysis.parse(sessionId, originalFilename, stagedLogFile, format);
-
-            return saveReportAndUpdateSession(session, sessionName, analysisResult);
-        } catch (IOException ioException) {
-            log.error("Failed to stage or read upload [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
-
-            StorageFailedException failure = new StorageFailedException(sessionId, ioException);
-            markFailed(session, failure);
-
-            throw failure;
-        } catch (SessionParseException parseException) {
-            throw handleParseFailure(session, sessionId, parseException);
-        } catch (StorageFailedException | SessionNotFoundException uploadException) {
-            throw uploadException;
-        } catch (RuntimeException exception) {
-            log.error("Unexpected unpredicted exception during upload: sessionId={}, type={}, message={}",
-                sessionId, exception.getClass().getName(), exception.getMessage(), exception);
-
-            deleteSessionFiles(sessionId);
-            markFailed(session, exception);
-
-            throw exception;
-        } finally {
-            deleteTemporaryFile(stagedLogFile);
-        }
-    }
-
-    private RuntimeException handleParseFailure(Session session, String sessionId, SessionParseException parseException) {
-        RuntimeException failure = switch (parseException.kind()) {
-            case STORAGE_ERROR -> {
-                log.error("Failed to parse session [STORAGE_ERROR]: sessionId={}", sessionId, parseException);
-                yield new StorageFailedException(sessionId, parseException);
-            }
-            case INVALID_INPUT, PARSE_FAILURE -> {
-                log.error("Failed to parse session [INVALID_LOG]: sessionId={}", sessionId, parseException);
-                yield new InvalidLogFileException(sessionId, parseException.getMessage());
-            }
-        };
-
-        markFailed(session, failure);
-        return failure;
-    }
-
-    private SessionResponse saveReportAndUpdateSession(Session session, String name, JitLogAnalysis.Result analysisResult) {
-        String sessionId = session.getId().toString();
-        Session.Status status = analysisResult.report().getParserInfo().getWarnings().isEmpty()
-            ? Session.Status.OK
-            : Session.Status.WARN;
-
-        long reportFileSize = writeReportFile(session, analysisResult.report());
-        Session updatedSession = session.copy(
-            name,
-            Session.State.DONE,
-            status,
-            reportFileSize
-        );
-
-        try {
-            Session updated = transactionManager.execute(() -> {
-                persistCompiledMethods(sessionId, analysisResult.compiledMethods());
-                return sessionRepository.update(updatedSession)
-                    .orElseThrow(() -> new SessionNotFoundException(sessionId));
-            });
-            return new SessionResponse(updated);
-        } catch (RuntimeException exception) {
-            deleteSessionFiles(sessionId);
-            throw exception;
-        }
-    }
-
-    private long writeReportFile(Session session, AnalysisReport report) {
-        String sessionId = session.getId().toString();
-        try {
-            return sessionReportStore.write(sessionId, report);
-        } catch (IOException ioException) {
-            log.error("Failed to serialise report [STORAGE_ERROR]: sessionId={}", sessionId, ioException);
-
-            deleteSessionFiles(sessionId);
-            StorageFailedException failure = new StorageFailedException(sessionId, ioException);
-            markFailed(session, failure);
-            throw failure;
-        }
-    }
-
-    private void persistCompiledMethods(String sessionId, CompiledMethodsInfo compiledMethods) {
-        if (compiledMethods == null || compiledMethods.getMethods().isEmpty()) {
-            return;
-        }
-
-        List<CompiledMethodInfo> methods = compiledMethods.getMethods();
-        UUID id = UUID.fromString(sessionId);
-        methods.forEach(method -> method.setSessionId(id));
-
-        compiledMethodRepository.saveAll(id, methods);
-    }
-
-    private void markFailed(Session session, Throwable primaryFailure) {
-        try {
-            if (sessionRepository.update(session.failed()).isEmpty()) {
-                log.warn("Session disappeared before it could be marked FAILED: sessionId={}", session.getId());
-            }
-        } catch (RuntimeException failure) {
-            log.error("Failed to mark session FAILED: sessionId={}", session.getId(), failure);
-            primaryFailure.addSuppressed(failure);
-        }
-    }
-
-    private void deleteSessionFiles(String sessionId) {
-        try {
-            sessionReportStore.delete(sessionId);
-        } catch (RuntimeException exception) {
-            log.error("Failed to clean up session files: sessionId={}", sessionId, exception);
-        }
-    }
-
-    private void deleteTemporaryFile(Path temporaryFile) {
-        if (temporaryFile == null) return;
-
-        try {
-            Files.deleteIfExists(temporaryFile);
-        } catch (IOException exception) {
-            log.error("Failed to delete session [STORAGE_ERROR]: temporaryFile={}", temporaryFile, exception);
         }
     }
 }

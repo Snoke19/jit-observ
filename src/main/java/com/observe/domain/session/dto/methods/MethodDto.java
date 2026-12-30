@@ -26,7 +26,9 @@ public class MethodDto extends AbstractMethodDto {
     private Long nativeSize;
 
     private int totalCompiles;
-    private List<CompilerCompilationCount> compilerCounts;
+
+    @Builder.Default
+    private List<CompilerCompilationCount> compilerCounts = List.of();
 
     private Double queuedMillis;
     private Double compileStartMillis;

@@ -21,5 +21,6 @@ public class MethodInfoDto extends AbstractMethodDto {
     private Integer firstSourceLine;
     private Integer lastSourceLine;
 
-    private List<CompilationTimelineEntryDto> compilationTimelineEntries;
+    @Builder.Default
+    private List<CompilationTimelineEntryDto> compilationTimelineEntries = List.of();
 }
