@@ -1,6 +1,6 @@
 package com.observe.domain.codecache;
 
-import com.observe.domain.jitlog.extract.cache.CodeCacheEventInfo;
+import com.observe.domain.jitlog.CodeCacheEvent;
 import com.observe.domain.session.SessionService;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionNotFoundException;
@@ -13,11 +13,11 @@ public class CodeCacheService {
 
     private final SessionService sessionService;
 
-    public List<CodeCacheEventInfo> findCodeCacheEvents(String workspaceId, String sessionId) {
+    public List<CodeCacheEvent> findCodeCacheEvents(String workspaceId, String sessionId) {
         Session session = sessionService.findByIdAndWorkspaceId(sessionId, workspaceId)
             .orElseThrow(() -> new SessionNotFoundException(sessionId));
 
-        List<CodeCacheEventInfo> events = sessionService.findAnalysisReport(session, sessionId).getCodeCacheEvents();
+        List<CodeCacheEvent> events = sessionService.loadAnalysisReport(session).getCodeCacheEvents();
 
         return events == null ? List.of() : events;
     }

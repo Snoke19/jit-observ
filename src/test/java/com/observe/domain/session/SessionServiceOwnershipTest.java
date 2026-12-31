@@ -1,13 +1,13 @@
 package com.observe.domain.session;
 
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
-import com.observe.domain.jitlog.extract.info.ParserInfo;
-import com.observe.domain.jitlog.parser.AnalysisReport;
-import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.AnalysisReport;
+import com.observe.domain.jitlog.JitLogFormat;
+import com.observe.domain.jitlog.JitLogParser;
+import com.observe.domain.jitlog.ParserInfo;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
-import com.observe.domain.session.report.SessionReportStore;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.ReportSerializer;
 import com.observe.domain.workspace.WorkspaceService;
@@ -37,6 +37,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -126,16 +127,14 @@ class SessionServiceOwnershipTest {
         workspaces = new WorkspaceRepository(jdbc);
         store = SessionFileStore.atPath(tempDir.resolve("store"));
         serializer = new RecordingSerializer();
+
         CompiledMethodRepository compiledMethods = new CompiledMethodRepository(jdbc, transactions);
-        service = new SessionService(
-            new SessionReportStore(store, serializer),
-            sessions,
-            workspaces,
-            compiledMethods,
-            transactions,
-            JitLogAnalyzer::parse
+        SessionReportStore reportStore = new SessionReportStore(store, serializer);
+        SessionUploadPipeline uploadProcessor = new SessionUploadPipeline(
+            reportStore, sessions, compiledMethods, transactions, JitLogAnalyzer::parse
         );
 
+        service = new SessionService(reportStore, sessions, workspaces, uploadProcessor);
         workspaceA = saveWorkspace("workspace-a");
         workspaceB = saveWorkspace("workspace-b");
     }
@@ -172,6 +171,29 @@ class SessionServiceOwnershipTest {
         assertThatThrownBy(() -> service.createAndUpload(
             workspaceA, "test1", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT)
         ).isInstanceOf(PersistenceException.class);
+    }
+
+    @Test
+    @DisplayName("session status is OK without parser warnings and WARN with warnings")
+    void test_session_status_is_derived_from_parser_warnings() {
+        AnalysisReport clean = AnalysisReport.builder()
+            .parserInfo(ParserInfo.builder().warnings(List.of()).build())
+            .build();
+        AnalysisReport warned = AnalysisReport.builder()
+            .parserInfo(ParserInfo.builder().warnings(List.of("warning")).build())
+            .build();
+
+        try (MockedStatic<JitLogAnalyzer> analysis = mockStatic(JitLogAnalyzer.class)) {
+            analysis.when(() -> JitLogAnalyzer.parse(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
+                .thenReturn(new JitLogParser.Result(clean, null), new JitLogParser.Result(warned, null));
+
+            assertThat(service.createAndUpload(
+                workspaceA, "clean", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT).status())
+                .isEqualTo("OK");
+            assertThat(service.createAndUpload(
+                workspaceA, "warned", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT).status())
+                .isEqualTo("WARN");
+        }
     }
 
     @Test
@@ -242,7 +264,7 @@ class SessionServiceOwnershipTest {
 
     @Test
     void failedStagingRemovesTemporaryInput() throws IOException {
-        Path uploads = SessionService.temporaryUploadDirectory();
+        Path uploads = SessionUploadPipeline.temporaryUploadDirectory();
         Files.createDirectories(uploads);
         Set<Path> before;
 
@@ -284,7 +306,7 @@ class SessionServiceOwnershipTest {
             .workspaceId(workspaceA)
             .build()).orElseThrow();
 
-        assertThatThrownBy(() -> service.findReportParserInfo(workspaceB, done.getId().toString()))
+        assertThatThrownBy(() -> service.findSessionParseInfo(workspaceB, done.getId().toString()))
             .isInstanceOf(SessionNotFoundException.class)
             .hasMessageContaining(done.getId().toString());
 
@@ -307,7 +329,7 @@ class SessionServiceOwnershipTest {
                 .state(state)
                 .build()).orElseThrow();
 
-            assertThatThrownBy(() -> service.findReportParserInfo(workspaceA, current.getId().toString()))
+            assertThatThrownBy(() -> service.findSessionParseInfo(workspaceA, current.getId().toString()))
                 .isInstanceOf(ReportFileNotFoundException.class)
                 .hasMessageContaining(current.getId().toString());
         }

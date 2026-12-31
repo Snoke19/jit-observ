@@ -2,6 +2,7 @@ package com.observe.infrastructure.jitlog.parser.execution;
 
 import com.chrisnewland.jitwatch.model.JITEvent;
 import com.chrisnewland.jitwatch.model.Tag;
+import com.observe.infrastructure.jitlog.extract.methods.CompilationTagSupport;
 
 import java.util.*;
 
@@ -34,17 +35,12 @@ public record JitWatchEventSnapshot(List<String> parseErrors,
     public record CapturedTag(Map<String, String> attributes) {
 
         public CapturedTag {
-            attributes = immutableAttributes(attributes);
+            attributes = CompilationTagSupport.unmodifiableCopy(attributes);
         }
 
         public static CapturedTag from(Tag tag) {
             Objects.requireNonNull(tag, "tag");
             return new CapturedTag(tag.getAttributes());
-        }
-
-        private static Map<String, String> immutableAttributes(Map<String, String> attributes) {
-            if (attributes == null || attributes.isEmpty()) return Map.of();
-            return Collections.unmodifiableMap(new LinkedHashMap<>(attributes));
         }
     }
 }

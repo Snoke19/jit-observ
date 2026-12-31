@@ -15,12 +15,12 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
         <!-- Application dependencies -->
-        <liquibase.version>5.0.4</liquibase.version>
+        <liquibase.version>5.0.5</liquibase.version>
         <sqlite-jdbc.version>3.46.1.0</sqlite-jdbc.version>
         <javalin.version>7.3.0</javalin.version>
         <jackson-databind.version>2.23.1</jackson-databind.version>
         <jackson-datatype-jsr310.version>2.23.1</jackson-datatype-jsr310.version>
-        <jackson-dataformat-xml.version>3.3.1</jackson-dataformat-xml.version>
+        <jackson-dataformat-xml.version>${jackson-databind.version}</jackson-dataformat-xml.version>
         <jitwatch.version>1.7.0</jitwatch.version>
         <mapstruct.version>1.6.3</mapstruct.version>
 
@@ -73,7 +73,7 @@
             <version>${jackson-datatype-jsr310.version}</version>
         </dependency>
         <dependency>
-            <groupId>tools.jackson.dataformat</groupId>
+            <groupId>com.fasterxml.jackson.dataformat</groupId>
             <artifactId>jackson-dataformat-xml</artifactId>
             <version>${jackson-dataformat-xml.version}</version>
         </dependency>

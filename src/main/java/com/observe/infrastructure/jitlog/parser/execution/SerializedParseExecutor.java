@@ -1,11 +1,11 @@
 package com.observe.infrastructure.jitlog.parser.execution;
 
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.JitLogFormat;
 import com.observe.exception.SessionParseException;
+import com.observe.infrastructure.jitlog.extract.props.classpath.ClassLocationConfigurer;
+import com.observe.infrastructure.jitlog.extract.props.classpath.ClassLocations;
 import com.observe.infrastructure.jitlog.parser.ParsedSession;
-import com.observe.infrastructure.jitlog.parser.classpath.ClassLocationConfigurer;
-import com.observe.infrastructure.jitlog.parser.classpath.ClassLocations;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,7 +23,8 @@ public final class SerializedParseExecutor {
 
     public static ParsedSession run(String sessionId, JitLogFormat format, Path logFile, String logDisplayName) throws SessionParseException {
 
-        ClassLocations locations = ClassLocationConfigurer.configure(logFile, logDisplayName);
+        ClassLocationConfigurer.Configured configured = ClassLocationConfigurer.configureWithHeader(logFile, logDisplayName);
+        ClassLocations locations = configured.locations();
         JitWatchEventCollector collected = new JitWatchEventCollector();
         ILogParser parser = JitWatchParserFactory.create(format, collected);
         parser.getConfig().setClassLocations(new ArrayList<>(locations.classLocations()));
@@ -50,9 +51,10 @@ public final class SerializedParseExecutor {
 
         return new ParsedSession(
             sessionId,
+            collected.isParseCompleted(),
             logDisplayName,
             format,
-            new ParsedSession.ParseResults(parser, logFile, collected.snapshot(), locations)
+            new ParsedSession.ParseResults(parser, logFile, collected.snapshot(), locations, configured.jvmLogHeader())
         );
     }
 

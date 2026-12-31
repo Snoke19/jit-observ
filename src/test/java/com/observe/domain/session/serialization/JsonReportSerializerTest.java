@@ -3,10 +3,10 @@ package com.observe.domain.session.serialization;
 import com.observe.domain.compiled_methods.model.CompilationKind;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.compiled_methods.model.Level;
-import com.observe.domain.jitlog.extract.cache.CodeCacheEventInfo;
-import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
-import com.observe.domain.jitlog.extract.info.ParserInfo;
-import com.observe.domain.jitlog.parser.AnalysisReport;
+import com.observe.domain.jitlog.AnalysisReport;
+import com.observe.domain.jitlog.CodeCacheEvent;
+import com.observe.domain.jitlog.CompilationTimelineEvent;
+import com.observe.domain.jitlog.ParserInfo;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -100,7 +100,7 @@ class JsonReportSerializerTest {
             AnalysisReport original = AnalysisReport.builder()
                 .parserInfo(completeParserInfo())
                 .codeCacheEvents(List.of(
-                    new CodeCacheEventInfo(CodeCacheEventInfo.Type.COMPILATION, 12.5, 4096L)
+                    new CodeCacheEvent(CodeCacheEvent.Type.COMPILATION, 12.5, 4096L)
                 ))
                 .build();
 
@@ -308,6 +308,29 @@ class JsonReportSerializerTest {
         }
     }
 
+    private static final class CountingInputStream extends ByteArrayInputStream {
+
+        private long bytesRead;
+
+        private CountingInputStream(byte[] bytes) {
+            super(bytes);
+        }
+
+        @Override
+        public int read() {
+            int b = super.read();
+            if (b != -1) bytesRead++;
+            return b;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) {
+            int n = super.read(b, off, len);
+            if (n != -1) bytesRead += n;
+            return n;
+        }
+    }
+
     @Nested
     @DisplayName("size limit")
     class SizeLimit {
@@ -359,6 +382,21 @@ class JsonReportSerializerTest {
             assertThatThrownBy(() -> smallLimit.read(new ByteArrayInputStream(bytes)))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("exceeds maximum size");
+        }
+
+        @Test
+        void test_deserialization_does_not_buffer_full_oversized_payload() throws IOException {
+            byte[] bytes = serializedBytes(AnalysisReport.builder().parserInfo(completeParserInfo()).build());
+            long limit = bytes.length / 2L;
+
+            CountingInputStream countingIn = new CountingInputStream(bytes);
+            JsonReportSerializer smallLimit = new JsonReportSerializer(limit);
+
+            assertThatThrownBy(() -> smallLimit.read(countingIn))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("exceeds maximum size");
+
+            assertThat(countingIn.bytesRead).isLessThan(bytes.length);
         }
     }
 

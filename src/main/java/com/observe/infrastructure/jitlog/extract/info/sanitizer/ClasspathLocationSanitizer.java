@@ -13,6 +13,9 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public final class ClasspathLocationSanitizer {
 
+    public static final ClasspathLocationSanitizer STANDARD =
+        new ClasspathLocationSanitizer(ClasspathLocationRule.standardRules());
+
     private static final Pattern DRIVE = Pattern.compile("^[A-Za-z]:");
 
     @NonNull

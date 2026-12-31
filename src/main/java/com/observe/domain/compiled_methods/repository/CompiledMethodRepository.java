@@ -1,10 +1,10 @@
 package com.observe.domain.compiled_methods.repository;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodJson;
+import com.observe.domain.compiled_methods.model.CompiledMethodsJackson;
 import com.observe.shared.pagination.PageRequest;
 import com.observe.shared.persistence.PersistenceException;
 import com.observe.shared.persistence.PersistenceUnexpectedResultException;
@@ -23,8 +23,6 @@ import java.util.function.Consumer;
 import static com.observe.domain.compiled_methods.repository.CompiledMethodSQL.*;
 
 public final class CompiledMethodRepository {
-
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final JdbcTemplate jdbcTemplate;
     private final TransactionManager transactionManager;
@@ -94,6 +92,16 @@ public final class CompiledMethodRepository {
         );
     }
 
+    public List<String> findClassSignatures(UUID sessionId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+
+        return jdbcTemplate.queryForList(
+            GET_CLASS_SIGNATURES_BY_SESSION,
+            sessionMethodId(sessionId),
+            rs -> rs.getString("class_signature")
+        );
+    }
+
     public int deleteBySessionId(UUID sessionId) {
         Objects.requireNonNull(sessionId, "sessionId");
         return jdbcTemplate.update(DELETE_BY_SESSION, ps -> ps.setString(1, sessionId.toString()));
@@ -106,12 +114,10 @@ public final class CompiledMethodRepository {
         List<String> tokens = normalizedTokens(packageTokens);
         boolean hasSearch = search != null && !search.isBlank();
         List<String> params = queryParams(sessionId, tokens, search);
-        params.add(String.valueOf(page.limit()));
-        params.add(String.valueOf(page.offset()));
 
         return jdbcTemplate.queryForList(
             findBySessionIdSqlPaged(tokens.size(), hasSearch),
-            stringListBinder(params),
+            pagedStringBinder(params, page),
             this::map
         );
     }
@@ -137,12 +143,10 @@ public final class CompiledMethodRepository {
 
         boolean hasSearch = search != null && !search.isBlank();
         List<String> params = queryParams(sessionId, List.of(), search);
-        params.add(String.valueOf(page.limit()));
-        params.add(String.valueOf(page.offset()));
 
         return jdbcTemplate.queryForList(
             findMethodOptionsSqlPaged(hasSearch),
-            stringListBinder(params),
+            pagedStringBinder(params, page),
             this::mapMethodOption
         );
     }
@@ -229,18 +233,6 @@ public final class CompiledMethodRepository {
         }
     }
 
-    private String writeParamTypeNames(String[] values) {
-        if (values == null) {
-            return null;
-        }
-
-        try {
-            return OBJECT_MAPPER.writeValueAsString(values);
-        } catch (JsonProcessingException e) {
-            throw new PersistenceException("Failed to serialize parameter type names", e);
-        }
-    }
-
     private List<String> normalizedTokens(List<String> packageTokens) {
         return packageTokens == null
             ? List.of()
@@ -273,11 +265,15 @@ public final class CompiledMethodRepository {
     }
 
     private void setParamTypeNames(PreparedStatement ps, String[] values) throws SQLException {
-        String json = writeParamTypeNames(values);
-        if (json == null) {
+        if (values == null) {
             ps.setNull(6, Types.VARCHAR);
-        } else {
-            ps.setString(6, json);
+            return;
+        }
+
+        try {
+            ps.setString(6, CompiledMethodsJackson.writeStringArray(values));
+        } catch (JsonProcessingException e) {
+            throw new PersistenceException("Failed to serialize parameter type names", e);
         }
     }
 
@@ -313,7 +309,7 @@ public final class CompiledMethodRepository {
         }
 
         try {
-            return OBJECT_MAPPER.readValue(json, String[].class);
+            return CompiledMethodsJackson.readStringArray(json);
         } catch (JsonProcessingException e) {
             throw new PersistenceException("Failed to deserialize parameter type names", e);
         }
@@ -335,6 +331,16 @@ public final class CompiledMethodRepository {
             for (int i = 0; i < values.size(); i++) {
                 ps.setString(i + 1, values.get(i));
             }
+        };
+    }
+
+    private StatementBinder pagedStringBinder(List<String> values, PageRequest page) {
+        return ps -> {
+            for (int i = 0; i < values.size(); i++) {
+                ps.setString(i + 1, values.get(i));
+            }
+            ps.setInt(values.size() + 1, page.limit());
+            ps.setInt(values.size() + 2, page.offset());
         };
     }
 

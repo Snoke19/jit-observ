@@ -1,12 +1,13 @@
 package com.observe.domain.workspace;
 
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
-import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.JitLogFormat;
+import com.observe.domain.session.SessionReportStore;
 import com.observe.domain.session.SessionService;
+import com.observe.domain.session.SessionUploadPipeline;
 import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
-import com.observe.domain.session.report.SessionReportStore;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.JsonReportSerializer;
 import com.observe.domain.workspace.dto.WorkspaceResponse;
@@ -194,14 +195,12 @@ class WorkspaceServiceDeleteTest {
         Workspace workspace = workspaces.save(Workspace.of(UUID.randomUUID(), "racing", null, Instant.now()));
         String workspaceId = workspace.id().toString();
         SessionFileStore realStore = SessionFileStore.atPath(tempDir.resolve("race-store"));
-        SessionService sessionService = new SessionService(
-            new SessionReportStore(realStore, new JsonReportSerializer()),
-            sessions,
-            workspaces,
-            new CompiledMethodRepository(jdbc, transactions),
-            transactions,
-            JitLogAnalyzer::parse
+        SessionReportStore reportStore = new SessionReportStore(realStore, new JsonReportSerializer());
+
+        SessionUploadPipeline uploadProcessor = new SessionUploadPipeline(
+            reportStore, sessions, new CompiledMethodRepository(jdbc, transactions), transactions, JitLogAnalyzer::parse
         );
+        SessionService sessionService = new SessionService(reportStore, sessions, workspaces, uploadProcessor);
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService executor = Executors.newFixedThreadPool(2);

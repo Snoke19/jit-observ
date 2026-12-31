@@ -7,7 +7,7 @@ import com.observe.domain.compiled_methods.model.CompilationEntry.TaskDoneInfo;
 import com.observe.domain.compiled_methods.model.CompilationEntry.TaskInfo;
 import com.observe.domain.compiled_methods.model.Compiler;
 import com.observe.domain.session.dto.methods.CompilationTimelineEntryDto;
-import com.observe.domain.session.dto.methods.MethodInfoDto;
+import com.observe.domain.session.dto.methods.MethodBytecodeDto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -40,7 +40,7 @@ class MethodInfoMapperTest {
                 .memberName("bar")
                 .build();
 
-            MethodInfoDto dto = mapper.toDto(info);
+            MethodBytecodeDto dto = mapper.toDto(info);
 
             assertThat(dto.getMethodId()).isEqualTo(info.getMethodId().toString());
             assertThat(UUID.fromString(dto.getMethodId())).isEqualTo(info.getMethodId());
@@ -63,7 +63,7 @@ class MethodInfoMapperTest {
                 .lastSourceLine(80)
                 .build();
 
-            MethodInfoDto dto = mapper.toDto(info);
+            MethodBytecodeDto dto = mapper.toDto(info);
 
             assertThat(dto.getMethodName()).isEqualTo("bar");
             assertThat(dto.getSignature()).isEqualTo("Lcom/example/Foo;");
@@ -85,7 +85,7 @@ class MethodInfoMapperTest {
                 .memberName("bar")
                 .build();
 
-            MethodInfoDto dto = mapper.toDto(info);
+            MethodBytecodeDto dto = mapper.toDto(info);
 
             assertThat(dto.getReturnTypeName()).isNull();
             assertThat(dto.getParamTypeNames()).isNull();
@@ -105,7 +105,7 @@ class MethodInfoMapperTest {
                 .paramTypeNames(new String[0])
                 .build();
 
-            MethodInfoDto dto = mapper.toDto(info);
+            MethodBytecodeDto dto = mapper.toDto(info);
 
             assertThat(dto.getParamTypeNames()).isNotNull();
             assertThat(dto.getParamTypeNames()).isEmpty();
@@ -113,7 +113,7 @@ class MethodInfoMapperTest {
 
         @Test
         void default_compilations_map_to_empty_timeline() {
-            MethodInfoDto dto = mapper.toDto(CompiledMethodInfo.builder().build());
+            MethodBytecodeDto dto = mapper.toDto(CompiledMethodInfo.builder().build());
 
             assertThat(dto.getCompilationTimelineEntries()).isNotNull();
             assertThat(dto.getCompilationTimelineEntries()).isEmpty();
@@ -126,7 +126,7 @@ class MethodInfoMapperTest {
             info.addCompilation(CompilationEntry.builder().compileId("2").build());
             info.addCompilation(CompilationEntry.builder().compileId("3").build());
 
-            MethodInfoDto dto = mapper.toDto(info);
+            MethodBytecodeDto dto = mapper.toDto(info);
 
             assertThat(dto.getCompilationTimelineEntries())
                 .extracting(CompilationTimelineEntryDto::getCompileId)
@@ -147,7 +147,7 @@ class MethodInfoMapperTest {
                 .nmethod(NmethodInfo.builder().compiler(Compiler.C2).level(Level.LEVEL_4).build())
                 .build());
 
-            MethodInfoDto dto = mapper.toDto(info);
+            MethodBytecodeDto dto = mapper.toDto(info);
 
             assertThat(dto.getCompilationTimelineEntries()).hasSize(2);
             assertThat(dto.getCompilationTimelineEntries().get(0).isTaskFailed()).isTrue();
@@ -161,7 +161,7 @@ class MethodInfoMapperTest {
             CompiledMethodInfo info = CompiledMethodInfo.builder().build();
             info.addCompilation(CompilationEntry.builder().compileId("1").build());
 
-            MethodInfoDto dto = mapper.toDto(info);
+            MethodBytecodeDto dto = mapper.toDto(info);
             dto.getCompilationTimelineEntries().clear();
 
             assertThat(dto.getCompilationTimelineEntries()).isEmpty();
@@ -177,7 +177,7 @@ class MethodInfoMapperTest {
                 .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(null, entry))))
                 .build();
 
-            MethodInfoDto dto = mapper.toDto(info);
+            MethodBytecodeDto dto = mapper.toDto(info);
 
             assertThat(dto.getCompilationTimelineEntries()).hasSize(2);
             assertThat(dto.getCompilationTimelineEntries().get(0)).isNull();
@@ -194,7 +194,7 @@ class MethodInfoMapperTest {
                 .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(emitted))))
                 .build();
 
-            MethodInfoDto dto = mapper.toDto(info);
+            MethodBytecodeDto dto = mapper.toDto(info);
 
             assertThat(info.isEmitted()).isTrue();
             assertThat(dto.getCompilationTimelineEntries()).hasSize(1);

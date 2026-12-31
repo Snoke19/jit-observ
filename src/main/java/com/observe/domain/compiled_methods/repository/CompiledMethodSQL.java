@@ -76,6 +76,12 @@ final class CompiledMethodSQL {
         WHERE session_id = ?
         """;
 
+    static final String GET_CLASS_SIGNATURES_BY_SESSION = """
+        SELECT class_signature
+        FROM compiled_methods
+        WHERE session_id = ? AND class_signature IS NOT NULL
+        """;
+
     static String findBySessionIdSqlPaged(int packageTokenCount, boolean hasSearch) {
         StringBuilder sql = new StringBuilder("SELECT ")
             .append(COLUMNS)

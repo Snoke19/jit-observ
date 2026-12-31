@@ -11,8 +11,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.ATTR_REASON;
-import static com.chrisnewland.jitwatch.core.JITWatchConstants.TAG_FAILURE;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -131,115 +129,6 @@ public class CompilationEntryExtractorTest {
     }
 
     @Test
-    void failureReason_whenTagIsNull_shouldReturnNull() {
-        String result = CompilationTagSupport.failureReason(null);
-        assertNull(result);
-    }
-
-    @Test
-    void failureReason_whenChildrenIsNull_shouldReturnNull() {
-        Tag tag = mock(Tag.class);
-        when(tag.getChildren()).thenReturn(null);
-
-        String result = CompilationTagSupport.failureReason(tag);
-        assertNull(result);
-    }
-
-    @Test
-    void failureReason_whenChildrenIsEmpty_shouldReturnNull() {
-        Tag tag = mock(Tag.class);
-        when(tag.getChildren()).thenReturn(Collections.emptyList());
-
-        String result = CompilationTagSupport.failureReason(tag);
-        assertNull(result);
-    }
-
-    @Test
-    void failureReason_whenNoFailureTagExists_shouldReturnNull() {
-        Tag tag = mock(Tag.class);
-        Tag otherTag = mock(Tag.class);
-        when(otherTag.getName()).thenReturn("unrelated_tag");
-        when(tag.getChildren()).thenReturn(List.of(otherTag));
-
-        String result = CompilationTagSupport.failureReason(tag);
-        assertNull(result);
-    }
-
-    @Test
-    void failureReason_whenFailureTagHasNullAttributes_shouldReturnNull() {
-        Tag tag = mock(Tag.class);
-        Tag failureTag = mock(Tag.class);
-        when(failureTag.getName()).thenReturn(TAG_FAILURE);
-        when(failureTag.getAttributes()).thenReturn(null);
-        when(tag.getChildren()).thenReturn(List.of(failureTag));
-
-        String result = CompilationTagSupport.failureReason(tag);
-        assertNull(result);
-    }
-
-    @Test
-    void failureReason_whenFailureTagHasNoReasonAttribute_shouldReturnNull() {
-        Tag tag = mock(Tag.class);
-        Tag failureTag = mock(Tag.class);
-        when(failureTag.getName()).thenReturn(TAG_FAILURE);
-        when(failureTag.getAttributes()).thenReturn(Map.of("other_attr", "value"));
-        when(tag.getChildren()).thenReturn(List.of(failureTag));
-
-        String result = CompilationTagSupport.failureReason(tag);
-        assertNull(result);
-    }
-
-    @Test
-    void failureReason_whenFailureTagHasBlankReason_shouldReturnNull() {
-        Tag tag = mock(Tag.class);
-        Tag failureTag = mock(Tag.class);
-        when(failureTag.getName()).thenReturn(TAG_FAILURE);
-        when(failureTag.getAttributes()).thenReturn(Map.of(ATTR_REASON, "   "));
-        when(tag.getChildren()).thenReturn(List.of(failureTag));
-
-        String result = CompilationTagSupport.failureReason(tag);
-        assertNull(result);
-    }
-
-    @Test
-    void failureReason_whenFailureTagHasValidReason_shouldReturnTrimmedReason() {
-        Tag tag = mock(Tag.class);
-        Tag failureTag = mock(Tag.class);
-        when(failureTag.getName()).thenReturn(TAG_FAILURE);
-        when(failureTag.getAttributes()).thenReturn(Map.of(ATTR_REASON, "  inline failed  "));
-        when(tag.getChildren()).thenReturn(List.of(failureTag));
-
-        String result = CompilationTagSupport.failureReason(tag);
-        assertEquals("inline failed", result);
-    }
-
-    @Test
-    void copyOf_whenAttributesIsNull_shouldReturnEmptyMap() {
-        Map<String, String> result = CompilationTagSupport.copyOf(null);
-
-        assertNotNull(result);
-        assertTrue(result.isEmpty());
-        assertEquals(Map.of(), result);
-    }
-
-    @Test
-    void copyOf_whenAttributesIsNotNull_shouldReturnUnmodifiableCopy() {
-        Map<String, String> original = new LinkedHashMap<>();
-        original.put("key1", "value1");
-        original.put("key2", "value2");
-
-        Map<String, String> result = CompilationTagSupport.copyOf(original);
-
-        assertEquals("value1", result.get("key1"));
-        assertEquals("value2", result.get("key2"));
-
-        assertThrows(UnsupportedOperationException.class, () -> result.put("key3", "value3"));
-
-        original.put("key3", "value3");
-        assertFalse(result.containsKey("key3"));
-    }
-
-    @Test
     void toTaskInfo_whenTaskChildrenIsNull_shouldNotThrowNPE() {
         Task task = mock(Task.class);
         when(task.getAttributes()).thenReturn(createValidAttributes());
@@ -329,7 +218,7 @@ public class CompilationEntryExtractorTest {
     }
 
     @Test
-    void copyOf_whenAttributesContainsNullValues_shouldHandleConsistently() {
+    void unmodifiableCopy_whenAttributesContainsNullValues_shouldHandleConsistently() {
         Map<String, String> attrs = new HashMap<>();
         attrs.put("key", null);
 

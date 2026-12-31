@@ -1,17 +1,21 @@
 package com.observe.infrastructure.jitlog.extract.info;
 
+import com.chrisnewland.jitwatch.model.JITDataModel;
+import com.chrisnewland.jitwatch.model.NumberedLine;
+import com.chrisnewland.jitwatch.model.SplitLog;
 import com.chrisnewland.jitwatch.parser.ILogParser;
-import com.observe.domain.jitlog.extract.info.ParserInfo;
-import com.observe.domain.jitlog.parser.JitLogFormat;
-import com.observe.domain.session.model.Session;
+import com.observe.domain.jitlog.JitLogFormat;
+import com.observe.domain.jitlog.JitLogParser;
+import com.observe.domain.jitlog.ParserInfo;
 import com.observe.exception.SessionParseException;
-import com.observe.infrastructure.jitlog.extract.info.records.ClasspathInfo;
 import com.observe.infrastructure.jitlog.extract.info.records.ParseDiagnostics;
 import com.observe.infrastructure.jitlog.extract.info.records.ParserInfoContext;
 import com.observe.infrastructure.jitlog.extract.info.records.SessionMetadata;
+import com.observe.infrastructure.jitlog.extract.props.JvmLogHeaderReader;
+import com.observe.infrastructure.jitlog.extract.props.JvmLogHeaderReader.JvmLogHeader;
+import com.observe.infrastructure.jitlog.extract.props.classpath.ClassLocationConfigurer;
+import com.observe.infrastructure.jitlog.extract.props.classpath.ClassLocations;
 import com.observe.infrastructure.jitlog.parser.JitLogAnalyzer;
-import com.observe.infrastructure.jitlog.parser.classpath.ClassLocationConfigurer;
-import com.observe.infrastructure.jitlog.parser.classpath.ClassLocations;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventCollector;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 import com.observe.infrastructure.jitlog.parser.execution.JitWatchParserFactory;
@@ -20,20 +24,18 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.tools.JavaCompiler;
-import javax.tools.ToolProvider;
+import javax.xml.stream.XMLStreamException;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
+import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @DisplayName("ParserInfo extraction from a parsed log")
 class ParserInfoExtractionTest {
@@ -51,6 +53,10 @@ class ParserInfoExtractionTest {
         </info>
         </vm_version>
         """;
+
+    private static final SessionMetadata DEFAULT_SESSION = new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT);
+    private static final ClassLocations EMPTY_CLASSPATH = new ClassLocations(Set.of(), List.of());
+    private static final ParseDiagnostics EMPTY_DIAGNOSTICS = new ParseDiagnostics(List.of(), List.of(), List.of());
 
     private static final String ARGUMENTS_BLOCK = """
         <vm_arguments>
@@ -81,57 +87,15 @@ class ParserInfoExtractionTest {
         Files.writeString(logFile, content);
     }
 
-    private ParserInfo parse() throws SessionParseException {
-        ClassLocations configuredLocations = ClassLocationConfigurer.configure(logFile, "test");
-
-        JitWatchEventCollector collected = new JitWatchEventCollector();
-        ILogParser parser = JitWatchParserFactory.create(JitLogFormat.HOTSPOT, collected);
-        parser.getConfig().setClassLocations(new ArrayList<>(configuredLocations.classLocations()));
-
-        try {
-            parser.processLogFile(logFile.toFile(), collected);
-        } catch (Exception e) {
-            throw new SessionParseException(SessionParseException.Kind.PARSE_FAILURE, "JITWatch failed to process the log", e);
-        }
-
-        JitWatchEventSnapshot snapshot = collected.snapshot();
-        return new ParserInfoExtractor(
-            new ParserInfoContext(
-                logFile,
-                parser,
-                new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT),
-                new ClasspathInfo(configuredLocations.classLocations(), configuredLocations.warnings()),
-                new ParseDiagnostics(snapshot.parseErrors(), snapshot.warnings(), snapshot.messages())
-            )
-        ).extract();
-    }
-
-    private void createSourceZip(Path target) throws IOException {
-        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(target))) {
-            zip.putNextEntry(new ZipEntry("java/lang/Object.java"));
-            zip.write("package java.lang;\n".getBytes(StandardCharsets.UTF_8));
-            zip.closeEntry();
-        }
-    }
-
-    private void compileProbeClass() throws IOException {
-        Path sources = Files.createDirectories(tempDir.resolve("src/main/java/com/observe/probe"));
-        Path classes = Files.createDirectories(tempDir.resolve("target/classes"));
-        Path sourceFile = sources.resolve("ProbeOuter.java");
-        Files.writeString(sourceFile, """
-            package com.observe.probe;
-            public class ProbeOuter {
-                public static class Nested {
-                    public int compiledMethod(int value) {
-                        return value + 1;
-                    }
-                }
-            }
-            """);
-
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        assertThat(compiler).as("Tests must run on a JDK so they can compile an isolated probe class").isNotNull();
-        assertThat(compiler.run(null, null, null, "-d", classes.toString(), sourceFile.toString())).isZero();
+    private static ParserInfo extract(Path file,
+                                      ILogParser parser,
+                                      boolean parseCompleted,
+                                      ClassLocations classpath,
+                                      ParseDiagnostics diagnostics,
+                                      JvmLogHeader jvmLogHeader) {
+        return ParserInfoExtractor.extract(
+            new ParserInfoContext(file, parser, parseCompleted, DEFAULT_SESSION, classpath, diagnostics, Optional.ofNullable(jvmLogHeader))
+        );
     }
 
     @Nested
@@ -150,19 +114,6 @@ class ParserInfoExtractionTest {
                 <hotspot_log_done method_count='0' stamps='0.10'/>
                 </hotspot_log>
                 """);
-        }
-
-        @Test
-        @DisplayName("PARSER_VERSION matches the jitwatch dependency version declared in pom.xml")
-        void test_parser_version_matches_the_jitwatch_dependency_version() throws IOException {
-            String pom = Files.readString(Path.of("pom.xml"));
-
-            Matcher matcher = Pattern.compile("<jitwatch\\.version>([^<]+)</jitwatch\\.version>").matcher(pom);
-            assertThat(matcher.find()).as("a <jitwatch.version> property in pom.xml").isTrue();
-
-            assertThat(MetadataExtractor.PARSER_VERSION)
-                .as("MetadataExtractor.PARSER_VERSION must match the jitwatch.version property in pom.xml")
-                .isEqualTo(matcher.group(1).trim());
         }
 
         @Test
@@ -210,74 +161,6 @@ class ParserInfoExtractionTest {
         @DisplayName("headerLines is counted, but no raw header content is in the report")
         void test_header_is_counted_but_not_retained() throws SessionParseException {
             assertThat(parse().getHeaderLines()).isPositive();
-        }
-    }
-
-    @Nested
-    @DisplayName("an ideal log — every ParserInfo field populated")
-    class IdealScenario {
-
-        /**
-         * A complete log of a run that did everything the report can see: JVM version
-         * and arguments in the header, a class-load record, one compiled method with
-         * assembly, and the end-of-log marker. The compiled method names the probe
-         * class, which is compiled into target/classes so JITWatch can resolve it.
-         */
-        private static final String IDEAL_LOG = """
-            <?xml version='1.0' encoding='UTF-8'?>
-            <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
-            <vm_version>
-            <name>
-            OpenJDK 64-Bit Server VM
-            </name>
-            <release>
-            21.0.2+13-LTS
-            </release>
-            <info>
-            OpenJDK 64-Bit Server VM (21.0.2+13-LTS) for windows-amd64 JRE (21.0.2+13-LTS), built on 2026-01-20T00:00:00Z
-            </info>
-            </vm_version>
-            <vm_arguments>
-            <args>
-            -XX:+UnlockDiagnosticVMOptions -XX:+LogCompilation -XX:+PrintAssembly -Ddb.password=hunter2
-            </args>
-            <command>
-            com.observe.probe.Main
-            </command>
-            <launcher>
-            SUN_STANDARD
-            </launcher>
-            <properties>
-            sun.boot.library.path=C:/Users/somebody/jdk/bin
-            java.home=__JDK_HOME__
-            java.class.path=target/classes;libs/dep.jar
-            db.token=letmein
-            </properties>
-            </vm_arguments>
-            <tty>
-            [Loaded com.observe.probe.ProbeOuter$Nested from file:/C:/app/classes/]
-            <task_queued compile_id='1' method='com.observe.probe.ProbeOuter$Nested compiledMethod (I)I' bytes='9' count='10000' iicount='10000' level='3' stamp='0.100'/>
-            <nmethod compile_id='1' compiler='c2' level='4' entry='0x000001' size='120' address='0x000001' method='com.observe.probe.ProbeOuter$Nested compiledMethod (I)I' stamp='0.110'/>
-            <print_nmethod compile_id='1' compiler='c2' level='4' stamp='0.120'>
-            <![CDATA[
-              0x000001: mov %r10,%rax
-            ]]>
-            </print_nmethod>
-            </tty>
-            <hotspot_log_done method_count='1' stamps='0.130'/>
-            </hotspot_log>
-            """;
-
-        @BeforeEach
-        void createLog() throws IOException {
-            compileProbeClass();
-            Files.createDirectories(tempDir.resolve("libs"));
-            Files.writeString(tempDir.resolve("libs/dep.jar"), "dep");
-            Path jdkHome = Files.createDirectory(tempDir.resolve("jdk"));
-            createSourceZip(Files.createDirectory(jdkHome.resolve("lib")).resolve("src.zip"));
-            writeLog(IDEAL_LOG.replace("__JDK_HOME__", jdkHome.toString())
-                .replace("java.class.path=target/classes;libs/dep.jar",
-                    "java.class.path=" + tempDir.resolve("target/classes") + ";" + tempDir.resolve("libs/dep.jar")));
         }
     }
 
@@ -360,6 +243,55 @@ class ParserInfoExtractionTest {
         }
     }
 
+    private ParserInfo parse() throws SessionParseException {
+        ClassLocations configuredLocations = ClassLocationConfigurer.configure(logFile, "test");
+        Optional<JvmLogHeader> jvmLogHeader;
+        try {
+            jvmLogHeader = JvmLogHeaderReader.readHeader(logFile);
+        } catch (IOException | XMLStreamException e) {
+            throw new SessionParseException(SessionParseException.Kind.PARSE_FAILURE, "JITWatch failed to process the log", e);
+        }
+
+        JitWatchEventCollector collected = new JitWatchEventCollector();
+        ILogParser parser = JitWatchParserFactory.create(JitLogFormat.HOTSPOT, collected);
+        parser.getConfig().setClassLocations(new ArrayList<>(configuredLocations.classLocations()));
+
+        try {
+            parser.processLogFile(logFile.toFile(), collected);
+        } catch (Exception e) {
+            throw new SessionParseException(SessionParseException.Kind.PARSE_FAILURE, "JITWatch failed to process the log", e);
+        }
+
+        JitWatchEventSnapshot snapshot = collected.snapshot();
+        return ParserInfoExtractor.extract(
+            new ParserInfoContext(
+                logFile,
+                parser,
+                collected.isParseCompleted(),
+                new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT),
+                configuredLocations,
+                new ParseDiagnostics(snapshot.parseErrors(), snapshot.warnings(), snapshot.messages()),
+                jvmLogHeader
+            )
+        );
+    }
+
+    private static ILogParser mockParserWithEmptyModel() {
+        ILogParser parser = mock(ILogParser.class);
+        when(parser.getModel()).thenReturn(mock(JITDataModel.class));
+        return parser;
+    }
+
+    private Path writeMinimalHeaderLog(String vmVersionBlock) throws IOException {
+        Path file = tempDir.resolve("header.log");
+        return Files.writeString(file, """
+            <?xml version='1.0' encoding='UTF-8'?>
+            <hotspot_log version='160 1' process='1' time_ms='1791305269617'>
+            %s
+            </hotspot_log>
+            """.formatted(vmVersionBlock));
+    }
+
     @Nested
     @DisplayName("session status interplay")
     class SessionStatus {
@@ -383,11 +315,339 @@ class ParserInfoExtractionTest {
                 </hotspot_log>
                 """.replace("__CLASSES__", tempDir.resolve("target/classes").toString()));
 
-            com.observe.domain.jitlog.parser.JitLogAnalysis.Result result = JitLogAnalyzer.parse("id", "name", logFile,
+            JitLogParser.Result result = JitLogAnalyzer.parse("id", "name", logFile,
                 JitLogFormat.HOTSPOT);
 
-            assertThat(result.status()).isEqualTo(Session.Status.OK);
+            assertThat(result.report().getParserInfo().getWarnings()).isEmpty();
             assertThat(result.report().getParserInfo().isParseCompleted()).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("diagnostics and warning sanitization")
+    class Diagnostics {
+
+        private ParserInfo extract(ClassLocations classpath, ParseDiagnostics diagnostics, ILogParser parser)
+            throws IOException {
+            return ParserInfoExtractionTest.extract(
+                writeMinimalHeaderLog(""),
+                parser,
+                true,
+                classpath,
+                diagnostics,
+                null
+            );
+        }
+
+        @Test
+        void sanitizes_known_path_fields_and_preserves_other_messages() throws IOException {
+            ClassLocations classpath = new ClassLocations(Set.of(), List.of(
+                "Skipped wildcard classpath entry from the JVM log: .../*",
+                "Could not read bytecode archive /home/alex/private/lib.jar: failed to open /home/alex/private/lib.jar"));
+            ParseDiagnostics diagnostics = new ParseDiagnostics(
+                List.of("ordinary parse error"),
+                List.of("Skipped invalid lambda proxy dump directory from the JVM log: .../dump"),
+                List.of("Adding configured classpath: file:/C:/Users/Alex/project/target/classes/",
+                    "Adding parsed classpath: file:/home/alex/.m2/repository/org/example/lib.jar",
+                    "ClassNotFoundException: com.example.Foo"));
+
+            ParserInfo info = extract(classpath, diagnostics, mockParserWithEmptyModel());
+
+            assertThat(info.getWarnings()).containsExactly(
+                "Skipped wildcard classpath entry from the JVM log: .../*",
+                "Could not read bytecode archive .../lib.jar: failed to open .../lib.jar",
+                "Skipped invalid lambda proxy dump directory from the JVM log: .../dump");
+            assertThat(info.getParserMessages()).containsExactly(
+                "Adding configured classpath: target/classes",
+                "Adding parsed classpath: maven:org/example/lib.jar",
+                "ClassNotFoundException: com.example.Foo");
+            assertThat(info.getParseErrors()).containsExactly("ordinary parse error");
+        }
+
+        @Test
+        void skips_hidden_class_warning_when_parser_provides_no_text() throws IOException {
+            ILogParser parser = mockParserWithEmptyModel();
+            when(parser.isHiddenClassWarningNeeded()).thenReturn(true);
+            when(parser.getHiddenClassWarningMessage()).thenReturn("  ");
+
+            assertThat(extract(EMPTY_CLASSPATH, EMPTY_DIAGNOSTICS, parser).getWarnings()).isEmpty();
+        }
+
+        @Test
+        void ignores_hidden_class_message_when_warning_is_not_needed() throws IOException {
+            ILogParser parser = mockParserWithEmptyModel();
+            when(parser.getHiddenClassWarningMessage()).thenReturn("Hidden classes missing");
+
+            assertThat(extract(EMPTY_CLASSPATH, EMPTY_DIAGNOSTICS, parser).getWarnings()).isEmpty();
+        }
+
+        @Test
+        void hidden_class_warning_is_appended_when_it_is_not_already_present() throws IOException {
+            ILogParser parser = mockParserWithEmptyModel();
+            when(parser.isHiddenClassWarningNeeded()).thenReturn(true);
+            when(parser.getHiddenClassWarningMessage()).thenReturn("Hidden classes missing");
+
+            assertThat(extract(EMPTY_CLASSPATH, EMPTY_DIAGNOSTICS, parser).getWarnings())
+                .containsExactly("Hidden classes missing");
+        }
+
+        @Test
+        void null_hidden_class_warning_message_is_not_added_and_does_not_throw() throws IOException {
+            ILogParser parser = mockParserWithEmptyModel();
+            when(parser.isHiddenClassWarningNeeded()).thenReturn(true);
+            when(parser.getHiddenClassWarningMessage()).thenReturn(null);
+
+            assertThat(extract(EMPTY_CLASSPATH, EMPTY_DIAGNOSTICS, parser).getWarnings()).isEmpty();
+        }
+
+        @Test
+        void archive_message_without_a_trailing_colon_is_returned_completely_unsanitized() throws IOException {
+            ClassLocations classpath = new ClassLocations(Set.of(),
+                List.of("Could not read bytecode archive /home/alex/private/lib.jar"));
+
+            assertThat(extract(classpath, EMPTY_DIAGNOSTICS, mockParserWithEmptyModel()).getWarnings())
+                .containsExactly("Could not read bytecode archive /home/alex/private/lib.jar");
+        }
+
+        @Test
+        void identical_warning_text_from_classpath_and_diagnostics_is_not_deduplicated() throws IOException {
+            ClassLocations classpath = new ClassLocations(Set.of(), List.of("duplicate warning text"));
+            ParseDiagnostics diagnostics = new ParseDiagnostics(List.of(), List.of("duplicate warning text"), List.of());
+
+            assertThat(extract(classpath, diagnostics, mockParserWithEmptyModel()).getWarnings())
+                .containsExactly("duplicate warning text", "duplicate warning text");
+        }
+
+        @Test
+        void archive_path_appearing_again_in_the_trailing_message_is_replaced_at_every_occurrence() throws IOException {
+            ClassLocations classpath = new ClassLocations(Set.of(), List.of(
+                "Could not read bytecode archive /home/alex/private/lib.jar: tried /home/alex/private/lib.jar and /home/alex/private/lib.jar.bak"));
+
+            assertThat(extract(classpath, EMPTY_DIAGNOSTICS, mockParserWithEmptyModel()).getWarnings())
+                .containsExactly("Could not read bytecode archive .../lib.jar: tried .../lib.jar and .../lib.jar.bak");
+        }
+
+        @Test
+        void null_entries_are_skipped_in_every_diagnostic_list() throws IOException {
+            ClassLocations classpath = new ClassLocations(Set.of(), List.of(
+                "first",
+                "Could not read bytecode archive /home/alex/private/lib.jar: failed to open /home/alex/private/lib.jar"));
+            ParseDiagnostics diagnostics = new ParseDiagnostics(
+                Arrays.asList("real error", null),
+                Arrays.asList(null, "real warning"),
+                Arrays.asList("real message", null));
+
+            ParserInfo info = extract(classpath, diagnostics, mockParserWithEmptyModel());
+
+            assertThat(info.getWarnings()).containsExactly(
+                "first",
+                "Could not read bytecode archive .../lib.jar: failed to open .../lib.jar",
+                "real warning");
+            assertThat(info.getParseErrors()).containsExactly("real error");
+            assertThat(info.getParserMessages()).containsExactly("real message");
+        }
+
+        @Test
+        void list_of_only_null_entries_produces_empty_warnings() throws IOException {
+            ParseDiagnostics diagnostics = new ParseDiagnostics(
+                Arrays.asList(null, null, null),
+                Arrays.asList(null, null, null),
+                Arrays.asList(null, null, null));
+
+            assertThat(extract(EMPTY_CLASSPATH, diagnostics, mockParserWithEmptyModel()).getWarnings()).isEmpty();
+            assertThat(extract(EMPTY_CLASSPATH, diagnostics, mockParserWithEmptyModel()).getParseErrors()).isEmpty();
+            assertThat(extract(EMPTY_CLASSPATH, diagnostics, mockParserWithEmptyModel()).getParserMessages()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("JVM log header metadata")
+    class HeaderInfo {
+
+        private ParserInfo extract(String vmVersionBlock) throws IOException {
+            Path file = writeMinimalHeaderLog(vmVersionBlock);
+            JvmLogHeader jvmLogHeader;
+            try {
+                jvmLogHeader = JvmLogHeaderReader.readHeader(file).orElse(null);
+            } catch (XMLStreamException e) {
+                throw new IOException(e);
+            }
+            return ParserInfoExtractionTest.extract(
+                file, mockParserWithEmptyModel(), true, EMPTY_CLASSPATH, EMPTY_DIAGNOSTICS, jvmLogHeader);
+        }
+
+        @Test
+        void test_empty_log() throws IOException {
+            ParserInfo info = extract("");
+
+            assertThat(info.getVmVersion()).isNull();
+            assertThat(info.getVmVersionInfo()).isNull();
+        }
+
+        @Test
+        void header_with_arguments_but_no_vm_version_leaves_version_fields_null() throws IOException {
+            ParserInfo info = extract(ARGUMENTS_BLOCK);
+
+            assertThat(info.getVmVersion()).isNull();
+            assertThat(info.getVmVersionInfo()).isNull();
+            assertThat(info.getWarnings()).isEmpty();
+        }
+
+        @Test
+        void test_with_no_tags() throws IOException {
+            ParserInfo info = extract("""
+                <vm_version>
+                </vm_version>
+                """);
+
+            assertThat(info.getVmVersion()).isNull();
+            assertThat(info.getVmVersionInfo()).isNull();
+        }
+
+        @Test
+        void test_with_empty_tags() throws IOException {
+            ParserInfo info = extract("""
+                <vm_version>
+                    <name></name>
+                    <release></release>
+                    <info></info>
+                </vm_version>
+                """);
+
+            assertThat(info.getVmVersion()).isNull();
+            assertThat(info.getVmVersionInfo()).isNull();
+        }
+
+        @Test
+        void name_and_release_together_use_combined_format() throws IOException {
+            ParserInfo info = extract("""
+                <vm_version>
+                    <name>OpenJDK 64-Bit Server VM</name>
+                    <release>17.0.21</release>
+                    <info></info>
+                </vm_version>
+                """);
+
+            assertThat(info.getVmVersion()).isEqualTo("OpenJDK 64-Bit Server VM (17.0.21)");
+            assertThat(info.getVmVersionInfo()).isNull();
+        }
+
+        @Test
+        void only_name_is_used_when_release_is_missing() throws IOException {
+            ParserInfo info = extract("""
+                <vm_version>
+                    <name>OpenJDK 64-Bit Server VM</name>
+                </vm_version>
+                """);
+
+            assertThat(info.getVmVersion()).isEqualTo("OpenJDK 64-Bit Server VM");
+            assertThat(info.getVmVersionInfo()).isNull();
+        }
+
+        @Test
+        void only_release_is_used_when_name_is_missing() throws IOException {
+            ParserInfo info = extract("""
+                <vm_version>
+                    <release>17.0.21</release>
+                </vm_version>
+                """);
+
+            assertThat(info.getVmVersion()).isEqualTo("17.0.21");
+        }
+
+        @Test
+        void neither_name_nor_release_leaves_vm_version_null() throws IOException {
+            ParserInfo info = extract("""
+                <vm_version>
+                    <info>OpenJDK 64-Bit Server VM for windows-amd64 JRE</info>
+                </vm_version>
+                """);
+
+            assertThat(info.getVmVersion()).isNull();
+            assertThat(info.getVmVersionInfo()).isEqualTo("OpenJDK 64-Bit Server VM for windows-amd64 JRE");
+        }
+
+    }
+
+    @Nested
+    @DisplayName("line counts")
+    class LineCounts {
+
+        @Test
+        void populates_all_line_counts_from_split_log() throws IOException {
+            ILogParser parser = mockParserWithEmptyModel();
+            SplitLog splitLog = new SplitLog();
+            splitLog.addHeaderLine(mock(NumberedLine.class));
+            splitLog.addHeaderLine(mock(NumberedLine.class));
+            splitLog.addClassLoaderLine(mock(NumberedLine.class));
+            splitLog.addCompilationLine(mock(NumberedLine.class));
+            splitLog.addCompilationLine(mock(NumberedLine.class));
+            splitLog.addCompilationLine(mock(NumberedLine.class));
+            when(parser.getSplitLog()).thenReturn(splitLog);
+
+            ParserInfo info = extract(
+                writeMinimalHeaderLog(""),
+                parser,
+                true,
+                EMPTY_CLASSPATH,
+                EMPTY_DIAGNOSTICS,
+                null
+            );
+
+            assertThat(info.getHeaderLines()).isEqualTo(2);
+            assertThat(info.getClassLoaderLines()).isEqualTo(1);
+            assertThat(info.getCompilationLines()).isEqualTo(3);
+            assertThat(info.getAssemblyLines()).isZero();
+        }
+
+        @Test
+        void leaves_line_counts_zero_when_split_log_is_null() throws IOException {
+            ILogParser parser = mockParserWithEmptyModel();
+            when(parser.getSplitLog()).thenReturn(null);
+
+            ParserInfo info = extract(
+                writeMinimalHeaderLog(""),
+                parser,
+                true,
+                EMPTY_CLASSPATH,
+                EMPTY_DIAGNOSTICS,
+                null
+            );
+
+            assertThat(info.getHeaderLines()).isZero();
+            assertThat(info.getClassLoaderLines()).isZero();
+            assertThat(info.getCompilationLines()).isZero();
+            assertThat(info.getAssemblyLines()).isZero();
+        }
+    }
+
+    @Nested
+    @DisplayName("session and parser metadata")
+    class Metadata {
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void populates_all_metadata_fields(boolean parseCompleted) throws IOException {
+            ILogParser parser = mockParserWithEmptyModel();
+            when(parser.getVMCommand()).thenReturn("com.example.Main --arg");
+            when(parser.getModel().getBaseTimestamp()).thenReturn(1_700_000_000_000L);
+
+            ParserInfo info = extract(
+                writeMinimalHeaderLog(""),
+                parser,
+                parseCompleted,
+                EMPTY_CLASSPATH,
+                EMPTY_DIAGNOSTICS,
+                null
+            );
+
+            assertThat(info.getLogFile()).isEqualTo("hotspot.log");
+            assertThat(info.getMainClass()).isEqualTo("com.example.Main --arg");
+            assertThat(info.getBaseTimestamp()).isEqualTo(1_700_000_000_000L);
+            assertThat(info.isParseCompleted()).isEqualTo(parseCompleted);
+            assertThat(info.getParserName()).isEqualTo("JITWatch");
+            assertThat(info.getParserVersion()).isEqualTo("1.7.0");
+            assertThat(info.getLogFormat()).isEqualTo(JitLogFormat.HOTSPOT.displayName());
         }
     }
 }

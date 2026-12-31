@@ -5,10 +5,10 @@ import com.observe.domain.compiled_methods.mapper.MethodsGeneralMapper;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
+import com.observe.domain.session.dto.methods.CompiledMethodsDto;
 import com.observe.domain.session.dto.methods.CompiledMethodsStatisticsDto;
-import com.observe.domain.session.dto.methods.MethodInfoDto;
-import com.observe.domain.session.dto.methods.MethodOptionDto;
-import com.observe.domain.session.dto.methods.MethodsGeneralDto;
+import com.observe.domain.session.dto.methods.MethodBytecodeDto;
+import com.observe.domain.session.dto.methods.MethodSelectorDto;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.exception.MethodNotFoundException;
 import com.observe.exception.SessionNotFoundException;
@@ -34,16 +34,60 @@ public class CompiledMethodService {
         }
     }
 
-    private static String packageNameOf(String classSignature) {
-        int lastDot = classSignature.lastIndexOf('.');
-        return lastDot > 0 ? classSignature.substring(0, lastDot) : null;
-    }
-
-    public MethodInfoDto getMethodById(String workspaceId, String sessionId, UUID methodId) {
+    public MethodBytecodeDto getMethodById(String workspaceId, String sessionId, UUID methodId) {
         requireSession(workspaceId, sessionId);
         return compiledMethodRepository.findById(UUID.fromString(sessionId), methodId)
             .map(MethodInfoMapper.INSTANCE::toDto)
             .orElseThrow(() -> new MethodNotFoundException(methodId.toString()));
+    }
+
+    private static List<String> parseCommaSeparatedTokens(String input) {
+        if (input == null || input.isBlank()) return List.of();
+
+        return Stream.of(input.split(","))
+            .map(String::trim)
+            .filter(token -> !token.isEmpty())
+            .toList();
+    }
+
+    public PagedResponse<CompiledMethodsDto> findReportMethods(String workspaceId,
+                                                               String sessionId,
+                                                               String packageFilter,
+                                                               String search,
+                                                               PageRequest page) {
+        requireSession(workspaceId, sessionId);
+        List<String> packageTokens = parseCommaSeparatedTokens(packageFilter);
+
+        List<CompiledMethodInfo> matched = compiledMethodRepository.findMethods(sessionId, packageTokens, search, page);
+        long total = compiledMethodRepository.countMethods(sessionId, packageTokens, search);
+
+        CompiledMethodsDto methods = MethodsGeneralMapper.INSTANCE.toDto(CompiledMethodsInfo.of(matched));
+        return PagedResponse.of(methods, total, page);
+    }
+
+    public CompiledMethodsStatisticsDto findMethodsStatistics(String workspaceId, String sessionId) {
+        requireSession(workspaceId, sessionId);
+        List<CompiledMethodInfo> methods = compiledMethodRepository.findById(UUID.fromString(sessionId));
+        return MethodsGeneralMapper.INSTANCE.toStatisticsDto(CompiledMethodsInfo.of(methods));
+    }
+
+    public PagedResponse<List<MethodSelectorDto>> findMethodOptions(String workspaceId,
+                                                                    String sessionId,
+                                                                    String search,
+                                                                    PageRequest page) {
+        requireSession(workspaceId, sessionId);
+
+        List<MethodSelectorDto> options = compiledMethodRepository.findMethodOptions(sessionId, search, page).stream()
+            .map(this::mapMethodOption)
+            .toList();
+
+        long total = compiledMethodRepository.countMethodOptions(sessionId, search);
+        return PagedResponse.of(options, total, page);
+    }
+
+    private static String packageNameOf(String classSignature) {
+        int lastDot = classSignature.lastIndexOf('.');
+        return lastDot > 0 ? classSignature.substring(0, lastDot) : null;
     }
 
     private static void incrementPackageAndAncestors(Map<String, Integer> counts, String packageName) {
@@ -55,64 +99,14 @@ public class CompiledMethodService {
         counts.merge(packageName, 1, Integer::sum);
     }
 
-    private static List<String> parseCommaSeparatedTokens(String input) {
-        if (input == null || input.isBlank()) return List.of();
-
-
-        return Stream.of(input.split(","))
-            .map(String::trim)
-            .filter(token -> !token.isEmpty())
-            .toList();
-    }
-
-    public PagedResponse<MethodsGeneralDto> findReportMethods(String workspaceId,
-                                                              String sessionId,
-                                                              String packageFilter,
-                                                              String search,
-                                                              PageRequest page) {
-        requireSession(workspaceId, sessionId);
-
-        List<String> packageTokens = parseCommaSeparatedTokens(packageFilter);
-
-        List<CompiledMethodInfo> matched = compiledMethodRepository.findMethods(sessionId, packageTokens, search, page);
-        long total = compiledMethodRepository.countMethods(sessionId, packageTokens, search);
-
-        MethodsGeneralDto methods = MethodsGeneralMapper.INSTANCE.toDto(CompiledMethodsInfo.of(matched));
-        return PagedResponse.of(methods, total, page);
-    }
-
-    public CompiledMethodsStatisticsDto findMethodsStatistics(String workspaceId, String sessionId) {
-        requireSession(workspaceId, sessionId);
-        List<CompiledMethodInfo> methods = compiledMethodRepository.findById(UUID.fromString(sessionId));
-        return MethodsGeneralMapper.INSTANCE.toStatisticsDto(CompiledMethodsInfo.of(methods));
-    }
-
-    public PagedResponse<List<MethodOptionDto>> findMethodOptions(String workspaceId,
-                                                                  String sessionId,
-                                                                  String search,
-                                                                  PageRequest page) {
-        requireSession(workspaceId, sessionId);
-
-        List<MethodOptionDto> options = compiledMethodRepository.findMethodOptions(sessionId, search, page).stream()
-            .map(this::mapMethodOption)
-            .toList();
-
-        long total = compiledMethodRepository.countMethodOptions(sessionId, search);
-        return PagedResponse.of(options, total, page);
-    }
-
     public Map<String, Integer> findMethodPackages(String workspaceId, String sessionId) {
         requireSession(workspaceId, sessionId);
-        List<CompiledMethodInfo> compiledMethodsInfo = compiledMethodRepository.findById(UUID.fromString(sessionId));
+        List<String> classSignatures = compiledMethodRepository.findClassSignatures(UUID.fromString(sessionId));
 
         Map<String, Integer> counts = new HashMap<>();
 
-        for (CompiledMethodInfo method : compiledMethodsInfo) {
-            if (method.getClassSignature() == null) {
-                continue;
-            }
-
-            String methodPackage = packageNameOf(method.getClassSignature());
+        for (String signature : classSignatures) {
+            String methodPackage = packageNameOf(signature);
             if (methodPackage != null) {
                 incrementPackageAndAncestors(counts, methodPackage);
             }
@@ -121,8 +115,8 @@ public class CompiledMethodService {
         return counts;
     }
 
-    private MethodOptionDto mapMethodOption(CompiledMethodInfo info) {
-        return MethodOptionDto.builder()
+    private MethodSelectorDto mapMethodOption(CompiledMethodInfo info) {
+        return MethodSelectorDto.builder()
             .methodId(info.getMethodId().toString())
             .methodName(info.getMemberName())
             .signature(info.getClassSignature())

@@ -4,14 +4,13 @@ import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.model.IReadOnlyJITDataModel;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
-import com.observe.domain.jitlog.extract.cache.CodeCacheEventInfo;
-import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
-import com.observe.domain.jitlog.extract.info.ParserInfo;
-import com.observe.domain.jitlog.parser.AnalysisReport;
+import com.observe.domain.jitlog.AnalysisReport;
+import com.observe.domain.jitlog.CodeCacheEvent;
+import com.observe.domain.jitlog.CompilationTimelineEvent;
+import com.observe.domain.jitlog.ParserInfo;
 import com.observe.infrastructure.jitlog.extract.cache.CodeCacheEventsExtractor;
 import com.observe.infrastructure.jitlog.extract.compilation_timeline.CompilationTimelineExtractor;
 import com.observe.infrastructure.jitlog.extract.info.ParserInfoExtractor;
-import com.observe.infrastructure.jitlog.extract.info.records.ClasspathInfo;
 import com.observe.infrastructure.jitlog.extract.info.records.ParseDiagnostics;
 import com.observe.infrastructure.jitlog.extract.info.records.ParserInfoContext;
 import com.observe.infrastructure.jitlog.extract.info.records.SessionMetadata;
@@ -20,7 +19,6 @@ import com.observe.infrastructure.jitlog.parser.execution.JitWatchEventSnapshot;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -35,26 +33,22 @@ public final class AnalysisReportFactory {
         JITWatchConfig config = parser.getConfig();
         List<String> effectiveClassLocations = config == null ? List.of() : config.getAllClassLocations();
 
-        CompiledMethodsExtractor methodsExtractor = new CompiledMethodsExtractor(model, effectiveClassLocations);
-        CompiledMethodsInfo methods = methodsExtractor.extract();
-
+        CompiledMethodsInfo methods = CompiledMethodsExtractor.extract(model, effectiveClassLocations);
         JitWatchEventSnapshot events = parsedSession.results().events();
 
-        List<String> classpathWarnings = new ArrayList<>(parsedSession.results().locations().warnings());
-        classpathWarnings.addAll(methodsExtractor.warnings());
+        ParserInfoContext context = new ParserInfoContext(
+            parsedSession.results().logFile(),
+            parser,
+            parsedSession.parseCompleted(),
+            createSessionMetadata(parsedSession),
+            parsedSession.results().locations(),
+            createParseDiagnostics(events),
+            parsedSession.results().jvmLogHeader()
+        );
+        ParserInfo parserInfo = ParserInfoExtractor.extract(context);
 
-        ParserInfo parserInfo = new ParserInfoExtractor(
-            new ParserInfoContext(
-                parsedSession.results().logFile(),
-                parser,
-                new SessionMetadata(parsedSession.logDisplayName(), parsedSession.format()),
-                new ClasspathInfo(parsedSession.results().locations().classLocations(), classpathWarnings),
-                new ParseDiagnostics(events.parseErrors(), events.warnings(), events.messages())
-            )
-        ).extract();
-
-        List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(events, methods).extract();
-        List<CodeCacheEventInfo> codeCacheEvents = new CodeCacheEventsExtractor(model.getCodeCacheEvents()).extract();
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(events, methods);
+        List<CodeCacheEvent> codeCacheEvents = CodeCacheEventsExtractor.extract(model.getCodeCacheEvents());
 
         AnalysisReport report = AnalysisReport.builder()
             .parserInfo(parserInfo)
@@ -63,6 +57,14 @@ public final class AnalysisReportFactory {
             .build();
 
         return new Built(report, methods);
+    }
+
+    private static ParseDiagnostics createParseDiagnostics(JitWatchEventSnapshot events) {
+        return new ParseDiagnostics(events.parseErrors(), events.warnings(), events.messages());
+    }
+
+    private static SessionMetadata createSessionMetadata(ParsedSession parsedSession) {
+        return new SessionMetadata(parsedSession.logDisplayName(), parsedSession.format());
     }
 
     public record Built(AnalysisReport report, CompiledMethodsInfo compiledMethods) {

@@ -16,24 +16,38 @@ import java.util.Map;
 import static com.chrisnewland.jitwatch.core.JITWatchConstants.*;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class CompilationTagSupport {
+public final class CompilationTagSupport {
 
-    static Compiler compiler(Tag tag) {
-        return Compiler.classify(TagStrings.string(tag, ATTR_COMPILER));
+    public static Compiler compiler(Tag tag) {
+        return compiler(attributes(tag));
     }
 
-    static CompilationKind kind(Tag tag) {
-        return CompilationKind.from(TagStrings.string(tag, ATTR_COMPILE_KIND));
+    public static Compiler compiler(Map<String, String> attributes) {
+        return Compiler.classify(TagStrings.stringAttribute(attributes, ATTR_COMPILER));
     }
 
-    static Level level(Tag tag) {
-        return Level.fromValue(TagNumbers.intValue(tag, ATTR_LEVEL)).orElse(null);
+    public static CompilationKind kind(Tag tag) {
+        return kind(attributes(tag));
+    }
+
+    public static CompilationKind kind(Map<String, String> attributes) {
+        return CompilationKind.from(TagStrings.stringAttribute(attributes, ATTR_COMPILE_KIND));
+    }
+
+    public static Level level(Tag tag) {
+        return level(attributes(tag));
+    }
+
+    public static Level level(Map<String, String> attributes) {
+        return Level.fromValue(TagNumbers.intAttribute(attributes, ATTR_LEVEL)).orElse(null);
+    }
+
+    private static Map<String, String> attributes(Tag tag) {
+        return tag == null ? null : tag.getAttributes();
     }
 
     static String failureReason(Tag tag) {
-        if (tag == null || tag.getChildren() == null) {
-            return null;
-        }
+        if (tag == null || tag.getChildren() == null) return null;
 
         for (Tag child : tag.getChildren()) {
             if (child == null || !TAG_FAILURE.equals(child.getName())) continue;
@@ -47,9 +61,8 @@ final class CompilationTagSupport {
         return null;
     }
 
-    static Map<String, String> copyOf(Map<String, String> attributes) {
-        return attributes == null
-            ? Map.of()
-            : Collections.unmodifiableMap(new LinkedHashMap<>(attributes));
+    public static Map<String, String> unmodifiableCopy(Map<String, String> attributes) {
+        if (attributes == null || attributes.isEmpty()) return Map.of();
+        return Collections.unmodifiableMap(new LinkedHashMap<>(attributes));
     }
 }

@@ -8,9 +8,10 @@ import com.observe.domain.compiled_methods.repository.CompiledMethodRepository;
 import com.observe.domain.histogram.SessionHistogramsController;
 import com.observe.domain.histogram.SessionHistogramsService;
 import com.observe.domain.session.SessionController;
+import com.observe.domain.session.SessionReportStore;
 import com.observe.domain.session.SessionService;
+import com.observe.domain.session.SessionUploadPipeline;
 import com.observe.domain.session.file_store.SessionFileStore;
-import com.observe.domain.session.report.SessionReportStore;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.session.serialization.JsonReportSerializer;
 import com.observe.domain.workspace.WorkspaceController;
@@ -65,14 +66,12 @@ public final class ApplicationContext {
             reconcile(sessionRepository, store, reportSerializer);
 
             CompiledMethodRepository compiledMethodRepository = new CompiledMethodRepository(jdbc, transactions);
-
+            SessionReportStore sessionReportStore = new SessionReportStore(store, reportSerializer);
+            SessionUploadPipeline uploadProcessor = new SessionUploadPipeline(
+                sessionReportStore, sessionRepository, compiledMethodRepository, transactions, JitLogAnalyzer::parse
+            );
             SessionService sessionService = new SessionService(
-                new SessionReportStore(store, reportSerializer),
-                sessionRepository,
-                workspaceRepository,
-                compiledMethodRepository,
-                transactions,
-                JitLogAnalyzer::parse
+                sessionReportStore, sessionRepository, workspaceRepository, uploadProcessor
             );
 
             WorkspaceService workspaceService = new WorkspaceService(store, transactions, workspaceRepository);

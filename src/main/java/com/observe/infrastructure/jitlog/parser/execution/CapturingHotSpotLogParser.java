@@ -4,7 +4,7 @@ import com.chrisnewland.jitwatch.core.IJITListener;
 import com.chrisnewland.jitwatch.model.IMetaMember;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.parser.hotspot.HotSpotLogParser;
-import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
+import com.observe.domain.jitlog.CompilationTimelineEvent;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j

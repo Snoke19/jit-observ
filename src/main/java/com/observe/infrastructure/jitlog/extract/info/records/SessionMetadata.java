@@ -1,6 +1,6 @@
 package com.observe.infrastructure.jitlog.extract.info.records;
 
-import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.JitLogFormat;
 
 import java.util.Objects;
 

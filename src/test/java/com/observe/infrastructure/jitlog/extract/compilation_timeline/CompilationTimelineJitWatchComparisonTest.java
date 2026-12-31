@@ -6,8 +6,8 @@ import com.chrisnewland.jitwatch.model.JITEvent;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
-import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
-import com.observe.domain.jitlog.parser.JitLogFormat;
+import com.observe.domain.jitlog.CompilationTimelineEvent;
+import com.observe.domain.jitlog.JitLogFormat;
 import com.observe.infrastructure.jitlog.extract.TagStamps;
 import com.observe.infrastructure.jitlog.extract.TimelineEventTypes;
 import com.observe.infrastructure.jitlog.extract.methods.CompiledMethodsExtractor;
@@ -54,8 +54,8 @@ class CompilationTimelineJitWatchComparisonTest {
         });
 
         JitWatchEventSnapshot snapshot = collector.snapshot();
-        CompiledMethodsInfo compiledMethodsInfo = new CompiledMethodsExtractor(parser.getModel(), List.of()).extract();
-        List<CompilationTimelineEvent> timeline = new CompilationTimelineExtractor(snapshot, compiledMethodsInfo).extract();
+        CompiledMethodsInfo compiledMethodsInfo = CompiledMethodsExtractor.extract(parser.getModel(), List.of());
+        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(snapshot, compiledMethodsInfo);
 
         List<JITEvent> events = snapshot.jitEvents().stream()
             .filter(event -> TimelineEventTypes.from(event.getEventType()) != null)

@@ -433,4 +433,61 @@ class CompilationTagsExtractorTest {
 
         assertThat(result.queuedTags()).isEmpty();
     }
+
+    @Test
+    void uncommon_traps_are_skipped_when_task_is_the_same_instance_as_task_done() {
+        Task task = task(tag("uncommon_trap", "bci='10' reason='ignored'"));
+
+        CompilationTagsExtractor.Extraction result = CompilationTagsExtractor.extract(
+            compilation(null, task, task, null));
+
+        assertThat(result.uncommonTraps()).isEmpty();
+        assertThat(names(result.taskTags())).containsExactly("uncommon_trap");
+    }
+
+    @Test
+    void collect_uncommon_traps_skips_null_children_and_descends_into_unnamed_tags() {
+        Tag nestedTrap = tag("uncommon_trap", "bci='25' reason='unnamed_child'");
+        Tag unnamed = mock(Tag.class);
+        when(unnamed.getName()).thenReturn(null);
+        when(unnamed.getAttributes()).thenReturn(Map.of());
+        when(unnamed.getChildren()).thenReturn(List.of(nestedTrap));
+
+        Task task = mock(Task.class);
+        when(task.getChildren()).thenReturn(Arrays.asList(null, unnamed));
+
+        CompilationTagsExtractor.Extraction result = CompilationTagsExtractor.extract(
+            compilation(null, task, null, null));
+
+        assertThat(result.uncommonTraps()).extracting(UncommonTrapInfo::bci).containsExactly(25);
+    }
+
+    @Test
+    void extraction_normalizes_null_lists_to_empty_and_defensively_copies_non_null_lists() {
+        CompilationTagsExtractor.Extraction nulls = new CompilationTagsExtractor.Extraction(
+            null, null, null, null, null);
+        assertThat(nulls.queuedTags()).isEmpty();
+        assertThat(nulls.taskTags()).isEmpty();
+        assertThat(nulls.taskDoneTags()).isEmpty();
+        assertThat(nulls.nmethodTags()).isEmpty();
+        assertThat(nulls.uncommonTraps()).isEmpty();
+
+        List<CompilationTagInfo> tagList = new java.util.ArrayList<>(
+            List.of(new CompilationTagInfo("phase", Map.of(), List.of())));
+        List<UncommonTrapInfo> trapList = new java.util.ArrayList<>(
+            List.of(new UncommonTrapInfo(12, Map.of())));
+        CompilationTagsExtractor.Extraction copied = new CompilationTagsExtractor.Extraction(
+            tagList, tagList, tagList, tagList, trapList);
+
+        tagList.clear();
+        trapList.clear();
+
+        assertThat(copied.queuedTags()).hasSize(1);
+        assertThat(copied.taskTags()).hasSize(1);
+        assertThat(copied.taskDoneTags()).hasSize(1);
+        assertThat(copied.nmethodTags()).hasSize(1);
+        assertThat(copied.uncommonTraps()).hasSize(1);
+        assertThatThrownBy(() -> copied.queuedTags().clear()).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> copied.uncommonTraps().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
 }

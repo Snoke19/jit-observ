@@ -5,13 +5,10 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.observe.domain.jitlog.parser.AnalysisReport;
+import com.observe.domain.jitlog.AnalysisReport;
 import org.jetbrains.annotations.NotNull;
 
-import java.io.FilterOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
+import java.io.*;
 
 public final class JsonReportSerializer implements ReportSerializer {
 
@@ -56,15 +53,20 @@ public final class JsonReportSerializer implements ReportSerializer {
 
     @Override
     public AnalysisReport read(InputStream in) throws IOException {
-        byte[] data = in.readNBytes((int) maxReportBytes + 1);
+        InputStream limited = new SizeLimitedInputStream(in, maxReportBytes);
+        return objectMapper.readValue(new NonClosingInputStream(limited), AnalysisReport.class);
+    }
 
-        if (data.length > maxReportBytes) {
-            throw new IOException(
-                "Report exceeds maximum size of " + maxReportBytes + " bytes"
-            );
+    private static final class NonClosingInputStream extends FilterInputStream {
+
+        private NonClosingInputStream(InputStream in) {
+            super(in);
         }
 
-        return objectMapper.readValue(data, AnalysisReport.class);
+        @Override
+        public void close() {
+            // Do not close the caller's stream.
+        }
     }
 
     private static final class SizeLimitedOutputStream extends FilterOutputStream {
@@ -97,6 +99,47 @@ public final class JsonReportSerializer implements ReportSerializer {
             }
 
             written += bytes;
+        }
+    }
+
+    private static final class SizeLimitedInputStream extends FilterInputStream {
+
+        private final long maxBytes;
+        private long read;
+
+        private SizeLimitedInputStream(InputStream in, long maxBytes) {
+            super(in);
+            this.maxBytes = maxBytes;
+        }
+
+        @Override
+        public int read() throws IOException {
+            if (read >= maxBytes) {
+                throw new IOException("Report exceeds maximum size of " + maxBytes + " bytes");
+            }
+
+            int b = super.read();
+            if (b != -1) {
+                read++;
+            }
+
+            return b;
+        }
+
+        @Override
+        public int read(@NotNull byte[] bytes, int offset, int length) throws IOException {
+            if (read >= maxBytes) {
+                throw new IOException("Report exceeds maximum size of " + maxBytes + " bytes");
+            }
+
+            int remaining = (int) (maxBytes - read);
+            int toRead = Math.min(length, remaining);
+            int n = super.read(bytes, offset, toRead);
+            if (n != -1) {
+                read += n;
+            }
+
+            return n;
         }
     }
 }

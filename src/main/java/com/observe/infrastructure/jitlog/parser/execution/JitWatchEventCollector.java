@@ -5,7 +5,7 @@ import com.chrisnewland.jitwatch.model.IMetaMember;
 import com.chrisnewland.jitwatch.model.JITEvent;
 import com.chrisnewland.jitwatch.model.Tag;
 import com.chrisnewland.jitwatch.parser.ILogParseErrorListener;
-import com.observe.domain.jitlog.extract.compilation_timeline.CompilationTimelineEvent;
+import com.observe.domain.jitlog.CompilationTimelineEvent;
 import com.observe.infrastructure.jitlog.extract.TimelineEventTypes;
 
 import java.util.*;
@@ -18,6 +18,8 @@ public final class JitWatchEventCollector implements IJITListener, ILogParseErro
     private final List<JITEvent> jitEvents = new ArrayList<>();
     private final Map<JITEvent, JitWatchEventSnapshot.CapturedTag> capturedTags = new IdentityHashMap<>();
     private final Deque<PendingTag> pendingTags = new ArrayDeque<>();
+
+    private boolean parseCompleted;
 
     private int completedParseErrorCount;
     private int completedWarningCount;
@@ -36,10 +38,12 @@ public final class JitWatchEventCollector implements IJITListener, ILogParseErro
         }
     }
 
-    public synchronized void captureTag(Tag tag,
-                                        CompilationTimelineEvent.Type expectedType,
-                                        IMetaMember member) {
+    public synchronized void captureTag(Tag tag, CompilationTimelineEvent.Type expectedType, IMetaMember member) {
         pendingTags.addLast(new PendingTag(JitWatchEventSnapshot.CapturedTag.from(tag), expectedType, member));
+    }
+
+    public synchronized boolean isParseCompleted() {
+        return parseCompleted;
     }
 
     @Override
@@ -49,11 +53,11 @@ public final class JitWatchEventCollector implements IJITListener, ILogParseErro
 
     public synchronized JitWatchEventSnapshot snapshot() {
         return new JitWatchEventSnapshot(
-            List.copyOf(parseErrors),
-            List.copyOf(warnings),
-            List.copyOf(messages),
-            List.copyOf(jitEvents),
-            new IdentityHashMap<>(capturedTags)
+            parseErrors,
+            warnings,
+            messages,
+            jitEvents,
+            capturedTags
         );
     }
 
@@ -86,6 +90,8 @@ public final class JitWatchEventCollector implements IJITListener, ILogParseErro
 
     @Override
     public synchronized void handleReadStart() {
+        parseCompleted = false;
+
         if (readActive) {
             parseErrors.clear();
             warnings.clear();
@@ -108,6 +114,8 @@ public final class JitWatchEventCollector implements IJITListener, ILogParseErro
         completedWarningCount = warnings.size();
         completedMessageCount = messages.size();
         readActive = false;
+
+        parseCompleted = true;
     }
 
     private record PendingTag(JitWatchEventSnapshot.CapturedTag tag,
