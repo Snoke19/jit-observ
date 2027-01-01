@@ -150,6 +150,88 @@ class JitWatchEventCollectorTest {
     }
 
     @Test
+    void null_jit_event_is_ignored_and_does_not_consume_pending_tags() {
+        JitWatchEventCollector collector = new JitWatchEventCollector();
+        IMetaMember member = mock(IMetaMember.class);
+        collector.captureTag(new Tag("task_queued", "compile_id='7'", true),
+            CompilationTimelineEvent.Type.QUEUE, member);
+
+        collector.handleJITEvent(null);
+
+        assertThat(collector.snapshot().jitEvents()).isEmpty();
+        assertThat(collector.snapshot().capturedTags()).isEmpty();
+
+        JITEvent event = new JITEvent(1_000, EventType.QUEUE, member);
+        collector.handleJITEvent(event);
+
+        JitWatchEventSnapshot snapshot = collector.snapshot();
+        assertThat(snapshot.jitEvents()).containsExactly(event);
+        assertThat(snapshot.capturedTagFor(event)).isNotNull();
+        assertThat(snapshot.capturedTagFor(event).attributes()).containsEntry("compile_id", "7");
+    }
+
+    @Test
+    void read_start_during_active_read_clears_all_in_progress_entries() {
+        JitWatchEventCollector collector = new JitWatchEventCollector();
+        IMetaMember member = mock(IMetaMember.class);
+        JITEvent event = new JITEvent(1_000, EventType.QUEUE, member);
+
+        collector.handleReadStart();
+        collector.handleError("err", "body");
+        collector.handleErrorEntry("warn");
+        collector.handleLogEntry("msg");
+        collector.captureTag(new Tag("task_queued", "compile_id='1'", true),
+            CompilationTimelineEvent.Type.QUEUE, member);
+        collector.handleJITEvent(event);
+
+        // An aborted read restarts before read-complete: readActive is true here.
+        collector.handleReadStart();
+
+        JitWatchEventSnapshot snapshot = collector.snapshot();
+        assertThat(collector.isParseCompleted()).isFalse();
+        assertThat(snapshot.parseErrors()).isEmpty();
+        assertThat(snapshot.warnings()).isEmpty();
+        assertThat(snapshot.messages()).isEmpty();
+        assertThat(snapshot.jitEvents()).isEmpty();
+        assertThat(snapshot.capturedTags()).isEmpty();
+    }
+
+    @Test
+    void read_start_after_completion_discards_only_entries_from_the_previous_read() {
+        JitWatchEventCollector collector = new JitWatchEventCollector();
+        collector.handleReadStart();
+        collector.handleError("old error", "old body");
+        collector.handleErrorEntry("old warning");
+        collector.handleLogEntry("old message");
+        collector.handleReadComplete();
+
+        collector.handleError("new error", "new body");
+        collector.handleErrorEntry("new warning");
+        collector.handleLogEntry("new message");
+        collector.handleReadStart();
+
+        JitWatchEventSnapshot snapshot = collector.snapshot();
+        assertThat(snapshot.parseErrors()).containsExactly("new error: new body");
+        assertThat(snapshot.warnings()).containsExactly("new warning");
+        assertThat(snapshot.messages()).containsExactly("new message");
+    }
+
+    @Test
+    void parse_completed_tracks_read_lifecycle() {
+        JitWatchEventCollector collector = new JitWatchEventCollector();
+        assertThat(collector.isParseCompleted()).isFalse();
+
+        collector.handleReadStart();
+        assertThat(collector.isParseCompleted()).isFalse();
+
+        collector.handleReadComplete();
+        assertThat(collector.isParseCompleted()).isTrue();
+
+        collector.handleReadStart();
+        assertThat(collector.isParseCompleted()).isFalse();
+    }
+
+    @Test
     void matching_tag_is_associated_by_event_identity() {
         JitWatchEventCollector collector = new JitWatchEventCollector();
         IMetaMember member = mock(IMetaMember.class);
