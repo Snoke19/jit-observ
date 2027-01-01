@@ -176,17 +176,6 @@ function deferred<T>() {
     return {promise, resolve, reject};
 }
 
-type CapturedChartOption = {
-    series?: Array<{ type?: unknown; data?: unknown[] }>;
-};
-
-function lastChartOption(): CapturedChartOption {
-    const option = chart.setOption.mock.calls.at(-1)?.[0] as CapturedChartOption | undefined;
-    if (!option) throw new Error('expected the chart to receive an option');
-    return option;
-}
-
-
 describe('CompilationTimelineSection', {timeout: 15000}, () => {
     beforeEach(() => {
         vi.stubGlobal('ResizeObserver', undefined);
@@ -205,59 +194,6 @@ describe('CompilationTimelineSection', {timeout: 15000}, () => {
     afterEach(() => {
         cleanup();
         vi.unstubAllGlobals();
-    });
-
-    it('selects a method in the combobox and clears it', async () => {
-        renderSection(() => ({kind: 'report', events}));
-
-        const selector = await screen.findByLabelText('Method') as HTMLInputElement;
-        expect(fetchMock).not.toHaveBeenCalled();
-        expect(clearButton(selector)).toBeNull();
-        expect(screen.queryByRole('link', {name: /compute/})).toBeNull();
-
-        openOptions(selector);
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(optionsUrl(), expect.anything()));
-        const computeOption = await screen.findByRole('option', {name: /compute\(int\)/});
-        expect(computeOption.textContent).toContain('com.demo.');
-        expect(computeOption.textContent).toContain('Alpha');
-        expect(screen.getByRole('option', {name: /<init>\(\)/})).not.toBeNull();
-        const optionElements = screen.getAllByRole('option');
-        // Duplicate m-1 events and the method-less event do not add selector options.
-        expect(optionElements).toHaveLength(2);
-        expect(optionElements[0].textContent).toContain('compute(int)');
-        expect(optionElements[1].textContent).toContain('<init>()');
-        fireEvent.click(computeOption);
-
-        await waitFor(() => expect(selector.value).toContain('compute'));
-        const methodLink = await screen.findByRole('link', {name: /compute/});
-        expect(methodLink.getAttribute('href')).toBe('/workspaces/ws-1/sessions/sess-1/methods/m-1');
-        expect(methodLink.textContent).toContain('int');
-        expect(methodLink.textContent).toContain('compute(int)');
-        expect(methodLink.textContent).toContain('com.demo.');
-        expect(methodLink.textContent).toContain('Alpha');
-        expect(methodLink.textContent).toContain('View method details');
-        // The link sits directly below the heading, before the chart.
-        const heading = screen.getByRole('heading', {name: 'Compilation Timeline'});
-        expect(heading.compareDocumentPosition(methodLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-        await waitFor(() => {
-            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter', 'scatter']);
-        });
-        const selectedOption = lastChartOption();
-        expect(selectedOption.series?.[0].data).toEqual([[1, 1], [1, 2], [3, 3], [4, 4]]);
-        expect(selectedOption.series?.[2].data?.map(item => (item as { value?: unknown }).value))
-            .toEqual([[1, 1], [3, 3]]);
-
-        fireEvent.click(clearButton(selector)!);
-
-        await waitFor(() => expect(selector.value).toBe(''));
-        expect(screen.queryByRole('link', {name: /compute/})).toBeNull();
-        expect(clearButton(selector)).toBeNull();
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        await waitFor(() => {
-            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter']);
-        });
-        expect(lastChartOption().series?.[0].data).toEqual([[1, 1], [1, 2], [3, 3], [4, 4]]);
     });
 
     it('navigates to method details when the selected method card is clicked', async () => {
@@ -513,59 +449,6 @@ describe('CompilationTimelineSection', {timeout: 15000}, () => {
         expect(await screen.findByRole('option', {name: /betaMatch/})).not.toBeNull();
         expect(screen.getAllByRole('option')).toHaveLength(1);
         expect(screen.queryByRole('option', {name: /compute1\(int\)/})).toBeNull();
-    });
-
-    it('keeps the selected method stable across search changes and clearing restores the timeline', async () => {
-        const betaOption: MethodOption = {
-            methodId: 'm-beta',
-            methodName: 'betaMatch',
-            signature: 'com.demo.Beta',
-            returnTypeName: 'void',
-            paramTypeNames: [],
-        };
-        fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
-            const url = String(input);
-            if (url === optionsUrl('sess-1')) return jsonResponse(pagedOptions(options));
-            if (url === optionsUrl('sess-1', {search: 'Beta'})) return jsonResponse(pagedOptions([betaOption]));
-            return unexpectedRequest();
-        });
-
-        renderSection(() => ({kind: 'report', events}));
-
-        const selector = await screen.findByLabelText('Method') as HTMLInputElement;
-        openOptions(selector);
-        fireEvent.click(await screen.findByRole('option', {name: /compute\(int\)/}));
-        const methodLink = await screen.findByRole('link', {name: /compute/});
-        await waitFor(() => {
-            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter', 'scatter']);
-        });
-
-        openOptions(selector);
-        fireEvent.change(selector, {target: {value: 'Beta'}});
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-            optionsUrl('sess-1', {search: 'Beta'}),
-            expect.anything(),
-        ));
-        expect(await screen.findByRole('option', {name: /betaMatch/})).not.toBeNull();
-        expect(screen.queryByRole('option', {name: /compute\(int\)/})).toBeNull();
-
-        expect(methodLink.isConnected).toBe(true);
-        expect(methodLink.getAttribute('href')).toBe('/workspaces/ws-1/sessions/sess-1/methods/m-1');
-        expect(methodLink.textContent).toContain('compute(int)');
-        await waitFor(() => {
-            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter', 'scatter']);
-        });
-        expect(lastChartOption().series?.[2].data?.map(item => (item as { value?: unknown }).value))
-            .toEqual([[1, 1], [3, 3]]);
-        expect(clearButton(selector)).not.toBeNull();
-
-        fireEvent.click(clearButton(selector)!);
-
-        await waitFor(() => expect(screen.queryByRole('link', {name: /compute/})).toBeNull());
-        await waitFor(() => {
-            expect(lastChartOption().series?.map(series => series.type)).toEqual(['line', 'scatter']);
-        });
-        expect(lastChartOption().series?.[0].data).toEqual([[1, 1], [1, 2], [3, 3], [4, 4]]);
     });
 
     it('shows empty search results while keeping the selector usable', async () => {

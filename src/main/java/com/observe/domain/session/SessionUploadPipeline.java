@@ -100,7 +100,8 @@ public class SessionUploadPipeline {
             session.getName(),
             Session.State.DONE,
             deriveStatus(result.report()),
-            reportSize
+            reportSize,
+            result.classLocations()
         );
 
         Session updated = transactionManager.execute(() -> {

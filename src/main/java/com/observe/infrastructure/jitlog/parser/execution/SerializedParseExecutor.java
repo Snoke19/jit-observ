@@ -21,12 +21,15 @@ import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SerializedParseExecutor {
 
-    public static ParsedSession run(String sessionId, JitLogFormat format, Path logFile, String logDisplayName) throws SessionParseException {
+    public static ParsedSession execute(String sessionId,
+                                        JitLogFormat format,
+                                        Path logFile,
+                                        String logDisplayName,
+                                        ClassLocationConfigurer.Configured classpathConfiguration) throws SessionParseException {
 
-        ClassLocationConfigurer.Configured configured = ClassLocationConfigurer.configureWithHeader(logFile, logDisplayName);
-        ClassLocations locations = configured.locations();
-        JitWatchEventCollector collected = new JitWatchEventCollector();
-        ILogParser parser = JitWatchParserFactory.create(format, collected);
+        ClassLocations locations = classpathConfiguration.locations();
+        JitWatchEventCollector eventCollector = new JitWatchEventCollector();
+        ILogParser parser = JitWatchParserFactory.create(format, eventCollector);
         parser.getConfig().setClassLocations(new ArrayList<>(locations.classLocations()));
 
         log.info("Session analysis configuration: id={}, format={}, classLocationCount={}",
@@ -35,7 +38,7 @@ public final class SerializedParseExecutor {
         try {
             JitWatchProcessLock.run(() -> {
                 try {
-                    parser.processLogFile(logFile.toFile(), collected);
+                    parser.processLogFile(logFile.toFile(), eventCollector);
                 } catch (IOException e) {
                     throw new WrappedIOException(e);
                 }
@@ -51,10 +54,10 @@ public final class SerializedParseExecutor {
 
         return new ParsedSession(
             sessionId,
-            collected.isParseCompleted(),
+            eventCollector.isParseCompleted(),
             logDisplayName,
             format,
-            new ParsedSession.ParseResults(parser, logFile, collected.snapshot(), locations, configured.jvmLogHeader())
+            new ParsedSession.ParserOutputs(parser, eventCollector.snapshot(), locations, classpathConfiguration.jvmLogHeader())
         );
     }
 

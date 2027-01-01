@@ -28,21 +28,14 @@ public class CompiledMethodInfo {
     private String modifiers;
     private boolean constructor;
 
-    private Integer bytecodeSizeBytes;
-    private Integer bytecodeInstructionCount;
-    private Integer exceptionHandlerCount;
-    private Integer lineTableEntryCount;
-    private Integer firstSourceLine;
-    private Integer lastSourceLine;
-
     private Instant createdAt;
 
     @Builder.Default
-    private String compilations = "[]";
+    private List<CompilationEntry> compilations = new ArrayList<>();
 
     @JsonIgnore
     public List<CompilationEntry> getCompilationEntries() {
-        return Collections.unmodifiableList(CompiledMethodJson.readCompilations(compilations));
+        return Collections.unmodifiableList(new ArrayList<>(entries()));
     }
 
     public boolean isEmitted() {
@@ -57,7 +50,7 @@ public class CompiledMethodInfo {
     }
 
     private List<CompilationEntry> entries() {
-        return CompiledMethodJson.readCompilations(compilations);
+        return compilations == null ? List.of() : compilations;
     }
 
     private static CompilerCompilationCount toCompilerCompilationCount(CompilationEntry entry) {
@@ -72,7 +65,7 @@ public class CompiledMethodInfo {
 
         List<CompilationEntry> updated = new ArrayList<>(entries());
         updated.add(entry);
-        compilations = CompiledMethodJson.writeCompilations(updated);
+        compilations = updated;
     }
 
     public int getCompilerCountsSum() {

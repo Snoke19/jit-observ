@@ -487,6 +487,14 @@ class ApiIntegrationTest {
         assertError(get(optionsPath + "?offset=-1"), 400, "INVALID_REQUEST");
     }
 
+    private static List<String> methodNames(JsonNode methods) {
+        List<String> names = new ArrayList<>();
+        for (JsonNode method : methods) {
+            names.add(method.get("methodName").asText());
+        }
+        return names;
+    }
+
     private static JsonNode methodByName(JsonNode report, String methodName) {
         for (JsonNode method : report.get("methods")) {
             if (methodName.equals(method.get("methodName").asText())) {
@@ -558,7 +566,7 @@ class ApiIntegrationTest {
         HttpResponse<String> detailResponse = get(methodsPath + "/" + firstMethod.get("methodId").asText());
         assertThat(detailResponse.statusCode()).isEqualTo(200);
         JsonNode detail = jsonBody(detailResponse);
-        assertThat(detail.size()).isEqualTo(14);
+        assertThat(detail.size()).isEqualTo(8);
         assertThat(detail.has("uuid")).isFalse();
         assertThat(detail.has("methodId")).isTrue();
         assertThat(detail.get("methodId").asText()).isEqualTo(firstMethod.get("methodId").asText());
@@ -642,6 +650,104 @@ class ApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("methods sorting orders filtered rows before pagination and validates sort params")
+    void methods_sorting_orders_rows_before_pagination() throws Exception {
+        String workspaceId = createWorkspace("methods-sort-" + UUID.randomUUID());
+        String sessionId = createSessionAndUploadHotspot(
+            workspaceId,
+            methodsLog(
+                "java.lang.Integer toString (I)Ljava/lang/String;",
+                "java.util.ArrayList size ()I",
+                "java.util.concurrent.TimeUnit toMillis (J)J"
+            ).getBytes(StandardCharsets.UTF_8),
+            "sort"
+        );
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+
+        assertThat(methodNames(jsonBody(get(methodsPath + "?sort=compileId")).get("data").get("methods")))
+            .containsExactly("toString", "size", "toMillis");
+        assertThat(methodNames(jsonBody(get(methodsPath + "?sort=compileId&direction=desc")).get("data").get("methods")))
+            .containsExactly("toMillis", "size", "toString");
+        assertThat(methodNames(jsonBody(get(methodsPath + "?sort=method&direction=desc")).get("data").get("methods")))
+            .containsExactly("toMillis", "size", "toString");
+
+        JsonNode sortedPage = jsonBody(get(methodsPath + "?sort=compileId&direction=desc&limit=1&offset=1"));
+        assertThat(methodNames(sortedPage.get("data").get("methods"))).containsExactly("size");
+        assertThat(sortedPage.get("pagination").get("total").asInt()).isEqualTo(3);
+        assertThat(sortedPage.get("pagination").get("totalPages").asInt()).isEqualTo(3);
+        assertThat(sortedPage.get("pagination").get("offset").asInt()).isEqualTo(1);
+        assertThat(sortedPage.get("pagination").get("hasNext").asBoolean()).isTrue();
+        assertThat(sortedPage.get("pagination").get("hasPrevious").asBoolean()).isTrue();
+
+        assertThat(methodNames(jsonBody(get(methodsPath + "?sort=compileId&direction=desc&search=toMillis"))
+            .get("data").get("methods"))).containsExactly("toMillis");
+
+        assertError(get(methodsPath + "?sort=unknown"), 400, "INVALID_REQUEST");
+        assertError(get(methodsPath + "?sort=method&direction=sideways"), 400, "INVALID_REQUEST");
+    }
+
+    @Test
+    @DisplayName("bytecode-stat computes metrics on demand from the session's stored class locations")
+    void bytecode_stat_computes_metrics_from_class_locations() throws Exception {
+        String workspaceId = createWorkspace("bytecode-stat-" + UUID.randomUUID());
+        Path classes = Path.of(com.observe.shared.RequestValidation.class
+            .getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath();
+        String log = methodsLog(
+            "com.observe.shared.RequestValidation validateSessionName (Ljava/lang/String;)Ljava/lang/String;"
+        ).replace("</vm_arguments>",
+            "<properties>\njava.class.path=" + classes + "\n</properties>\n</vm_arguments>");
+
+        String sessionId = createSessionAndUploadHotspot(
+            workspaceId,
+            log.getBytes(StandardCharsets.UTF_8),
+            "bytecode-stat"
+        );
+
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+        JsonNode options = jsonBody(get(methodsPath + "/options?search=validateSessionName"));
+        assertThat(options.get("data")).hasSize(1);
+        String methodId = options.get("data").get(0).get("methodId").asText();
+
+        HttpResponse<String> response = get(methodsPath + "/" + methodId + "/bytecode-stat");
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode metrics = jsonBody(response);
+
+        Set<String> fields = new HashSet<>();
+        metrics.fieldNames().forEachRemaining(fields::add);
+        assertThat(fields).containsExactlyInAnyOrder(
+            "sizeBytes", "instructionCount", "exceptionHandlerCount",
+            "lineTableEntryCount", "firstSourceLine", "lastSourceLine");
+        assertThat(metrics.get("sizeBytes").asInt()).isPositive();
+        assertThat(metrics.get("instructionCount").asInt()).isPositive();
+        assertThat(metrics.get("exceptionHandlerCount").asInt()).isNotNegative();
+        assertThat(metrics.get("lineTableEntryCount").asInt()).isPositive();
+        assertThat(metrics.get("firstSourceLine").asInt()).isPositive();
+        assertThat(metrics.get("lastSourceLine").asInt())
+            .isGreaterThanOrEqualTo(metrics.get("firstSourceLine").asInt());
+    }
+
+    @Test
+    @DisplayName("bytecode-stat returns all-null metrics when no class locations are available")
+    void bytecode_stat_returns_null_metrics_without_class_locations() throws Exception {
+        String workspaceId = createWorkspace("bytecode-stat-empty-" + UUID.randomUUID());
+        String sessionId = createSessionAndUploadHotspot(
+            workspaceId,
+            methodsLog("java.util.ArrayList size ()I").getBytes(StandardCharsets.UTF_8),
+            "bytecode-stat-empty"
+        );
+
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+        String methodId = jsonBody(get(methodsPath + "/options"))
+            .get("data").get(0).get("methodId").asText();
+
+        HttpResponse<String> response = get(methodsPath + "/" + methodId + "/bytecode-stat");
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(jsonBody(response)).isEqualTo(json.readTree(
+            "{\"sizeBytes\":null,\"instructionCount\":null,\"exceptionHandlerCount\":null,"
+                + "\"lineTableEntryCount\":null,\"firstSourceLine\":null,\"lastSourceLine\":null}"));
+    }
+
+    @Test
     @DisplayName("compiled-method endpoints reject sessions outside their owning workspace")
     void methods_endpoints_are_scoped_to_the_owning_workspace() throws Exception {
         String workspaceId = createWorkspace("methods-scope-" + UUID.randomUUID());
@@ -653,15 +759,23 @@ class ApiIntegrationTest {
             "scope"
         );
 
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+        String methodId = jsonBody(get(methodsPath + "/options"))
+            .get("data").get(0).get("methodId").asText();
+
         String foreignMethodsPath = "/workspaces/" + otherWorkspaceId + "/sessions/" + sessionId + "/methods";
         assertError(get(foreignMethodsPath), 404, "SESSION_NOT_FOUND");
         assertError(get(foreignMethodsPath + "/statistics"), 404, "SESSION_NOT_FOUND");
         assertError(get(foreignMethodsPath + "/options"), 404, "SESSION_NOT_FOUND");
         assertError(get(foreignMethodsPath.replace("/methods", "/methods-packages")), 404, "SESSION_NOT_FOUND");
+        assertError(get(foreignMethodsPath + "/" + methodId + "/bytecode-stat"), 404, "SESSION_NOT_FOUND");
 
         String missingMethodsPath = "/workspaces/" + workspaceId + "/sessions/" + UUID.randomUUID() + "/methods";
         assertError(get(missingMethodsPath), 404, "SESSION_NOT_FOUND");
         assertError(get(missingMethodsPath + "/statistics"), 404, "SESSION_NOT_FOUND");
+        assertError(get(missingMethodsPath + "/" + methodId + "/bytecode-stat"), 404, "SESSION_NOT_FOUND");
+        assertError(get(methodsPath + "/" + UUID.randomUUID() + "/bytecode-stat"), 404, "METHOD_NOT_FOUND");
+        assertError(get(methodsPath + "/not-a-uuid/bytecode-stat"), 400, "INVALID_REQUEST");
     }
 
     @Test
@@ -703,7 +817,7 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("compilation-timeline returns chronological QUEUE/NMETHOD events")
+    @DisplayName("compilation-timeline returns chronological QUEUE/NMETHOD eventSnapshot")
     void compilation_timeline_returns_chronological_events() throws Exception {
         String workspaceId = createWorkspace("timeline-" + UUID.randomUUID());
 
@@ -738,7 +852,7 @@ class ApiIntegrationTest {
         assertThat(timeline.get(1).get("compiler").asText()).isEqualTo("C1");
 
         // Failed recompilation of the same method and a failed compilation of
-        // a second method stay on the timeline: they are observed queue events.
+        // a second method stay on the timeline: they are observed queue eventSnapshot.
         assertThat(timeline.get(2).get("type").asText()).isEqualTo("QUEUE");
         assertThat(timeline.get(3).get("type").asText()).isEqualTo("QUEUE");
         assertThat(timeline.get(3).get("compiler").isNull()).isTrue();

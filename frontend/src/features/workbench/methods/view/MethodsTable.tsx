@@ -1,6 +1,8 @@
 import {cn} from 'cn';
+import {ArrowDown, ArrowUp} from 'lucide-react';
 import {useLocation, useSearchParams} from 'react-router';
 import type {CompiledMethod, CompilerCompilationCount} from '@/lib/api/types.ts';
+import type {CompiledMethodSortKey} from '@/lib/api/methods.ts';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table.tsx';
 import {
     dataTableBodyClassName,
@@ -17,19 +19,20 @@ import {ClassificationBadge} from "@/components/common/ClassificationBadge.tsx";
 import {formatBytes, formatCount, formatMillis} from "@/lib/format.ts";
 import {MethodSignatureDisplay} from "@/components/common/MethodSignatureDisplay.tsx";
 import {parsePackageTokens} from "../hooks/useMethodsFilterParams.ts";
+import {parseMethodsSort, toggleMethodsSort} from '../methodsSort.ts';
 import {MethodsFilterInput} from './MethodsFilterInput.tsx';
 
-const COLUMNS = [
-    {label: 'Compile Id'},
-    {label: 'Method', width: 'min-w-80 w-90'},
-    {label: 'Tier'},
-    {label: 'Level'},
-    {label: 'iicount'},
-    {label: 'Compiles', width: 'min-w-50 w-50'},
-    {label: 'Native Size'},
-    {label: 'Queued'},
-    {label: 'Compile Start'},
-    {label: 'NMethod Emit'},
+const COLUMNS: { key: CompiledMethodSortKey; label: string; width?: string }[] = [
+    {key: 'compileId', label: 'Compile Id'},
+    {key: 'method', label: 'Method', width: 'min-w-80 w-90'},
+    {key: 'compiler', label: 'Tier'},
+    {key: 'level', label: 'Level'},
+    {key: 'iicount', label: 'iicount'},
+    {key: 'compiles', label: 'Compiles', width: 'min-w-50 w-50'},
+    {key: 'nativeSize', label: 'Native Size'},
+    {key: 'queued', label: 'Queued'},
+    {key: 'compileStart', label: 'Compile Start'},
+    {key: 'nmethodEmit', label: 'NMethod Emit'},
 ];
 
 type MethodsTableProps = {
@@ -39,7 +42,8 @@ type MethodsTableProps = {
 
 export function MethodsTable({methods, pagination}: MethodsTableProps) {
     const location = useLocation();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const sort = parseMethodsSort(searchParams);
 
     const hasActiveFilters = parsePackageTokens(searchParams.getAll('packageFilter')).length > 0
         || (searchParams.get('search')?.trim() ?? '') !== '';
@@ -59,11 +63,33 @@ export function MethodsTable({methods, pagination}: MethodsTableProps) {
                             </TableHead>
                         </TableRow>
                         <TableRow className="bg-muted/50 hover:bg-transparent">
-                            {COLUMNS.map(column => (
-                                <TableHead key={column.label} className={column.width}>
-                                    {column.label}
-                                </TableHead>
-                            ))}
+                            {COLUMNS.map(column => {
+                                const activeDirection = sort?.key === column.key ? sort.direction : null;
+                                return (
+                                    <TableHead
+                                        key={column.key}
+                                        className={column.width}
+                                        aria-sort={activeDirection === 'asc'
+                                            ? 'ascending'
+                                            : activeDirection === 'desc' ? 'descending' : 'none'}
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={() => setSearchParams(toggleMethodsSort(searchParams, sort, column.key))}
+                                            className={cn(
+                                                'inline-flex items-center gap-1 rounded-sm',
+                                                activeDirection ? 'text-foreground' : 'hover:text-foreground',
+                                            )}
+                                        >
+                                            {column.label}
+                                            {activeDirection === 'asc' &&
+                                                <ArrowUp className="size-3" aria-hidden="true"/>}
+                                            {activeDirection === 'desc' &&
+                                                <ArrowDown className="size-3" aria-hidden="true"/>}
+                                        </button>
+                                    </TableHead>
+                                );
+                            })}
                         </TableRow>
                     </TableHeader>
                     <TableBody className={cn(dataTableBodyClassName, '[&_tr]:h-14 [&_td]:h-14')}>
@@ -130,7 +156,7 @@ const MethodRow = memo(function MethodRow({method, destination}: MethodRowProps)
     );
 });
 
-export function qualifiedMethodName({signature, methodName}: Pick<CompiledMethod, 'signature' | 'methodName'>): string {
+function qualifiedMethodName({signature, methodName}: Pick<CompiledMethod, 'signature' | 'methodName'>): string {
     return signature ? `${signature}.${methodName}` : methodName;
 }
 

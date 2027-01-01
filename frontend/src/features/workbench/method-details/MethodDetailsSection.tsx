@@ -3,7 +3,7 @@ import type {methodLoader} from './methodLoader.ts';
 import {MethodDetails} from "@/features/workbench/method-details/view/MethodDetails.tsx";
 
 export default function MethodDetailsSection() {
-    const {method} = useLoaderData<typeof methodLoader>();
+    const {method, bytecodeMetrics} = useLoaderData<typeof methodLoader>();
 
-    return <MethodDetails method={method}/>;
+    return <MethodDetails method={method} bytecodeMetrics={bytecodeMetrics}/>;
 }

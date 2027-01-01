@@ -8,14 +8,15 @@ CREATE TABLE IF NOT EXISTS workspaces
 
 CREATE TABLE IF NOT EXISTS sessions
 (
-    id           TEXT PRIMARY KEY NOT NULL,
-    name         TEXT,
-    workspace_id TEXT             NOT NULL,
-    state        TEXT             NOT NULL,
-    status       TEXT,
-    created_at   INTEGER          NOT NULL,
-    report_path  TEXT,
-    report_size  INTEGER,
+    id              TEXT PRIMARY KEY NOT NULL,
+    name            TEXT,
+    workspace_id    TEXT             NOT NULL,
+    state           TEXT             NOT NULL,
+    status          TEXT,
+    created_at      INTEGER          NOT NULL,
+    report_path     TEXT,
+    report_size     INTEGER,
+    class_locations TEXT             NOT NULL DEFAULT '[]',
 
     FOREIGN KEY (workspace_id)
         REFERENCES workspaces (id)
@@ -24,27 +25,29 @@ CREATE TABLE IF NOT EXISTS sessions
 
 CREATE TABLE IF NOT EXISTS compiled_methods
 (
-    method_id                  TEXT    NOT NULL,
-    session_id                 TEXT    NOT NULL,
+    method_id        TEXT    NOT NULL,
+    session_id       TEXT    NOT NULL,
 
-    class_signature            TEXT,
-    member_name                TEXT,
-    return_type_name           TEXT,
-    param_type_names           TEXT,
+    class_signature  TEXT,
+    member_name      TEXT,
+    return_type_name TEXT,
+    param_type_names TEXT,
 
-    modifiers                  TEXT,
-    constructor                INTEGER NOT NULL DEFAULT 0,
+    modifiers        TEXT,
+    constructor      INTEGER NOT NULL DEFAULT 0,
 
-    bytecode_size_bytes        INTEGER,
-    bytecode_instruction_count INTEGER,
-    exception_handler_count    INTEGER,
-    line_table_entry_count     INTEGER,
-    first_source_line          INTEGER,
-    last_source_line           INTEGER,
+    created_at       INTEGER NOT NULL,
 
-    created_at                 INTEGER NOT NULL,
-
-    compilations TEXT NOT NULL DEFAULT '[]',
+    compilations              TEXT    NOT NULL DEFAULT '[]',
+    last_compile_id           TEXT,
+    last_compiler             TEXT,
+    last_level                TEXT,
+    last_iicount              INTEGER,
+    total_compiles            INTEGER NOT NULL DEFAULT 0,
+    last_native_size          INTEGER,
+    last_queued_millis        REAL,
+    last_compile_start_millis REAL,
+    last_nmethod_emit_millis  REAL,
 
     PRIMARY KEY (session_id, method_id),
 

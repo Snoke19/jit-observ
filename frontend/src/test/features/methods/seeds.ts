@@ -11,6 +11,7 @@ export function seedMethod(overrides: Partial<CompiledMethod> = {}): CompiledMet
         signature: 'com.demo.Test',
         returnTypeName: 'void',
         paramTypeNames: [],
+        stale: false,
         lastCompiler: 'C2',
         lastCompilationKind: null,
         lastLevel: 'LEVEL_4',

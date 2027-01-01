@@ -19,6 +19,7 @@ export function LogSourceJvm({info}: ParserInfoProps) {
 
                 <FactGroup icon={Cpu} title="Runtime">
                     <FactRow label="JVM version" value={info.vmVersion ?? '—'}/>
+                    <FactRow label="JVM info" value={info.vmVersionInfo ?? '—'}/>
                     <FactRow label="Main class" value={info.mainClass ?? '—'}/>
                     <FactRow label="Parser"
                              value={[info.parserName, info.parserVersion].filter(Boolean).join(' ') || '—'}/>

@@ -68,7 +68,7 @@ public final class ApplicationContext {
             CompiledMethodRepository compiledMethodRepository = new CompiledMethodRepository(jdbc, transactions);
             SessionReportStore sessionReportStore = new SessionReportStore(store, reportSerializer);
             SessionUploadPipeline uploadProcessor = new SessionUploadPipeline(
-                sessionReportStore, sessionRepository, compiledMethodRepository, transactions, JitLogAnalyzer::parse
+                sessionReportStore, sessionRepository, compiledMethodRepository, transactions, JitLogAnalyzer::analyze
             );
             SessionService sessionService = new SessionService(
                 sessionReportStore, sessionRepository, workspaceRepository, uploadProcessor

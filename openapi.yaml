@@ -88,8 +88,8 @@ tags:
     description: >
       Session-scoped code cache events. Each event records the type of
       event (compilation, sweeper, or cache full), the log-relative
-      timestamp in JVM-uptime milliseconds, the free code cache size in bytes,
-      and the native code size in bytes. Events are sorted chronologically.
+      timestamp in JVM-uptime milliseconds, and the free code cache size in bytes.
+      Events are sorted chronologically.
 paths:
   /api/workspaces:
     get:
@@ -313,7 +313,10 @@ paths:
         A missing or blank required field, a missing `log` part, a malformed
         multipart body, a `log` filename longer than 255 characters or
         containing control characters, or an unknown `logFormat` key answers
-        400 INVALID_REQUEST; a blank log filename is accepted.
+        400 INVALID_REQUEST. A blank or absent log filename is converted to
+        null by request validation; the current upload pipeline then answers
+        500 INTERNAL_ERROR because it requires a display name. Provide a
+        non-blank filename for a successful upload.
         Class locations are not request fields: the server reads
         `java.class.path` and `jdk.internal.lambda.dumpProxyClasses` from the uploaded log's properties
         block. Relative, missing, unreadable or wildcard classpath entries
@@ -360,8 +363,9 @@ paths:
                     all parts, boundaries, and headers, so the log must be smaller.
                     The client filename is limited to 255 characters and must not
                     contain control characters; it is never used as the session
-                    name but is reported verbatim as ParserInfo.logFile (null when
-                    the filename is blank).
+                    name. For a successful upload it is reported verbatim as
+                    ParserInfo.logFile. Blank or absent filenames are not
+                    supported by the current upload pipeline.
                 logFormat:
                   allOf:
                     - $ref: '#/components/schemas/LogFormatKey'
@@ -526,7 +530,7 @@ paths:
             shapes a client will encounter: a clean report of a complete log, a
             report with parser/configuration diagnostics (session status WARN),
             and a report written by an earlier application version whose parser
-            metadata was normalized to "Unknown" on read.
+            metadata was absent and is therefore null.
           content:
             application/json:
               schema:
@@ -543,10 +547,10 @@ paths:
                       logFile: hotspot.log
                       mainClass: com.observe.demo.Test
                       vmVersion: '27.0.1.0.3+1-2'
+                      vmVersionInfo: null
                       parserName: JITWatch
                       parserVersion: '1.7.0'
                       logFormat: HotSpot LogCompilation
-                      jdkMajorVersion: 27
                       baseTimestamp: 1791305269617
                       parseCompleted: true
                       headerLines: 23
@@ -554,10 +558,9 @@ paths:
                       compilationLines: 2
                       assemblyLines: 0
                       totalClassifiedLines: 26
-                      loggedClassLocations: [ '/C:/app/classes/' ]
+                      loggedClassLocationsCount: 1
                       warnings: [ ]
                       modelClassesCount: 1
-                      hasParseError: false
                       parseErrors: [ ]
                       parserMessages:
                         - 'Adding configured classpath: file:/app/target/classes/'
@@ -572,10 +575,10 @@ paths:
                       logFile: hotspot.log
                       mainClass: com.observe.demo.Test
                       vmVersion: '21.0.5+11-LTS'
+                      vmVersionInfo: null
                       parserName: JITWatch
                       parserVersion: '1.7.0'
                       logFormat: HotSpot LogCompilation
-                      jdkMajorVersion: 21
                       baseTimestamp: 1762357210000
                       parseCompleted: false
                       headerLines: 25
@@ -583,13 +586,12 @@ paths:
                       compilationLines: 4
                       assemblyLines: 118
                       totalClassifiedLines: 147
-                      loggedClassLocations: [ ]
-                      modelClassesCount: 1
-                      hasParseError: false
-                      parseErrors: [ ]
+                      loggedClassLocationsCount: 0
                       warnings:
                         - 'Hidden/dynamic class files could not be located; see parse log for details.'
                         - 'Missing Compiler attribute <nmethod compile_id=''7'' compile_kind=''cnt'' .../>'
+                      modelClassesCount: 1
+                      parseErrors: [ ]
                       parserMessages:
                         - 'Adding configured classpath: file:/app/target/classes/'
                         - 'Adding parsed classpath: file:/app/libs/dep.jar'
@@ -604,10 +606,10 @@ paths:
                       logFile: hotspot.log
                       mainClass: null
                       vmVersion: null
-                      parserName: Unknown
-                      parserVersion: Unknown
-                      logFormat: Unknown
-                      jdkMajorVersion: 17
+                      vmVersionInfo: null
+                      parserName: null
+                      parserVersion: null
+                      logFormat: null
                       baseTimestamp: 1728211200000
                       parseCompleted: false
                       headerLines: 2
@@ -615,10 +617,9 @@ paths:
                       compilationLines: 7
                       assemblyLines: 11
                       totalClassifiedLines: 25
-                      loggedClassLocations: [ ]
+                      loggedClassLocationsCount: 0
                       warnings: [ ]
                       modelClassesCount: 0
-                      hasParseError: false
                       parseErrors: [ 'old: parse error' ]
                       parserMessages: [ ]
         '400':
@@ -672,34 +673,66 @@ paths:
           required: false
           description: >
             Free-text filter for the method rows: a method is listed when the
-            word appears case-insensitively in its member name, declaring
-            class, or the compiler, compilation kind or level of its last
-            compilation. Blank, absent, or whitespace-only values mean no text
-            filtering. `search` narrows the matching set after `packageFilter`
-            and before pagination.
+            trimmed term appears case-insensitively as a substring of its
+            member name or declaring class. Blank, absent, or whitespace-only
+            values mean no text filtering. `search` narrows the matching set
+            after `packageFilter` and before pagination.
           schema: { type: string }
           example: 'compute'
         - name: limit
           in: query
           required: false
           description: >
-            Number of methods per page. Defaults to 50; maximum is 500. Values
-            outside 1–500 answer 400 INVALID_REQUEST.
+            Number of methods per page. Absent or blank values default to 50;
+            numeric values are trimmed. The maximum is 500; values outside
+            1–500 answer 400 INVALID_REQUEST.
           schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
         - name: offset
           in: query
           required: false
           description: >
-            Zero-based number of matching methods to skip. Defaults to 0;
-            negative values answer 400 INVALID_REQUEST.
+            Zero-based number of matching methods to skip. Absent or blank
+            values default to 0; numeric values are trimmed. Negative values
+            answer 400 INVALID_REQUEST.
           schema: { type: integer, minimum: 0, default: 0 }
+        - name: sort
+          in: query
+          required: false
+          description: >
+            Optional table column to sort matching rows by before applying
+            `limit` and `offset`. Absent or blank values keep the default
+            ordering. Allowed values: `compileId`, `method`, `compiler`,
+            `level`, `iicount`, `compiles`, `nativeSize`, `queued`,
+            `compileStart`, `nmethodEmit`. `compileId` compares numeric ids
+            numerically; `method` compares declaring class then member name;
+            the remaining values sort by the fields rendered in the matching
+            column for the method's last compilation (`compiler` orders C1
+            before C2, `level` orders LEVEL_0 through LEVEL_4). Missing values
+            sort last regardless of direction; ties fall back to the default
+            ordering. Any other value answers 400 INVALID_REQUEST.
+          schema:
+            type: string
+            enum: [ compileId, method, compiler, level, iicount, compiles, nativeSize, queued, compileStart, nmethodEmit ]
+          example: iicount
+        - name: direction
+          in: query
+          required: false
+          description: >
+            Sort direction for `sort`: `asc` or `desc` (case-insensitive).
+            Absent or blank values default to `asc`; applies only when `sort`
+            is set. Any other value answers 400 INVALID_REQUEST.
+          schema: { type: string, enum: [ asc, desc ], default: asc }
+          example: desc
       description: >
-        Returns a page of the compiled-methods section of the persisted report,
-        flattened to one row per method: the method's current (last) compilation
-        state. Every method with at least one compilation record is eligible;
-        failed and unfinished attempts are included, while methods JITWatch
-        never compiled are excluded. Matching rows are ordered by declaring
-        class, then by member name (the report's own sort order).
+        Returns a page of the compiled methods persisted for the session,
+        flattened to one row per method: the method's current (last non-null)
+        compilation state. Failed and unfinished attempts are included. A
+        persisted row without compilation entries is also returned with
+        `totalCompiles` 0 and null last-compilation fields. By default,
+        matching rows are ordered by declaring class, then by member name,
+        then by method id. With `sort`, rows are ordered by that column in
+        `direction` with missing values last and ties broken by the default
+        ordering; sorting happens before `limit` and `offset` are applied.
         `pagination.total` counts all rows matching `packageFilter` and
         `search` before applying `limit` and `offset`; the page-local method
         list is independent of session-wide aggregates, which are served by
@@ -709,32 +742,34 @@ paths:
         identify the method.
         `last*`, `iicount`, `nativeSize` and the three timing fields describe
         the final compilation recorded for the method, in log order, and
-        `compileId` identifies it. `totalCompiles` is the number of recorded
-        attempts and `compilerCounts` records them as one entry per attempt,
-        so the array length equals `totalCompiles`.
+        `compileId` identifies it. `totalCompiles` is the stored number of
+        compilation entries and `compilerCounts` contains one entry per
+        non-null compilation record; legacy data containing null entries can
+        make their lengths differ.
         `data.methods` contains only the requested page.
         `search` and `packageFilter` are applied together: `search` narrows the
         package-filtered set before pagination.
         The three compilation time fields are log-relative (JVM uptime
-        seconds), not wall-clock instants.
+        milliseconds), not wall-clock instants.
         Lookup is scoped to the owning workspace, and both ids are matched
         case-insensitively.
         Reads the compiled methods persisted for the session during upload; a
         session with no stored methods (including a legacy report without
         persisted methods) answers an empty page with `pagination.total` 0.
-        Answers 400 INVALID_REQUEST when either path id is malformed or
-        `limit`/`offset` is not a valid integer or is out of range. Answers 404
-        SESSION_NOT_FOUND when the session does not exist or belongs to another
-        workspace.
+        Answers 400 INVALID_REQUEST when either path id is malformed,
+        `limit`/`offset` is not a valid integer or is out of range, `sort` is
+        not one of the allowed column names, or `direction` is not `asc` or
+        `desc`. Answers 404 SESSION_NOT_FOUND when the session does not exist
+        or belongs to another workspace.
       responses:
         '200':
           description: >
             A page of the compiled-methods report. `data.methods` contains the
-            methods for this page (empty when the page has no methods);
-            `pagination.total` counts all matching methods before pagination.
-            Nullable per-method fields are marked in the schema.
-            `compilerCounts` carries one entry per recorded attempt, in log
-            order.
+            methods for this page in the requested order (empty when the page
+            has no methods); `pagination.total` counts all matching methods
+            before pagination. Nullable per-method fields are marked in the
+            schema. `compilerCounts` carries one entry per recorded attempt, in
+            log order.
           content:
             application/json:
               schema:
@@ -752,14 +787,6 @@ paths:
                           returnTypeName: int
                           paramTypeNames:
                             - long
-                          modifiers: public
-                          constructor: false
-                          bytecodeSizeBytes: 18
-                          bytecodeInstructionCount: 7
-                          exceptionHandlerCount: 0
-                          lineTableEntryCount: 3
-                          firstSourceLine: 42
-                          lastSourceLine: 47
                           stale: false
                           lastCompiler: null
                           lastCompilationKind: null
@@ -810,9 +837,9 @@ paths:
       summary: Get session-wide compiled-method statistics
       description: >
         Returns aggregate compilation counters and classification distributions
-        over every compiled method of the session. Statistics are independent of
-        methods-list pagination and of `search` / `packageFilter`: they always
-        cover the whole session. Counts describe compilation attempts unless
+        over every compiled method of the session. All query parameters,
+        including methods-list pagination, `search`, and `packageFilter`, are
+        ignored; statistics always cover the whole session. Counts describe compilation attempts unless
         the name says otherwise: `compiledMemberCount` counts distinct methods
         with at least one emitted nmethod, `emittedCount` attempts that
         produced an nmethod, `failedCount` attempts whose completion record
@@ -889,24 +916,26 @@ paths:
             Free-text filter for the method options. Matching is
             case-insensitive substring matching: an option matches when the
             search term appears anywhere in its member name or its declaring
-            class signature (not whole-word matching). Blank, absent, or
-            whitespace-only values disable filtering. `search` narrows the
-            matching set before pagination.
+            class signature (not whole-word matching). The term is trimmed
+            before matching. Blank, absent, or whitespace-only values disable
+            filtering. `search` narrows the matching set before pagination.
           schema: { type: string }
           example: 'process'
         - name: limit
           in: query
           required: false
           description: >
-            Number of method options per page. Defaults to 50; maximum is 500.
-            Values outside 1–500 answer 400 INVALID_REQUEST.
+            Number of method options per page. Absent or blank values default
+            to 50; numeric values are trimmed. The maximum is 500; values
+            outside 1–500 answer 400 INVALID_REQUEST.
           schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
         - name: offset
           in: query
           required: false
           description: >
-            Zero-based number of matching method options to skip. Defaults to
-            0; negative values answer 400 INVALID_REQUEST.
+            Zero-based number of matching method options to skip. Absent or
+            blank values default to 0; numeric values are trimmed. Negative
+            values answer 400 INVALID_REQUEST.
           schema: { type: integer, minimum: 0, default: 0 }
       description: >
         Returns a page of lightweight identity options for the compiled methods
@@ -1005,18 +1034,10 @@ paths:
                     paramTypeNames: [ int ]
                     modifiers: public
                     constructor: false
-                    bytecodeSizeBytes: 21
-                    bytecodeInstructionCount: 8
-                    exceptionHandlerCount: 0
-                    lineTableEntryCount: 4
-                    firstSourceLine: 42
-                    lastSourceLine: 48
                     compilationTimelineEntries:
                       - compileId: '42'
                         failureReason: null
                         taskFailed: false
-                        stale: false
-                        emitted: true
                         queued:
                           attributes:
                             compile_id: '42'
@@ -1056,6 +1077,7 @@ paths:
                             count: '20000'
                             backedge_count: '0'
                             stamp: '2.8'
+                          stampMillis: 2800
                           additionalTags: [ ]
                         nmethod:
                           attributes:
@@ -1077,6 +1099,73 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           description: >
+            SESSION_NOT_FOUND when the session does not exist or belongs to
+            another workspace; METHOD_NOT_FOUND when no stored method has the
+            supplied valid UUID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                sessionNotFound:
+                  value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+                methodNotFound:
+                  value: { code: METHOD_NOT_FOUND, message: 'Method not found' }
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/workspaces/{workspaceId}/sessions/{sessionId}/methods/{methodId}/bytecode-stat:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceIdPath'
+      - name: sessionId
+        in: path
+        required: true
+        description: Session UUID, matched case-insensitively within the given workspace.
+        schema: { type: string, format: uuid }
+      - name: methodId
+        in: path
+        required: true
+        description: Method UUID from the compiled-methods report.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getMethodBytecodeMetrics
+      tags: [ Sessions ]
+      summary: Compute bytecode metrics for one compiled method on demand
+      description: >
+        Decodes the method bytecode from the session's stored class locations
+        and returns its metrics. Nothing is cached or stored. Every metric is
+        null when the bytecode or method cannot be resolved (including sessions
+        without usable class locations). Lookup is scoped to the owning
+        workspace, and workspace, session and method ids are matched
+        case-insensitively. A malformed id answers 400 INVALID_REQUEST.
+      responses:
+        '200':
+          description: The method's bytecode metrics, with null values when unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BytecodeMetrics'
+              examples:
+                resolved:
+                  value:
+                    sizeBytes: 21
+                    instructionCount: 8
+                    exceptionHandlerCount: 0
+                    lineTableEntryCount: 4
+                    firstSourceLine: 42
+                    lastSourceLine: 48
+                unavailable:
+                  value:
+                    sizeBytes: null
+                    instructionCount: null
+                    exceptionHandlerCount: null
+                    lineTableEntryCount: null
+                    firstSourceLine: null
+                    lastSourceLine: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: >-
             SESSION_NOT_FOUND when the session does not exist or belongs to
             another workspace; METHOD_NOT_FOUND when no stored method has the
             supplied valid UUID.
@@ -1127,9 +1216,10 @@ paths:
                 $ref: '#/components/schemas/MethodPackageCounts'
               examples:
                 basic:
-                  summary: Two sibling packages under one root
+                  summary: Ancestor packages include methods in descendant packages
                   value:
-                    com.observe.demo: 2
+                    com.observe: 3
+                    com.observe.demo: 3
                     com.observe.demo.service: 1
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -1183,9 +1273,9 @@ paths:
               examples:
                 basic:
                   value:
-                    - value: 0.001
+                    - value: 5.0
                       count: 3
-                    - value: 0.004
+                    - value: 12.0
                       count: 1
                 empty:
                   value: [ ]
@@ -1218,8 +1308,9 @@ paths:
       description: >
         Returns a bare array of exact-value frequency points of
         compiled-method bytecode size. Each method contributes at most one
-        sample, using the bytes attribute from that method's last compilation
-        nmethod record. Methods without a usable bytes attribute are excluded.
+        sample, using the bytes attribute from that method's last emitted
+        nmethod record (later failed attempts do not hide it). Methods without
+        a usable bytes attribute are excluded.
         Equal sizes are aggregated into one point; each point's `value` is
         that exact size in bytes, and `count` is the number of methods with
         that size. This is not a per-compilation distribution. Points are
@@ -1343,9 +1434,11 @@ paths:
         wrapper emissions appear as NMETHOD events (compilationKind C2N,
         compiler null unless the nmethod tag recorded one). TASK records are
         not timeline events.
-        `timestampMillis` is the stamp of the event's lifecycle tag in
-        JVM-uptime milliseconds, preserving its fractional precision; equal
-        timestamps keep the order in which JITWatch emitted the events.
+        `timestampMillis` uses the event's lifecycle-tag stamp in JVM-uptime
+        milliseconds when present, and otherwise falls back to the JITWatch
+        event stamp. Equal timestamps keep the order in which JITWatch
+        emitted the events. A null value can occur only in a legacy or
+        manually deserialized report without a timestamp.
         `method` is the compiled method this event belongs to (its
         compiled-methods `methodId`, member name, declaring class, return type
         and parameter types); it is null when the
@@ -1389,12 +1482,14 @@ paths:
                   value:
                     - type: QUEUE
                       timestampMillis: 100
+                      compileId: '1'
                       method: { methodId: 44444444-4444-4444-4444-444444444444, methodName: hashCode, signature: java.lang.String, returnTypeName: int, paramTypeNames: [ ] }
                       compiler: null
                       compilationKind: null
                       level: LEVEL_3
                     - type: NMETHOD
                       timestampMillis: 110
+                      compileId: '1'
                       method: { methodId: 44444444-4444-4444-4444-444444444444, methodName: hashCode, signature: java.lang.String, returnTypeName: int, paramTypeNames: [ ] }
                       compiler: C1
                       compilationKind: null
@@ -1404,12 +1499,14 @@ paths:
                   value:
                     - type: QUEUE
                       timestampMillis: 2500
+                      compileId: '7'
                       method: { methodId: 55555555-5555-5555-5555-555555555555, methodName: loop, signature: com.example.Worker, returnTypeName: long, paramTypeNames: [ int ] }
                       compiler: null
                       compilationKind: OSR
                       level: LEVEL_4
                     - type: NMETHOD
                       timestampMillis: 2600
+                      compileId: '7'
                       method: { methodId: 55555555-5555-5555-5555-555555555555, methodName: loop, signature: com.example.Worker, returnTypeName: long, paramTypeNames: [ int ] }
                       compiler: C2
                       compilationKind: OSR
@@ -1452,47 +1549,49 @@ paths:
     get:
       operationId: getCodeCacheEvents
       tags: [ Code Cache ]
-      summary: Get the code cache events for a session
+      summary: Get the code cache eventSnapshot for a session
       description: >
         Returns the code cache events for the session as a bare array,
         chronologically sorted. Each event records the type of event
         (compilation, sweeper, or cache full), the log-relative timestamp
-        in JVM-uptime milliseconds, the free code cache size in bytes, and the
-        native code size in bytes.
-        Lookup is scoped to the owning workspace, and both ids are matched
+        in JVM-uptime milliseconds, and the free code cache size in bytes.
+        A missing code-cache section produces an empty array. Lookup is
+        scoped to the owning workspace, and both ids are matched
         case-insensitively. Answers 400 INVALID_REQUEST when either path id
         is malformed. Answers 404 SESSION_NOT_FOUND when the session does
-        not exist or belongs to another workspace.
+        not exist or belongs to another workspace. Answers 404
+        REPORT_READ_FAILED when the session is not DONE or has no report
+        file, and 422 REPORT_READ_FAILED when the report cannot be read.
       responses:
         '200':
-          description: Code cache events ordered by timestamp ascending.
+          description: Code cache eventSnapshot ordered by timestamp ascending.
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/CodeCacheEventInfo'
+                  $ref: '#/components/schemas/CodeCacheEvent'
               examples:
                 basic:
                   value:
                     - type: COMPILATION
                       timestampMillis: 1234
                       freeCodeCacheBytes: 104857600
-                      nativeCodeSizeBytes: 2048
                     - type: SWEEPER
                       timestampMillis: 2567
                       freeCodeCacheBytes: 104855552
-                      nativeCodeSizeBytes: 2048
                     - type: CACHE_FULL
                       timestampMillis: 3890
                       freeCodeCacheBytes: 0
-                      nativeCodeSizeBytes: 104857600
                 empty:
                   value: [ ]
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
-          description: Session does not exist or belongs to another workspace (SESSION_NOT_FOUND).
+          description: >
+            SESSION_NOT_FOUND when the session does not exist or belongs to
+            another workspace; REPORT_READ_FAILED when the session exists but
+            is not DONE or has no report file.
           content:
             application/json:
               schema:
@@ -1500,6 +1599,17 @@ paths:
               examples:
                 sessionNotFound:
                   value: { code: SESSION_NOT_FOUND, message: 'Session not found' }
+                reportMissing:
+                  value: { code: REPORT_READ_FAILED, message: 'Report not found' }
+        '422':
+          description: The report file exists but cannot be read or deserialized (code REPORT_READ_FAILED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unreadable:
+                  value: { code: REPORT_READ_FAILED, message: 'Report could not be read' }
         '500':
           $ref: '#/components/responses/ServerError'
 components:
@@ -1518,7 +1628,7 @@ components:
         Owning workspace UUID, matched case-insensitively. A malformed value
         answers 400 INVALID_REQUEST. An unknown but well-formed value is
         treated as not found (404), except for the session list endpoint,
-        which returns an empty array instead.
+        which returns 200 with an empty sessions array and a null workspaceName.
       schema: { type: string, format: uuid }
   schemas:
     WorkspaceSummary:
@@ -1544,11 +1654,12 @@ components:
         name:
           type: string
           pattern: '\S'
+          maxLength: 128
           description: >
             Required and non-blank. The server trims surrounding whitespace
-            before storage and enforces a maximum of 128 characters on the
-            trimmed value. Names are unique by exact, case-sensitive match
-            after trimming.
+            before storage and applies the 128-character limit to the trimmed
+            value. Names are unique by exact, case-sensitive match after
+            trimming.
         description:
           type: string
           maxLength: 1024
@@ -1560,10 +1671,10 @@ components:
         Accepted format keys are matched case-insensitively. This build has a
         parser registered for hotspot only; j9 and graal are recognized keys
         but their uploads fail parsing with 422 INVALID_LOG.
-      enum: [ hotspot, j9, graal ]
+      pattern: '^[hH][oO][tT][sS][pP][oO][tT]$|^[jJ]9$|^[gG][rR][aA][aA][lL]$'
     Session:
       type: object
-      description: "Mirrors SessionResponse (com.observe.session.dto.SessionResponse). The internal report storage path is not public; report availability is exposed via done/state/reportSize and content via parser-info."
+      description: "Mirrors SessionResponse (com.observe.domain.session.dto.SessionResponse). The internal report storage path is not public; report availability is exposed via done/state/reportSize and content via parser-info."
       required: [ id, name, workspaceId, state, status, createdAt, reportSize, done ]
       properties:
         id: { type: string, format: uuid }
@@ -1657,7 +1768,7 @@ components:
     SessionParseInfo:
       type: object
       description: >
-        Mirrors com.observe.domain.session.dto.SessionParseInfo. Wraps the
+        Mirrors com.observe.domain.session.dto.SessionParseInfoResponse. Wraps the
         ParserInfo report with session metadata so the client can correlate
         the report with the session that produced it without a separate lookup.
       required: [ sessionId, state, status, sessionName, parserInfo ]
@@ -1686,7 +1797,7 @@ components:
     ParserInfo:
       type: object
       description: >
-        Mirrors com.observe.domain.jitlog.extract.info.ParserInfo (all fields always
+        Mirrors com.observe.domain.jitlog.ParserInfo (all fields always
         present; strings/lists as below). General information about the parsed
         log: log metadata, JVM metadata, classpath overview, parsing
         diagnostics, log statistics and parser environment. Carries no
@@ -1694,11 +1805,10 @@ components:
         Raw header lines are never returned: the header contains the producer's
         JVM arguments, system properties and filesystem paths.
       required:
-        [ logFile, mainClass, vmVersion, parserName, parserVersion, logFormat,
-          jdkMajorVersion, baseTimestamp, parseCompleted, headerLines,
+        [ logFile, mainClass, vmVersion, vmVersionInfo, parserName, parserVersion, logFormat,
+          baseTimestamp, parseCompleted, headerLines,
           classLoaderLines, compilationLines, assemblyLines,
-          totalClassifiedLines, loggedClassLocations, warnings, modelClassesCount,
-          hasParseError,
+          totalClassifiedLines, loggedClassLocationsCount, warnings, modelClassesCount,
           parseErrors, parserMessages ]
       properties:
         logFile:
@@ -1709,40 +1819,41 @@ components:
           type: string
           nullable: true
           description: >
-            Main class / launcher target recorded in the log header's
-            <vm_arguments><command> element. This is not the full java command
-            line; JVM arguments are never exposed. Null when the header has no
-            <command> element (e.g. trimmed or hand-made logs).
+            Main class or launcher target recorded by the parser. Null when
+            the log header does not provide it.
         vmVersion:
           type: string
           nullable: true
           description: >
-            <release> text from the header's <vm_version> block (the exact JVM
-            build that produced the log, e.g. '27.0.1.0.3+1-2'); null when the
-            header carries no release.
+            Formatted JVM version from the log header's <vm_version> block,
+            using the version name and release when available. Null when no
+            version is available.
+        vmVersionInfo:
+          type: string
+          nullable: true
+          description: >
+            Additional JVM version information from the log header's <info>
+            element. Null when absent.
         parserName:
           type: string
+          nullable: true
           description: >
-            Name of the parser that produced this report ("JITWatch"), or
-            "Unknown" on reports written by an earlier application version that
-            did not record parser metadata yet.
+            Name of the parser that produced this report ("JITWatch") for new
+            uploads; null when an older report did not record it.
         parserVersion:
           type: string
+          nullable: true
           description: >
-            Version of the parser that produced this report ("1.7.0"), or
-            "Unknown" on reports written by an earlier application version that
-            did not record parser metadata yet.
+            Version of the parser that produced this report ("1.7.0") for new
+            uploads; null when an older report did not record it.
         logFormat:
           type: string
+          nullable: true
           description: >
             Display name of the log format actually used to parse this log
             ("HotSpot LogCompilation" - the format is chosen per request via
-            the required logFormat upload field), or "Unknown" on reports
-            written by an earlier application version that did not record
-            parser metadata yet.
-        jdkMajorVersion:
-          type: integer
-          description: JDK major version (8, 11, 17, ...); 0 when the log carries none.
+            the required logFormat upload field); null when an older report
+            did not record it.
         baseTimestamp:
           type: integer
           format: int64
@@ -1754,8 +1865,7 @@ components:
             marker the JVM writes at the end of a complete log. False means the
             marker is absent, which may indicate a truncated log but is not
             proof of truncation (other reasons the marker was never written
-            exist). It does NOT imply hasParseError: a truncated log can still
-            parse cleanly up to the truncation. The two flags are independent.
+            exist).
         headerLines:
           type: integer
           description: >
@@ -1797,28 +1907,14 @@ components:
             arithmetically consistent with the four counts. Lines the parser
             did not classify (blank lines, CDATA scaffolding, '@'-prefixed
             stamps, unmatched tty lines) are not counted.
-        loggedClassLocations:
-          type: array
-          items: { type: string }
+        loggedClassLocationsCount:
+          type: integer
           description: >
-            Classpath locations derived from the log content itself - paths of
-            the machine that produced the log, not of the analysis server.
-            Entries may be absolute or relative paths; absolute entries can
-            reveal details of the producer's filesystem and environment
-            (usernames, directory layout), so removing the raw header from the
-            API does not remove every filesystem path from the response. The
-            values are not verified to exist on the analysis server and never
-            include server-configured locations. Two sources: (1) locations JITWatch
-            parsed from the log's [Loaded <class> from <url>] lines
-            (URL-decoded; only logs that recorded class loading have these) -
-            JITWatch deduplicates these and returns them alphabetically
-            sorted; or (2) when those are empty, the java.class.path property
-            read from the header's <properties> block - this fallback preserves
-            the java.class.path source order, trims surrounding whitespace,
-            drops blank entries and '.', and skips duplicates keeping the
-            first occurrence. Empty when neither source yields entries. Empty
-            on reports written by an earlier application version (the field
-            did not exist yet).
+            Number of distinct configured class locations used for bytecode
+            resolution. They are derived from the uploaded log's
+            java.class.path and jdk.internal.lambda.dumpProxyClasses
+            properties, deduplicated, and exclude entries that could not be
+            resolved. Zero when no usable locations were configured.
         warnings:
           type: array
           items: { type: string }
@@ -1834,9 +1930,6 @@ components:
             was found for the class. A clean parse does not imply application
             classes were registered: with no configured class locations the
             model usually contains JDK classes only.
-        hasParseError:
-          type: boolean
-          description: JITWatch parse-error flag. New uploads fail when it is set.
         parseErrors:
           type: array
           items: { type: string }
@@ -1854,7 +1947,7 @@ components:
     CompiledMethodsReport:
       type: object
       description: >
-        Mirrors MethodsGeneralDto, the flattened list view of
+        Mirrors CompiledMethodsDto, the flattened list view of
         com.observe.domain.compiled_methods.model.CompiledMethodsInfo. One
         entry per method in the current page matching the filter parameters;
         the complete filtered match count is provided by the sibling pagination
@@ -1865,7 +1958,8 @@ components:
           type: array
           description: >
             Methods on this page matching `packageFilter` and `search` together,
-            ordered by declaring class, then by member name.
+            ordered by the requested `sort`/`direction` or, when absent, by
+            declaring class, then by member name, then by method id.
           items:
             $ref: '#/components/schemas/CompiledMethod'
       required:
@@ -1901,9 +1995,9 @@ components:
           type: integer
           minimum: 0
           description: >
-            Attempts whose failure reason is exactly `stale task`, the same
-            predicate as `CompilationTimelineEntry.stale`. Independent of
-            `failedCount`; a stale attempt may also be task-failed.
+            Attempts whose `CompilationTimelineEntry.failureReason` is exactly
+            `stale task`. Independent of `failedCount`; a stale attempt may
+            also be task-failed.
         compilersCount:
           type: object
           description: >
@@ -2028,7 +2122,7 @@ components:
     MethodOption:
       type: object
       description: >
-        Mirrors MethodOptionDto: the identity fields of one compiled method,
+        Mirrors MethodSelectorDto: the identity fields of one compiled method,
         used to populate a method selector without downloading the full
         compiled-methods report. `methodId` is the stable identifier accepted by
         the method-detail endpoint; the remaining fields are the same structured
@@ -2040,7 +2134,8 @@ components:
           description: Compiled-methods method id.
         methodName:
           type: string
-          description: Member name (no class, parameter or return types).
+          nullable: true
+          description: Member name (no class, parameter or return types); null when unrecorded.
         signature:
           type: string
           nullable: true
@@ -2068,10 +2163,10 @@ components:
     CompiledMethod:
       type: object
       description: >
-        Mirrors MethodDto: one method reduced to its last compilation (the last
-        entry in log order). Every listed method has at least one compilation.
-        The per-compilation fields are null when that compilation does not
-        carry them and are never zero-filled.
+        Mirrors CompiledMethodDto: one persisted method reduced to its last
+        compilation (the last non-null entry in log order). A legacy or empty
+        method row can have no compilation entries; the per-compilation fields
+        are then null and totalCompiles is zero.
       properties:
         methodId:
           type: string
@@ -2083,7 +2178,8 @@ components:
           description: compile_id of the last compilation; null when the log carried none.
         methodName:
           type: string
-          description: Member name (no class, parameter or return types).
+          nullable: true
+          description: Member name (no class, parameter or return types); null when unrecorded.
         signature:
           type: string
           nullable: true
@@ -2110,43 +2206,9 @@ components:
             metadata.
           items:
             type: string
-        modifiers:
-          type: string
-          nullable: true
-          description: Java modifier string of the member (for example `public final`); null when unavailable.
-        constructor:
-          type: boolean
-          description: True when the member is a constructor.
-        bytecodeSizeBytes:
-          type: integer
-          nullable: true
-          description: >
-            Size of the decoded method bytecode in bytes (the last instruction
-            offset plus one); null when the class or method bytecode is
-            unavailable and never zero for missing bytecode.
-        bytecodeInstructionCount:
-          type: integer
-          nullable: true
-          description: Number of decoded bytecode instructions; null when bytecode is unavailable.
-        exceptionHandlerCount:
-          type: integer
-          nullable: true
-          description: Number of exception-table entries; null when bytecode is unavailable.
-        lineTableEntryCount:
-          type: integer
-          nullable: true
-          description: Number of line-number-table entries; null when bytecode is unavailable.
-        firstSourceLine:
-          type: integer
-          nullable: true
-          description: First source line in the method's line table; null when bytecode is unavailable.
-        lastSourceLine:
-          type: integer
-          nullable: true
-          description: Last source line in the method's line table; null when bytecode is unavailable.
         stale:
           type: boolean
-          description: True when the last compilation attempt has the exact failure reason `stale task`.
+          description: True when the last compilation attempt has the exact failure reason `stale task`; false when there is no last attempt.
         lastCompiler:
           allOf:
             - $ref: '#/components/schemas/Compiler'
@@ -2190,14 +2252,15 @@ components:
             record; null when the record carries none (unknown size).
         totalCompiles:
           type: integer
-          minimum: 1
-          description: Number of compilation attempts recorded for this method.
+          minimum: 0
+          description: Number of compilation attempts recorded for this method; zero for a row without compilation entries.
         compilerCounts:
           type: array
           description: >
-            One entry per recorded compilation attempt, in log order, so the
-            array length equals totalCompiles. Each entry classifies the
-            attempt's compiler and kind; either field can be null.
+            One entry per non-null recorded compilation attempt, in log order.
+            Legacy data containing null entries can make this array shorter
+            than totalCompiles. Each entry classifies the attempt's compiler
+            and kind; either field can be null.
           items:
             $ref: '#/components/schemas/CompilerCompilationCount'
         queuedMillis:
@@ -2222,14 +2285,6 @@ components:
         - signature
         - returnTypeName
         - paramTypeNames
-        - modifiers
-        - constructor
-        - bytecodeSizeBytes
-        - bytecodeInstructionCount
-        - exceptionHandlerCount
-        - lineTableEntryCount
-        - firstSourceLine
-        - lastSourceLine
         - stale
         - lastCompiler
         - lastCompilationKind
@@ -2244,7 +2299,8 @@ components:
     CompiledMethodInfo:
       type: object
       description: >
-        A compiled method and all of its compilation attempts, in log order.
+        Mirrors MethodBytecodeDto: a compiled method with all of its
+        compilation attempts, in log order.
       properties:
         methodId:
           type: string
@@ -2252,7 +2308,8 @@ components:
           description: Method UUID used to retrieve this method; necessarily present on a successful lookup by ID.
         methodName:
           type: string
-          description: Member name (no class, parameter or return types).
+          nullable: true
+          description: Member name (no class, parameter or return types); null when unrecorded.
         signature:
           type: string
           nullable: true
@@ -2276,14 +2333,37 @@ components:
         constructor:
           type: boolean
           description: True when the member is a constructor.
-        bytecodeSizeBytes:
+        compilationTimelineEntries:
+          type: array
+          description: Recorded compilation attempts in log order; legacy data can contain null elements.
+          items:
+            allOf:
+              - $ref: '#/components/schemas/CompilationTimelineEntry'
+            nullable: true
+      required:
+        - methodId
+        - methodName
+        - signature
+        - returnTypeName
+        - paramTypeNames
+        - modifiers
+        - constructor
+        - compilationTimelineEntries
+    BytecodeMetrics:
+      type: object
+      description: >
+        Bytecode metrics computed on demand from the session's class locations.
+        All fields are nullable and are null when the bytecode could not be
+        resolved.
+      properties:
+        sizeBytes:
           type: integer
           nullable: true
           description: >
             Size of the decoded method bytecode in bytes (the last instruction
             offset plus one); null when the class or method bytecode is
-            unavailable and never zero for missing bytecode.
-        bytecodeInstructionCount:
+            unavailable.
+        instructionCount:
           type: integer
           nullable: true
           description: Number of decoded bytecode instructions; null when bytecode is unavailable.
@@ -2303,26 +2383,13 @@ components:
           type: integer
           nullable: true
           description: Last source line in the method's line table; null when bytecode is unavailable.
-        compilationTimelineEntries:
-          type: array
-          description: Recorded compilation attempts in log order.
-          items:
-            $ref: '#/components/schemas/CompilationTimelineEntry'
       required:
-        - methodId
-        - methodName
-        - signature
-        - returnTypeName
-        - paramTypeNames
-        - modifiers
-        - constructor
-        - bytecodeSizeBytes
-        - bytecodeInstructionCount
+        - sizeBytes
+        - instructionCount
         - exceptionHandlerCount
         - lineTableEntryCount
         - firstSourceLine
         - lastSourceLine
-        - compilationTimelineEntries
     HistogramPoint:
       type: object
       description: >
@@ -2345,7 +2412,8 @@ components:
     CompilationTimelineEvent:
       type: object
       description: >
-        One QUEUE or NMETHOD event on the session-wide compilation timeline.
+        Mirrors com.observe.domain.jitlog.CompilationTimelineEvent. One QUEUE or NMETHOD
+        event on the session-wide compilation timeline.
         Events are sorted chronologically and never deduplicated; a queue event
         without a matching nmethod and an nmethod without a queue event are
         both kept.
@@ -2359,9 +2427,12 @@ components:
         timestampMillis:
           type: number
           format: double
+          nullable: true
           description: >
-            Stamp of the event's lifecycle tag in JVM-uptime milliseconds, with its
-            original fractional precision. Log-relative, not wall-clock.
+            Lifecycle-tag stamp in JVM-uptime milliseconds when present;
+            otherwise the JITWatch event stamp. Log-relative, not wall-clock.
+            Null can occur in legacy or manually deserialized reports without
+            a timestamp.
         compileId:
           type: string
           nullable: true
@@ -2415,7 +2486,7 @@ components:
     CompilationTimelineMethod:
       type: object
       description: >
-        Reference to the compiled method a timeline event belongs to: the
+        Mirrors CompilationTimelineEvent.MethodRef. Reference to the compiled method a timeline event belongs to: the
         compiled-methods method id (for linking to the method detail) and the
         member's structured name parts (declaring class, member name, return
         type and parameter types, as shown in the methods list), so clients
@@ -2460,7 +2531,7 @@ components:
     CompilationTimelineEntry:
       type: object
       description: >
-        One compilation attempt and its available log evidence. The nested
+        Mirrors CompilationTimelineEntryDto. One compilation attempt and its available log evidence. The nested
         queued/task/taskDone/nmethod objects hold the stage-specific values,
         including compiler, compilationKind, and level where the log recorded
         them.
@@ -2477,18 +2548,10 @@ components:
           type: boolean
           description: >
             True when the completion record reported failure
-            (`taskDone.success=false`). Independent of `stale`: a stale attempt
-            whose completion also reported `success=false` is both task-failed
-            and stale. A missing nmethod or missing success alone is not a
-            failure.
-        stale:
-          type: boolean
-          description: >
-            True when the failure reason is exactly `stale task`; stale is a
-            separate flag from taskFailed and can coexist with it.
-        emitted:
-          type: boolean
-          description: True when the compilation contains an nmethod record, independent of timestamp availability.
+            (`taskDone.success=false`). Independent of `failureReason`: an
+            attempt whose failure reason is `stale task` and whose completion
+            also reported `success=false` is both task-failed and stale. A
+            missing nmethod or missing success alone is not a failure.
         queued:
           allOf:
             - $ref: '#/components/schemas/CompilationQueuedInfo'
@@ -2513,8 +2576,6 @@ components:
         - compileId
         - failureReason
         - taskFailed
-        - stale
-        - emitted
         - queued
         - task
         - taskDone
@@ -2525,10 +2586,11 @@ components:
       properties:
         attributes:
           type: object
+          nullable: true
           additionalProperties:
             type: string
           description: >
-            Raw <task_queued> attributes for dynamic display. Typed fields below
+            Raw <task_queued> attributes for dynamic display; null when the stage has no attribute map. Typed fields below
             carry only the normalized values consumers compute with.
         stampMillis:
           type: number
@@ -2554,10 +2616,11 @@ components:
       properties:
         attributes:
           type: object
+          nullable: true
           additionalProperties:
             type: string
           description: >
-            Raw <task> attributes for dynamic display. Typed fields below carry
+            Raw <task> attributes for dynamic display; null when the stage has no attribute map. Typed fields below carry
             only the normalized values consumers compute with.
         stampMillis:
           type: number
@@ -2648,12 +2711,16 @@ components:
       properties:
         attributes:
           type: object
+          nullable: true
           additionalProperties:
             type: string
           description: >
-            Raw <task_done> attributes for dynamic display. The entry-level
-            taskFailed/stale flags already encode the success outcome, so no
-            typed fields are exposed here.
+            Raw <task_done> attributes for dynamic display; null when the stage has no attribute map.
+            No typed success or native-size fields are exposed here.
+        stampMillis:
+          type: number
+          format: double
+          nullable: true
         additionalTags:
           type: array
           description: Additional child tags owned by the <task_done> record.
@@ -2661,6 +2728,7 @@ components:
             $ref: '#/components/schemas/CompilationTagInfo'
       required:
         - attributes
+        - stampMillis
         - additionalTags
     CompilationNmethodInfo:
       type: object
@@ -2668,10 +2736,11 @@ components:
       properties:
         attributes:
           type: object
+          nullable: true
           additionalProperties:
             type: string
           description: >
-            Raw <nmethod> attributes for dynamic display. Typed fields below
+            Raw <nmethod> attributes for dynamic display; null when the stage has no attribute map. Typed fields below
             carry only the normalized values consumers compute with.
         stampMillis:
           type: number
@@ -2753,12 +2822,12 @@ components:
       type: string
       description: HotSpot compilation tier (level 0-4).
       enum: [ LEVEL_0, LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4 ]
-    CodeCacheEventInfo:
+    CodeCacheEvent:
       type: object
       description: >
-        One code cache event observed during the session. Records the event
+        Mirrors com.observe.domain.jitlog.CodeCacheEvent. One code cache event observed during the session. Records the event
         type, the log-relative timestamp in JVM-uptime milliseconds, and the
-        code cache state at that moment.
+        free code cache size in bytes.
       properties:
         type:
           $ref: '#/components/schemas/CodeCacheEventType'
@@ -2766,23 +2835,19 @@ components:
           type: number
           format: double
           description: >
-            Stamp of the event in JVM-uptime milliseconds, with its original
-            fractional precision. Log-relative, not wall-clock.
+            Stamp of the event in JVM-uptime milliseconds. Newly extracted
+            events use JITWatch's whole-millisecond stamp; fractional values
+            can occur in persisted or legacy reports. Log-relative, not
+            wall-clock.
         freeCodeCacheBytes:
           type: integer
           format: int64
           minimum: 0
           description: Free code cache size in bytes at the time of the event.
-        nativeCodeSizeBytes:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Native code size in bytes at the time of the event.
       required:
         - type
         - timestampMillis
         - freeCodeCacheBytes
-        - nativeCodeSizeBytes
     CodeCacheEventType:
       type: string
       description: >

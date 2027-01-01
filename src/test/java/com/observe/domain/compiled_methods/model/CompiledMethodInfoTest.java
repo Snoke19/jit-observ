@@ -94,13 +94,13 @@ class CompiledMethodInfoTest {
     }
 
     @Nested
-    @DisplayName("builder-supplied compilations json")
+    @DisplayName("builder-supplied compilations")
     class BuilderSuppliedCompilations {
 
         @Test
-        void emitted_count_is_derived_from_the_supplied_json() {
+        void emitted_count_is_derived_from_the_supplied_compilations() {
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(emitted("1")))))
+                .compilations(new ArrayList<>(List.of(emitted("1"))))
                 .build();
 
             assertThat(method.getCompilationEntries()).hasSize(1);
@@ -109,9 +109,9 @@ class CompiledMethodInfoTest {
         }
 
         @Test
-        void add_compilation_appends_to_the_supplied_json() {
+        void add_compilation_appends_to_the_supplied_compilations() {
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(List.of(emitted("1"))))
+                .compilations(List.of(emitted("1")))
                 .build();
 
             method.addCompilation(emitted("2"));
@@ -199,7 +199,7 @@ class CompiledMethodInfoTest {
         void last_element_non_null_returns_on_first_iteration() {
             CompilationEntry entry = emitted("1");
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(entry))))
+                .compilations(new ArrayList<>(List.of(entry)))
                 .build();
 
             assertThat(method.lastCompilation().getCompileId()).isEqualTo(entry.getCompileId());
@@ -209,7 +209,7 @@ class CompiledMethodInfoTest {
         void trailing_nulls_are_skipped_until_a_non_null_entry_is_found() {
             CompilationEntry entry = emitted("1");
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(entry, null, null))))
+                .compilations(new ArrayList<>(Arrays.asList(entry, null, null)))
                 .build();
 
             assertThat(method.lastCompilation().getCompileId()).isEqualTo(entry.getCompileId());
@@ -218,7 +218,7 @@ class CompiledMethodInfoTest {
         @Test
         void all_entries_null_falls_through_the_loop_to_null() {
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(null, null, null))))
+                .compilations(new ArrayList<>(Arrays.asList(null, null, null)))
                 .build();
 
             assertThat(method.lastCompilation()).isNull();
@@ -239,7 +239,7 @@ class CompiledMethodInfoTest {
         @Test
         void null_entries_are_filtered_out() {
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(null, emitted("1"), null))))
+                .compilations(new ArrayList<>(Arrays.asList(null, emitted("1"), null)))
                 .build();
 
             assertThat(method.getCompilerCounts()).hasSize(1);
@@ -248,7 +248,7 @@ class CompiledMethodInfoTest {
         @Test
         void all_null_entries_produce_an_empty_list() {
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(null, null))))
+                .compilations(new ArrayList<>(Arrays.asList(null, null)))
                 .build();
 
             assertThat(method.getCompilerCounts()).isEmpty();
@@ -264,7 +264,7 @@ class CompiledMethodInfoTest {
                     .build())
                 .build();
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(entry))))
+                .compilations(new ArrayList<>(List.of(entry)))
                 .build();
 
             CompilerCompilationCount result = method.getCompilerCounts().get(0);
@@ -278,7 +278,7 @@ class CompiledMethodInfoTest {
             CompilationEntry first = emitted("1");
             CompilationEntry second = emitted("2");
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(first, second))))
+                .compilations(new ArrayList<>(List.of(first, second)))
                 .build();
 
             List<CompilerCompilationCount> result = method.getCompilerCounts();
@@ -296,7 +296,7 @@ class CompiledMethodInfoTest {
                 .nmethod(CompilationEntry.NmethodInfo.builder().compiler(Compiler.C1).build())
                 .build();
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(first, second))))
+                .compilations(new ArrayList<>(List.of(first, second)))
                 .build();
 
             assertThat(method.getCompilerCounts()).hasSize(2);
@@ -331,7 +331,7 @@ class CompiledMethodInfoTest {
         void skips_trailing_null_entries() {
             CompilationEntry entry = emitted("1");
             CompiledMethodInfo method = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(entry, null))))
+                .compilations(new ArrayList<>(Arrays.asList(entry, null)))
                 .build();
 
             assertThat(method.lastCompilation().getCompileId()).isEqualTo(entry.getCompileId());

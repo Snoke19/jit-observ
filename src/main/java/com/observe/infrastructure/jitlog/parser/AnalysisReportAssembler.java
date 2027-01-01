@@ -1,6 +1,5 @@
 package com.observe.infrastructure.jitlog.parser;
 
-import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.model.IReadOnlyJITDataModel;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
@@ -23,40 +22,36 @@ import java.util.List;
 import java.util.Objects;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class AnalysisReportFactory {
+public final class AnalysisReportAssembler {
 
-    public static Built build(ParsedSession parsedSession) {
+    public static AnalysisOutcome assemble(ParsedSession parsedSession) {
         Objects.requireNonNull(parsedSession, "parsedSession");
 
-        ILogParser parser = parsedSession.results().parser();
-        IReadOnlyJITDataModel model = Objects.requireNonNull(parser.getModel(), "parser model");
-        JITWatchConfig config = parser.getConfig();
-        List<String> effectiveClassLocations = config == null ? List.of() : config.getAllClassLocations();
-
-        CompiledMethodsInfo methods = CompiledMethodsExtractor.extract(model, effectiveClassLocations);
-        JitWatchEventSnapshot events = parsedSession.results().events();
+        ILogParser parser = parsedSession.parserOutputs().parser();
+        IReadOnlyJITDataModel jitModel = Objects.requireNonNull(parser.getModel(), "parser model");
+        CompiledMethodsInfo compiledMethods = CompiledMethodsExtractor.extract(jitModel);
+        JitWatchEventSnapshot eventSnapshot = parsedSession.parserOutputs().eventSnapshot();
 
         ParserInfoContext context = new ParserInfoContext(
-            parsedSession.results().logFile(),
             parser,
             parsedSession.parseCompleted(),
             createSessionMetadata(parsedSession),
-            parsedSession.results().locations(),
-            createParseDiagnostics(events),
-            parsedSession.results().jvmLogHeader()
+            parsedSession.parserOutputs().locations(),
+            createParseDiagnostics(eventSnapshot),
+            parsedSession.parserOutputs().jvmLogHeader()
         );
         ParserInfo parserInfo = ParserInfoExtractor.extract(context);
 
-        List<CompilationTimelineEvent> timeline = CompilationTimelineExtractor.extract(events, methods);
-        List<CodeCacheEvent> codeCacheEvents = CodeCacheEventsExtractor.extract(model.getCodeCacheEvents());
+        List<CompilationTimelineEvent> compilationTimeline = CompilationTimelineExtractor.extract(eventSnapshot, compiledMethods);
+        List<CodeCacheEvent> codeCacheEvents = CodeCacheEventsExtractor.extract(jitModel.getCodeCacheEvents());
 
         AnalysisReport report = AnalysisReport.builder()
             .parserInfo(parserInfo)
-            .compilationTimeline(timeline)
+            .compilationTimeline(compilationTimeline)
             .codeCacheEvents(codeCacheEvents)
             .build();
 
-        return new Built(report, methods);
+        return new AnalysisOutcome(report, compiledMethods);
     }
 
     private static ParseDiagnostics createParseDiagnostics(JitWatchEventSnapshot events) {
@@ -67,6 +62,6 @@ public final class AnalysisReportFactory {
         return new SessionMetadata(parsedSession.logDisplayName(), parsedSession.format());
     }
 
-    public record Built(AnalysisReport report, CompiledMethodsInfo compiledMethods) {
+    public record AnalysisOutcome(AnalysisReport report, CompiledMethodsInfo compiledMethods) {
     }
 }

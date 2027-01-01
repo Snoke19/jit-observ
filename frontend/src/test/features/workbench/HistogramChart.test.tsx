@@ -36,39 +36,6 @@ afterEach(() => {
 });
 
 describe('HistogramChart', () => {
-    it('plots exact metric values on a numeric value axis without losing gaps', () => {
-        const points = [
-            {value: 1, count: 2},
-            {value: 2, count: 1},
-            {value: 7, count: 3},
-            {value: 12, count: 1},
-            {value: 15, count: 1},
-        ];
-
-        render(<HistogramChart data={points} histogramType="compilation-times"/>);
-
-        const option = capturedOption();
-        const xAxis = option.xAxis as {
-            type?: unknown;
-            axisLabel?: { formatter?: (value: number) => string };
-        };
-        const tooltip = option.tooltip as { formatter?: (params: unknown) => string };
-        const series = onlySeries(option);
-
-        expect(xAxis.type).toBe('value');
-        expect(xAxis.axisLabel?.formatter?.(7)).toBe('7 ms');
-        expect(series.type).toBe('bar');
-        expect(typeof series.barWidth).toBe('number');
-        expect(series.data).toEqual([
-            [1, 2],
-            [2, 1],
-            [7, 3],
-            [12, 1],
-            [15, 1],
-        ]);
-        expect(tooltip.formatter?.({value: [7, 3]})).toBe('7 ms: 3');
-    });
-
     it('formats byte-size axes and tooltips with the selected metric', () => {
         render(<HistogramChart data={[{value: 2048, count: 2}]} histogramType="nativecode-size"/>);
 

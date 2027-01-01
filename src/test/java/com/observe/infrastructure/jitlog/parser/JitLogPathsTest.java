@@ -2,12 +2,14 @@ package com.observe.infrastructure.jitlog.parser;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.MockedStatic;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mockStatic;
 
 class JitLogPathsTest {
     @TempDir
@@ -25,6 +27,43 @@ class JitLogPathsTest {
         assertThat(JitLogPaths.isFileOrDirectory(file)).isTrue();
         assertThat(JitLogPaths.isFileOrDirectory(directory)).isTrue();
         assertThat(JitLogPaths.isFileOrDirectory(missing)).isFalse();
+        assertThat(JitLogPaths.isFile(missing)).isFalse();
+        assertThat(JitLogPaths.isDirectory(missing)).isFalse();
+    }
+
+    @Test
+    void treats_unreadable_files_and_directories_as_unavailable() {
+        Path file = Path.of("unreadable.log");
+        Path dir = Path.of("unreadable-dir");
+        try (MockedStatic<Files> fs = mockStatic(Files.class)) {
+            fs.when(() -> Files.isRegularFile(file)).thenReturn(true);
+            fs.when(() -> Files.isReadable(file)).thenReturn(false);
+            fs.when(() -> Files.isDirectory(dir)).thenReturn(true);
+            fs.when(() -> Files.isReadable(dir)).thenReturn(false);
+
+            assertThat(JitLogPaths.isFile(file)).isFalse();
+            assertThat(JitLogPaths.isDirectory(dir)).isFalse();
+            assertThat(JitLogPaths.isFileOrDirectory(file)).isFalse();
+            assertThat(JitLogPaths.isFileOrDirectory(dir)).isFalse();
+        }
+    }
+
+    @Test
+    void requires_readability_even_for_the_right_file_kind() {
+        Path file = Path.of("readable.log");
+        Path dir = Path.of("readable-dir");
+        try (MockedStatic<Files> fs = mockStatic(Files.class)) {
+            fs.when(() -> Files.isRegularFile(file)).thenReturn(true);
+            fs.when(() -> Files.isReadable(file)).thenReturn(true);
+            fs.when(() -> Files.isDirectory(dir)).thenReturn(true);
+            fs.when(() -> Files.isReadable(dir)).thenReturn(true);
+
+            assertThat(JitLogPaths.isFile(file)).isTrue();
+            assertThat(JitLogPaths.isDirectory(dir)).isTrue();
+            // A readable regular file is not a directory and vice versa.
+            assertThat(JitLogPaths.isDirectory(file)).isFalse();
+            assertThat(JitLogPaths.isFile(dir)).isFalse();
+        }
     }
 
     @Test

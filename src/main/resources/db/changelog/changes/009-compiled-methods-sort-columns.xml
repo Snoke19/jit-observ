@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <changeSet id="009-compiled-methods-sort-columns" author="jit-observ">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*)
+                                         FROM pragma_table_info('compiled_methods')
+                                         WHERE name = 'last_compile_id'</sqlCheck>
+        </preConditions>
+        <comment>Add scalar sort columns for the latest compilation entry and backfill them from the JSON history
+        </comment>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN last_compile_id TEXT</sql>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN last_compiler TEXT</sql>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN last_level TEXT</sql>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN last_iicount INTEGER</sql>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN total_compiles INTEGER NOT NULL DEFAULT 0</sql>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN last_native_size INTEGER</sql>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN last_queued_millis REAL</sql>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN last_compile_start_millis REAL</sql>
+        <sql>ALTER TABLE compiled_methods
+            ADD COLUMN last_nmethod_emit_millis REAL</sql>
+        <sql>UPDATE compiled_methods
+             SET last_compile_id = (SELECT json_extract(e.value, '$.compileId')
+                                    FROM json_each(compiled_methods.compilations) e
+                                    WHERE e.type != 'null'
+             ORDER BY e.key DESC LIMIT 1),
+                 last_compiler = (
+             SELECT json_extract(e.value, '$.nmethod.compiler')
+             FROM json_each(compiled_methods.compilations) e
+             WHERE e.type != 'null'
+             ORDER BY e.key DESC LIMIT 1),
+                 last_level = (
+             SELECT CASE
+                 WHEN json_extract(e.value, '$.nmethod') IS NOT NULL THEN
+                 COALESCE (json_extract(e.value, '$.nmethod.level'), CASE json_extract(e.value, '$.nmethod.compiler')
+                 WHEN 'C2' THEN 'LEVEL_4' END)
+                 WHEN json_extract(e.value, '$.queued') IS NOT NULL THEN
+                 COALESCE (json_extract(e.value, '$.queued.level'), CASE json_extract(e.value, '$.queued.compiler')
+                 WHEN 'C2' THEN 'LEVEL_4' END)
+                 END
+             FROM json_each(compiled_methods.compilations) e
+             WHERE e.type != 'null'
+             ORDER BY e.key DESC LIMIT 1),
+                 last_iicount = (
+             SELECT json_extract(e.value, '$.queued.iicount')
+             FROM json_each(compiled_methods.compilations) e
+             WHERE e.type != 'null'
+             ORDER BY e.key DESC LIMIT 1),
+                 total_compiles = json_array_length(compiled_methods.compilations),
+                 last_native_size = (
+             SELECT json_extract(e.value, '$.taskDone.nativeSize')
+             FROM json_each(compiled_methods.compilations) e
+             WHERE e.type != 'null'
+             ORDER BY e.key DESC LIMIT 1),
+                 last_queued_millis = (
+             SELECT json_extract(e.value, '$.queued.stampMillis')
+             FROM json_each(compiled_methods.compilations) e
+             WHERE e.type != 'null'
+             ORDER BY e.key DESC LIMIT 1),
+                 last_compile_start_millis = (
+             SELECT json_extract(e.value, '$.task.stampMillis')
+             FROM json_each(compiled_methods.compilations) e
+             WHERE e.type != 'null'
+             ORDER BY e.key DESC LIMIT 1),
+                 last_nmethod_emit_millis = (
+             SELECT json_extract(e.value, '$.nmethod.stampMillis')
+             FROM json_each(compiled_methods.compilations) e
+             WHERE e.type != 'null'
+             ORDER BY e.key DESC LIMIT 1)</sql>
+    </changeSet>
+</databaseChangeLog>

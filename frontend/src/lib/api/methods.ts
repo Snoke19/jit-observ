@@ -4,6 +4,8 @@ import {
     CompiledMethodInfoSchema,
     type CompiledMethodsStatistics,
     CompiledMethodsStatisticsSchema,
+    type MethodBytecodeMetrics,
+    MethodBytecodeMetricsSchema,
     type MethodPackageCounts,
     MethodPackageCountsSchema,
     type PackageOption,
@@ -13,13 +15,30 @@ import {
     PagedMethodOptionsSchema
 } from './types';
 
+export const COMPILED_METHOD_SORT_KEYS = [
+    'compileId',
+    'method',
+    'compiler',
+    'level',
+    'iicount',
+    'compiles',
+    'nativeSize',
+    'queued',
+    'compileStart',
+    'nmethodEmit',
+] as const;
+export type CompiledMethodSortKey = typeof COMPILED_METHOD_SORT_KEYS[number];
+export type SortDirection = 'asc' | 'desc';
+
 export function getCompiledMethods(workspaceId: string,
                                    sessionId: string,
                                    signal?: AbortSignal,
                                    packageFilter?: string,
                                    search?: string,
                                    limit?: number,
-                                   offset?: number): Promise<PagedCompiledMethodsReport> {
+                                   offset?: number,
+                                   sort?: CompiledMethodSortKey,
+                                   direction?: SortDirection): Promise<PagedCompiledMethodsReport> {
     const params = new URLSearchParams();
     if (packageFilter) {
         params.set('packageFilter', packageFilter);
@@ -32,6 +51,12 @@ export function getCompiledMethods(workspaceId: string,
     }
     if (offset !== undefined) {
         params.set('offset', String(offset));
+    }
+    if (sort !== undefined) {
+        params.set('sort', sort);
+    }
+    if (direction !== undefined) {
+        params.set('direction', direction);
     }
 
     const queryString = params.toString();
@@ -50,6 +75,17 @@ export function getCompiledMethod(workspaceId: string,
     return apiFetch(
         `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/${encodeURIComponent(methodId)}`,
         CompiledMethodInfoSchema,
+        {signal},
+    );
+}
+
+export function getMethodBytecodeMetrics(workspaceId: string,
+                                         sessionId: string,
+                                         methodId: string,
+                                         signal?: AbortSignal): Promise<MethodBytecodeMetrics> {
+    return apiFetch(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/${encodeURIComponent(methodId)}/bytecode-stat`,
+        MethodBytecodeMetricsSchema,
         {signal},
     );
 }

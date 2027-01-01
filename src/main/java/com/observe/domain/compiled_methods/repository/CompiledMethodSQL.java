@@ -1,5 +1,6 @@
 package com.observe.domain.compiled_methods.repository;
 
+import com.observe.shared.pagination.SortDirection;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -16,16 +17,19 @@ final class CompiledMethodSQL {
             param_type_names,
             modifiers,
             constructor,
-            bytecode_size_bytes,
-            bytecode_instruction_count,
-            exception_handler_count,
-            line_table_entry_count,
-            first_source_line,
-            last_source_line,
             created_at,
-            compilations
+            compilations,
+            last_compile_id,
+            last_compiler,
+            last_level,
+            last_iicount,
+            total_compiles,
+            last_native_size,
+            last_queued_millis,
+            last_compile_start_millis,
+            last_nmethod_emit_millis
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
 
     static final String COUNT_BY_SESSION = """
@@ -48,12 +52,6 @@ final class CompiledMethodSQL {
         param_type_names,
         modifiers,
         constructor,
-        bytecode_size_bytes,
-        bytecode_instruction_count,
-        exception_handler_count,
-        line_table_entry_count,
-        first_source_line,
-        last_source_line,
         created_at,
         compilations
         """;
@@ -83,14 +81,22 @@ final class CompiledMethodSQL {
         """;
 
     static String findBySessionIdSqlPaged(int packageTokenCount, boolean hasSearch) {
+        return findBySessionIdSqlPaged(packageTokenCount, hasSearch, null, SortDirection.ASC);
+    }
+
+    static String findBySessionIdSqlPaged(int packageTokenCount,
+                                          boolean hasSearch,
+                                          MethodSortField sortField,
+                                          SortDirection direction) {
         StringBuilder sql = new StringBuilder("SELECT ")
             .append(COLUMNS)
             .append(" FROM compiled_methods WHERE session_id = ?");
         appendFilters(sql, packageTokenCount, hasSearch);
-        sql.append(" ORDER BY class_signature, member_name, method_id");
-
-        sql.append(" LIMIT ? OFFSET ?");
-
+        sql.append(" ORDER BY ");
+        if (sortField != null) {
+            sql.append(sortField.orderBy(direction)).append(", ");
+        }
+        sql.append("class_signature, member_name, method_id LIMIT ? OFFSET ?");
         return sql.toString();
     }
 

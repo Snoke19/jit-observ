@@ -1,9 +1,12 @@
 import type {LoaderFunctionArgs} from 'react-router';
-import type {CompiledMethodInfo} from "@/lib/api/types.ts";
+import type {CompiledMethodInfo, MethodBytecodeMetrics} from "@/lib/api/types.ts";
 import {ApiError} from '@/lib/api/client.ts';
-import {getCompiledMethod} from "@/lib/api/methods.ts";
+import {getCompiledMethod, getMethodBytecodeMetrics} from "@/lib/api/methods.ts";
 
-export type MethodLoaderData = { method: CompiledMethodInfo };
+export type MethodLoaderData = {
+    method: CompiledMethodInfo;
+    bytecodeMetrics: MethodBytecodeMetrics;
+};
 
 export async function methodLoader({params, request}: LoaderFunctionArgs): Promise<MethodLoaderData> {
     const {workspaceId, sessionId, methodId} = params;
@@ -11,6 +14,9 @@ export async function methodLoader({params, request}: LoaderFunctionArgs): Promi
         throw new ApiError('INVALID_REQUEST', 'Missing workspace, session or method id.', 400);
     }
 
-    const method = await getCompiledMethod(workspaceId, sessionId, methodId, request.signal);
-    return {method};
+    const [method, bytecodeMetrics] = await Promise.all([
+        getCompiledMethod(workspaceId, sessionId, methodId, request.signal),
+        getMethodBytecodeMetrics(workspaceId, sessionId, methodId, request.signal),
+    ]);
+    return {method, bytecodeMetrics};
 }

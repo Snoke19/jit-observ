@@ -114,9 +114,13 @@ public final class CompiledMethodRepository {
         List<String> tokens = normalizedTokens(packageTokens);
         boolean hasSearch = search != null && !search.isBlank();
         List<String> params = queryParams(sessionId, tokens, search);
+        MethodSortField sortField = MethodSortField.from(page.sort());
 
+        String sql = sortField == null
+            ? findBySessionIdSqlPaged(tokens.size(), hasSearch)
+            : findBySessionIdSqlPaged(tokens.size(), hasSearch, sortField, page.direction());
         return jdbcTemplate.queryForList(
-            findBySessionIdSqlPaged(tokens.size(), hasSearch),
+            sql,
             pagedStringBinder(params, page),
             this::map
         );
@@ -214,23 +218,9 @@ public final class CompiledMethodRepository {
             .paramTypeNames(readParamTypeNames(rs.getString("param_type_names")))
             .modifiers(rs.getString("modifiers"))
             .constructor(rs.getInt("constructor") != 0)
-            .bytecodeSizeBytes(getInteger(rs, "bytecode_size_bytes"))
-            .bytecodeInstructionCount(getInteger(rs, "bytecode_instruction_count"))
-            .exceptionHandlerCount(getInteger(rs, "exception_handler_count"))
-            .lineTableEntryCount(getInteger(rs, "line_table_entry_count"))
-            .firstSourceLine(getInteger(rs, "first_source_line"))
-            .lastSourceLine(getInteger(rs, "last_source_line"))
             .createdAt(Instant.ofEpochMilli(rs.getLong("created_at")))
-            .compilations(rs.getString("compilations"))
+            .compilations(CompiledMethodJson.readCompilations(rs.getString("compilations")))
             .build();
-    }
-
-    private void setInteger(PreparedStatement ps, int index, Integer value) throws SQLException {
-        if (value == null) {
-            ps.setNull(index, Types.INTEGER);
-        } else {
-            ps.setInt(index, value);
-        }
     }
 
     private List<String> normalizedTokens(List<String> packageTokens) {
@@ -253,15 +243,44 @@ public final class CompiledMethodRepository {
             setParamTypeNames(ps, method.getParamTypeNames());
             ps.setString(7, method.getModifiers());
             ps.setInt(8, method.isConstructor() ? 1 : 0);
-            setInteger(ps, 9, method.getBytecodeSizeBytes());
-            setInteger(ps, 10, method.getBytecodeInstructionCount());
-            setInteger(ps, 11, method.getExceptionHandlerCount());
-            setInteger(ps, 12, method.getLineTableEntryCount());
-            setInteger(ps, 13, method.getFirstSourceLine());
-            setInteger(ps, 14, method.getLastSourceLine());
-            ps.setLong(15, method.getCreatedAt().toEpochMilli());
-            ps.setString(16, method.getCompilations() == null ? "[]" : method.getCompilations());
+            ps.setLong(9, method.getCreatedAt().toEpochMilli());
+            ps.setString(10, CompiledMethodJson.writeCompilations(method.getCompilations()));
+            setNullableString(ps, 11, method.getLastCompileId());
+            setNullableString(ps, 12, method.getLastNmethodCompiler() == null
+                ? null : method.getLastNmethodCompiler().name());
+            setNullableString(ps, 13, method.getLastLevel() == null
+                ? null : method.getLastLevel().name());
+            setNullableLong(ps, 14, method.getLastiicount());
+            ps.setInt(15, method.getCompilerCountsSum());
+            setNullableLong(ps, 16, method.getLastNativeSize());
+            setNullableDouble(ps, 17, method.getLastQueuedMillis());
+            setNullableDouble(ps, 18, method.getLastCompileStartMillis());
+            setNullableDouble(ps, 19, method.getLastCompileEmitMillis());
         };
+    }
+
+    private void setNullableString(PreparedStatement ps, int index, String value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.VARCHAR);
+        } else {
+            ps.setString(index, value);
+        }
+    }
+
+    private void setNullableLong(PreparedStatement ps, int index, Long value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.BIGINT);
+        } else {
+            ps.setLong(index, value);
+        }
+    }
+
+    private void setNullableDouble(PreparedStatement ps, int index, Double value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.DOUBLE);
+        } else {
+            ps.setDouble(index, value);
+        }
     }
 
     private void setParamTypeNames(PreparedStatement ps, String[] values) throws SQLException {
@@ -296,11 +315,6 @@ public final class CompiledMethodRepository {
 
     private String escapeLike(String value) {
         return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-    }
-
-    private Integer getInteger(ResultSet rs, String column) throws SQLException {
-        int value = rs.getInt(column);
-        return rs.wasNull() ? null : value;
     }
 
     private String[] readParamTypeNames(String json) {

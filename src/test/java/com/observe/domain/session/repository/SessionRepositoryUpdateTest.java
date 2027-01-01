@@ -17,6 +17,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -160,6 +161,23 @@ public class SessionRepositoryUpdateTest {
 
         assertThat(sessionRepository.findByIdAndWorkspaceId(pending.getId().toString(), workspaceId).orElseThrow().getReportFileSize())
             .isEqualTo(0L);
+    }
+
+    @Test
+    void test_persists_class_locations_update() {
+        Session pending = newPendingSession();
+        sessionRepository.save(pending, workspaceId);
+
+        sessionRepository.update(Session.builder()
+            .id(UUID.fromString(pending.getId().toString()))
+            .name(pending.getName())
+            .createdAt(pending.getCreatedAt())
+            .state(Session.State.DONE)
+            .classLocations(List.of("/classes", "/lib/deps.jar"))
+            .build());
+
+        Session reloaded = sessionRepository.findByIdAndWorkspaceId(pending.getId().toString(), workspaceId).orElseThrow();
+        assertThat(reloaded.getClassLocations()).containsExactly("/classes", "/lib/deps.jar");
     }
 
     @Test

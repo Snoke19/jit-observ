@@ -10,13 +10,16 @@ const methodResponse = {
     paramTypeNames: ['int'],
     modifiers: null,
     constructor: false,
-    bytecodeSizeBytes: null,
-    bytecodeInstructionCount: null,
+    compilationTimelineEntries: [],
+};
+
+const bytecodeMetricsResponse = {
+    sizeBytes: 21,
+    instructionCount: 8,
     exceptionHandlerCount: null,
     lineTableEntryCount: null,
     firstSourceLine: null,
     lastSourceLine: null,
-    compilationTimelineEntries: [],
 };
 
 type LoaderArgs = Parameters<typeof methodLoader>[0];
@@ -38,19 +41,23 @@ afterEach(() => {
 });
 
 describe('methodLoader', () => {
-    it('requests the method identified by route params and returns its parsed response', async () => {
-        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(methodResponse));
+    it('requests the method and its on-demand bytecode metrics for the route params', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+            const url = String(input);
+            return Response.json(url.endsWith('/bytecode-stat') ? bytecodeMetricsResponse : methodResponse);
+        });
         vi.stubGlobal('fetch', fetchMock);
         const args = loaderArgs('ws-1', 'sess-1', 'method-1');
 
         const data = await methodLoader(args);
 
-        expect(data).toEqual({method: methodResponse});
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        const call = fetchMock.mock.calls[0];
-        expect(call).toBeDefined();
-        const [url, init] = call!;
-        expect(url).toBe(`${API_BASE_URL}/api/workspaces/ws-1/sessions/sess-1/methods/method-1`);
-        expect(init?.signal).toBe(args.request.signal);
+        expect(data).toEqual({method: methodResponse, bytecodeMetrics: bytecodeMetricsResponse});
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        for (const [url, init] of fetchMock.mock.calls) {
+            expect(String(url)).toMatch(new RegExp(`^${API_BASE_URL}/api/workspaces/ws-1/sessions/sess-1/methods/method-1`));
+            expect(init?.signal).toBe(args.request.signal);
+        }
+        expect(fetchMock.mock.calls.some(([url]) =>
+            String(url).endsWith('/methods/method-1/bytecode-stat'))).toBe(true);
     });
 });

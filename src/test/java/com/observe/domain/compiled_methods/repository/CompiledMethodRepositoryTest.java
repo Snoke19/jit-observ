@@ -3,12 +3,14 @@ package com.observe.domain.compiled_methods.repository;
 import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
 import com.observe.domain.compiled_methods.model.Compiler;
+import com.observe.domain.compiled_methods.model.Level;
 import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.domain.workspace.model.Workspace;
 import com.observe.domain.workspace.repository.WorkspaceRepository;
 import com.observe.share.AbstractSqliteRepositoryTest;
 import com.observe.shared.pagination.PageRequest;
+import com.observe.shared.pagination.SortDirection;
 import com.observe.shared.persistence.PersistenceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -41,15 +43,15 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             .save(new Workspace(workspaceId, "Test workspace", null, Instant.now()));
 
         new SessionRepository(jdbcTemplate).save(
-            new Session(
-                newSessionId,
-                "Test session",
-                Session.State.DONE,
-                Session.Status.OK,
-                Instant.now(),
-                100L,
-                workspaceId.toString()
-            ),
+            Session.builder()
+                .id(newSessionId)
+                .name("Test session")
+                .state(Session.State.DONE)
+                .status(Session.Status.OK)
+                .createdAt(Instant.now())
+                .reportFileSize(100L)
+                .workspaceId(workspaceId.toString())
+                .build(),
             workspaceId.toString()
         );
 
@@ -73,12 +75,6 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             .paramTypeNames(new String[]{"int", "java.lang.String"})
             .modifiers("public static")
             .constructor(false)
-            .bytecodeSizeBytes(48)
-            .bytecodeInstructionCount(12)
-            .exceptionHandlerCount(1)
-            .lineTableEntryCount(4)
-            .firstSourceLine(20)
-            .lastSourceLine(27)
             .createdAt(Instant.now())
             .build();
     }
@@ -346,6 +342,155 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
 
                 assertThat(result).isEmpty();
             }
+        }
+    }
+
+    @Nested
+    class Sorting {
+
+        private CompiledMethodInfo alpha() {
+            CompiledMethodInfo method = aCompiledMethodInfo("com.example.Alpha", "alpha");
+            method.addCompilation(CompilationEntry.builder().compileId("1").build());
+            method.addCompilation(CompilationEntry.builder()
+                .compileId("10")
+                .queued(CompilationEntry.QueuedInfo.builder()
+                    .stampMillis(10.0)
+                    .level(Level.LEVEL_4)
+                    .iicount(100L)
+                    .build())
+                .task(CompilationEntry.TaskInfo.builder().stampMillis(20.0).build())
+                .taskDone(CompilationEntry.TaskDoneInfo.builder().nativeSize(300L).build())
+                .nmethod(CompilationEntry.NmethodInfo.builder()
+                    .stampMillis(30.0)
+                    .compiler(Compiler.C2)
+                    .level(Level.LEVEL_4)
+                    .build())
+                .build());
+            return method;
+        }
+
+        private CompiledMethodInfo beta() {
+            CompiledMethodInfo method = aCompiledMethodInfo("com.example.Beta", "beta");
+            method.addCompilation(CompilationEntry.builder()
+                .compileId("2")
+                .queued(CompilationEntry.QueuedInfo.builder()
+                    .stampMillis(20.0)
+                    .level(Level.LEVEL_1)
+                    .iicount(200L)
+                    .build())
+                .task(CompilationEntry.TaskInfo.builder().stampMillis(10.0).build())
+                .taskDone(CompilationEntry.TaskDoneInfo.builder().nativeSize(100L).build())
+                .nmethod(CompilationEntry.NmethodInfo.builder()
+                    .stampMillis(40.0)
+                    .compiler(Compiler.C1)
+                    .level(Level.LEVEL_1)
+                    .build())
+                .build());
+            return method;
+        }
+
+        private CompiledMethodInfo gamma() {
+            return aCompiledMethodInfo("com.example.Gamma", "gamma");
+        }
+
+        private List<String> sortedMembers(String sort, SortDirection direction) {
+            return compiledMethodRepository.findMethods(
+                    sessionId.toString(),
+                    List.of(),
+                    null,
+                    PageRequest.of(10, 0, sort, direction))
+                .stream()
+                .map(CompiledMethodInfo::getMemberName)
+                .toList();
+        }
+
+        private void saveFixtures() {
+            saveAll(List.of(alpha(), beta(), gamma()));
+        }
+
+        @Test
+        void sorts_by_every_column_with_nulls_last_regardless_of_direction() {
+            saveFixtures();
+
+            assertThat(sortedMembers("compileId", SortDirection.ASC)).containsExactly("beta", "alpha", "gamma");
+            assertThat(sortedMembers("compileId", SortDirection.DESC)).containsExactly("alpha", "beta", "gamma");
+            assertThat(sortedMembers("method", SortDirection.ASC)).containsExactly("alpha", "beta", "gamma");
+            assertThat(sortedMembers("method", SortDirection.DESC)).containsExactly("gamma", "beta", "alpha");
+            assertThat(sortedMembers("compiler", SortDirection.ASC)).containsExactly("beta", "alpha", "gamma");
+            assertThat(sortedMembers("compiler", SortDirection.DESC)).containsExactly("alpha", "beta", "gamma");
+            assertThat(sortedMembers("level", SortDirection.ASC)).containsExactly("beta", "alpha", "gamma");
+            assertThat(sortedMembers("level", SortDirection.DESC)).containsExactly("alpha", "beta", "gamma");
+            assertThat(sortedMembers("iicount", SortDirection.ASC)).containsExactly("alpha", "beta", "gamma");
+            assertThat(sortedMembers("iicount", SortDirection.DESC)).containsExactly("beta", "alpha", "gamma");
+            assertThat(sortedMembers("compiles", SortDirection.ASC)).containsExactly("gamma", "beta", "alpha");
+            assertThat(sortedMembers("compiles", SortDirection.DESC)).containsExactly("alpha", "beta", "gamma");
+            assertThat(sortedMembers("nativeSize", SortDirection.ASC)).containsExactly("beta", "alpha", "gamma");
+            assertThat(sortedMembers("nativeSize", SortDirection.DESC)).containsExactly("alpha", "beta", "gamma");
+            assertThat(sortedMembers("queued", SortDirection.ASC)).containsExactly("alpha", "beta", "gamma");
+            assertThat(sortedMembers("queued", SortDirection.DESC)).containsExactly("beta", "alpha", "gamma");
+            assertThat(sortedMembers("compileStart", SortDirection.ASC)).containsExactly("beta", "alpha", "gamma");
+            assertThat(sortedMembers("compileStart", SortDirection.DESC)).containsExactly("alpha", "beta", "gamma");
+            assertThat(sortedMembers("nmethodEmit", SortDirection.ASC)).containsExactly("alpha", "beta", "gamma");
+            assertThat(sortedMembers("nmethodEmit", SortDirection.DESC)).containsExactly("beta", "alpha", "gamma");
+        }
+
+        @Test
+        void applies_limit_and_offset_after_sorting() {
+            saveFixtures();
+
+            List<String> middle = compiledMethodRepository.findMethods(
+                    sessionId.toString(), List.of(), null, PageRequest.of(1, 1, "compiles", SortDirection.DESC))
+                .stream()
+                .map(CompiledMethodInfo::getMemberName)
+                .toList();
+            List<String> last = compiledMethodRepository.findMethods(
+                    sessionId.toString(), List.of(), null, PageRequest.of(2, 1, "compiles", SortDirection.DESC))
+                .stream()
+                .map(CompiledMethodInfo::getMemberName)
+                .toList();
+
+            assertThat(middle).containsExactly("beta");
+            assertThat(last).containsExactly("beta", "gamma");
+        }
+
+        @Test
+        void breaks_ties_by_declaring_class_member_and_method_id() {
+            CompiledMethodInfo zeta = aCompiledMethodInfo("com.example.Zeta", "run");
+            CompiledMethodInfo alpha = aCompiledMethodInfo("com.example.Alpha", "run");
+            saveAll(List.of(zeta, alpha));
+
+            List<String> classes = compiledMethodRepository.findMethods(
+                    sessionId.toString(), List.of(), null, PageRequest.of(10, 0, "iicount", SortDirection.DESC))
+                .stream()
+                .map(CompiledMethodInfo::getClassSignature)
+                .toList();
+
+            assertThat(classes).containsExactly("com.example.Alpha", "com.example.Zeta");
+        }
+
+        @Test
+        void sorts_level_using_the_same_c2_fallback_as_the_model() {
+            CompiledMethodInfo c2 = aCompiledMethodInfo("com.example.C2", "c2");
+            c2.addCompilation(CompilationEntry.builder()
+                .nmethod(CompilationEntry.NmethodInfo.builder().compiler(Compiler.C2).build())
+                .build());
+            CompiledMethodInfo level1 = aCompiledMethodInfo("com.example.L1", "l1");
+            level1.addCompilation(CompilationEntry.builder()
+                .nmethod(CompilationEntry.NmethodInfo.builder()
+                    .compiler(Compiler.C1)
+                    .level(Level.LEVEL_1)
+                    .build())
+                .build());
+            saveAll(List.of(c2, level1));
+
+            assertThat(sortedMembers("level", SortDirection.ASC)).containsExactly("l1", "c2");
+        }
+
+        @Test
+        void rejects_an_unknown_sort_field() {
+            assertThatThrownBy(() -> sortedMembers("unknown", SortDirection.ASC))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Invalid sort field: unknown");
         }
     }
 

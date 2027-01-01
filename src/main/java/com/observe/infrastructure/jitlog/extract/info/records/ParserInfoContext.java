@@ -4,12 +4,10 @@ import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.infrastructure.jitlog.extract.props.JvmLogHeaderReader;
 import com.observe.infrastructure.jitlog.extract.props.classpath.ClassLocations;
 
-import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 
-public record ParserInfoContext(Path logFile,
-                                ILogParser parser,
+public record ParserInfoContext(ILogParser parser,
                                 boolean parseCompleted,
                                 SessionMetadata session,
                                 ClassLocations classpath,
@@ -17,7 +15,6 @@ public record ParserInfoContext(Path logFile,
                                 Optional<JvmLogHeaderReader.JvmLogHeader> jvmLogHeader) {
 
     public ParserInfoContext {
-        Objects.requireNonNull(logFile, "logFile");
         Objects.requireNonNull(parser, "parser");
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(classpath, "classpath");
