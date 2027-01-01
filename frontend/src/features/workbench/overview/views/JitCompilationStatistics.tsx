@@ -7,11 +7,11 @@ import {Compiler} from "@/lib/api/types/compiler.ts";
 import {CompilationKind} from "@/lib/api/types/compilationKind.ts";
 import {Level} from "@/lib/api/types/level.ts";
 import {classificationBadge, kindBadge} from "@/lib/colors/compiler-colors.ts";
-import {levelBadge} from "@/lib/colors/level-colors.ts";
 import {formatCount} from "@/lib/format.ts";
 import {cn} from "cn";
 import type {CompiledMethodsStatistics} from "@/lib/api/types.ts";
 import type {BadgeData} from "@/components/common/ClassificationBadge.tsx";
+import {levelBadge} from "@/lib/badge/level-badge.ts";
 
 type DistributionItem = {
     label: string;

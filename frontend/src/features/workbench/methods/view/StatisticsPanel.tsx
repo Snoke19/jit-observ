@@ -5,10 +5,10 @@ import {Compiler} from '@/lib/api/types/compiler.ts';
 import {CompilationKind} from '@/lib/api/types/compilationKind.ts';
 import {Level} from '@/lib/api/types/level.ts';
 import {classificationBadge, kindBadge} from '@/lib/colors/compiler-colors.ts';
-import {levelBadge} from '@/lib/colors/level-colors.ts';
 import {LoadingState} from '@/components/common/LoadingState.tsx';
 import {useMethodsStatistics} from '../hooks/useMethodsStatistics.ts';
 import {useRefreshToken} from '../hooks/useRefreshToken.ts';
+import {levelBadge} from "@/lib/badge/level-badge.ts";
 
 type PrimaryStat = {
     label: string;

@@ -4,7 +4,6 @@ import type {CompilationTagInfo, CompilationTimelineEntry, UncommonTrapInfo} fro
 import {getCompilationKind, getCompilationLevel, getCompiler,} from '@/lib/compilation-metadata.ts';
 import {type BadgeData, ClassificationBadge} from '@/components/common/ClassificationBadge.tsx';
 import {classificationBadge} from '@/lib/colors/compiler-colors.ts';
-import {levelBadge} from '@/lib/colors/level-colors.ts';
 import {
     type LifecycleStageKey,
     type LifecycleStageStatus,
@@ -23,6 +22,7 @@ import {
 } from '@/lib/colors/uncommon-trap-colors.ts';
 import {cn} from 'cn';
 import {TagNode} from "@/features/workbench/method-details/view/TagTree.tsx";
+import {levelBadge} from "@/lib/badge/level-badge.ts";
 
 type CompilationDetailsProps = {
     compilation: CompilationTimelineEntry;

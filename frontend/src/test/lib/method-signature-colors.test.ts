@@ -2,8 +2,8 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {methodSignatureClass, type MethodSignaturePart} from '@/lib/colors/method-signature-colors.ts';
-import {levelBadge} from '@/lib/colors/level-colors.ts';
 import {Level} from '@/lib/api/types/level.ts';
+import {levelBadge} from "@/lib/badge/level-badge.ts";
 
 const css = readFileSync(
     resolve(process.cwd(), 'src/index.css'),

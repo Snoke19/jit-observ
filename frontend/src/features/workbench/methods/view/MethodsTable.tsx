@@ -14,13 +14,13 @@ import type {PaginationControls} from "@/hooks/usePagination.ts";
 import {type CSSProperties, memo} from "react";
 import {useTableRowNavigation} from "@/hooks/useTableRowNavigation.ts";
 import {classificationBadge, classificationEvent, kindBadge} from "@/lib/colors/compiler-colors.ts";
-import {levelBadge} from "@/lib/colors/level-colors.ts";
 import {ClassificationBadge} from "@/components/common/ClassificationBadge.tsx";
 import {formatBytes, formatCount, formatMillis} from "@/lib/format.ts";
 import {MethodSignatureDisplay} from "@/components/common/MethodSignatureDisplay.tsx";
 import {parsePackageTokens} from "../hooks/useMethodsFilterParams.ts";
 import {parseMethodsSort, toggleMethodsSort} from '../methodsSort.ts';
 import {MethodsFilterInput} from './MethodsFilterInput.tsx';
+import {levelBadge} from "@/lib/badge/level-badge.ts";
 
 const COLUMNS: { key: CompiledMethodSortKey; label: string; width?: string }[] = [
     {key: 'compileId', label: 'Compile Id'},

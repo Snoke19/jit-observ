@@ -122,24 +122,7 @@
     --compiler-stale: oklch(0.5 0.04 60);
 
     /*
-     * Level classification colors. Level is an ORDERED ladder — the HotSpot
-     * tiered-compilation rungs (0 interpreter/runtime stub → 4 C2) — so the
-     * four compiled tiers share ONE hue with a lightness rung per tier
-     * (lighter = earlier tier) instead of four unrelated colors. The tier
-     * hue 290° sits between the stub violet (275°) and chart-2 (305°),
-     * neither of which ever sits next to a level chip in the UI, and 75°/45°
-     * away from the C1/C2 hues that level chips actually pair with in the
-     * methods table. Level chips use the same filled-tint grammar as the
-     * compiler badges (bg-level-N/10); the dimensions stay separate through
-     * hue distance and the rung ladder. LEVEL_0 is deliberately neutral —
-     * the interpreter/stub rung has no optimizing-compiler code — and gets
-     * its own gray pair, distinct tokens from the muted-foreground grays
-     * the UNKNOWN classification uses. Dark chroma is lower (0.07 vs 0.09)
-     * because the AA floor on hover rows compresses the dark lightness span
-     * (0.70 is the floor for a /10 tint). Values verified >= 4.5:1 on every
-     * surface in both themes by the same contrast test as the compiler
-     * colors; adjacent rung steps are dE 0.08 (light) / 0.06-0.04 (dark).
-     * Mapped to classes in src/lib/level-colors.ts.
+     * Level classification colors.
      */
     --level-hue-tier: 290;
 
@@ -267,8 +250,7 @@
     --compiler-unloaded: oklch(0.74 0.03 255);
     --compiler-stale: oklch(0.75 0.04 60);
 
-    /* Level ladder: same tier hue, rungs re-spread for the dark surfaces
-       (0.70 is the AA floor for a /10 tint on hover rows) and quieter chroma. */
+    /* Level color */
     --level-0: oklch(0.74 0.02 255);
     --level-1: oklch(0.86 0.11 var(--level-hue-tier));
     --level-2: oklch(0.8 0.12 var(--level-hue-tier));

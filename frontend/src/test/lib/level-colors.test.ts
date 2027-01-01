@@ -1,9 +1,9 @@
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
-import {levelBadge} from '@/lib/colors/level-colors.ts';
 import {classificationBadge} from '@/lib/colors/compiler-colors.ts';
 import {Level, LEVEL_META} from '@/lib/api/types/level.ts';
+import {levelBadge} from "@/lib/badge/level-badge";
 
 const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
 
@@ -17,10 +17,10 @@ function themeVars(selector: string): Set<string> {
 
 describe('levelBadge', () => {
     it('gives every compiled tier its own ladder rung', () => {
-        expect(levelBadge(Level.LEVEL_1).className).toBe('bg-level-1/10 text-level-1');
-        expect(levelBadge(Level.LEVEL_2).className).toBe('bg-level-2/10 text-level-2');
-        expect(levelBadge(Level.LEVEL_3).className).toBe('bg-level-3/10 text-level-3');
-        expect(levelBadge(Level.LEVEL_4).className).toBe('bg-level-4/10 text-level-4');
+        expect(levelBadge(Level.LEVEL_1).className).toBe('bg-level-1/15 text-level-1');
+        expect(levelBadge(Level.LEVEL_2).className).toBe('bg-level-2/15 text-level-2');
+        expect(levelBadge(Level.LEVEL_3).className).toBe('bg-level-3/15 text-level-3');
+        expect(levelBadge(Level.LEVEL_4).className).toBe('bg-level-4/15 text-level-4');
     });
 
     it('keeps LEVEL_0 a neutral ghost — the interpreter/stub rung has no compiler code', () => {
@@ -59,10 +59,10 @@ describe('levelBadge', () => {
     it('resolves every valid Level value to its pinned mapping', () => {
         const expected: Record<Level, string> = {
             LEVEL_0: 'bg-level-0/10 text-level-0',
-            LEVEL_1: 'bg-level-1/10 text-level-1',
-            LEVEL_2: 'bg-level-2/10 text-level-2',
-            LEVEL_3: 'bg-level-3/10 text-level-3',
-            LEVEL_4: 'bg-level-4/10 text-level-4',
+            LEVEL_1: 'bg-level-1/15 text-level-1',
+            LEVEL_2: 'bg-level-2/15 text-level-2',
+            LEVEL_3: 'bg-level-3/15 text-level-3',
+            LEVEL_4: 'bg-level-4/15 text-level-4',
         };
         for (const level of Object.values(Level)) {
             expect(levelBadge(level).className, level).toBe(expected[level]);

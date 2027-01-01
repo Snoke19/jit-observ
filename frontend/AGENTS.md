@@ -157,7 +157,7 @@ separate, at `http://localhost:8080`. `README.md` covers setup/structure at a gl
   tonal ladder) mapped centrally in `src/lib/colors/compiler-colors.ts` — never reuse
   success/warning/destructive/info/chart
   hues for classification, and never hand-roll classification classes in components. Level (tier) classification follows
-  the same pattern: `--level-*` tokens in `src/index.css` mapped centrally in `src/lib/colors/level-colors.ts`.
+  the same pattern: `--level-*` tokens in `src/index.css` mapped centrally in `src/lib/colors/level-badge.ts`.
   Method-signature
   styling (code syntax, neutral) is centralized too: `--sig-*` tokens in `src/index.css` mapped in
   `src/lib/colors/method-signature-colors.ts`.

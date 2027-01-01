@@ -7,7 +7,7 @@ import {
  * Central color mapping for compilation timeline event types.
  *
  * Event type is a distinct dimension from compiler classification (see
- * `src/lib/compiler-colors.ts`) and level (see `src/lib/level-colors.ts`), so
+ * `src/lib/compiler-colors.ts`) and level (see `src/lib/level-badge.ts`), so
  * badges use their own `--timeline-event-*` tokens (see `src/index.css` for
  * the QUEUE-quieter / NMETHOD-more-prominent intent) in the same filled-tint
  * grammar as the compiler/level pills: a 10%-opacity background tint with

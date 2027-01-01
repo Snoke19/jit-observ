@@ -2,7 +2,7 @@
  * Central styling for Compilation Details lifecycle stages.
  *
  * Stage color is a lifecycle dimension, independent of compiler identity
- * (`compiler-colors.ts`) and compilation level (`level-colors.ts`). Each
+ * (`compiler-colors.ts`) and compilation level (`level-badge.ts`). Each
  * stage reuses an existing token:
  * - Queued: the timeline QUEUE event color (blue).
  * - Task: neutral foreground/muted/border — the compilation process itself.

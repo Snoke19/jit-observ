@@ -18,7 +18,7 @@
  * - `punctuation` — muted: parentheses, commas and the tree prefix.
  *
  * Signature text never carries compiler- or level-family classes — those
- * systems (see `src/lib/compiler-colors.ts` and `src/lib/level-colors.ts`)
+ * systems (see `src/lib/compiler-colors.ts` and `src/lib/level-badge.ts`)
  * classify compilations; this one styles code identity.
  */
 
