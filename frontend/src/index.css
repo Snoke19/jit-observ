@@ -144,10 +144,10 @@
     --level-hue-tier: 290;
 
     --level-0: oklch(0.5 0.02 255);
-    --level-1: oklch(0.5 0.09 var(--level-hue-tier));
-    --level-2: oklch(0.42 0.09 var(--level-hue-tier));
-    --level-3: oklch(0.34 0.09 var(--level-hue-tier));
-    --level-4: oklch(0.26 0.09 var(--level-hue-tier));
+    --level-1: oklch(0.5 0.12 var(--level-hue-tier));
+    --level-2: oklch(0.42 0.14 var(--level-hue-tier));
+    --level-3: oklch(0.34 0.16 var(--level-hue-tier));
+    --level-4: oklch(0.26 0.18 var(--level-hue-tier));
 
     /*
      * Compilation timeline event colors — dedicated tokens for the event-type
@@ -270,10 +270,10 @@
     /* Level ladder: same tier hue, rungs re-spread for the dark surfaces
        (0.70 is the AA floor for a /10 tint on hover rows) and quieter chroma. */
     --level-0: oklch(0.74 0.02 255);
-    --level-1: oklch(0.86 0.07 var(--level-hue-tier));
-    --level-2: oklch(0.8 0.07 var(--level-hue-tier));
-    --level-3: oklch(0.74 0.07 var(--level-hue-tier));
-    --level-4: oklch(0.7 0.07 var(--level-hue-tier));
+    --level-1: oklch(0.86 0.11 var(--level-hue-tier));
+    --level-2: oklch(0.8 0.12 var(--level-hue-tier));
+    --level-3: oklch(0.74 0.13 var(--level-hue-tier));
+    --level-4: oklch(0.7 0.14 var(--level-hue-tier));
 
     /* Timeline events: same hues, lifted lightness for dark surfaces. */
     --timeline-event-queue: oklch(0.74 0.045 232);

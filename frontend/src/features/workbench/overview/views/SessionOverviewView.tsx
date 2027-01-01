@@ -7,6 +7,7 @@ import type {ReactNode} from "react";
 import UnavailableNotice from "../../UnavailableNotice.tsx";
 
 type OverviewViewProps = {
+    workspaceId: string;
     sessionId: string;
     session: SessionHeader | null;
     parser: ParserState;
@@ -31,7 +32,7 @@ const statusBadgeConfig: Record<NonNullable<SessionHeader['status']>, BadgeConfi
     ERROR: {variant: 'destructive', dotClassName: 'bg-destructive'},
 };
 
-export function SessionOverviewView({sessionId, session, parser}: OverviewViewProps) {
+export function SessionOverviewView({workspaceId, sessionId, session, parser}: OverviewViewProps) {
     const sessionDisplayName = session?.name ?? sessionId;
 
     return (
@@ -69,7 +70,7 @@ export function SessionOverviewView({sessionId, session, parser}: OverviewViewPr
                 {parser.status === 'unavailable' ? (
                     <UnavailableNotice message="Parser info becomes available after the compilation log is processed."/>
                 ) : (
-                    <ParserReportView info={parser.info}/>
+                    <ParserReportView info={parser.info} workspaceId={workspaceId} sessionId={sessionId}/>
                 )}
             </Panel>
         </div>

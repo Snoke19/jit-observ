@@ -1,8 +1,30 @@
 import {cleanup, render, screen} from '@testing-library/react';
-import {afterEach, describe, expect, it} from 'vitest';
-import type {ParserInfo} from '@/lib/api/types.ts';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import type {CompiledMethodsStatistics, ParserInfo} from '@/lib/api/types.ts';
 import type {ParserState} from '@/features/workbench/overview/sessionLoader.ts';
 import {SessionOverviewView} from '@/features/workbench/overview/views/SessionOverviewView.tsx';
+
+function jsonResponse(data: unknown, status = 200): Response {
+    return new Response(JSON.stringify(data), {
+        status,
+        headers: {'Content-Type': 'application/json'},
+    });
+}
+
+function seedStatistics(overrides: Partial<CompiledMethodsStatistics> = {}): CompiledMethodsStatistics {
+    return {
+        compiledMemberCount: 17,
+        compilationCount: 29,
+        emittedCount: 18,
+        failedCount: 3,
+        staleCount: 2,
+        compilersCount: {C1: 12, C2: 7},
+        compilationKindsCount: {OSR: 4, AOT: 2},
+        levelsCount: {LEVEL_1: 5, LEVEL_4: 10},
+        nativeBytesKnown: 2048,
+        ...overrides,
+    };
+}
 
 function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
     return {
@@ -37,6 +59,7 @@ function renderReport(overrides: Partial<ParserInfo> = {}) {
 
     return render(
         <SessionOverviewView
+            workspaceId="workspace-1"
             sessionId="session-1"
             session={null}
             parser={parser}
@@ -44,30 +67,107 @@ function renderReport(overrides: Partial<ParserInfo> = {}) {
     );
 }
 
-afterEach(cleanup);
+function statValue(label: string): string | undefined {
+    return screen.getByText(label, {exact: true}).closest('.rounded-lg')?.querySelector('p')?.textContent ?? undefined;
+}
+
+beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse(seedStatistics()))));
+});
+
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+});
 
 describe('SessionOverviewView parser report', () => {
-    it('renders a populated report with all sections and counts', () => {
+    it('renders a populated report with all sections and counts', async () => {
         renderReport();
 
-        expect(screen.getByText('At a glance')).toBeTruthy();
+        expect(await screen.findByText('Compiler distribution')).toBeTruthy();
+        expect(screen.getByText('Classified lines')).toBeTruthy();
         expect(screen.getByText('Diagnostics')).toBeTruthy();
         expect(screen.getByText('Log source and JVM')).toBeTruthy();
 
         expect(screen.getByText('55')).toBeTruthy();
         expect(screen.getByText('JITWatch 1.7.0')).toBeTruthy();
+        expect(statValue('Compiled methods')).toBe('17');
+        expect(statValue('Compilation attempts')).toBe('29');
+        expect(statValue('Emitted compilations')).toBe('18');
+        expect(statValue('Failed compilations')).toBe('3');
+        expect(statValue('Stale compilations')).toBe('2');
+        expect(screen.getByText('Compiler distribution')).toBeTruthy();
+        expect(screen.getByText('12 C1').className).toContain('text-compiler-c1');
+        expect(screen.getByText('7 C2').className).toContain('text-compiler-c2');
+        expect(screen.getByText('Compilation kind distribution')).toBeTruthy();
+        expect(screen.getByText('4 OSR').className).toContain('text-muted-foreground');
+        expect(screen.getByText('2 AOT').className).toContain('text-compiler-aot');
+        expect(screen.getByText('Compilation level distribution')).toBeTruthy();
+        expect(screen.getByText('5 L1').className).toContain('text-level-1');
+        expect(screen.getByText('10 L4').className).toContain('text-level-4');
+        expect(screen.getByText('Logged class locations')).toBeTruthy();
+        expect(screen.getByText('Main class')).toBeTruthy();
+        expect(screen.getByText('HotSpot LogCompilation')).toBeTruthy();
     });
 
     it('shows the unavailable notice when parser info is not loaded', () => {
         const parser: ParserState = {status: 'unavailable'};
 
         render(
-            <SessionOverviewView sessionId="session-1" session={null} parser={parser}/>,
+            <SessionOverviewView workspaceId="workspace-1" sessionId="session-1" session={null} parser={parser}/>,
         );
 
         expect(
             screen.getByText(/Parser info becomes available/),
         ).toBeTruthy();
+    });
+
+    it('shows zero counters and does not invent empty distribution categories', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse(seedStatistics({
+            compiledMemberCount: 0,
+            compilationCount: 0,
+            emittedCount: 0,
+            failedCount: 0,
+            staleCount: 0,
+            compilersCount: {},
+            compilationKindsCount: {},
+            levelsCount: {},
+        })))));
+
+        renderReport({loggedClassLocationsCount: 0});
+
+        expect(await screen.findByText('Compiler distribution')).toBeTruthy();
+        expect(statValue('Compiled methods')).toBe('0');
+        expect(statValue('Compilation attempts')).toBe('0');
+        expect(statValue('Emitted compilations')).toBe('0');
+        expect(statValue('Failed compilations')).toBe('0');
+        expect(statValue('Stale compilations')).toBe('0');
+        expect(screen.getAllByText('No recorded compilation classifications')).toHaveLength(3);
+        expect(screen.queryByText('C1')).toBeNull();
+        expect(screen.queryByText('OSR')).toBeNull();
+        expect(screen.queryByText('L1')).toBeNull();
+        expect(screen.queryByText('class path')).toBeNull();
+        expect(screen.getByText('0 logged class locations')).toBeTruthy();
+    });
+
+    it('keeps the rest of Overview visible when compilation statistics fail', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse({
+            code: 'INTERNAL_ERROR',
+            message: 'statistics unavailable',
+        }, 500))));
+
+        renderReport({
+            parseErrors: ['Malformed compilation record'],
+            warnings: ['Classpath entry was unreadable.'],
+        });
+
+        expect(await screen.findByText('JIT compilation statistics are unavailable.')).toBeTruthy();
+        expect(screen.getByText('Log source and JVM')).toBeTruthy();
+        expect(screen.getByText('hotspot.log')).toBeTruthy();
+        expect(screen.getByText('Diagnostics')).toBeTruthy();
+        expect(screen.getByText('Malformed compilation record')).toBeTruthy();
+        expect(screen.getByText('Classpath entry was unreadable.')).toBeTruthy();
+        expect(screen.queryByText(/Failed to load parser info/)).toBeNull();
     });
 
     it('formats the base timestamp without exposing raw milliseconds', () => {

@@ -60,10 +60,10 @@ const LEVEL_TITLES: Record<Level, string> = {
 
 const LEVEL_CLASSES: Record<Level, string> = {
     LEVEL_0: 'bg-level-0/10 text-level-0',
-    LEVEL_1: 'bg-level-1/10 text-level-1',
-    LEVEL_2: 'bg-level-2/10 text-level-2',
-    LEVEL_3: 'bg-level-3/10 text-level-3',
-    LEVEL_4: 'bg-level-4/10 text-level-4',
+    LEVEL_1: 'bg-level-1/15 text-level-1',
+    LEVEL_2: 'bg-level-2/15 text-level-2',
+    LEVEL_3: 'bg-level-3/15 text-level-3',
+    LEVEL_4: 'bg-level-4/15 text-level-4',
 };
 
 /**

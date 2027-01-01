@@ -16,10 +16,11 @@ export function DiagnosticsSection({info, parseErrorItems}: ParserInfoErrorItems
 
     return (
         <ReportSection title="Diagnostics">
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 <StatItem label="Parse errors" value={formatNumber(errorCount)}/>
                 <StatItem label="Warnings" value={formatNumber(warningCount)}/>
                 <StatItem label="Parser messages" value={formatNumber(info.parserMessages.length)}/>
+                <StatItem label="Logged class locations" value={formatNumber(info.loggedClassLocationsCount)}/>
             </div>
 
             {hasDiagnostics ? (

@@ -1327,6 +1327,37 @@ describe('routes', () => {
         expect(screen.getByText('Complete')).not.toBeNull();
     });
 
+    it('keeps Overview and diagnostics visible when the statistics endpoint fails', async () => {
+        fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url.endsWith('/sessions/sess-1/methods/statistics')) {
+                return Promise.resolve(jsonResponse({
+                    code: 'INTERNAL_ERROR',
+                    message: 'statistics unavailable',
+                }, 500));
+            }
+            if (url.endsWith('/sessions/sess-1/parser-info')) {
+                return Promise.resolve(jsonResponse(seedSessionParseInfo({
+                    parserInfo: seedParserInfo({
+                        parseErrors: ['Malformed compilation record'],
+                        warnings: ['Classpath entry was unreadable.'],
+                    }),
+                })));
+            }
+            return defaultFetch(input, init);
+        });
+
+        renderRoute('/workspaces/ws-1/sessions/sess-1');
+
+        expect(await screen.findByText('JIT compilation statistics are unavailable.')).not.toBeNull();
+        expect(screen.getByText('hotspot.log')).not.toBeNull();
+        expect(screen.getByText('17.0.20.1+10-LTS')).not.toBeNull();
+        expect(screen.getByText('Logged class locations')).not.toBeNull();
+        expect(screen.getByText('Malformed compilation record')).not.toBeNull();
+        expect(screen.getByText('Classpath entry was unreadable.')).not.toBeNull();
+        expect(requestsFor('/api/workspaces/ws-1/sessions/sess-1/methods/statistics')).toBe(1);
+    });
+
     it('does not keep a breadcrumb name from another workspace', async () => {
         renderRoute('/workspaces/ws-1/sessions/sess-1');
 

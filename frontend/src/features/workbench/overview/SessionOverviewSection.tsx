@@ -3,12 +3,12 @@ import {SessionOverviewView} from './views/SessionOverviewView.tsx';
 import {SESSION_ROUTE_ID, type SessionLoaderData} from './sessionLoader.ts';
 
 export function SessionOverviewSection() {
-    const {sessionId} = useParams();
+    const {workspaceId, sessionId} = useParams();
     const {session, parser} = useRouteLoaderData(SESSION_ROUTE_ID) as SessionLoaderData;
 
-    if (!sessionId) {
-        throw new Error('Missing session id.');
+    if (!workspaceId || !sessionId) {
+        throw new Error('Missing workspace or session id.');
     }
 
-    return <SessionOverviewView sessionId={sessionId} session={session} parser={parser}/>;
+    return <SessionOverviewView workspaceId={workspaceId} sessionId={sessionId} session={session} parser={parser}/>;
 }
