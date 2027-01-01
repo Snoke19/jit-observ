@@ -10,8 +10,7 @@ export function Glance({info, parseErrorItems}: ParserInfoErrorItemsProps) {
     const totalClassifiedLines = info.totalClassifiedLines;
 
     return (
-        <ReportSection title="At a glance"
-                       description="Parser health and the shape of the classified log before the detailed lists.">
+        <ReportSection>
             <ParseHealthBanner info={info} hasErrors={parseErrorItems.length > 0}/>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 <StatItem

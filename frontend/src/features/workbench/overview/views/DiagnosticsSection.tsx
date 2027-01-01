@@ -15,8 +15,7 @@ export function DiagnosticsSection({info, parseErrorItems}: ParserInfoErrorItems
     const hasDiagnostics = errorCount > 0 || warningCount > 0 || info.parserMessages.length > 0;
 
     return (
-        <ReportSection title="Diagnostics"
-                       description="Application and parser warnings are collected together. Parse errors are reported separately.">
+        <ReportSection title="Diagnostics">
             <div className="grid gap-2 sm:grid-cols-3">
                 <StatItem label="Parse errors" value={formatNumber(errorCount)}/>
                 <StatItem label="Warnings" value={formatNumber(warningCount)}/>

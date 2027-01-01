@@ -6,8 +6,7 @@ import type {ParserInfoProps} from "@/features/workbench/overview/components/typ
 
 export function LogSourceJvm({info}: ParserInfoProps) {
     return (
-        <ReportSection title="Log source and JVM"
-                       description="Where the report came from and the runtime context detected by the parser.">
+        <ReportSection title="Log source and JVM">
             <div className="grid items-start gap-3 lg:grid-cols-2">
                 <FactGroup icon={FileText} title="Log source">
                     <FactRow label="Log file" value={info.logFile ?? '—'}/>
@@ -37,7 +36,7 @@ type FactGroupProps = {
 
 function FactGroup({icon: Icon, title, children}: FactGroupProps) {
     return (
-        <div className="flex flex-col rounded-lg bg-muted/35 p-3">
+        <div className="flex flex-col rounded-lg bg-muted/65 p-3">
             <p className="flex items-center gap-1.5 font-mono text-xs font-semibold tracking-wider text-foreground uppercase">
                 <Icon size={14} className="shrink-0 text-primary"/>
                 {title}
