@@ -67,7 +67,7 @@ describe('methodsLoader', () => {
         const fetchMock = methodsFetchMock(response);
         vi.stubGlobal('fetch', fetchMock);
 
-        const args = loaderArgs('?limit=20&offset=27&packageFilter=com.demo&search=run');
+        const args = loaderArgs('?limit=20&offset=27&packageFilter=com.demo&search=run&sort=level&direction=desc');
         const result = await methodsLoader(args);
 
         expect(result).toEqual({
@@ -84,6 +84,8 @@ describe('methodsLoader', () => {
         expect(url.searchParams.get('limit')).toBe('20');
         // offset is normalized to a page boundary: floor(27 / 20) * 20
         expect(url.searchParams.get('offset')).toBe('20');
+        expect(url.searchParams.get('sort')).toBe('level');
+        expect(url.searchParams.get('direction')).toBe('desc');
 
         // The loader forwards the navigation's cancellation signal.
         expect((init as RequestInit).signal).toBe(args.request.signal);
@@ -102,6 +104,23 @@ describe('methodsLoader', () => {
         expect(url.searchParams.get('search')).toBeNull();
         expect(url.searchParams.get('limit')).toBe('10');
         expect(url.searchParams.get('offset')).toBe('0');
+        expect(url.searchParams.get('sort')).toBeNull();
+        expect(url.searchParams.get('direction')).toBeNull();
+    });
+
+    it('sanitizes an unknown sort key and defaults a missing direction to ascending', async () => {
+        const fetchMock = methodsFetchMock(pagedResponse());
+        vi.stubGlobal('fetch', fetchMock);
+
+        await methodsLoader(loaderArgs('?sort=unknown&direction=desc'));
+        let url = new URL(String(fetchMock.mock.calls[0][0]));
+        expect(url.searchParams.get('sort')).toBeNull();
+        expect(url.searchParams.get('direction')).toBeNull();
+
+        await methodsLoader(loaderArgs('?sort=iicount&direction=sideways'));
+        url = new URL(String(fetchMock.mock.calls[1][0]));
+        expect(url.searchParams.get('sort')).toBe('iicount');
+        expect(url.searchParams.get('direction')).toBe('asc');
     });
 
     it('redirects an out-of-range offset to the last valid page', async () => {

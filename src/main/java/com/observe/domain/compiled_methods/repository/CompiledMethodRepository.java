@@ -114,9 +114,13 @@ public final class CompiledMethodRepository {
         List<String> tokens = normalizedTokens(packageTokens);
         boolean hasSearch = search != null && !search.isBlank();
         List<String> params = queryParams(sessionId, tokens, search);
+        MethodSortField sortField = MethodSortField.from(page.sort());
 
+        String sql = sortField == null
+            ? findBySessionIdSqlPaged(tokens.size(), hasSearch)
+            : findBySessionIdSqlPaged(tokens.size(), hasSearch, sortField, page.direction());
         return jdbcTemplate.queryForList(
-            findBySessionIdSqlPaged(tokens.size(), hasSearch),
+            sql,
             pagedStringBinder(params, page),
             this::map
         );
@@ -215,7 +219,7 @@ public final class CompiledMethodRepository {
             .modifiers(rs.getString("modifiers"))
             .constructor(rs.getInt("constructor") != 0)
             .createdAt(Instant.ofEpochMilli(rs.getLong("created_at")))
-            .compilations(rs.getString("compilations"))
+            .compilations(CompiledMethodJson.readCompilations(rs.getString("compilations")))
             .build();
     }
 
@@ -240,8 +244,43 @@ public final class CompiledMethodRepository {
             ps.setString(7, method.getModifiers());
             ps.setInt(8, method.isConstructor() ? 1 : 0);
             ps.setLong(9, method.getCreatedAt().toEpochMilli());
-            ps.setString(10, method.getCompilations() == null ? "[]" : method.getCompilations());
+            ps.setString(10, CompiledMethodJson.writeCompilations(method.getCompilations()));
+            setNullableString(ps, 11, method.getLastCompileId());
+            setNullableString(ps, 12, method.getLastNmethodCompiler() == null
+                ? null : method.getLastNmethodCompiler().name());
+            setNullableString(ps, 13, method.getLastLevel() == null
+                ? null : method.getLastLevel().name());
+            setNullableLong(ps, 14, method.getLastiicount());
+            ps.setInt(15, method.getCompilerCountsSum());
+            setNullableLong(ps, 16, method.getLastNativeSize());
+            setNullableDouble(ps, 17, method.getLastQueuedMillis());
+            setNullableDouble(ps, 18, method.getLastCompileStartMillis());
+            setNullableDouble(ps, 19, method.getLastCompileEmitMillis());
         };
+    }
+
+    private void setNullableString(PreparedStatement ps, int index, String value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.VARCHAR);
+        } else {
+            ps.setString(index, value);
+        }
+    }
+
+    private void setNullableLong(PreparedStatement ps, int index, Long value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.BIGINT);
+        } else {
+            ps.setLong(index, value);
+        }
+    }
+
+    private void setNullableDouble(PreparedStatement ps, int index, Double value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.DOUBLE);
+        } else {
+            ps.setDouble(index, value);
+        }
     }
 
     private void setParamTypeNames(PreparedStatement ps, String[] values) throws SQLException {

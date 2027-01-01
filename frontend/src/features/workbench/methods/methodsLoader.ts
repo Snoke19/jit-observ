@@ -2,6 +2,7 @@ import {redirect} from 'react-router';
 import type {CompiledMethodsReport, PaginationMeta} from "@/lib/api/types.ts";
 import {getCompiledMethods} from "@/lib/api/methods.ts";
 import {parsePageRequest, withPage} from '@/lib/pagination.ts';
+import {parseMethodsSort} from './methodsSort.ts';
 import {createSessionLoader} from '@/features/workbench/loaderUtils.ts';
 
 export const METHODS_ROUTE_ID = 'methods';
@@ -17,6 +18,7 @@ export const methodsLoader = createSessionLoader(
         const packageFilter = searchParams.get('packageFilter') ?? undefined;
         const search = searchParams.get('search') ?? undefined;
         const {limit, offset} = parsePageRequest(searchParams);
+        const sort = parseMethodsSort(searchParams);
 
         const page = await getCompiledMethods(
             workspaceId,
@@ -26,6 +28,8 @@ export const methodsLoader = createSessionLoader(
             search,
             limit,
             offset,
+            sort?.key,
+            sort?.direction,
         );
 
         const {total, totalPages} = page.pagination;

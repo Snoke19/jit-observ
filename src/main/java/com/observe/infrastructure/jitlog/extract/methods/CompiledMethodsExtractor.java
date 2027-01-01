@@ -3,7 +3,6 @@ package com.observe.infrastructure.jitlog.extract.methods;
 import com.chrisnewland.jitwatch.model.*;
 import com.observe.domain.compiled_methods.model.CompilationEntry;
 import com.observe.domain.compiled_methods.model.CompiledMethodInfo;
-import com.observe.domain.compiled_methods.model.CompiledMethodJson;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
 import com.observe.infrastructure.jitlog.extract.PackageTraversal;
 import lombok.AccessLevel;
@@ -65,9 +64,8 @@ public final class CompiledMethodsExtractor {
             .modifiers(member.getModifierString())
             .constructor(member.isConstructor())
             .createdAt(Instant.now())
+            .compilations(entries)
             .build();
-
-        method.setCompilations(CompiledMethodJson.writeCompilations(entries));
 
         return method;
     }

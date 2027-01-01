@@ -156,7 +156,7 @@ class MethodInfoMapperTest {
                 .compileId("1")
                 .build();
             CompiledMethodInfo info = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(Arrays.asList(null, entry))))
+                .compilations(new ArrayList<>(Arrays.asList(null, entry)))
                 .build();
 
             MethodBytecodeDto dto = mapper.toDto(info);
@@ -173,7 +173,7 @@ class MethodInfoMapperTest {
                 .nmethod(NmethodInfo.builder().build())
                 .build();
             CompiledMethodInfo info = CompiledMethodInfo.builder()
-                .compilations(CompiledMethodJson.writeCompilations(new ArrayList<>(List.of(emitted))))
+                .compilations(new ArrayList<>(List.of(emitted)))
                 .build();
 
             MethodBytecodeDto dto = mapper.toDto(info);

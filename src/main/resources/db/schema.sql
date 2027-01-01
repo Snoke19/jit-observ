@@ -38,7 +38,16 @@ CREATE TABLE IF NOT EXISTS compiled_methods
 
     created_at       INTEGER NOT NULL,
 
-    compilations     TEXT    NOT NULL DEFAULT '[]',
+    compilations              TEXT    NOT NULL DEFAULT '[]',
+    last_compile_id           TEXT,
+    last_compiler             TEXT,
+    last_level                TEXT,
+    last_iicount              INTEGER,
+    total_compiles            INTEGER NOT NULL DEFAULT 0,
+    last_native_size          INTEGER,
+    last_queued_millis        REAL,
+    last_compile_start_millis REAL,
+    last_nmethod_emit_millis  REAL,
 
     PRIMARY KEY (session_id, method_id),
 

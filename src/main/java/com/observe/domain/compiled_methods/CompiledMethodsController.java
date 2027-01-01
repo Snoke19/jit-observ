@@ -30,7 +30,9 @@ public class CompiledMethodsController {
         String search = ctx.queryParam("search");
         PageRequest page = PageRequest.from(
             ctx.queryParam("limit"),
-            ctx.queryParam("offset")
+            ctx.queryParam("offset"),
+            ctx.queryParam("sort"),
+            ctx.queryParam("direction")
         );
 
         ctx.json(compiledMethodService.findReportMethods(workspaceId, sessionId, packageFilter, search, page));

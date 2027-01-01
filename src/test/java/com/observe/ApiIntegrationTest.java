@@ -487,6 +487,14 @@ class ApiIntegrationTest {
         assertError(get(optionsPath + "?offset=-1"), 400, "INVALID_REQUEST");
     }
 
+    private static List<String> methodNames(JsonNode methods) {
+        List<String> names = new ArrayList<>();
+        for (JsonNode method : methods) {
+            names.add(method.get("methodName").asText());
+        }
+        return names;
+    }
+
     private static JsonNode methodByName(JsonNode report, String methodName) {
         for (JsonNode method : report.get("methods")) {
             if (methodName.equals(method.get("methodName").asText())) {
@@ -639,6 +647,43 @@ class ApiIntegrationTest {
 
         assertThat(jsonBody(packages)).isEqualTo(json.readTree(
             "{\"java\":3,\"java.lang\":1,\"java.util\":2,\"java.util.concurrent\":1}"));
+    }
+
+    @Test
+    @DisplayName("methods sorting orders filtered rows before pagination and validates sort params")
+    void methods_sorting_orders_rows_before_pagination() throws Exception {
+        String workspaceId = createWorkspace("methods-sort-" + UUID.randomUUID());
+        String sessionId = createSessionAndUploadHotspot(
+            workspaceId,
+            methodsLog(
+                "java.lang.Integer toString (I)Ljava/lang/String;",
+                "java.util.ArrayList size ()I",
+                "java.util.concurrent.TimeUnit toMillis (J)J"
+            ).getBytes(StandardCharsets.UTF_8),
+            "sort"
+        );
+        String methodsPath = "/workspaces/" + workspaceId + "/sessions/" + sessionId + "/methods";
+
+        assertThat(methodNames(jsonBody(get(methodsPath + "?sort=compileId")).get("data").get("methods")))
+            .containsExactly("toString", "size", "toMillis");
+        assertThat(methodNames(jsonBody(get(methodsPath + "?sort=compileId&direction=desc")).get("data").get("methods")))
+            .containsExactly("toMillis", "size", "toString");
+        assertThat(methodNames(jsonBody(get(methodsPath + "?sort=method&direction=desc")).get("data").get("methods")))
+            .containsExactly("toMillis", "size", "toString");
+
+        JsonNode sortedPage = jsonBody(get(methodsPath + "?sort=compileId&direction=desc&limit=1&offset=1"));
+        assertThat(methodNames(sortedPage.get("data").get("methods"))).containsExactly("size");
+        assertThat(sortedPage.get("pagination").get("total").asInt()).isEqualTo(3);
+        assertThat(sortedPage.get("pagination").get("totalPages").asInt()).isEqualTo(3);
+        assertThat(sortedPage.get("pagination").get("offset").asInt()).isEqualTo(1);
+        assertThat(sortedPage.get("pagination").get("hasNext").asBoolean()).isTrue();
+        assertThat(sortedPage.get("pagination").get("hasPrevious").asBoolean()).isTrue();
+
+        assertThat(methodNames(jsonBody(get(methodsPath + "?sort=compileId&direction=desc&search=toMillis"))
+            .get("data").get("methods"))).containsExactly("toMillis");
+
+        assertError(get(methodsPath + "?sort=unknown"), 400, "INVALID_REQUEST");
+        assertError(get(methodsPath + "?sort=method&direction=sideways"), 400, "INVALID_REQUEST");
     }
 
     @Test

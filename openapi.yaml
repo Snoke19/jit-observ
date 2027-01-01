@@ -695,13 +695,44 @@ paths:
             values default to 0; numeric values are trimmed. Negative values
             answer 400 INVALID_REQUEST.
           schema: { type: integer, minimum: 0, default: 0 }
+        - name: sort
+          in: query
+          required: false
+          description: >
+            Optional table column to sort matching rows by before applying
+            `limit` and `offset`. Absent or blank values keep the default
+            ordering. Allowed values: `compileId`, `method`, `compiler`,
+            `level`, `iicount`, `compiles`, `nativeSize`, `queued`,
+            `compileStart`, `nmethodEmit`. `compileId` compares numeric ids
+            numerically; `method` compares declaring class then member name;
+            the remaining values sort by the fields rendered in the matching
+            column for the method's last compilation (`compiler` orders C1
+            before C2, `level` orders LEVEL_0 through LEVEL_4). Missing values
+            sort last regardless of direction; ties fall back to the default
+            ordering. Any other value answers 400 INVALID_REQUEST.
+          schema:
+            type: string
+            enum: [ compileId, method, compiler, level, iicount, compiles, nativeSize, queued, compileStart, nmethodEmit ]
+          example: iicount
+        - name: direction
+          in: query
+          required: false
+          description: >
+            Sort direction for `sort`: `asc` or `desc` (case-insensitive).
+            Absent or blank values default to `asc`; applies only when `sort`
+            is set. Any other value answers 400 INVALID_REQUEST.
+          schema: { type: string, enum: [ asc, desc ], default: asc }
+          example: desc
       description: >
         Returns a page of the compiled methods persisted for the session,
         flattened to one row per method: the method's current (last non-null)
         compilation state. Failed and unfinished attempts are included. A
         persisted row without compilation entries is also returned with
-        `totalCompiles` 0 and null last-compilation fields. Matching rows are
-        ordered by declaring class, then by member name, then by method id.
+        `totalCompiles` 0 and null last-compilation fields. By default,
+        matching rows are ordered by declaring class, then by member name,
+        then by method id. With `sort`, rows are ordered by that column in
+        `direction` with missing values last and ties broken by the default
+        ordering; sorting happens before `limit` and `offset` are applied.
         `pagination.total` counts all rows matching `packageFilter` and
         `search` before applying `limit` and `offset`; the page-local method
         list is independent of session-wide aggregates, which are served by
@@ -725,19 +756,20 @@ paths:
         Reads the compiled methods persisted for the session during upload; a
         session with no stored methods (including a legacy report without
         persisted methods) answers an empty page with `pagination.total` 0.
-        Answers 400 INVALID_REQUEST when either path id is malformed or
-        `limit`/`offset` is not a valid integer or is out of range. Answers 404
-        SESSION_NOT_FOUND when the session does not exist or belongs to another
-        workspace.
+        Answers 400 INVALID_REQUEST when either path id is malformed,
+        `limit`/`offset` is not a valid integer or is out of range, `sort` is
+        not one of the allowed column names, or `direction` is not `asc` or
+        `desc`. Answers 404 SESSION_NOT_FOUND when the session does not exist
+        or belongs to another workspace.
       responses:
         '200':
           description: >
             A page of the compiled-methods report. `data.methods` contains the
-            methods for this page (empty when the page has no methods);
-            `pagination.total` counts all matching methods before pagination.
-            Nullable per-method fields are marked in the schema.
-            `compilerCounts` carries one entry per recorded attempt, in log
-            order.
+            methods for this page in the requested order (empty when the page
+            has no methods); `pagination.total` counts all matching methods
+            before pagination. Nullable per-method fields are marked in the
+            schema. `compilerCounts` carries one entry per recorded attempt, in
+            log order.
           content:
             application/json:
               schema:
@@ -1926,7 +1958,8 @@ components:
           type: array
           description: >
             Methods on this page matching `packageFilter` and `search` together,
-            ordered by declaring class, then by member name, then by method id.
+            ordered by the requested `sort`/`direction` or, when absent, by
+            declaring class, then by member name, then by method id.
           items:
             $ref: '#/components/schemas/CompiledMethod'
       required:

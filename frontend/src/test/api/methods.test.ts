@@ -117,7 +117,7 @@ describe('getMethodBytecodeMetrics', () => {
 });
 
 describe('getCompiledMethods', () => {
-    it('reads the paged report and sends pagination parameters', async () => {
+    it('reads the paged report and sends filter, pagination and sort parameters', async () => {
         const response = {
             data: {
                 methods: [],
@@ -134,10 +134,11 @@ describe('getCompiledMethods', () => {
         const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(response));
         vi.stubGlobal('fetch', fetchMock);
 
-        await expect(getCompiledMethods('ws-1', 'sess-1', undefined, 'com.demo', 'run', 25, 50))
-            .resolves.toEqual(response);
+        await expect(
+            getCompiledMethods('ws-1', 'sess-1', undefined, 'com.demo', 'run', 25, 50, 'iicount', 'desc'),
+        ).resolves.toEqual(response);
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8080/api/workspaces/ws-1/sessions/sess-1/methods?packageFilter=com.demo&search=run&limit=25&offset=50',
+            'http://localhost:8080/api/workspaces/ws-1/sessions/sess-1/methods?packageFilter=com.demo&search=run&limit=25&offset=50&sort=iicount&direction=desc',
             expect.anything(),
         );
     });

@@ -222,6 +222,50 @@ describe('MethodsSection', () => {
         });
     });
 
+    it('toggles server-side sorting from the column headers and resets pagination', async () => {
+        const {router} = renderSection(
+            () => reportResult(seedReport([seedMethod({methodName: 'run'})])),
+            '/workspaces/ws-1/sessions/sess-1/methods?packageFilter=com.demo&limit=20&offset=40',
+        );
+
+        const iicountButton = await screen.findByRole('button', {name: 'iicount'});
+        const iicountHeader = iicountButton.closest('th')!;
+        expect(iicountHeader.getAttribute('aria-sort')).toBe('none');
+        expect(iicountHeader.querySelector('svg')).toBeNull();
+
+        fireEvent.click(iicountButton);
+
+        await waitFor(() => {
+            const params = new URLSearchParams(router.state.location.search);
+            expect(params.get('sort')).toBe('iicount');
+            expect(params.get('direction')).toBe('desc');
+            expect(params.get('packageFilter')).toBe('com.demo');
+            expect(params.get('limit')).toBe('20');
+            expect(params.has('offset')).toBe(false);
+        });
+        await waitFor(() => {
+            const header = screen.getByRole('button', {name: 'iicount'}).closest('th')!;
+            expect(header.getAttribute('aria-sort')).toBe('descending');
+            expect(header.querySelector('svg')).not.toBeNull();
+        });
+
+        fireEvent.click(screen.getByRole('button', {name: 'iicount'}));
+        await waitFor(() => {
+            expect(new URLSearchParams(router.state.location.search).get('direction')).toBe('asc');
+        });
+        await waitFor(() => {
+            expect(screen.getByRole('button', {name: 'iicount'}).closest('th')!.getAttribute('aria-sort'))
+                .toBe('ascending');
+        });
+
+        fireEvent.click(screen.getByRole('button', {name: 'Compile Id'}));
+        await waitFor(() => {
+            const params = new URLSearchParams(router.state.location.search);
+            expect(params.get('sort')).toBe('compileId');
+            expect(params.get('direction')).toBe('asc');
+        });
+    });
+
     it('renders MethodDetailsSection for a nested method route instead of the list', async () => {
         renderSection(
             () => reportResult(seedReport([seedMethod({methodName: 'run'})])),

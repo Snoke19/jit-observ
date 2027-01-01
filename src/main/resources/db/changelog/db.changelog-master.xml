@@ -14,4 +14,6 @@
     <include file="db/changelog/changes/007-sessions-class-locations.xml" relativeToChangelogFile="false"/>
     <include file="db/changelog/changes/008-compiled-methods-drop-bytecode-metrics.xml"
              relativeToChangelogFile="false"/>
+    <include file="db/changelog/changes/009-compiled-methods-sort-columns.xml"
+             relativeToChangelogFile="false"/>
 </databaseChangeLog>
