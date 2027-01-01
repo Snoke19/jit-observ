@@ -198,7 +198,7 @@ class WorkspaceServiceDeleteTest {
         SessionReportStore reportStore = new SessionReportStore(realStore, new JsonReportSerializer());
 
         SessionUploadPipeline uploadProcessor = new SessionUploadPipeline(
-            reportStore, sessions, new CompiledMethodRepository(jdbc, transactions), transactions, JitLogAnalyzer::parse
+            reportStore, sessions, new CompiledMethodRepository(jdbc, transactions), transactions, JitLogAnalyzer::analyze
         );
         SessionService sessionService = new SessionService(reportStore, sessions, workspaces, uploadProcessor);
         CountDownLatch ready = new CountDownLatch(2);

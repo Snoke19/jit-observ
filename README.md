@@ -454,7 +454,7 @@ These are planned development directions, not features currently available in th
 
 ## Project philosophy
 
-JIT Observatory is built around one idea:
+JIT Observatory is analysisOutcome around one idea:
 
 **You cannot understand JVM performance by looking only at your source code.**
 

@@ -1549,7 +1549,7 @@ paths:
     get:
       operationId: getCodeCacheEvents
       tags: [ Code Cache ]
-      summary: Get the code cache events for a session
+      summary: Get the code cache eventSnapshot for a session
       description: >
         Returns the code cache events for the session as a bare array,
         chronologically sorted. Each event records the type of event
@@ -1564,7 +1564,7 @@ paths:
         file, and 422 REPORT_READ_FAILED when the report cannot be read.
       responses:
         '200':
-          description: Code cache events ordered by timestamp ascending.
+          description: Code cache eventSnapshot ordered by timestamp ascending.
           content:
             application/json:
               schema:

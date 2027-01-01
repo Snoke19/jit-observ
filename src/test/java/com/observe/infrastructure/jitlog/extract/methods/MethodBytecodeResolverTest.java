@@ -1,4 +1,4 @@
-package com.observe.domain.compiled_methods;
+package com.observe.infrastructure.jitlog.extract.methods;
 
 import com.chrisnewland.jitwatch.loader.BytecodeLoader;
 import com.chrisnewland.jitwatch.model.MemberSignatureParts;

@@ -817,7 +817,7 @@ class ApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("compilation-timeline returns chronological QUEUE/NMETHOD events")
+    @DisplayName("compilation-timeline returns chronological QUEUE/NMETHOD eventSnapshot")
     void compilation_timeline_returns_chronological_events() throws Exception {
         String workspaceId = createWorkspace("timeline-" + UUID.randomUUID());
 
@@ -852,7 +852,7 @@ class ApiIntegrationTest {
         assertThat(timeline.get(1).get("compiler").asText()).isEqualTo("C1");
 
         // Failed recompilation of the same method and a failed compilation of
-        // a second method stay on the timeline: they are observed queue events.
+        // a second method stay on the timeline: they are observed queue eventSnapshot.
         assertThat(timeline.get(2).get("type").asText()).isEqualTo("QUEUE");
         assertThat(timeline.get(3).get("type").asText()).isEqualTo("QUEUE");
         assertThat(timeline.get(3).get("compiler").isNull()).isTrue();

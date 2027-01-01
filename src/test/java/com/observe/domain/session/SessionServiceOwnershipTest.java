@@ -132,7 +132,7 @@ class SessionServiceOwnershipTest {
         CompiledMethodRepository compiledMethods = new CompiledMethodRepository(jdbc, transactions);
         SessionReportStore reportStore = new SessionReportStore(store, serializer);
         SessionUploadPipeline uploadProcessor = new SessionUploadPipeline(
-            reportStore, sessions, compiledMethods, transactions, JitLogAnalyzer::parse
+            reportStore, sessions, compiledMethods, transactions, JitLogAnalyzer::analyze
         );
 
         service = new SessionService(reportStore, sessions, workspaces, uploadProcessor);
@@ -185,7 +185,7 @@ class SessionServiceOwnershipTest {
             .build();
 
         try (MockedStatic<JitLogAnalyzer> analysis = mockStatic(JitLogAnalyzer.class)) {
-            analysis.when(() -> JitLogAnalyzer.parse(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
+            analysis.when(() -> JitLogAnalyzer.analyze(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
                 .thenReturn(new JitLogParser.Result(clean, null, List.of()), new JitLogParser.Result(warned, null, List.of()));
 
             assertThat(service.createAndUpload(
@@ -205,7 +205,7 @@ class SessionServiceOwnershipTest {
             .build();
 
         try (MockedStatic<JitLogAnalyzer> analysis = mockStatic(JitLogAnalyzer.class)) {
-            analysis.when(() -> JitLogAnalyzer.parse(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
+            analysis.when(() -> JitLogAnalyzer.analyze(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
                 .thenReturn(new JitLogParser.Result(report, null, List.of("/classes", "/lib/deps.jar")));
 
             SessionResponse response = service.createAndUpload(
@@ -226,7 +226,7 @@ class SessionServiceOwnershipTest {
         }
 
         try (MockedStatic<JitLogAnalyzer> analysis = mockStatic(JitLogAnalyzer.class)) {
-            analysis.when(() -> JitLogAnalyzer.parse(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
+            analysis.when(() -> JitLogAnalyzer.analyze(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
                 .thenThrow(new SessionParseException(SessionParseException.Kind.INVALID_INPUT, "invalid log"));
 
             assertThatThrownBy(() -> service.createAndUpload(
@@ -247,7 +247,7 @@ class SessionServiceOwnershipTest {
         }
 
         try (MockedStatic<JitLogAnalyzer> analysis = mockStatic(JitLogAnalyzer.class)) {
-            analysis.when(() -> JitLogAnalyzer.parse(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
+            analysis.when(() -> JitLogAnalyzer.analyze(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
                 .thenThrow(new SessionParseException(SessionParseException.Kind.INVALID_INPUT, "invalid log"));
 
             InvalidLogFileException failure = catchThrowableOfType(

@@ -90,7 +90,7 @@ npx vite build
       session's WARN status. Invalid XML while reading properties and JITWatch
       parse errors fail the upload.
 - JITWatch 1.7 keeps parser state in static fields, so
-  `JitLogAnalyzer.parse` is `synchronized`: parsing is serialized
+  `JitLogAnalyzer.analyze` is `synchronized`: parsing is serialized
   process-wide. Do not parallelize upload parsing.
 - Only one process may use a database/report-root pair. `ApplicationContext`
   takes exclusive OS locks on `<database>.lock` and `<report-root>/.jit-observ.lock`
@@ -111,7 +111,7 @@ npx vite build
   behavior change. DTOs (`*/dto`) are separate from domain models — never
   expose repositories, filesystem paths, or the serialized layout.
 - Error bodies are always exactly `{code, message}`; `code` is a frozen
-  `ApiErrorCode`. All of them are built by the exception handlers in
+  `ApiErrorCode`. All of them are analysisOutcome by the exception handlers in
   `shared/web/ApiErrors` (registered for exceptions from
   `com.observe.exception` and `IllegalArgumentException`); controllers never
   construct `{code, message}` bodies themselves.

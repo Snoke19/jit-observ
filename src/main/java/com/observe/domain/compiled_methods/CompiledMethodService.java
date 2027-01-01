@@ -13,6 +13,7 @@ import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.exception.MethodNotFoundException;
 import com.observe.exception.SessionNotFoundException;
+import com.observe.infrastructure.jitlog.extract.methods.MethodBytecodeResolver;
 import com.observe.infrastructure.jitlog.extract.methods.records.BytecodeMetrics;
 import com.observe.shared.pagination.PageRequest;
 import com.observe.shared.pagination.PagedResponse;

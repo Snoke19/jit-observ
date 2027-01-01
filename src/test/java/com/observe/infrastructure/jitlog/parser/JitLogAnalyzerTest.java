@@ -52,7 +52,7 @@ class JitLogAnalyzerTest {
         Files.writeString(log, fixture.replace("stamp='0.100'", "stamp='0.1001'")
             .replace("stamp='0.120'", "stamp='0.1009'"));
 
-        JitLogParser.Result result = JitLogAnalyzer.parse("test", "log.xml", log, JitLogFormat.HOTSPOT);
+        JitLogParser.Result result = JitLogAnalyzer.analyze("test", "log.xml", log, JitLogFormat.HOTSPOT);
 
         List<CompilationTimelineEvent> queues = result.report().getCompilationTimeline().stream()
             .filter(event -> event.getType() == QUEUE).toList();
@@ -65,7 +65,7 @@ class JitLogAnalyzerTest {
     void missing_upload_is_a_storage_failure() {
         Path missing = directory.resolve("private-upload.xml");
 
-        assertThatThrownBy(() -> JitLogAnalyzer.parse("test", "upload.xml", missing,
+        assertThatThrownBy(() -> JitLogAnalyzer.analyze("test", "upload.xml", missing,
             JitLogFormat.HOTSPOT))
             .isInstanceOfSatisfying(SessionParseException.class, failure -> {
                 assertThat(failure.kind()).isEqualTo(SessionParseException.Kind.STORAGE_ERROR);

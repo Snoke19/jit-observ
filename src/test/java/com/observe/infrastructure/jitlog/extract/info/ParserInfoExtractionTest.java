@@ -49,7 +49,7 @@ class ParserInfoExtractionTest {
         27.0.1.0.3+1-2
         </release>
         <info>
-        OpenJDK 64-Bit Server VM (17.0.21.1+2-LTS) for windows-amd64 JRE (17.0.21.1+2-LTS), built on Nov 16 2026 12:38:17 by &quot;Administrator&quot; with MS VC++ 17.14 (VS2022)
+        OpenJDK 64-Bit Server VM (17.0.21.1+2-LTS) for windows-amd64 JRE (17.0.21.1+2-LTS), analysisOutcome on Nov 16 2026 12:38:17 by &quot;Administrator&quot; with MS VC++ 17.14 (VS2022)
         </info>
         </vm_version>
         """;
@@ -87,14 +87,13 @@ class ParserInfoExtractionTest {
         Files.writeString(logFile, content);
     }
 
-    private static ParserInfo extract(Path file,
-                                      ILogParser parser,
+    private static ParserInfo extract(ILogParser parser,
                                       boolean parseCompleted,
                                       ClassLocations classpath,
                                       ParseDiagnostics diagnostics,
                                       JvmLogHeader jvmLogHeader) {
         return ParserInfoExtractor.extract(
-            new ParserInfoContext(file, parser, parseCompleted, DEFAULT_SESSION, classpath, diagnostics, Optional.ofNullable(jvmLogHeader))
+            new ParserInfoContext(parser, parseCompleted, DEFAULT_SESSION, classpath, diagnostics, Optional.ofNullable(jvmLogHeader))
         );
     }
 
@@ -265,7 +264,6 @@ class ParserInfoExtractionTest {
         JitWatchEventSnapshot snapshot = collected.snapshot();
         return ParserInfoExtractor.extract(
             new ParserInfoContext(
-                logFile,
                 parser,
                 collected.isParseCompleted(),
                 new SessionMetadata("hotspot.log", JitLogFormat.HOTSPOT),
@@ -315,7 +313,7 @@ class ParserInfoExtractionTest {
                 </hotspot_log>
                 """.replace("__CLASSES__", tempDir.resolve("target/classes").toString()));
 
-            JitLogParser.Result result = JitLogAnalyzer.parse("id", "name", logFile,
+            JitLogParser.Result result = JitLogAnalyzer.analyze("id", "name", logFile,
                 JitLogFormat.HOTSPOT);
 
             assertThat(result.report().getParserInfo().getWarnings()).isEmpty();
@@ -330,7 +328,6 @@ class ParserInfoExtractionTest {
         private ParserInfo extract(ClassLocations classpath, ParseDiagnostics diagnostics, ILogParser parser)
             throws IOException {
             return ParserInfoExtractionTest.extract(
-                writeMinimalHeaderLog(""),
                 parser,
                 true,
                 classpath,
@@ -473,7 +470,7 @@ class ParserInfoExtractionTest {
                 throw new IOException(e);
             }
             return ParserInfoExtractionTest.extract(
-                file, mockParserWithEmptyModel(), true, EMPTY_CLASSPATH, EMPTY_DIAGNOSTICS, jvmLogHeader);
+                mockParserWithEmptyModel(), true, EMPTY_CLASSPATH, EMPTY_DIAGNOSTICS, jvmLogHeader);
         }
 
         @Test
@@ -586,7 +583,6 @@ class ParserInfoExtractionTest {
             when(parser.getSplitLog()).thenReturn(splitLog);
 
             ParserInfo info = extract(
-                writeMinimalHeaderLog(""),
                 parser,
                 true,
                 EMPTY_CLASSPATH,
@@ -606,7 +602,6 @@ class ParserInfoExtractionTest {
             when(parser.getSplitLog()).thenReturn(null);
 
             ParserInfo info = extract(
-                writeMinimalHeaderLog(""),
                 parser,
                 true,
                 EMPTY_CLASSPATH,
@@ -633,7 +628,6 @@ class ParserInfoExtractionTest {
             when(parser.getModel().getBaseTimestamp()).thenReturn(1_700_000_000_000L);
 
             ParserInfo info = extract(
-                writeMinimalHeaderLog(""),
                 parser,
                 parseCompleted,
                 EMPTY_CLASSPATH,
