@@ -16,16 +16,10 @@ final class CompiledMethodSQL {
             param_type_names,
             modifiers,
             constructor,
-            bytecode_size_bytes,
-            bytecode_instruction_count,
-            exception_handler_count,
-            line_table_entry_count,
-            first_source_line,
-            last_source_line,
             created_at,
             compilations
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
 
     static final String COUNT_BY_SESSION = """
@@ -48,12 +42,6 @@ final class CompiledMethodSQL {
         param_type_names,
         modifiers,
         constructor,
-        bytecode_size_bytes,
-        bytecode_instruction_count,
-        exception_handler_count,
-        line_table_entry_count,
-        first_source_line,
-        last_source_line,
         created_at,
         compilations
         """;

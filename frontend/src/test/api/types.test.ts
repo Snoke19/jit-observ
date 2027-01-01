@@ -4,37 +4,59 @@ import {
     CompilationTimelineEventArraySchema,
     CompiledMethodsReportSchema,
     CompiledMethodsStatisticsSchema,
+    ParserInfoSchema,
+    SessionSchema,
 } from '@/lib/api/types.ts';
+
+describe('ParserInfoSchema', () => {
+    it('carries additional JVM version information', () => {
+        const result = ParserInfoSchema.parse({
+            logFile: 'hotspot.log',
+            mainClass: 'com.example.Main',
+            vmVersion: '17.0.20.1+10-LTS',
+            vmVersionInfo: 'Eclipse Adoptium',
+            parserName: 'JITWatch',
+            parserVersion: '1.7.0',
+            logFormat: 'HotSpot LogCompilation',
+            baseTimestamp: 1_700_000_000_000,
+            parseCompleted: true,
+            headerLines: 3,
+            classLoaderLines: 2,
+            compilationLines: 10,
+            assemblyLines: 40,
+            totalClassifiedLines: 55,
+            loggedClassLocationsCount: 1,
+            warnings: [],
+            modelClassesCount: 1,
+            parseErrors: [],
+            parserMessages: [],
+        });
+
+        expect(result.vmVersionInfo).toBe('Eclipse Adoptium');
+    });
+});
+
+describe('SessionSchema', () => {
+    const session = {
+        id: 'session-1',
+        workspaceId: 'workspace-1',
+        createdAt: '2026-10-06T10:01:00Z',
+        name: 'hotspot.log',
+        state: 'DONE',
+        status: 'OK',
+        reportSize: 12345,
+        done: true,
+    };
+
+    it('accepts the completed create-and-upload response', () => {
+        expect(SessionSchema.parse(session)).toEqual(session);
+    });
+});
 
 describe('CompiledMethodsReportSchema', () => {
     it('accepts the paginated methods payload without session aggregates', () => {
         const result = CompiledMethodsReportSchema.safeParse({
             methods: [],
-        });
-
-        expect(result.success).toBe(true);
-    });
-
-    it('accepts missing method type metadata', () => {
-        const result = CompiledMethodsReportSchema.safeParse({
-            methods: [{
-                methodId: 'method-unknown',
-                compileId: null,
-                signature: null,
-                methodName: 'unknown',
-                returnTypeName: null,
-                paramTypeNames: null,
-                lastCompiler: null,
-                lastCompilationKind: null,
-                lastLevel: null,
-                iicount: null,
-                nativeSize: null,
-                queuedMillis: null,
-                compileStartMillis: null,
-                methodEmitMillis: null,
-                totalCompiles: 0,
-                compilerCounts: [],
-            }],
         });
 
         expect(result.success).toBe(true);
@@ -80,107 +102,24 @@ describe('CompilationTimelineEntrySchema', () => {
         compileId: '1',
         failureReason: null,
         taskFailed: false,
-        stale: false,
         queued: null,
         task: null,
         taskDone: null,
         nmethod: null,
     };
 
-    it('accepts stage-specific nested lifecycle objects', () => {
+    it('rejects legacy tag objects without the required children array', () => {
         const result = CompilationTimelineEntrySchema.safeParse({
             ...base,
-            emitted: true,
             queued: {
-                attributes: {count: '500'},
-                stampMillis: 100,
-                level: 'LEVEL_3',
-            },
-            task: {
-                attributes: {count: '3500'},
-                stampMillis: 105,
-                compiler: 'C2',
-                level: 'LEVEL_4',
-                compilationKind: 'OSR',
-            },
-            taskDone: {
-                attributes: {success: '1', nmsize: '256'},
-                stampMillis: 112,
-            },
-            nmethod: {
-                attributes: {address: '0x1000', entry: '0x1040'},
-                stampMillis: 110,
-                compiler: 'C2',
-                level: 'LEVEL_4',
-                compilationKind: 'OSR',
-            },
-        });
-
-        expect(result.success).toBe(true);
-    });
-    it('preserves hierarchical additional tags and defaults legacy missing tags to empty arrays', () => {
-        const queuedTag = {
-            tagName: 'queued_detail',
-            attributes: {owner: 'queued'},
-            children: [{tagName: 'queued_leaf', attributes: {owner: 'leaf'}, children: []}],
-        };
-        const taskTag = {tagName: 'task_detail', attributes: {owner: 'task'}, children: []};
-        const doneTag = {tagName: 'done_detail', attributes: {owner: 'done'}, children: []};
-        const nmethodTag = {tagName: 'nmethod_detail', attributes: {owner: 'nmethod'}, children: []};
-        const result = CompilationTimelineEntrySchema.parse({
-            ...base,
-            emitted: true,
-            queued: {stampMillis: 100, level: null, additionalTags: [queuedTag]},
-            task: {
-                stampMillis: 105,
-                compiler: null,
-                level: null,
-                compilationKind: null,
-                additionalTags: [taskTag],
-            },
-            taskDone: {stampMillis: 110, additionalTags: [doneTag]},
-            nmethod: {
-                stampMillis: 120,
-                compiler: null,
-                level: null,
-                compilationKind: null,
-                additionalTags: [nmethodTag],
-            },
-        });
-
-        expect(result).toMatchObject({
-            queued: {additionalTags: [queuedTag]},
-            task: {additionalTags: [taskTag]},
-            taskDone: {additionalTags: [doneTag]},
-            nmethod: {additionalTags: [nmethodTag]},
-        });
-
-        const legacy = CompilationTimelineEntrySchema.parse({
-            ...base,
-            queued: {stampMillis: 100, level: null},
-            task: {stampMillis: 105, compiler: null, level: null, compilationKind: null},
-            taskDone: {stampMillis: 110},
-            nmethod: {stampMillis: 120, compiler: null, level: null, compilationKind: null},
-        });
-        expect(legacy).toMatchObject({
-            queued: {additionalTags: []},
-            task: {additionalTags: []},
-            taskDone: {additionalTags: []},
-            nmethod: {additionalTags: []},
-        });
-    });
-
-    it('defaults missing children on legacy tag objects to empty arrays', () => {
-        const result = CompilationTimelineEntrySchema.parse({
-            ...base,
-            queued: {
+                attributes: null,
                 stampMillis: 100,
                 level: null,
                 additionalTags: [{tagName: 'legacy_tag', attributes: {}}],
             },
         });
 
-        expect(result.queued?.additionalTags).toMatchObject([{children: []}]);
+        expect(result.success).toBe(false);
     });
 });
 

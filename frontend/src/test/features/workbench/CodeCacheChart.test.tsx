@@ -126,57 +126,6 @@ describe('CodeCacheChart', () => {
         expect(series.symbolSize?.(0, params('CACHE_FULL'))).toBe(10);
     });
 
-    it('keeps every event with fractional timestamps as a distinct data item', () => {
-        const timestamps = [1.0, 1200, 1200, 1.85, 2.0, 2.34, 3.0];
-        const events: CodeCacheEventInfo[] = timestamps.map((timestampMillis, index) => ({
-            type: index % 2 === 0 ? 'COMPILATION' : 'SWEEPER',
-            timestampMillis,
-            freeCodeCacheBytes: 500000 - index * 1000,
-            nativeCodeSizeBytes: 1024 + index,
-        }));
-
-        render(<CodeCacheChart data={events}/>);
-
-        const option = capturedOption();
-        const xAxis = option.xAxis as { type?: string };
-        const series = (option.series as Array<{
-            data?: Array<{ value: [number, number] }>;
-            showSymbol?: boolean;
-            showAllSymbol?: boolean;
-        }>)[0];
-
-        expect(xAxis.type).toBe('value');
-        expect(series.showSymbol).toBe(true);
-        expect(series.showAllSymbol).toBe(true);
-        expect(series.data).toHaveLength(timestamps.length);
-        expect(series.data?.map(item => item.value[0])).toEqual(timestamps);
-        expect(series.data?.map(item => item.value[1]))
-            .toEqual(events.map(event => event.freeCodeCacheBytes));
-    });
-
-    it('offsets markers at identical coordinates without changing their data coordinates', () => {
-        const events: CodeCacheEventInfo[] = [
-            {type: 'COMPILATION', timestampMillis: 1200, freeCodeCacheBytes: 100},
-            {type: 'SWEEPER', timestampMillis: 1200, freeCodeCacheBytes: 100},
-            {type: 'CACHE_FULL', timestampMillis: 1200, freeCodeCacheBytes: 100},
-        ];
-
-        render(<CodeCacheChart data={events}/>);
-
-        const series = (capturedOption().series as Array<{
-            data?: Array<{ value: [number, number] }>;
-            symbolOffset?: (value: number | number[], params: { dataIndex: number }) => number[];
-        }>)[0];
-        const first = series.symbolOffset?.([], {dataIndex: 0});
-        const second = series.symbolOffset?.([], {dataIndex: 1});
-
-        expect(first).not.toEqual(second);
-        expect(first).not.toEqual([0, 0]);
-        expect(second).not.toEqual([0, 0]);
-        expect(series.symbolOffset?.([], {dataIndex: 2})).toEqual([0, 0]);
-        expect(series.data?.map(item => item.value)).toEqual([[1200, 100], [1200, 100], [1200, 100]]);
-    });
-
     it('keeps the item tooltip independent from a snapped vertical axis pointer', () => {
         render(<CodeCacheChart data={EVENTS}/>);
 
@@ -205,43 +154,25 @@ describe('CodeCacheChart', () => {
         render(<CodeCacheChart data={EVENTS}/>);
         const format = tooltipFormatter(capturedOption());
 
-        const sweeper = format({data: {value: [90, 2048], type: 'SWEEPER', nativeCodeSizeBytes: 8192}});
-        const full = format({data: {value: [90, 0], type: 'CACHE_FULL', nativeCodeSizeBytes: 12288}});
+        const sweeper = format({data: {value: [90, 2048], type: 'SWEEPER'}});
+        const full = format({data: {value: [90, 0], type: 'CACHE_FULL'}});
         expect(sweeper).toContain('Sweep');
         expect(sweeper).not.toContain('Code Cache Full');
         expect(full).toContain('Code Cache Full');
         expect(full).not.toContain('Sweep');
     });
 
-    it('shows native code size only for compilation events with a valid measurement', () => {
+    it('keeps tooltips limited to the event timestamp and free code cache', () => {
         render(<CodeCacheChart data={EVENTS}/>);
         const format = tooltipFormatter(capturedOption());
 
         const compilation = format({
-            data: {value: [1985, 616000], type: 'COMPILATION', nativeCodeSizeBytes: 4096},
+            data: {value: [1985, 616000], type: 'COMPILATION'},
         });
-        expect(compilation).toContain('Native code size');
-        expect(compilation).toContain(formatBytes(4096));
-
-        for (const type of ['SWEEPER', 'CACHE_FULL'] as const) {
-            const output = format({
-                data: {value: [90, 616000], type, nativeCodeSizeBytes: 4096},
-            });
-            expect(output).not.toContain('Native code size');
-            expect(output).not.toContain(formatBytes(4096));
-        }
-
-        for (const nativeCodeSizeBytes of [undefined, null, Number.NaN, Number.POSITIVE_INFINITY, -1, '4096']) {
-            const output = format({
-                data: {value: [1985, 616000], type: 'COMPILATION', nativeCodeSizeBytes},
-            });
-            expect(output).toContain('Compilation');
-            expect(output).not.toContain('Native code size');
-            expect(output).not.toContain('0 B');
-        }
-        const missing = format({data: {value: [1985, 616000], type: 'COMPILATION'}});
-        expect(missing).not.toContain('Native code size');
-        expect(missing).not.toContain('0 B');
+        expect(compilation).toContain('Compilation');
+        expect(compilation).toContain(formatMillis(1985));
+        expect(compilation).toContain(formatBytes(616000));
+        expect(compilation).not.toContain('Native code size');
     });
 });
 

@@ -20,6 +20,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -309,6 +310,28 @@ public class SessionRepositorySaveTest {
             .isInstanceOf(PersistenceConstraintViolationException.class)
             .satisfies(e -> assertThat(((PersistenceConstraintViolationException) e).getType())
                 .isEqualTo(PersistenceConstraintViolationException.Type.FOREIGN_KEY));
+    }
+
+    @Test
+    void test_persists_class_locations() {
+        Session session = newPendingSession()
+            .classLocations(List.of("/classes", "/lib/deps.jar"))
+            .build();
+
+        sessionRepository.save(session, workspaceId);
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
+
+        assertThat(loaded.getClassLocations()).containsExactly("/classes", "/lib/deps.jar");
+    }
+
+    @Test
+    void test_persists_empty_class_locations_by_default() {
+        Session session = newPendingSession().build();
+
+        sessionRepository.save(session, workspaceId);
+        Session loaded = sessionRepository.findByIdAndWorkspaceId(session.getId().toString(), workspaceId).orElseThrow();
+
+        assertThat(loaded.getClassLocations()).isEmpty();
     }
 
     @Test

@@ -9,9 +9,11 @@ import com.observe.domain.session.dto.methods.CompiledMethodsDto;
 import com.observe.domain.session.dto.methods.CompiledMethodsStatisticsDto;
 import com.observe.domain.session.dto.methods.MethodBytecodeDto;
 import com.observe.domain.session.dto.methods.MethodSelectorDto;
+import com.observe.domain.session.model.Session;
 import com.observe.domain.session.repository.SessionRepository;
 import com.observe.exception.MethodNotFoundException;
 import com.observe.exception.SessionNotFoundException;
+import com.observe.infrastructure.jitlog.extract.methods.records.BytecodeMetrics;
 import com.observe.shared.pagination.PageRequest;
 import com.observe.shared.pagination.PagedResponse;
 import lombok.RequiredArgsConstructor;
@@ -27,12 +29,6 @@ public class CompiledMethodService {
 
     private final CompiledMethodRepository compiledMethodRepository;
     private final SessionRepository sessionRepository;
-
-    private void requireSession(String workspaceId, String sessionId) {
-        if (sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId).isEmpty()) {
-            throw new SessionNotFoundException(sessionId);
-        }
-    }
 
     public MethodBytecodeDto getMethodById(String workspaceId, String sessionId, UUID methodId) {
         requireSession(workspaceId, sessionId);
@@ -99,6 +95,16 @@ public class CompiledMethodService {
         counts.merge(packageName, 1, Integer::sum);
     }
 
+    public BytecodeMetrics getBytecodeMetrics(String workspaceId, String sessionId, UUID methodId) {
+        Session optionalSession = sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId)
+            .orElseThrow(() -> new SessionNotFoundException(sessionId));
+
+        CompiledMethodInfo methodBytecodeDto = compiledMethodRepository.findById(UUID.fromString(sessionId), methodId)
+            .orElseThrow(() -> new MethodNotFoundException(methodId.toString()));
+
+        return MethodBytecodeResolver.resolve(methodBytecodeDto, optionalSession.getClassLocations());
+    }
+
     public Map<String, Integer> findMethodPackages(String workspaceId, String sessionId) {
         requireSession(workspaceId, sessionId);
         List<String> classSignatures = compiledMethodRepository.findClassSignatures(UUID.fromString(sessionId));
@@ -113,6 +119,12 @@ public class CompiledMethodService {
         }
 
         return counts;
+    }
+
+    private void requireSession(String workspaceId, String sessionId) {
+        if (sessionRepository.findByIdAndWorkspaceId(sessionId, workspaceId).isEmpty()) {
+            throw new SessionNotFoundException(sessionId);
+        }
     }
 
     private MethodSelectorDto mapMethodOption(CompiledMethodInfo info) {

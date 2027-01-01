@@ -33,8 +33,6 @@ const statusBadgeConfig: Record<NonNullable<SessionHeader['status']>, BadgeConfi
 
 export function SessionOverviewView({sessionId, session, parser}: OverviewViewProps) {
     const sessionDisplayName = session?.name ?? sessionId;
-    const logFileName = parser.status === 'success' ? parser.info.logFile : null;
-    const logFormat = parser.status === 'success' && parser.info.logFormat !== 'Unknown' ? parser.info.logFormat : null;
 
     return (
         <div className="flex flex-col gap-3">
@@ -53,11 +51,6 @@ export function SessionOverviewView({sessionId, session, parser}: OverviewViewPr
                                 <h1 id="session-report-heading" className="mt-1 text-xl font-semibold break-all">
                                     {sessionDisplayName}
                                 </h1>
-                                <p className="mt-1 text-xs break-all text-muted-foreground">
-                                    Session {sessionId}
-                                    {logFileName ? ` · File name: ${logFileName}` : ''}
-                                    {logFormat ? ` · Format: ${logFormat}` : ''}
-                                </p>
                             </div>
                         </div>
 

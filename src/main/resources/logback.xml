@@ -10,6 +10,7 @@
     </appender>
 
     <logger name="com.observe" level="DEBUG"/>
+    <logger name="com.observe" level="ERROR" additivity="true"/>
 
     <logger name="io.javalin" level="INFO"/>
     <logger name="org.eclipse.jetty" level="INFO"/>

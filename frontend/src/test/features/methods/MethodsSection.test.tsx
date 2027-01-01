@@ -33,13 +33,16 @@ const METHOD_INFO = {
     paramTypeNames: ['int'],
     modifiers: null,
     constructor: false,
-    bytecodeSizeBytes: null,
-    bytecodeInstructionCount: null,
+    compilationTimelineEntries: [],
+};
+
+const BYTECODE_METRICS = {
+    sizeBytes: null,
+    instructionCount: null,
     exceptionHandlerCount: null,
     lineTableEntryCount: null,
     firstSourceLine: null,
     lastSourceLine: null,
-    compilationTimelineEntries: [],
 };
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -58,6 +61,9 @@ function mockMetadataFetch(statisticsResponse?: () => Response) {
         }
         if (pathname.endsWith('/methods-packages')) {
             return jsonResponse({'java.lang': 5, 'com.demo': 2});
+        }
+        if (pathname.endsWith('/methods/method-1/bytecode-stat')) {
+            return jsonResponse(BYTECODE_METRICS);
         }
         if (pathname.endsWith('/methods/method-1')) {
             return jsonResponse(METHOD_INFO);

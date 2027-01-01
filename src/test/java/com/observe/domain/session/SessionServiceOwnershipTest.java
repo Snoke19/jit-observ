@@ -5,6 +5,7 @@ import com.observe.domain.jitlog.AnalysisReport;
 import com.observe.domain.jitlog.JitLogFormat;
 import com.observe.domain.jitlog.JitLogParser;
 import com.observe.domain.jitlog.ParserInfo;
+import com.observe.domain.session.dto.SessionResponse;
 import com.observe.domain.session.file_store.FileSlot;
 import com.observe.domain.session.file_store.SessionFileStore;
 import com.observe.domain.session.model.Session;
@@ -185,7 +186,7 @@ class SessionServiceOwnershipTest {
 
         try (MockedStatic<JitLogAnalyzer> analysis = mockStatic(JitLogAnalyzer.class)) {
             analysis.when(() -> JitLogAnalyzer.parse(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
-                .thenReturn(new JitLogParser.Result(clean, null), new JitLogParser.Result(warned, null));
+                .thenReturn(new JitLogParser.Result(clean, null, List.of()), new JitLogParser.Result(warned, null, List.of()));
 
             assertThat(service.createAndUpload(
                 workspaceA, "clean", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT).status())
@@ -193,6 +194,25 @@ class SessionServiceOwnershipTest {
             assertThat(service.createAndUpload(
                 workspaceA, "warned", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT).status())
                 .isEqualTo("WARN");
+        }
+    }
+
+    @Test
+    @DisplayName("successful upload persists class locations reported by the parser")
+    void test_upload_persists_class_locations() {
+        AnalysisReport report = AnalysisReport.builder()
+            .parserInfo(ParserInfo.builder().warnings(List.of()).build())
+            .build();
+
+        try (MockedStatic<JitLogAnalyzer> analysis = mockStatic(JitLogAnalyzer.class)) {
+            analysis.when(() -> JitLogAnalyzer.parse(anyString(), anyString(), any(Path.class), any(JitLogFormat.class)))
+                .thenReturn(new JitLogParser.Result(report, null, List.of("/classes", "/lib/deps.jar")));
+
+            SessionResponse response = service.createAndUpload(
+                workspaceA, "with-locations", new ByteArrayInputStream(MINIMAL_LOG), "x.log", JitLogFormat.HOTSPOT);
+
+            Session stored = sessions.findByIdAndWorkspaceId(response.id(), workspaceA).orElseThrow();
+            assertThat(stored.getClassLocations()).containsExactly("/classes", "/lib/deps.jar");
         }
     }
 

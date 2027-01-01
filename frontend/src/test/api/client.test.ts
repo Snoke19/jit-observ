@@ -52,7 +52,7 @@ it('reports the nested field while retaining HTTP status', async () => {
 it('accepts a queued method with one compiler/kind pair and no emitted compiler', () => {
     const row = {
         methodId: 'method-3', compileId: '3', signature: null, methodName: 'queued', returnTypeName: 'void',
-        paramTypeNames: [], lastCompiler: null,
+        paramTypeNames: [], stale: false, lastCompiler: null,
         lastCompilationKind: null, lastLevel: 'LEVEL_1', iicount: 100, nativeSize: null,
         queuedMillis: 300, compileStartMillis: null, methodEmitMillis: null, totalCompiles: 1,
         compilerCounts: [{compiler: null, compilationKind: null}]
@@ -63,7 +63,7 @@ it('accepts a queued method with one compiler/kind pair and no emitted compiler'
 it('accepts a method whose last compilation carries no tier', () => {
     const row = {
         methodId: 'method-stale', compileId: null, signature: null, methodName: 'stale', returnTypeName: 'void',
-        paramTypeNames: ['int'], lastCompiler: null,
+        paramTypeNames: ['int'], stale: false, lastCompiler: null,
         lastCompilationKind: null, lastLevel: null, iicount: null, nativeSize: null,
         queuedMillis: null, compileStartMillis: null, methodEmitMillis: null,
         totalCompiles: 1, compilerCounts: [{compiler: null, compilationKind: null}]

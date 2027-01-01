@@ -130,7 +130,7 @@ const MethodRow = memo(function MethodRow({method, destination}: MethodRowProps)
     );
 });
 
-export function qualifiedMethodName({signature, methodName}: Pick<CompiledMethod, 'signature' | 'methodName'>): string {
+function qualifiedMethodName({signature, methodName}: Pick<CompiledMethod, 'signature' | 'methodName'>): string {
     return signature ? `${signature}.${methodName}` : methodName;
 }
 

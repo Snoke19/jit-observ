@@ -28,13 +28,6 @@ public class CompiledMethodInfo {
     private String modifiers;
     private boolean constructor;
 
-    private Integer bytecodeSizeBytes;
-    private Integer bytecodeInstructionCount;
-    private Integer exceptionHandlerCount;
-    private Integer lineTableEntryCount;
-    private Integer firstSourceLine;
-    private Integer lastSourceLine;
-
     private Instant createdAt;
 
     @Builder.Default

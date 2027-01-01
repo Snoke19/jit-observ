@@ -1,5 +1,11 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {getCompiledMethod, getCompiledMethods, getMethodOptions, getMethodsStatistics} from '@/lib/api/methods.ts';
+import {
+    getCompiledMethod,
+    getCompiledMethods,
+    getMethodBytecodeMetrics,
+    getMethodOptions,
+    getMethodsStatistics,
+} from '@/lib/api/methods.ts';
 
 const methodResponse = {
     methodId: 'method-1',
@@ -9,22 +15,15 @@ const methodResponse = {
     paramTypeNames: null,
     modifiers: null,
     constructor: false,
-    bytecodeSizeBytes: null,
-    bytecodeInstructionCount: null,
-    exceptionHandlerCount: null,
-    lineTableEntryCount: null,
-    firstSourceLine: null,
-    lastSourceLine: null,
     compilationTimelineEntries: [{
         compileId: '2',
         failureReason: null,
         taskFailed: false,
-        stale: false,
-        emitted: true,
         queued: {
             attributes: {iicount: '42'},
             stampMillis: 1250,
             level: 'LEVEL_4',
+            additionalTags: [],
         },
         task: {
             attributes: {bytes: '60', count: '42', backedge_count: '0'},
@@ -32,9 +31,13 @@ const methodResponse = {
             compiler: 'C2',
             level: 'LEVEL_4',
             compilationKind: 'OSR',
+            uncommonTraps: [],
+            additionalTags: [],
         },
         taskDone: {
             attributes: {success: '1', nmsize: '512'},
+            stampMillis: null,
+            additionalTags: [],
         },
         nmethod: {
             attributes: {},
@@ -42,13 +45,12 @@ const methodResponse = {
             compiler: 'C2',
             level: 'LEVEL_4',
             compilationKind: 'OSR',
+            additionalTags: [],
         },
     }, {
         compileId: null,
         failureReason: 'stale task',
         taskFailed: true,
-        stale: true,
-        emitted: false,
         queued: null,
         task: null,
         taskDone: null,
@@ -71,6 +73,45 @@ describe('getCompiledMethod', () => {
         });
 
         await expect(getCompiledMethod('ws-1', 'sess-1', 'method-1'))
+            .rejects.toMatchObject({name: 'ApiError', code: 'INTERNAL_ERROR', status: 200});
+    });
+});
+
+describe('getMethodBytecodeMetrics', () => {
+    it('reads on-demand bytecode metrics from the dedicated endpoint', async () => {
+        const metrics = {
+            sizeBytes: 21,
+            instructionCount: 8,
+            exceptionHandlerCount: 0,
+            lineTableEntryCount: 4,
+            firstSourceLine: 42,
+            lastSourceLine: 48,
+        };
+        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(metrics));
+        vi.stubGlobal('fetch', fetchMock);
+        const controller = new AbortController();
+
+        await expect(getMethodBytecodeMetrics('ws-1', 'sess-1', 'method-1', controller.signal))
+            .resolves.toEqual(metrics);
+        expect(fetchMock).toHaveBeenCalledWith(
+            'http://localhost:8080/api/workspaces/ws-1/sessions/sess-1/methods/method-1/bytecode-stat',
+            expect.objectContaining({signal: controller.signal}),
+        );
+    });
+
+    it('rejects a response with an invalid required field', async () => {
+        vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+            sizeBytes: '21',
+            instructionCount: null,
+            exceptionHandlerCount: null,
+            lineTableEntryCount: null,
+            firstSourceLine: null,
+            lastSourceLine: null,
+        })));
+        vi.spyOn(console, 'error').mockImplementation(() => {
+        });
+
+        await expect(getMethodBytecodeMetrics('ws-1', 'sess-1', 'method-1'))
             .rejects.toMatchObject({name: 'ApiError', code: 'INTERNAL_ERROR', status: 200});
     });
 });

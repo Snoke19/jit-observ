@@ -19,6 +19,7 @@ public class CompiledMethodsController {
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods/options", this::getMethodOptions);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods/statistics", this::getMethodsStatistics);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods/{methodId}", this::getMethodById);
+        routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods/{methodId}/bytecode-stat", this::getBytecodeMetrics);
         routes.get("/api/workspaces/{workspaceId}/sessions/{sessionId}/methods-packages", this::getMethodPackages);
     }
 
@@ -60,6 +61,14 @@ public class CompiledMethodsController {
         String methodId = validateId(ctx.pathParam("methodId"));
 
         ctx.json(compiledMethodService.getMethodById(workspaceId, sessionId, UUID.fromString(methodId)));
+    }
+
+    private void getBytecodeMetrics(Context ctx) {
+        String workspaceId = validateId(ctx.pathParam("workspaceId"));
+        String sessionId = validateId(ctx.pathParam("sessionId"));
+        String methodId = validateId(ctx.pathParam("methodId"));
+
+        ctx.json(compiledMethodService.getBytecodeMetrics(workspaceId, sessionId, UUID.fromString(methodId)));
     }
 
     private void getMethodPackages(Context ctx) {

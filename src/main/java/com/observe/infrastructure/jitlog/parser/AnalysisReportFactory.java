@@ -1,6 +1,5 @@
 package com.observe.infrastructure.jitlog.parser;
 
-import com.chrisnewland.jitwatch.core.JITWatchConfig;
 import com.chrisnewland.jitwatch.model.IReadOnlyJITDataModel;
 import com.chrisnewland.jitwatch.parser.ILogParser;
 import com.observe.domain.compiled_methods.model.CompiledMethodsInfo;
@@ -30,10 +29,7 @@ public final class AnalysisReportFactory {
 
         ILogParser parser = parsedSession.results().parser();
         IReadOnlyJITDataModel model = Objects.requireNonNull(parser.getModel(), "parser model");
-        JITWatchConfig config = parser.getConfig();
-        List<String> effectiveClassLocations = config == null ? List.of() : config.getAllClassLocations();
-
-        CompiledMethodsInfo methods = CompiledMethodsExtractor.extract(model, effectiveClassLocations);
+        CompiledMethodsInfo methods = CompiledMethodsExtractor.extract(model);
         JitWatchEventSnapshot events = parsedSession.results().events();
 
         ParserInfoContext context = new ParserInfoContext(

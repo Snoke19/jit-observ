@@ -89,6 +89,16 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (url.endsWith('/api/workspaces/ws-2/sessions')) {
         return Promise.resolve(jsonResponse({workspaceName: 'beta', sessions: [betaSession]}));
     }
+    if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods/method-1/bytecode-stat')) {
+        return Promise.resolve(jsonResponse({
+            sizeBytes: null,
+            instructionCount: null,
+            exceptionHandlerCount: null,
+            lineTableEntryCount: null,
+            firstSourceLine: null,
+            lastSourceLine: null,
+        }));
+    }
     if (url.endsWith('/workspaces/ws-1/sessions/sess-1/methods/method-1')) {
         return Promise.resolve(jsonResponse({
             methodId: 'method-1',
@@ -98,33 +108,27 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
             paramTypeNames: ['int'],
             modifiers: null,
             constructor: false,
-            bytecodeSizeBytes: null,
-            bytecodeInstructionCount: null,
-            exceptionHandlerCount: null,
-            lineTableEntryCount: null,
-            firstSourceLine: null,
-            lastSourceLine: null,
             compilationTimelineEntries: [{
-                compileId: '1', failureReason: null, taskFailed: false, stale: false, emitted: true,
+                compileId: '1', failureReason: null, taskFailed: false,
                 queued: {
-                    attributes: {iicount: '100'}, stampMillis: 1000, level: 'LEVEL_4',
+                    attributes: {iicount: '100'}, stampMillis: 1000, level: 'LEVEL_4', additionalTags: [],
                 },
                 task: {
                     attributes: {bytes: '60', count: '100', backedge_count: '0'},
                     stampMillis: 1500, compiler: 'C2', level: 'LEVEL_4', compilationKind: 'OSR',
+                    uncommonTraps: [], additionalTags: [],
                 },
                 taskDone: {
-                    attributes: {success: '1', nmsize: '1024'},
+                    attributes: {success: '1', nmsize: '1024'}, stampMillis: null, additionalTags: [],
                 },
                 nmethod: {
                     attributes: {}, stampMillis: 2000, compiler: 'C2', level: 'LEVEL_4', compilationKind: 'OSR',
+                    additionalTags: [],
                 },
             }, {
                 compileId: '2',
                 failureReason: 'class was not found',
                 taskFailed: true,
-                stale: true,
-                emitted: false,
                 queued: null,
                 task: null,
                 taskDone: null,
@@ -206,6 +210,7 @@ function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
         logFile: 'hotspot.log',
         mainClass: 'com.observe.demo.Test',
         vmVersion: '17.0.20.1+10-LTS',
+        vmVersionInfo: null,
         parserName: 'JITWatch',
         parserVersion: '1.7.0',
         logFormat: 'HotSpot LogCompilation',
@@ -245,6 +250,7 @@ function seedMethodsReport(): CompiledMethodsReport {
         signature: 'example.Foo',
         returnTypeName: 'void',
         paramTypeNames: ['int'],
+        stale: false,
         lastCompiler: 'C2',
         lastCompilationKind: null,
         lastLevel: 'LEVEL_4',

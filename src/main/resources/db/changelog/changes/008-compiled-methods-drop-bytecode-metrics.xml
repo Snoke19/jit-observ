@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <changeSet id="008-compiled-methods-drop-bytecode-metrics" author="jit-observ">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="6">SELECT COUNT(*)
+                                         FROM pragma_table_info('compiled_methods')
+                                         WHERE name IN ('bytecode_size_bytes',
+                                                        'bytecode_instruction_count',
+                                                        'exception_handler_count',
+                                                        'line_table_entry_count',
+                                                        'first_source_line',
+                                                        'last_source_line')</sqlCheck>
+        </preConditions>
+        <comment>Drop stored bytecode metrics; they are resolved on demand from session class locations</comment>
+        <sql>ALTER TABLE compiled_methods DROP COLUMN bytecode_size_bytes</sql>
+        <sql>ALTER TABLE compiled_methods DROP COLUMN bytecode_instruction_count</sql>
+        <sql>ALTER TABLE compiled_methods DROP COLUMN exception_handler_count</sql>
+        <sql>ALTER TABLE compiled_methods DROP COLUMN line_table_entry_count</sql>
+        <sql>ALTER TABLE compiled_methods DROP COLUMN first_source_line</sql>
+        <sql>ALTER TABLE compiled_methods DROP COLUMN last_source_line</sql>
+    </changeSet>
+</databaseChangeLog>

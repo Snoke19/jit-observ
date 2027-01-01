@@ -55,12 +55,6 @@ class MethodInfoMapperTest {
                 .paramTypeNames(new String[]{"int", "java/lang/String"})
                 .modifiers("public static")
                 .constructor(true)
-                .bytecodeSizeBytes(128)
-                .bytecodeInstructionCount(42)
-                .exceptionHandlerCount(2)
-                .lineTableEntryCount(17)
-                .firstSourceLine(10)
-                .lastSourceLine(80)
                 .build();
 
             MethodBytecodeDto dto = mapper.toDto(info);
@@ -71,12 +65,6 @@ class MethodInfoMapperTest {
             assertThat(dto.getParamTypeNames()).containsExactly("int", "java/lang/String");
             assertThat(dto.getModifiers()).isEqualTo("public static");
             assertThat(dto.isConstructor()).isTrue();
-            assertThat(dto.getBytecodeSizeBytes()).isEqualTo(128);
-            assertThat(dto.getBytecodeInstructionCount()).isEqualTo(42);
-            assertThat(dto.getExceptionHandlerCount()).isEqualTo(2);
-            assertThat(dto.getLineTableEntryCount()).isEqualTo(17);
-            assertThat(dto.getFirstSourceLine()).isEqualTo(10);
-            assertThat(dto.getLastSourceLine()).isEqualTo(80);
         }
 
         @Test
@@ -90,12 +78,6 @@ class MethodInfoMapperTest {
             assertThat(dto.getReturnTypeName()).isNull();
             assertThat(dto.getParamTypeNames()).isNull();
             assertThat(dto.getModifiers()).isNull();
-            assertThat(dto.getBytecodeSizeBytes()).isNull();
-            assertThat(dto.getBytecodeInstructionCount()).isNull();
-            assertThat(dto.getExceptionHandlerCount()).isNull();
-            assertThat(dto.getLineTableEntryCount()).isNull();
-            assertThat(dto.getFirstSourceLine()).isNull();
-            assertThat(dto.getLastSourceLine()).isNull();
             assertThat(dto.isConstructor()).isFalse();
         }
 

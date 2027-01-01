@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <changeSet id="007-sessions-class-locations" author="jit-observ">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*)
+                                         FROM pragma_table_info('sessions')
+                                         WHERE name = 'class_locations'</sqlCheck>
+        </preConditions>
+        <comment>Store the session's configured class locations as a JSON array</comment>
+        <sql>ALTER TABLE sessions
+            ADD COLUMN class_locations TEXT NOT NULL DEFAULT '[]'</sql>
+    </changeSet>
+</databaseChangeLog>

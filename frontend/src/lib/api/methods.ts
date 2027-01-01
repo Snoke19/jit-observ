@@ -4,6 +4,8 @@ import {
     CompiledMethodInfoSchema,
     type CompiledMethodsStatistics,
     CompiledMethodsStatisticsSchema,
+    type MethodBytecodeMetrics,
+    MethodBytecodeMetricsSchema,
     type MethodPackageCounts,
     MethodPackageCountsSchema,
     type PackageOption,
@@ -50,6 +52,17 @@ export function getCompiledMethod(workspaceId: string,
     return apiFetch(
         `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/${encodeURIComponent(methodId)}`,
         CompiledMethodInfoSchema,
+        {signal},
+    );
+}
+
+export function getMethodBytecodeMetrics(workspaceId: string,
+                                         sessionId: string,
+                                         methodId: string,
+                                         signal?: AbortSignal): Promise<MethodBytecodeMetrics> {
+    return apiFetch(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/sessions/${encodeURIComponent(sessionId)}/methods/${encodeURIComponent(methodId)}/bytecode-stat`,
+        MethodBytecodeMetricsSchema,
         {signal},
     );
 }

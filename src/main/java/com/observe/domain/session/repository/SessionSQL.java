@@ -2,11 +2,6 @@ package com.observe.domain.session.repository;
 
 final class SessionSQL {
 
-    private static final String COLUMNS = "id, name, workspace_id, state, status, created_at, report_size";
-
-    private SessionSQL() {
-    }
-
     public static final String INSERT = """
         INSERT INTO sessions (
             id,
@@ -15,19 +10,24 @@ final class SessionSQL {
             state,
             status,
             created_at,
-            report_size
+            report_size,
+            class_locations
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """;
-
     public static final String UPDATE = """
         UPDATE sessions
         SET name = ?,
             state = ?,
             status = ?,
-            report_size = ?
+            report_size = ?,
+            class_locations = ?
         WHERE id = ?
         """;
+    private static final String COLUMNS = "id, name, workspace_id, state, status, created_at, report_size, class_locations";
+
+    private SessionSQL() {
+    }
 
     public static final String GET_BY_WORKSPACE = "SELECT " + COLUMNS + " FROM sessions WHERE workspace_id = ? ORDER BY created_at";
 

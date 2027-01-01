@@ -76,6 +76,7 @@ export const ParserInfoSchema = z.object({
     logFile: text.nullable(),
     mainClass: text.nullable(),
     vmVersion: text.nullable(),
+    vmVersionInfo: text.nullable(),
     parserName: text.nullable(),
     parserVersion: text.nullable(),
     logFormat: text.nullable(),
@@ -116,6 +117,7 @@ export const CompiledMethodSchema = z.object({
     methodName: text,
     returnTypeName: text.nullable(),
     paramTypeNames: text.array().nullable(),
+    stale: flag,
     lastCompiler: CompilerSchema.nullable(),
     lastCompilationKind: CompilationKindSchema.nullable(),
     lastLevel: LevelSchema.nullable(),
@@ -276,15 +278,19 @@ export const CompiledMethodInfoSchema = z.object({
     paramTypeNames: strings.nullable(),
     modifiers: text.nullable(),
     constructor: flag,
-    bytecodeSizeBytes: num.nullable(),
-    bytecodeInstructionCount: num.nullable(),
+    compilationTimelineEntries: CompilationTimelineEntrySchema.array(),
+});
+export type CompiledMethodInfo = z.infer<typeof CompiledMethodInfoSchema>;
+
+export const MethodBytecodeMetricsSchema = z.object({
+    sizeBytes: num.nullable(),
+    instructionCount: num.nullable(),
     exceptionHandlerCount: num.nullable(),
     lineTableEntryCount: num.nullable(),
     firstSourceLine: num.nullable(),
     lastSourceLine: num.nullable(),
-    compilationTimelineEntries: CompilationTimelineEntrySchema.array(),
 });
-export type CompiledMethodInfo = z.infer<typeof CompiledMethodInfoSchema>;
+export type MethodBytecodeMetrics = z.infer<typeof MethodBytecodeMetricsSchema>;
 
 export const MethodPackageCountsSchema = z.record(text, num);
 export type MethodPackageCounts = z.infer<typeof MethodPackageCountsSchema>;

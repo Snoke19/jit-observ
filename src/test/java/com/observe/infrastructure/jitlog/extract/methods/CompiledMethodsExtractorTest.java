@@ -1,15 +1,10 @@
 package com.observe.infrastructure.jitlog.extract.methods;
 
-import com.chrisnewland.jitwatch.loader.BytecodeLoader;
 import com.chrisnewland.jitwatch.model.*;
-import com.chrisnewland.jitwatch.model.bytecode.BytecodeInstruction;
-import com.chrisnewland.jitwatch.model.bytecode.ClassBC;
-import com.chrisnewland.jitwatch.model.bytecode.MemberBytecode;
 import com.observe.domain.compiled_methods.mapper.MethodInfoMapper;
 import com.observe.domain.compiled_methods.model.*;
 import com.observe.domain.compiled_methods.model.Compiler;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -17,8 +12,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class CompiledMethodsExtractorTest {
 
@@ -57,7 +52,7 @@ class CompiledMethodsExtractorTest {
     }
 
     private static CompiledMethodsInfo extract(JITDataModel model) {
-        return CompiledMethodsExtractor.extract(model, List.of());
+        return CompiledMethodsExtractor.extract(model);
     }
 
     @Test
@@ -1108,7 +1103,7 @@ class CompiledMethodsExtractorTest {
         IReadOnlyJITDataModel nullPackageManager = mock(IReadOnlyJITDataModel.class);
         when(nullPackageManager.getPackageManager()).thenReturn(null);
 
-        assertThat(CompiledMethodsExtractor.extract(nullPackageManager, null).getMethods()).isEmpty();
+        assertThat(CompiledMethodsExtractor.extract(nullPackageManager).getMethods()).isEmpty();
     }
 
     @Test
@@ -1143,7 +1138,7 @@ class CompiledMethodsExtractorTest {
         IReadOnlyJITDataModel model = mock(IReadOnlyJITDataModel.class);
         when(model.getPackageManager()).thenReturn(manager);
 
-        CompiledMethodsInfo info = CompiledMethodsExtractor.extract(model, null);
+        CompiledMethodsInfo info = CompiledMethodsExtractor.extract(model);
 
         assertThat(info.getMethods()).hasSize(1);
         assertThat(info.getMethods().get(0).getMemberName()).isEqualTo("ok");
@@ -1153,7 +1148,7 @@ class CompiledMethodsExtractorTest {
         when(nullRootsManager.getRootPackages()).thenReturn(null);
         when(model.getPackageManager()).thenReturn(nullRootsManager);
 
-        assertThat(CompiledMethodsExtractor.extract(model, List.of()).getMethods()).isEmpty();
+        assertThat(CompiledMethodsExtractor.extract(model).getMethods()).isEmpty();
     }
 
     @Test
@@ -1184,47 +1179,12 @@ class CompiledMethodsExtractorTest {
         IReadOnlyJITDataModel model = mock(IReadOnlyJITDataModel.class);
         when(model.getPackageManager()).thenReturn(manager);
 
-        CompiledMethodsInfo info = CompiledMethodsExtractor.extract(model, List.of("/classes"));
+        CompiledMethodsInfo info = CompiledMethodsExtractor.extract(model);
 
         assertThat(info.getMethods()).hasSize(2);
         assertThat(info.getMethods()).allSatisfy(method -> {
             assertThat(method.getClassSignature()).isNull();
-            assertThat(method.getBytecodeInstructionCount()).isNull();
         });
-    }
-
-    @Test
-    void resolves_member_bytecode_and_handles_null_or_failing_loader() {
-        JITDataModel model = new JITDataModel();
-        IMetaMember loop = member(model, Probe.class);
-        store(loop, tag("task_queued", "compile_id='200' stamp='0.1'"), null, null, null);
-
-        MemberBytecode memberBytecode = mock(MemberBytecode.class);
-        when(memberBytecode.getInstructions()).thenReturn(List.of(mock(BytecodeInstruction.class)));
-        when(memberBytecode.size()).thenReturn(5);
-
-        ClassBC classBytecode = mock(ClassBC.class);
-        when(classBytecode.getMemberBytecode(loop)).thenReturn(memberBytecode);
-
-        try (MockedStatic<BytecodeLoader> loader = mockStatic(BytecodeLoader.class)) {
-            loader.when(() -> BytecodeLoader.fetchBytecodeForClass(anyList(), anyString(), anyBoolean()))
-                .thenReturn(classBytecode);
-            CompiledMethodInfo resolved = CompiledMethodsExtractor.extract(model, List.of("/classes")).getMethods().get(0);
-            assertThat(resolved.getBytecodeInstructionCount()).isEqualTo(1);
-            assertThat(resolved.getBytecodeSizeBytes()).isEqualTo(5);
-
-            loader.when(() -> BytecodeLoader.fetchBytecodeForClass(anyList(), anyString(), anyBoolean()))
-                .thenReturn(null);
-            CompiledMethodInfo missing = CompiledMethodsExtractor.extract(model, List.of("/classes")).getMethods().get(0);
-            assertThat(missing.getBytecodeInstructionCount()).isNull();
-            assertThat(missing.getBytecodeSizeBytes()).isNull();
-
-            loader.when(() -> BytecodeLoader.fetchBytecodeForClass(anyList(), anyString(), anyBoolean()))
-                .thenThrow(new RuntimeException("boom"));
-            CompiledMethodInfo failed = CompiledMethodsExtractor.extract(model, List.of("/classes")).getMethods().get(0);
-            assertThat(failed.getBytecodeInstructionCount()).isNull();
-            assertThat(failed.getBytecodeSizeBytes()).isNull();
-        }
     }
 
     static class Probe {

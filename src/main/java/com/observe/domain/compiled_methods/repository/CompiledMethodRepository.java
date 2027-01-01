@@ -214,23 +214,9 @@ public final class CompiledMethodRepository {
             .paramTypeNames(readParamTypeNames(rs.getString("param_type_names")))
             .modifiers(rs.getString("modifiers"))
             .constructor(rs.getInt("constructor") != 0)
-            .bytecodeSizeBytes(getInteger(rs, "bytecode_size_bytes"))
-            .bytecodeInstructionCount(getInteger(rs, "bytecode_instruction_count"))
-            .exceptionHandlerCount(getInteger(rs, "exception_handler_count"))
-            .lineTableEntryCount(getInteger(rs, "line_table_entry_count"))
-            .firstSourceLine(getInteger(rs, "first_source_line"))
-            .lastSourceLine(getInteger(rs, "last_source_line"))
             .createdAt(Instant.ofEpochMilli(rs.getLong("created_at")))
             .compilations(rs.getString("compilations"))
             .build();
-    }
-
-    private void setInteger(PreparedStatement ps, int index, Integer value) throws SQLException {
-        if (value == null) {
-            ps.setNull(index, Types.INTEGER);
-        } else {
-            ps.setInt(index, value);
-        }
     }
 
     private List<String> normalizedTokens(List<String> packageTokens) {
@@ -253,14 +239,8 @@ public final class CompiledMethodRepository {
             setParamTypeNames(ps, method.getParamTypeNames());
             ps.setString(7, method.getModifiers());
             ps.setInt(8, method.isConstructor() ? 1 : 0);
-            setInteger(ps, 9, method.getBytecodeSizeBytes());
-            setInteger(ps, 10, method.getBytecodeInstructionCount());
-            setInteger(ps, 11, method.getExceptionHandlerCount());
-            setInteger(ps, 12, method.getLineTableEntryCount());
-            setInteger(ps, 13, method.getFirstSourceLine());
-            setInteger(ps, 14, method.getLastSourceLine());
-            ps.setLong(15, method.getCreatedAt().toEpochMilli());
-            ps.setString(16, method.getCompilations() == null ? "[]" : method.getCompilations());
+            ps.setLong(9, method.getCreatedAt().toEpochMilli());
+            ps.setString(10, method.getCompilations() == null ? "[]" : method.getCompilations());
         };
     }
 
@@ -296,11 +276,6 @@ public final class CompiledMethodRepository {
 
     private String escapeLike(String value) {
         return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-    }
-
-    private Integer getInteger(ResultSet rs, String column) throws SQLException {
-        int value = rs.getInt(column);
-        return rs.wasNull() ? null : value;
     }
 
     private String[] readParamTypeNames(String json) {

@@ -1,9 +1,18 @@
 import {cleanup, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it} from 'vitest';
-import type {CompilationTimelineEntry, CompiledMethodInfo} from '@/lib/api/types.ts';
+import type {CompilationTimelineEntry, CompiledMethodInfo, MethodBytecodeMetrics} from '@/lib/api/types.ts';
 import {MethodDetails} from "@/features/workbench/method-details/view/MethodDetails.tsx";
 
 afterEach(cleanup);
+
+const NO_BYTECODE_METRICS: MethodBytecodeMetrics = {
+    sizeBytes: null,
+    instructionCount: null,
+    exceptionHandlerCount: null,
+    lineTableEntryCount: null,
+    firstSourceLine: null,
+    lastSourceLine: null,
+};
 
 function methodWithAttempts(compilationTimelineEntries: CompilationTimelineEntry[]): CompiledMethodInfo {
     return {
@@ -14,12 +23,6 @@ function methodWithAttempts(compilationTimelineEntries: CompilationTimelineEntry
         paramTypeNames: null,
         modifiers: null,
         constructor: false,
-        bytecodeSizeBytes: null,
-        bytecodeInstructionCount: null,
-        exceptionHandlerCount: null,
-        lineTableEntryCount: null,
-        firstSourceLine: null,
-        lastSourceLine: null,
         compilationTimelineEntries,
     };
 }
@@ -28,14 +31,14 @@ describe('MethodDetails', () => {
     it('shows the selection prompt when there are no compilation events', () => {
         const method = methodWithAttempts([]);
 
-        render(<MethodDetails method={method}/>);
+        render(<MethodDetails method={method} bytecodeMetrics={NO_BYTECODE_METRICS}/>);
 
         expect(screen.getByText('Select a compilation event in the timeline to inspect its details.'))
             .not.toBeNull();
     });
 
     it('hides the bytecode section when no bytecode metric is available', () => {
-        render(<MethodDetails method={methodWithAttempts([])}/>);
+        render(<MethodDetails method={methodWithAttempts([])} bytecodeMetrics={NO_BYTECODE_METRICS}/>);
 
         expect(screen.queryByText('Bytecode Statistics')).toBeNull();
     });
@@ -50,7 +53,7 @@ describe('MethodDetails', () => {
             paramTypeNames: ['int', 'String'],
         };
 
-        render(<MethodDetails method={method}/>);
+        render(<MethodDetails method={method} bytecodeMetrics={NO_BYTECODE_METRICS}/>);
 
         expect(screen.getByText('public static int compute(int, String)')).not.toBeNull();
     });
@@ -63,7 +66,7 @@ describe('MethodDetails', () => {
             paramTypeNames: null,
         };
 
-        render(<MethodDetails method={method}/>);
+        render(<MethodDetails method={method} bytecodeMetrics={NO_BYTECODE_METRICS}/>);
 
         expect(screen.getByText('int compute')).not.toBeNull();
         expect(screen.queryByText('int compute()')).toBeNull();
@@ -79,13 +82,16 @@ describe('MethodDetails', () => {
             paramTypeNames: ['int'],
         };
 
-        render(<MethodDetails method={method}/>);
+        render(<MethodDetails method={method} bytecodeMetrics={NO_BYTECODE_METRICS}/>);
 
         expect(screen.getByText('public <init>(int)')).not.toBeNull();
     });
 
     it('shows the bytecode section when at least one metric is available', () => {
-        render(<MethodDetails method={{...methodWithAttempts([]), bytecodeSizeBytes: 21}}/>);
+        render(<MethodDetails
+            method={methodWithAttempts([])}
+            bytecodeMetrics={{...NO_BYTECODE_METRICS, sizeBytes: 21}}
+        />);
 
         expect(screen.getByText('Bytecode Statistics')).not.toBeNull();
         expect(screen.getByText('21 B')).not.toBeNull();

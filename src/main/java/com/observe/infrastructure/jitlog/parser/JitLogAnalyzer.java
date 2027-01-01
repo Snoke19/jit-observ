@@ -5,12 +5,14 @@ import com.observe.domain.jitlog.JitLogParser;
 import com.observe.domain.jitlog.ParserInfo;
 import com.observe.domain.session.model.Session;
 import com.observe.exception.SessionParseException;
+import com.observe.infrastructure.jitlog.extract.props.classpath.ClassLocationConfigurer;
 import com.observe.infrastructure.jitlog.parser.execution.SerializedParseExecutor;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 
 import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
@@ -23,13 +25,15 @@ public final class JitLogAnalyzer {
         validateInputs(sessionId, logDisplayName, logFile, format);
 
         Path input = resolveInputPath(logFile, logDisplayName);
+        ClassLocationConfigurer.Configured configured = ClassLocationConfigurer.configureWithHeader(input, logDisplayName);
 
-        ParsedSession parsedSession = SerializedParseExecutor.run(sessionId, format, input, logDisplayName);
+        ParsedSession parsedSession = SerializedParseExecutor.run(sessionId, format, input, logDisplayName, configured);
         AnalysisReportFactory.Built built = AnalysisReportFactory.build(parsedSession);
 
         logResult(sessionId, logDisplayName, built.report().getParserInfo(), parsedSession);
 
-        return new JitLogParser.Result(built.report(), built.compiledMethods());
+        List<String> classLocations = List.copyOf(parsedSession.results().locations().classLocations());
+        return new JitLogParser.Result(built.report(), built.compiledMethods(), classLocations);
     }
 
     private static void validateInputs(String sessionId, String logDisplayName, Path logFile, JitLogFormat format) {

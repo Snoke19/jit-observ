@@ -1,8 +1,8 @@
 import {useRef} from 'react';
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {PackageSuggestionsPopover} from '@/features/workbench/methods/components/PackageSuggestionsPopover.tsx';
 import type {PackageOption} from '@/lib/api/types.ts';
+import {PackageSuggestionsPopover} from "@/features/workbench/methods/view/PackageSuggestionsPopover.tsx";
 
 const OPTIONS: PackageOption[] = [
     {name: 'java.lang', count: 1200},

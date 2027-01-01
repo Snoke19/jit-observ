@@ -9,6 +9,7 @@ function seedParserInfo(overrides: Partial<ParserInfo> = {}): ParserInfo {
         logFile: 'hotspot.log',
         mainClass: 'com.observe.demo.Test',
         vmVersion: '17.0.20.1+10-LTS',
+        vmVersionInfo: null,
         parserName: 'JITWatch',
         parserVersion: '1.7.0',
         logFormat: 'HotSpot LogCompilation',
@@ -87,7 +88,7 @@ describe('SessionOverviewView parser report', () => {
         });
 
         expect(screen.getByText('Base timestamp')).toBeTruthy();
-        expect(screen.getAllByText('—')).toHaveLength(3);
+        expect(screen.getAllByText('—')).toHaveLength(4);
         expect(screen.getByText('-', {exact: true})).toBeTruthy();
 
         cleanup();
@@ -110,6 +111,13 @@ describe('SessionOverviewView parser report', () => {
 
         expect(rowText()).toContain('17.0.20.1+10-LTS');
         expect(rowText()).not.toContain('—');
+    });
+
+    it('renders additional JVM version information', () => {
+        renderReport({vmVersionInfo: 'Eclipse Adoptium'});
+
+        const rowText = screen.getByText('JVM info').closest('div')?.textContent ?? '';
+        expect(rowText).toContain('Eclipse Adoptium');
     });
 
     it('renders a note when no diagnostics were reported', () => {

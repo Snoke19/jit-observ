@@ -21,9 +21,12 @@ import static com.observe.exception.SessionParseException.Kind.STORAGE_ERROR;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SerializedParseExecutor {
 
-    public static ParsedSession run(String sessionId, JitLogFormat format, Path logFile, String logDisplayName) throws SessionParseException {
+    public static ParsedSession run(String sessionId,
+                                    JitLogFormat format,
+                                    Path logFile,
+                                    String logDisplayName,
+                                    ClassLocationConfigurer.Configured configured) throws SessionParseException {
 
-        ClassLocationConfigurer.Configured configured = ClassLocationConfigurer.configureWithHeader(logFile, logDisplayName);
         ClassLocations locations = configured.locations();
         JitWatchEventCollector collected = new JitWatchEventCollector();
         ILogParser parser = JitWatchParserFactory.create(format, collected);

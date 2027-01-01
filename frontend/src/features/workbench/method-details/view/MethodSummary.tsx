@@ -1,8 +1,9 @@
-import type {CompiledMethodInfo} from '@/lib/api/types.ts';
+import type {CompiledMethodInfo, MethodBytecodeMetrics} from '@/lib/api/types.ts';
 import {formatDeclaration} from '@/lib/format.ts';
 
 type MethodSummaryProps = {
     method: CompiledMethodInfo;
+    bytecodeMetrics: MethodBytecodeMetrics;
 };
 
 type Metric = {
@@ -11,11 +12,11 @@ type Metric = {
     suffix?: string;
 };
 
-function buildMetrics(method: CompiledMethodInfo): Metric[] {
+function buildMetrics(metrics: MethodBytecodeMetrics): Metric[] {
     const candidates: Array<{ label: string; value: number | null; suffix?: string }> = [
-        {label: 'Bytecode Size', value: method.bytecodeSizeBytes, suffix: ' B'},
-        {label: 'Bytecode Instructions', value: method.bytecodeInstructionCount},
-        {label: 'Exception Handlers', value: method.exceptionHandlerCount},
+        {label: 'Bytecode Size', value: metrics.sizeBytes, suffix: ' B'},
+        {label: 'Bytecode Instructions', value: metrics.instructionCount},
+        {label: 'Exception Handlers', value: metrics.exceptionHandlerCount},
     ];
 
     return candidates.filter((metric): metric is Metric => metric.value !== null);
@@ -32,8 +33,8 @@ function MetricCard({label, value, suffix}: Metric) {
     );
 }
 
-export function MethodSummary({method}: MethodSummaryProps) {
-    const metrics = buildMetrics(method);
+export function MethodSummary({method, bytecodeMetrics}: MethodSummaryProps) {
+    const metrics = buildMetrics(bytecodeMetrics);
 
     return (
         <section className="rounded-lg bg-card p-4 text-card-foreground">

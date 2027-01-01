@@ -41,15 +41,15 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             .save(new Workspace(workspaceId, "Test workspace", null, Instant.now()));
 
         new SessionRepository(jdbcTemplate).save(
-            new Session(
-                newSessionId,
-                "Test session",
-                Session.State.DONE,
-                Session.Status.OK,
-                Instant.now(),
-                100L,
-                workspaceId.toString()
-            ),
+            Session.builder()
+                .id(newSessionId)
+                .name("Test session")
+                .state(Session.State.DONE)
+                .status(Session.Status.OK)
+                .createdAt(Instant.now())
+                .reportFileSize(100L)
+                .workspaceId(workspaceId.toString())
+                .build(),
             workspaceId.toString()
         );
 
@@ -73,12 +73,6 @@ class CompiledMethodRepositoryTest extends AbstractSqliteRepositoryTest {
             .paramTypeNames(new String[]{"int", "java.lang.String"})
             .modifiers("public static")
             .constructor(false)
-            .bytecodeSizeBytes(48)
-            .bytecodeInstructionCount(12)
-            .exceptionHandlerCount(1)
-            .lineTableEntryCount(4)
-            .firstSourceLine(20)
-            .lastSourceLine(27)
             .createdAt(Instant.now())
             .build();
     }

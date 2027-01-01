@@ -1,10 +1,15 @@
 package com.observe.domain.session.repository;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observe.domain.session.model.Session;
+import com.observe.shared.persistence.PersistenceException;
 import com.observe.shared.persistence.PersistenceUnexpectedResultException;
 import com.observe.shared.persistence.jdbc.JdbcTemplate;
 import com.observe.shared.persistence.jdbc.StatementBinder;
 
+import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -18,6 +23,10 @@ import java.util.UUID;
 import static com.observe.domain.session.repository.SessionSQL.*;
 
 public final class SessionRepository {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final TypeReference<List<String>> CLASS_LOCATIONS_TYPE = new TypeReference<>() {
+    };
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -104,6 +113,7 @@ public final class SessionRepository {
             ps.setString(5, enumName(session.getStatus()));
             ps.setLong(6, session.getCreatedAt().toEpochMilli());
             setLong(ps, 7, session.getReportFileSize());
+            ps.setString(8, writeClassLocations(session.getClassLocations()));
         };
     }
 
@@ -113,7 +123,8 @@ public final class SessionRepository {
             ps.setString(2, session.getState().name());
             ps.setString(3, enumName(session.getStatus()));
             setLong(ps, 4, session.getReportFileSize());
-            ps.setString(5, session.getId().toString());
+            ps.setString(5, writeClassLocations(session.getClassLocations()));
+            ps.setString(6, session.getId().toString());
         };
     }
 
@@ -128,6 +139,24 @@ public final class SessionRepository {
         return ps -> ps.setString(1, workspaceId);
     }
 
+    private static String writeClassLocations(List<String> classLocations) {
+        try {
+            return MAPPER.writeValueAsString(classLocations == null ? List.of() : classLocations);
+        } catch (JsonProcessingException e) {
+            throw new PersistenceException("Failed to serialize class locations", e);
+        }
+    }
+
+    private static List<String> readClassLocations(String json) {
+        if (json == null || json.isBlank()) return List.of();
+
+        try {
+            return List.copyOf(MAPPER.readValue(json, CLASS_LOCATIONS_TYPE));
+        } catch (IOException e) {
+            throw new PersistenceException("Failed to deserialize class locations", e);
+        }
+    }
+
     private Session map(ResultSet rs) throws SQLException {
         return Session.builder()
             .id(UUID.fromString(rs.getString("id")))
@@ -137,6 +166,7 @@ public final class SessionRepository {
             .status(parseStatus(rs.getString("status")))
             .createdAt(Instant.ofEpochMilli(rs.getLong("created_at")))
             .reportFileSize(getReportSize(rs))
+            .classLocations(readClassLocations(rs.getString("class_locations")))
             .build();
     }
 
