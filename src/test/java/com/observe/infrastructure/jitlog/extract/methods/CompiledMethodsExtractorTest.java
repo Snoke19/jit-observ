@@ -121,7 +121,6 @@ class CompiledMethodsExtractorTest {
         assertThat(entry.getNmethod().getStampMillis()).isEqualTo(110.0);
 
         assertThat(entry.isEmitted()).isTrue();
-        assertThat(entry.isFinished()).isTrue();
     }
 
     @Test
@@ -333,7 +332,6 @@ class CompiledMethodsExtractorTest {
         assertThat(entry.getTaskDone()).isNull();
         assertThat(entry.getQueued().getStampMillis()).isEqualTo(100.0);
         assertThat(entry.isEmitted()).isFalse();
-        assertThat(entry.isFinished()).isFalse();
     }
 
     @Test
@@ -354,7 +352,6 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getNativeBytesKnown()).isZero();
 
         CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
-        assertThat(entry.isFinished()).isTrue();
         assertThat(entry.isEmitted()).isFalse();
         assertThat(entry.getTaskDone().getSuccess()).isTrue();
         assertThat(entry.getTaskDone().getNativeSize()).isNull();
@@ -546,7 +543,6 @@ class CompiledMethodsExtractorTest {
         assertThat(report.getStaleCount()).isZero();
 
         CompilationEntry entry = report.getMethods().get(0).getCompilationEntries().get(0);
-        assertThat(entry.isFinished()).isTrue();
         assertThat(entry.isEmitted()).isFalse();
         assertThat(entry.getTaskDone().isTaskFailed()).isTrue();
         assertThat(entry.getTaskDone().getSuccess()).isFalse();
@@ -573,7 +569,6 @@ class CompiledMethodsExtractorTest {
         assertThat(entry.getTask()).isNull();
         assertThat(entry.getQueued()).isNull();
         assertThat(entry.isEmitted()).isFalse();
-        assertThat(entry.isFinished()).isFalse();
     }
 
     @Test

@@ -36,29 +36,24 @@ public class CompiledMethodsInfo {
         methods.sort(comparator);
     }
 
-    @JsonIgnore
-    public int getCompiledMemberCount() {
-        return (int) methods.stream().filter(CompiledMethodInfo::isEmitted).count();
+    public long getCompiledMemberCount() {
+        return methods.stream().filter(CompiledMethodInfo::isEmitted).count();
     }
 
-    @JsonIgnore
     public int getCompilationCount() {
         return allEntries().size();
     }
 
-    @JsonIgnore
-    public int getEmittedCount() {
-        return (int) allEntries().stream().filter(CompilationEntry::isEmitted).count();
+    public long getEmittedCount() {
+        return allEntries().stream().filter(CompilationEntry::isEmitted).count();
     }
 
-    @JsonIgnore
-    public int getFailedCount() {
-        return (int) allEntries().stream().filter(entry -> entry.getTaskDone() != null && entry.getTaskDone().isTaskFailed()).count();
+    public long getFailedCount() {
+        return allEntries().stream().filter(entry -> entry.getTaskDone() != null && entry.getTaskDone().isTaskFailed()).count();
     }
 
-    @JsonIgnore
-    public int getStaleCount() {
-        return (int) allEntries().stream().filter(entry -> entry.getTask() != null && entry.getTask().isStale()).count();
+    public long getStaleCount() {
+        return allEntries().stream().filter(entry -> entry.getTask() != null && entry.getTask().isStale()).count();
     }
 
     @JsonIgnore

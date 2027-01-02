@@ -139,9 +139,4 @@ public class CompilationEntry {
     public boolean isEmitted() {
         return nmethod != null;
     }
-
-    @JsonIgnore
-    public boolean isFinished() {
-        return taskDone != null;
-    }
 }

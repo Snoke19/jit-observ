@@ -12,11 +12,11 @@ import java.util.Map;
 @Builder
 public class CompiledMethodsStatisticsDto {
 
-    private int compiledMemberCount;
+    private long compiledMemberCount;
     private int compilationCount;
-    private int emittedCount;
-    private int failedCount;
-    private int staleCount;
+    private long emittedCount;
+    private long failedCount;
+    private long staleCount;
 
     private Map<Compiler, Long> compilersCount;
     private Map<CompilationKind, Long> compilationKindsCount;

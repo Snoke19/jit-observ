@@ -3,7 +3,6 @@ import {ArrowDown} from 'lucide-react';
 import type {CompilationTagInfo, CompilationTimelineEntry, UncommonTrapInfo} from '@/lib/api/types.ts';
 import {getCompilationKind, getCompilationLevel, getCompiler,} from '@/lib/compilation-metadata.ts';
 import {type BadgeData, ClassificationBadge} from '@/components/common/ClassificationBadge.tsx';
-import {classificationBadge} from '@/lib/colors/compiler-colors.ts';
 import {
     type LifecycleStageKey,
     type LifecycleStageStatus,
@@ -23,6 +22,7 @@ import {
 import {cn} from 'cn';
 import {TagNode} from "@/features/workbench/method-details/view/TagTree.tsx";
 import {levelBadge} from "@/lib/badge/level-badge.ts";
+import {classificationBadge} from "@/lib/badge/compiler-badges.ts";
 
 type CompilationDetailsProps = {
     compilation: CompilationTimelineEntry;
@@ -101,9 +101,7 @@ export function CompilationDetails({compilation}: CompilationDetailsProps) {
     const compiler = getCompiler(compilation);
     const kind = getCompilationKind(compilation);
     const level = getCompilationLevel(compilation);
-    const compilerClassification = compiler !== null || kind !== null
-        ? classificationBadge(compiler, kind)
-        : null;
+    const compilerClassification = compiler !== null || kind !== null ? classificationBadge(compiler, kind) : null;
     const levelClassification = level !== null ? levelBadge(level) : null;
 
     return (

@@ -177,7 +177,6 @@ class CompilationEntryTest {
             CompilationEntry entry = CompilationEntry.builder().build();
 
             assertThat(entry.isEmitted()).isFalse();
-            assertThat(entry.isFinished()).isFalse();
         }
 
         @Test
@@ -190,21 +189,11 @@ class CompilationEntryTest {
         }
 
         @Test
-        void task_done_presence_means_finished() {
-            CompilationEntry entry = CompilationEntry.builder()
-                .taskDone(TaskDoneInfo.builder().build())
-                .build();
-
-            assertThat(entry.isFinished()).isTrue();
-        }
-
-        @Test
         void finished_without_nmethod_is_not_emitted() {
             CompilationEntry entry = CompilationEntry.builder()
                 .taskDone(TaskDoneInfo.builder().success(true).build())
                 .build();
 
-            assertThat(entry.isFinished()).isTrue();
             assertThat(entry.isEmitted()).isFalse();
         }
     }

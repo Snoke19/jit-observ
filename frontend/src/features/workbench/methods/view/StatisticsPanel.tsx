@@ -4,11 +4,14 @@ import {cn} from 'cn';
 import {Compiler} from '@/lib/api/types/compiler.ts';
 import {CompilationKind} from '@/lib/api/types/compilationKind.ts';
 import {Level} from '@/lib/api/types/level.ts';
-import {classificationBadge, kindBadge} from '@/lib/colors/compiler-colors.ts';
 import {LoadingState} from '@/components/common/LoadingState.tsx';
 import {useMethodsStatistics} from '../hooks/useMethodsStatistics.ts';
 import {useRefreshToken} from '../hooks/useRefreshToken.ts';
 import {levelBadge} from "@/lib/badge/level-badge.ts";
+import {classificationBadge, kindBadge} from "@/lib/badge/compiler-badges.ts";
+import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover.tsx";
+import {Button} from "@/components/ui/button.tsx";
+import {Info} from "lucide-react";
 
 type PrimaryStat = {
     label: string;
@@ -65,28 +68,33 @@ export function StatisticsPanel() {
         {
             label: 'Compiled methods',
             value: formatCount(statistics.compiledMemberCount),
-            title: 'Session-wide: Distinct methods with at least one emitted nmethod',
+            title: 'The number of distinct methods that have at least one emitted nmethod during the session. ' +
+                'A method is counted only once, regardless of how many times it was compiled or recompiled.',
         },
         {
             label: 'Compilation attempts',
             value: formatCount(statistics.compilationCount),
-            title: 'Session-wide: All attempts recorded for the session methods, successful or not',
+            title: 'The total number of compilation attempts recorded across all methods during the session. ' +
+                'Includes successful, failed, and stale attempts, as well as recompilations of the same method.',
         },
         {
             label: 'Emitted nmethods',
             value: formatCount(statistics.emittedCount),
-            title: 'Session-wide: Attempts that installed an nmethod (includes re-compilations)',
+            title: 'The number of distinct methods that produced at least one nmethod during the session. ' +
+                'Each method is counted only once, regardless of how many times it was compiled or recompiled.',
         },
         {
             label: 'Failed compilations',
             value: formatCount(statistics.failedCount),
-            title: 'Session-wide: Attempts whose completion record reported failure (success=false). Independent of stale attempts',
+            title: 'The total number of compilation attempts whose completion record reported failure (success=false). ' +
+                'Includes failed recompilation attempts, and may overlap with stale compilations.',
             tone: statistics.failedCount > 0 ? 'destructive' : undefined,
         },
         {
             label: 'Stale compilations',
             value: formatCount(statistics.staleCount),
-            title: 'Session-wide: Attempts whose failure reason is exactly "stale task". A stale attempt may also be task-failed',
+            title: 'Counts compilation attempts whose task failure reason is exactly `stale task`. ' +
+                'A method may have multiple stale compilation attempts, each counted separately.',
             tone: statistics.staleCount > 0 ? 'stale' : undefined,
         },
     ];
@@ -124,7 +132,32 @@ export function StatisticsPanel() {
                         )}>
                             {stat.value}
                         </p>
-                        <p className="mt-1 whitespace-nowrap text-xs leading-tight text-muted-foreground">{stat.label}</p>
+
+                        <div className="mt-1 flex items-center gap-1">
+                            <p className="whitespace-nowrap text-xs leading-tight text-muted-foreground">
+                                {stat.label}
+                            </p>
+                            <Popover>
+                                <PopoverTrigger
+                                    render={
+                                        <Button type="button"
+                                                variant="ghost"
+                                                size="icon-xs"
+                                                className="text-muted-foreground hover:text-foreground"
+                                        >
+                                            <Info aria-hidden="true"/>
+                                        </Button>
+                                    }
+                                />
+                                <PopoverContent align="start" className="w-64 p-3">
+                                    <div className="space-y-1">
+                                        <p className="text-sm text-muted-foreground">
+                                            {stat.title}
+                                        </p>
+                                    </div>
+                                </PopoverContent>
+                            </Popover>
+                        </div>
                     </div>
                 ))}
             </div>

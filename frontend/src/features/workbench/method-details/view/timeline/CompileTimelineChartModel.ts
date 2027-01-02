@@ -1,10 +1,10 @@
 import type {Attempt} from '@/features/workbench/method-details/view/timeline/types.ts';
 import type {CompilationTimelineEntry} from '@/lib/api/types.ts';
 import {getCompilationKind, getCompilationLevel, getCompiler} from '@/lib/compilation-metadata.ts';
-import {kindBadge, visibleCompilerBadge} from '@/lib/colors/compiler-colors.ts';
 import {TIMELINE_FAILED_BAR_COLOR, type TimelineColor, timelineExecutionColor} from '@/lib/colors/timeline-colors.ts';
 import {levelBadge} from "@/lib/badge/level-badge.ts";
 import {levelToken} from "@/lib/colors/level-color.ts";
+import {kindBadge, visibleCompilerBadge} from "@/lib/badge/compiler-badges.ts";
 
 export type Outcome = 'installed' | 'failed' | 'unknown';
 
@@ -83,9 +83,7 @@ function buildRowModel({key, entry}: Attempt): TimelineRowModel {
     const compilerBadge = visibleCompilerBadge(entry);
     const levelLabelBadge = level ? levelBadge(level) : null;
     const kindLabelBadge = kind ? kindBadge(kind, compiler) : null;
-    const execPaint = entry.taskFailed
-        ? TIMELINE_FAILED_BAR_COLOR
-        : timelineExecutionColor(compiler, kind);
+    const execPaint = entry.taskFailed ? TIMELINE_FAILED_BAR_COLOR : timelineExecutionColor(compiler, kind);
 
     return {
         key,

@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1" name="viewport">
+    <title>JIT Observatory - Compiler Classification</title>
+    <link href="../src/index.css" rel="stylesheet">
+</head>
+<body class="min-h-dvh bg-background px-4 py-6 font-mono text-foreground">
+<main class="mx-auto max-w-7xl">
+    <header class="mb-5">
+        <h1 class="text-xl font-bold tracking-tight">Compiler and compilation-kind classification</h1>
+        <p class="mt-1 max-w-4xl text-xs leading-5 text-muted-foreground">Exhaustive visual reference for the
+            compiler/kind resolver. Each row shows the badge output and timeline/distribution event treatment for the
+            same input pair. Palette values come from the application's actual CSS tokens.</p>
+    </header>
+    <div class="grid gap-3 xl:grid-cols-2">
+        <section class="overflow-hidden rounded-lg border border-border bg-card text-card-foreground">
+            <header class="flex h-10 items-center justify-between border-b border-border bg-muted px-3">
+                <span class="text-xs font-bold">Light theme</span>
+                <span class="rounded-full border border-border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">:root</span>
+            </header>
+            <div class="space-y-4 p-3">
+                <section>
+                    <h2 class="mb-2 text-[9px] font-bold uppercase tracking-widest text-muted-foreground">Compiler-only
+                        badges</h2>
+                    <div class="flex flex-wrap gap-2">
+                        <span class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-c1/10 text-compiler-c1">C1</span>
+                        <span class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-c2/10 text-compiler-c2">C2</span>
+                        <span class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-muted/50 text-muted-foreground">No compiler · N/A</span>
+                    </div>
+                </section>
+                <section>
+                    <h2 class="mb-2 text-[9px] font-bold uppercase tracking-widest text-muted-foreground">Kind-only
+                        badges · no compiler supplied</h2>
+                    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-unloaded/12 text-compiler-unloaded">Unloaded</span><span
+                                class="text-[9px] text-muted-foreground">UNLOADED</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-muted-foreground text-muted-foreground">OSR</span><span
+                                class="text-[9px] text-muted-foreground">OSR · kindBadge(null)</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub/10 text-compiler-stub">C2N</span><span
+                                class="text-[9px] text-muted-foreground">C2N</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub-deep/10 text-compiler-stub-deep">C2I</span><span
+                                class="text-[9px] text-muted-foreground">C2I</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot/10 text-compiler-aot">AOT</span><span
+                                class="text-[9px] text-muted-foreground">AOT</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot-deep/10 text-compiler-aot-deep">AOT Preload</span><span
+                                class="text-[9px] text-muted-foreground">AOT_PRELOAD</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-compiler-stub text-compiler-stub">Continuation Native</span><span
+                                class="text-[9px] text-muted-foreground">CONTINUATION_NATIVE</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-muted-foreground text-muted-foreground">Unknown</span><span
+                                class="text-[9px] text-muted-foreground">UNKNOWN</span></div>
+                    </div>
+                    <p class="mt-2 text-[9px] text-muted-foreground">OSR has no compiler-family color when the compiler
+                        is absent; kindBadge() uses the neutral outline treatment.</p>
+                </section>
+                <section>
+                    <div class="mb-2 flex flex-wrap items-end justify-between gap-2">
+                        <div><h2 class="text-[9px] font-bold uppercase tracking-widest text-muted-foreground">Complete
+                            compiler × kind matrix</h2>
+                            <p class="mt-1 text-[9px] text-muted-foreground">Every input pair handled by resolve(),
+                                including combinations where kind takes precedence over compiler.</p></div>
+                        <span class="text-[9px] text-muted-foreground">3 compiler states × 9 kind states = 27 cases</span>
+                    </div>
+                    <div class="overflow-x-auto rounded-md border border-border">
+                        <table class="w-full min-w-[610px] border-collapse text-left">
+                            <thead class="bg-muted text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+                            <tr>
+                                <th class="px-2 py-2">Compiler</th>
+                                <th class="px-2 py-2">Kind</th>
+                                <th class="px-2 py-2">Badge</th>
+                                <th class="px-2 py-2">Event fill</th>
+                                <th class="px-2 py-2">Resolution</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">No kind</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-muted/50 text-muted-foreground">N/A</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">No classification · plain</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Unloaded</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-unloaded/12 text-compiler-unloaded">Unloaded</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-unloaded"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Muted lifecycle state</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">OSR</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-c1-deep/10 text-compiler-c1-deep">C1 OSR</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-c1-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">C1 family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">C2N</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub/10 text-compiler-stub">C2N</span>
+                                </td>
+                                <td class="px-2 py-2"><span class="block h-5 w-14 rounded-sm bg-compiler-stub"></span>
+                                </td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · tint</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">C2I</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub-deep/10 text-compiler-stub-deep">C2I</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-stub-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">AOT</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot/10 text-compiler-aot">AOT</span>
+                                </td>
+                                <td class="px-2 py-2"><span class="block h-5 w-14 rounded-sm bg-compiler-aot"></span>
+                                </td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">AOT family · tint</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">AOT Preload</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot-deep/10 text-compiler-aot-deep">AOT Preload</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-aot-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">AOT family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Continuation Native</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-compiler-stub text-compiler-stub">Continuation Native</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm border-2 border-compiler-stub"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · outline</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Unknown</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-muted-foreground text-muted-foreground">Unknown</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm border-2 border-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Neutral outline</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">No kind</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-muted/50 text-muted-foreground">N/A</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">No classification · plain</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Unloaded</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-unloaded/12 text-compiler-unloaded">Unloaded</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-unloaded"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Muted lifecycle state</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">OSR</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-c2-deep/10 text-compiler-c2-deep">C2 OSR</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-c2-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">C2 family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">C2N</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub/10 text-compiler-stub">C2N</span>
+                                </td>
+                                <td class="px-2 py-2"><span class="block h-5 w-14 rounded-sm bg-compiler-stub"></span>
+                                </td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · tint</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">C2I</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub-deep/10 text-compiler-stub-deep">C2I</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-stub-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">AOT</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot/10 text-compiler-aot">AOT</span>
+                                </td>
+                                <td class="px-2 py-2"><span class="block h-5 w-14 rounded-sm bg-compiler-aot"></span>
+                                </td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">AOT family · tint</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">AOT Preload</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot-deep/10 text-compiler-aot-deep">AOT Preload</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-aot-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">AOT family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Continuation Native</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-compiler-stub text-compiler-stub">Continuation Native</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm border-2 border-compiler-stub"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · outline</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Unknown</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-muted-foreground text-muted-foreground">Unknown</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm border-2 border-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Neutral outline</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">No kind</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-muted/50 text-muted-foreground">N/A</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">No classification · plain</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Unloaded</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-unloaded/12 text-compiler-unloaded">Unloaded</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-unloaded"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Muted lifecycle state</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">OSR</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-muted/50 text-muted-foreground">OSR</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">No compiler family · plain</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">C2N</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub/10 text-compiler-stub">C2N</span>
+                                </td>
+                                <td class="px-2 py-2"><span class="block h-5 w-14 rounded-sm bg-compiler-stub"></span>
+                                </td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · tint</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">C2I</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub-deep/10 text-compiler-stub-deep">C2I</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-stub-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">AOT</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot/10 text-compiler-aot">AOT</span>
+                                </td>
+                                <td class="px-2 py-2"><span class="block h-5 w-14 rounded-sm bg-compiler-aot"></span>
+                                </td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">AOT family · tint</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">AOT Preload</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot-deep/10 text-compiler-aot-deep">AOT Preload</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-aot-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">AOT family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Continuation Native</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-compiler-stub text-compiler-stub">Continuation Native</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm border-2 border-compiler-stub"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · outline</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Unknown</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-muted-foreground text-muted-foreground">Unknown</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm border-2 border-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Neutral outline</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </section>
+        <section class="dark overflow-hidden rounded-lg border border-border bg-card text-card-foreground">
+            <header class="flex h-10 items-center justify-between border-b border-border bg-muted px-3">
+                <span class="text-xs font-bold">Dark theme</span>
+                <span class="rounded-full border border-border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">.dark</span>
+            </header>
+            <div class="space-y-4 p-3">
+                <section>
+                    <h2 class="mb-2 text-[9px] font-bold uppercase tracking-widest text-muted-foreground">Compiler-only
+                        badges</h2>
+                    <div class="flex flex-wrap gap-2">
+                        <span class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-c1/10 text-compiler-c1">C1</span>
+                        <span class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-c2/10 text-compiler-c2">C2</span>
+                        <span class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-muted/50 text-muted-foreground">No compiler · N/A</span>
+                    </div>
+                </section>
+                <section>
+                    <h2 class="mb-2 text-[9px] font-bold uppercase tracking-widest text-muted-foreground">Kind-only
+                        badges · no compiler supplied</h2>
+                    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-unloaded/12 text-compiler-unloaded">Unloaded</span><span
+                                class="text-[9px] text-muted-foreground">UNLOADED</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-muted-foreground text-muted-foreground">OSR</span><span
+                                class="text-[9px] text-muted-foreground">OSR · kindBadge(null)</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub/10 text-compiler-stub">C2N</span><span
+                                class="text-[9px] text-muted-foreground">C2N</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub-deep/10 text-compiler-stub-deep">C2I</span><span
+                                class="text-[9px] text-muted-foreground">C2I</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot/10 text-compiler-aot">AOT</span><span
+                                class="text-[9px] text-muted-foreground">AOT</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot-deep/10 text-compiler-aot-deep">AOT Preload</span><span
+                                class="text-[9px] text-muted-foreground">AOT_PRELOAD</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-compiler-stub text-compiler-stub">Continuation Native</span><span
+                                class="text-[9px] text-muted-foreground">CONTINUATION_NATIVE</span></div>
+                        <div class="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"><span
+                                class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-muted-foreground text-muted-foreground">Unknown</span><span
+                                class="text-[9px] text-muted-foreground">UNKNOWN</span></div>
+                    </div>
+                    <p class="mt-2 text-[9px] text-muted-foreground">OSR has no compiler-family color when the compiler
+                        is absent; kindBadge() uses the neutral outline treatment.</p>
+                </section>
+                <section>
+                    <div class="mb-2 flex flex-wrap items-end justify-between gap-2">
+                        <div><h2 class="text-[9px] font-bold uppercase tracking-widest text-muted-foreground">Complete
+                            compiler × kind matrix</h2>
+                            <p class="mt-1 text-[9px] text-muted-foreground">Every input pair handled by resolve(),
+                                including combinations where kind takes precedence over compiler.</p></div>
+                        <span class="text-[9px] text-muted-foreground">3 compiler states × 9 kind states = 27 cases</span>
+                    </div>
+                    <div class="overflow-x-auto rounded-md border border-border">
+                        <table class="w-full min-w-[610px] border-collapse text-left">
+                            <thead class="bg-muted text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+                            <tr>
+                                <th class="px-2 py-2">Compiler</th>
+                                <th class="px-2 py-2">Kind</th>
+                                <th class="px-2 py-2">Badge</th>
+                                <th class="px-2 py-2">Event fill</th>
+                                <th class="px-2 py-2">Resolution</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">No kind</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-muted/50 text-muted-foreground">N/A</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">No classification · plain</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Unloaded</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-unloaded/12 text-compiler-unloaded">Unloaded</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-unloaded"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Muted lifecycle state</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">OSR</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-c1-deep/10 text-compiler-c1-deep">C1 OSR</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-c1-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">C1 family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">C2N</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub/10 text-compiler-stub">C2N</span>
+                                </td>
+                                <td class="px-2 py-2"><span class="block h-5 w-14 rounded-sm bg-compiler-stub"></span>
+                                </td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · tint</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">C2I</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub-deep/10 text-compiler-stub-deep">C2I</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-stub-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">AOT</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot/10 text-compiler-aot">AOT</span>
+                                </td>
+                                <td class="px-2 py-2"><span class="block h-5 w-14 rounded-sm bg-compiler-aot"></span>
+                                </td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">AOT family · tint</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">AOT Preload</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot-deep/10 text-compiler-aot-deep">AOT Preload</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-aot-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">AOT family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Continuation Native</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-compiler-stub text-compiler-stub">Continuation Native</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm border-2 border-compiler-stub"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · outline</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C1 · Client</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Unknown</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-muted-foreground text-muted-foreground">Unknown</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm border-2 border-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Neutral outline</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">No kind</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-muted/50 text-muted-foreground">N/A</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">No classification · plain</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Unloaded</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-unloaded/12 text-compiler-unloaded">Unloaded</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-unloaded"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Muted lifecycle state</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">OSR</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-c2-deep/10 text-compiler-c2-deep">C2 OSR</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-c2-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">C2 family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">C2N</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub/10 text-compiler-stub">C2N</span>
+                                </td>
+                                <td class="px-2 py-2"><span class="block h-5 w-14 rounded-sm bg-compiler-stub"></span>
+                                </td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · tint</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">C2I</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub-deep/10 text-compiler-stub-deep">C2I</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-stub-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">AOT</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot/10 text-compiler-aot">AOT</span>
+                                </td>
+                                <td class="px-2 py-2"><span class="block h-5 w-14 rounded-sm bg-compiler-aot"></span>
+                                </td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">AOT family · tint</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">AOT Preload</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot-deep/10 text-compiler-aot-deep">AOT Preload</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-aot-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">AOT family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Continuation Native</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-compiler-stub text-compiler-stub">Continuation Native</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm border-2 border-compiler-stub"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · outline</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">C2 · Server</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Unknown</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-muted-foreground text-muted-foreground">Unknown</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm border-2 border-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Neutral outline</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">No kind</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-muted/50 text-muted-foreground">N/A</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">No classification · plain</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Unloaded</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-unloaded/12 text-compiler-unloaded">Unloaded</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-unloaded"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Muted lifecycle state</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">OSR</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-muted/50 text-muted-foreground">OSR</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">No compiler family · plain</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">C2N</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub/10 text-compiler-stub">C2N</span>
+                                </td>
+                                <td class="px-2 py-2"><span class="block h-5 w-14 rounded-sm bg-compiler-stub"></span>
+                                </td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · tint</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">C2I</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-stub-deep/10 text-compiler-stub-deep">C2I</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-stub-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">AOT</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot/10 text-compiler-aot">AOT</span>
+                                </td>
+                                <td class="px-2 py-2"><span class="block h-5 w-14 rounded-sm bg-compiler-aot"></span>
+                                </td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">AOT family · tint</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">AOT Preload</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold bg-compiler-aot-deep/10 text-compiler-aot-deep">AOT Preload</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm bg-compiler-aot-deep"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">AOT family · deep</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Continuation Native</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-compiler-stub text-compiler-stub">Continuation Native</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm border-2 border-compiler-stub"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Stub family · outline</td>
+                            </tr>
+                            <tr class="border-t border-border">
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px] font-semibold">No compiler</td>
+                                <td class="whitespace-nowrap px-2 py-2 text-[10px]">Unknown</td>
+                                <td class="px-2 py-2"><span
+                                        class="inline-flex min-h-6 items-center rounded-md px-2 text-[10px] font-bold border border-muted-foreground text-muted-foreground">Unknown</span>
+                                </td>
+                                <td class="px-2 py-2"><span
+                                        class="block h-5 w-14 rounded-sm border-2 border-muted-foreground"></span></td>
+                                <td class="px-2 py-2 text-[9px] text-muted-foreground">Neutral outline</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </section>
+    </div>
+    <footer class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[10px] text-muted-foreground">
+        <span>Tokens: <code>frontend/src/index.css</code> · Mapping: <code>frontend/src/lib/colors/compiler-colors.ts</code></span>
+        <span>Compiler identity = hue · kind = tonal treatment</span>
+    </footer>
+</main>
+</body>
+</html>
