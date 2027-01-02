@@ -1,5 +1,4 @@
 import {ReportSection} from "@/features/workbench/overview/components/ReportSection.tsx";
-import {StatItem} from "@/features/workbench/overview/components/StatItem.tsx";
 import {LoadingState} from "@/components/common/LoadingState.tsx";
 import {Badge} from "@/components/ui/badge.tsx";
 import {useMethodsStatistics} from "@/features/workbench/methods/hooks/useMethodsStatistics.ts";
@@ -12,6 +11,16 @@ import type {CompiledMethodsStatistics} from "@/lib/api/types.ts";
 import type {BadgeData} from "@/components/common/ClassificationBadge.tsx";
 import {levelBadge} from "@/lib/badge/level-badge.ts";
 import {classificationBadge, kindBadge} from "@/lib/badge/compiler-badges.ts";
+import {Popover, PopoverContent, PopoverDescription, PopoverTrigger} from "@/components/ui/popover";
+import {Button} from "@/components/ui/button.tsx";
+import {Info} from "lucide-react";
+
+type PrimaryStat = {
+    label: string;
+    value: string;
+    title: string;
+    tone?: 'destructive' | 'stale';
+};
 
 type DistributionItem = {
     label: string;
@@ -23,6 +32,13 @@ type JitCompilationStatisticsProps = {
     workspaceId: string;
     sessionId: string;
 }
+
+type StatTone = 'destructive' | 'stale';
+
+const TONE_CLASS: Record<StatTone, string> = {
+    destructive: 'text-destructive',
+    stale: 'text-compiler-stale',
+};
 
 export function JitCompilationStatistics({workspaceId, sessionId}: JitCompilationStatisticsProps) {
     const state = useMethodsStatistics({workspaceId, sessionId, refreshSignal: 0});
@@ -41,19 +57,75 @@ export function JitCompilationStatistics({workspaceId, sessionId}: JitCompilatio
 }
 
 function Statistics({statistics}: { statistics: CompiledMethodsStatistics }) {
-    const primary = [
-        {label: 'Compiled methods', value: statistics.compiledMemberCount},
-        {label: 'Compilation attempts', value: statistics.compilationCount},
-        {label: 'Emitted compilations', value: statistics.emittedCount},
-        {label: 'Failed compilations', value: statistics.failedCount},
-        {label: 'Stale compilations', value: statistics.staleCount},
+    const primary: PrimaryStat[] = [
+        {
+            label: 'Compiled methods',
+            value: formatCount(statistics.compiledMemberCount),
+            title: 'The number of distinct methods that have at least one emitted nmethod during the session. ' +
+                'A method is counted only once, regardless of how many times it was compiled or recompiled.',
+        },
+        {
+            label: 'Compilation attempts',
+            value: formatCount(statistics.compilationCount),
+            title: 'The total number of compilation attempts recorded across all methods during the session. ' +
+                'Includes successful, failed, and stale attempts, as well as recompilations of the same method.',
+        },
+        {
+            label: 'Emitted nmethods',
+            value: formatCount(statistics.emittedCount),
+            title: 'The total number of compilation attempts that produced an emitted nmethod during the session. ' +
+                'Includes recompilations of the same method.',
+        },
+        {
+            label: 'Failed compilations',
+            value: formatCount(statistics.failedCount),
+            title: 'The total number of compilation attempts whose completion record reported failure (success=false). ' +
+                'Includes failed recompilation attempts, and may overlap with stale compilations.',
+            tone: statistics.failedCount > 0 ? 'destructive' : undefined,
+        },
+        {
+            label: 'Stale compilations',
+            value: formatCount(statistics.staleCount),
+            title: 'Counts compilation attempts whose task failure reason is exactly `stale task`. ' +
+                'A method may have multiple stale compilation attempts, each counted separately.',
+            tone: statistics.staleCount > 0 ? 'stale' : undefined,
+        },
     ];
 
     return (
         <>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                 {primary.map(stat => (
-                    <StatItem key={stat.label} label={stat.label} value={formatCount(stat.value)}/>
+                    <div key={stat.label} className="rounded-lg bg-muted/40 p-2.5">
+                        <p className={cn(
+                            'mt-1 text-lg font-semibold tabular-nums',
+                            stat.tone ? TONE_CLASS[stat.tone] : 'text-foreground',
+                        )}>
+                            {stat.value}
+                        </p>
+                        <div
+                            className="items-center gap-1.5 font-mono text-xs tracking-wider text-muted-foreground">
+                            <span>{stat.label}</span>
+
+                            {stat.title && (
+                                <Popover>
+                                    <PopoverTrigger
+                                        render={
+                                            <Button variant="ghost" size="icon-xs"
+                                                    className="text-muted-foreground hover:text-foreground">
+                                                <Info/>
+                                            </Button>
+                                        }
+                                    />
+                                    <PopoverContent align="start" className="w-64 p-3">
+                                        <PopoverDescription>
+                                            {stat.title}
+                                        </PopoverDescription>
+                                    </PopoverContent>
+                                </Popover>
+                            )}
+                        </div>
+                    </div>
                 ))}
             </div>
             <div className="grid gap-3 lg:grid-cols-3">

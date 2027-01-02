@@ -9,7 +9,7 @@ import {useMethodsStatistics} from '../hooks/useMethodsStatistics.ts';
 import {useRefreshToken} from '../hooks/useRefreshToken.ts';
 import {levelBadge} from "@/lib/badge/level-badge.ts";
 import {classificationBadge, kindBadge} from "@/lib/badge/compiler-badges.ts";
-import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover.tsx";
+import {Popover, PopoverContent, PopoverDescription, PopoverTrigger} from "@/components/ui/popover.tsx";
 import {Button} from "@/components/ui/button.tsx";
 import {Info} from "lucide-react";
 
@@ -69,19 +69,19 @@ export function StatisticsPanel() {
             label: 'Compiled methods',
             value: formatCount(statistics.compiledMemberCount),
             title: 'The number of distinct methods that have at least one emitted nmethod during the session. ' +
-                'A method is counted only once, regardless of how many times it was compiled or recompiled.',
+                'A method is counted only once, regardless of how many times it was compiled or recompiled.'
         },
         {
             label: 'Compilation attempts',
             value: formatCount(statistics.compilationCount),
             title: 'The total number of compilation attempts recorded across all methods during the session. ' +
-                'Includes successful, failed, and stale attempts, as well as recompilations of the same method.',
+                'Includes successful, failed, and stale attempts, as well as recompilations of the same method.'
         },
         {
             label: 'Emitted nmethods',
             value: formatCount(statistics.emittedCount),
-            title: 'The number of distinct methods that produced at least one nmethod during the session. ' +
-                'Each method is counted only once, regardless of how many times it was compiled or recompiled.',
+            title: 'The total number of compilation attempts that produced an emitted nmethod during the session. ' +
+                'Includes recompilations of the same method.',
         },
         {
             label: 'Failed compilations',
@@ -140,21 +140,16 @@ export function StatisticsPanel() {
                             <Popover>
                                 <PopoverTrigger
                                     render={
-                                        <Button type="button"
-                                                variant="ghost"
-                                                size="icon-xs"
-                                                className="text-muted-foreground hover:text-foreground"
-                                        >
-                                            <Info aria-hidden="true"/>
+                                        <Button variant="ghost" size="icon-xs"
+                                                className="text-muted-foreground hover:text-foreground">
+                                            <Info/>
                                         </Button>
                                     }
                                 />
                                 <PopoverContent align="start" className="w-64 p-3">
-                                    <div className="space-y-1">
-                                        <p className="text-sm text-muted-foreground">
-                                            {stat.title}
-                                        </p>
-                                    </div>
+                                    <PopoverDescription>
+                                        {stat.title}
+                                    </PopoverDescription>
                                 </PopoverContent>
                             </Popover>
                         </div>
